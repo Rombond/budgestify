@@ -4,7 +4,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 
-	const health = api.GET('/api/health').then(({ data, error }) => {
+	const health = api.GET('/health').then(({ data, error }) => {
 		if (!data) throw error ?? new Error('no data');
 		return data;
 	});

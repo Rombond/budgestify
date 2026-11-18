@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-    "/api/health": {
+    "/health": {
         parameters: {
             query?: never;
             header?: never;
@@ -31,8 +31,23 @@ export interface components {
             /** @description Server build version (release tag, or "dev"). */
             version: string;
         };
+        Error: {
+            /** @description Stable machine-readable code, e.g. not_found, method_not_allowed, bad_request, internal. */
+            code: string;
+            message: string;
+        };
     };
-    responses: never;
+    responses: {
+        /** @description Any error. Clients branch on `code`; `message` is for logs and is never localised. */
+        Error: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -58,6 +73,7 @@ export interface operations {
                     "application/json": components["schemas"]["Health"];
                 };
             };
+            default: components["responses"]["Error"];
         };
     };
 }

@@ -28,6 +28,13 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Error defines model for Error.
+type Error struct {
+	// Code Stable machine-readable code, e.g. not_found, method_not_allowed, bad_request, internal.
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status HealthStatus `json:"status"`
@@ -42,7 +49,7 @@ type HealthStatus string
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetHealth Liveness and server version
-	// (GET /api/health)
+	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
 }
 
@@ -51,7 +58,7 @@ type ServerInterface interface {
 type Unimplemented struct{}
 
 // GetHealth Liveness and server version
-// (GET /api/health)
+// (GET /health)
 func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -193,11 +200,13 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/api/health", wrapper.GetHealth)
+		r.Get(options.BaseURL+"/health", wrapper.GetHealth)
 	})
 
 	return r
 }
+
+type ErrorJSONResponse Error
 
 type GetHealthRequestObject struct {
 }
@@ -220,10 +229,27 @@ func (response GetHealth200JSONResponse) VisitGetHealthResponse(w http.ResponseW
 	return err
 }
 
+type GetHealthdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetHealthdefaultJSONResponse) VisitGetHealthResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetHealth Liveness and server version
-	// (GET /api/health)
+	// (GET /health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
 }
 

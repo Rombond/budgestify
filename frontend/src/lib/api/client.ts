@@ -2,5 +2,5 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema.js';
 
-// same origin: the Go binary serves the app, and Vite proxies /api in dev
-export const api = createClient<paths>({ baseUrl: '' });
+// same origin under /api/v1 (the spec's server URL): the Go binary serves the app, Vite proxies /api in dev
+export const api = createClient<paths>({ baseUrl: '/api/v1' });

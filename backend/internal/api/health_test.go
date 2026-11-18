@@ -7,10 +7,14 @@ import (
 	"testing"
 )
 
-func TestHealth(t *testing.T) {
+func serve(method, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	NewHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	NewHandler().ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	return rec
+}
 
+func TestHealth(t *testing.T) {
+	rec := serve(http.MethodGet, "/api/v1/health")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -23,5 +27,26 @@ func TestHealth(t *testing.T) {
 	}
 	if got.Status != Ok || got.Version != Version {
 		t.Fatalf("body = %+v, want status ok and version %q", got, Version)
+	}
+}
+
+func TestUnknownRouteAndMethodAreJSONErrors(t *testing.T) {
+	for _, tc := range []struct {
+		method, path string
+		status       int
+		code         string
+	}{
+		{http.MethodGet, "/api/v1/nope", http.StatusNotFound, "not_found"},
+		{http.MethodGet, "/api/health", http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/v1/health", http.StatusMethodNotAllowed, "method_not_allowed"},
+	} {
+		rec := serve(tc.method, tc.path)
+		var got Error
+		if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+			t.Fatalf("%s %s: body is not JSON: %v", tc.method, tc.path, err)
+		}
+		if rec.Code != tc.status || got.Code != tc.code {
+			t.Errorf("%s %s = %d %q, want %d %q", tc.method, tc.path, rec.Code, got.Code, tc.status, tc.code)
+		}
 	}
 }
