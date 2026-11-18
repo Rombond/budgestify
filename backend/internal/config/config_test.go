@@ -1,0 +1,30 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// A malformed .env must not leak its contents (PLAID_SECRET) through the error.
+func TestMalformedEnvFileErrorIsRedacted(t *testing.T) {
+	const secret = "s3cr3t-value-that-must-not-leak"
+	path := filepath.Join(t.TempDir(), ".env")
+	body := "PLAID_CLIENT_ID=abc\nnot a valid line\nPLAID_SECRET=" + secret + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BUDGESTIFY_ENV_FILE", path)
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("want an error for a malformed env file")
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Fatalf("error leaks the secret: %v", err)
+	}
+	if !strings.Contains(err.Error(), "line 2") {
+		t.Fatalf("error should name the bad line: %v", err)
+	}
+}
