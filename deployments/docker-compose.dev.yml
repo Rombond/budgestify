@@ -1,0 +1,15 @@
+# Runs the production image locally: docker compose -f deployments/docker-compose.dev.yml up --build
+# For hot reload use `make dev` instead.
+services:
+  budgestify:
+    build:
+      context: ..
+      dockerfile: deployments/Dockerfile
+    image: budgestify:dev
+    ports:
+      - '8080:8080'
+    env_file:
+      - path: ../.env
+        required: false
+    volumes:
+      - ../data:/data

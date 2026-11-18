@@ -1,0 +1,9 @@
+.git
+.env
+data
+dev
+android
+ios
+**/node_modules
+frontend/build
+frontend/.svelte-kit
