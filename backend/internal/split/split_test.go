@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"reflect"
 	"testing"
@@ -108,6 +109,41 @@ func TestSettleClearsRandomBalances(t *testing.T) {
 				t.Fatalf("%v: %s left at %d after %v", balances, m, b, got)
 			}
 		}
+	}
+}
+
+func TestBalancesRejectsInvalidSharedExpense(t *testing.T) {
+	cases := map[string]split.SharedExpense{
+		"negative total": {Payer: alice, Total: -10, Shares: map[split.MemberID]int64{alice: -10}},
+		"negative share": {Payer: alice, Total: 10, Shares: map[split.MemberID]int64{alice: 20, bob: -10}},
+		"empty payer":    {Payer: "", Total: 10, Shares: map[split.MemberID]int64{alice: 10}},
+	}
+	for name, e := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := split.Balances([]split.SharedExpense{e})
+			if !errors.Is(err, split.ErrInvalidSharedExpense) {
+				t.Fatalf("got %v, want ErrInvalidSharedExpense", err)
+			}
+		})
+	}
+}
+
+func TestBalancesRejectsOverflow(t *testing.T) {
+	big := int64(math.MaxInt64)
+	cases := map[string][]split.SharedExpense{
+		"shares sum": {{Payer: alice, Total: big, Shares: map[split.MemberID]int64{alice: big, bob: 1}}},
+		"balance": {
+			{Payer: alice, Total: big, Shares: map[split.MemberID]int64{bob: big}},
+			{Payer: alice, Total: big, Shares: map[split.MemberID]int64{bob: big}},
+		},
+	}
+	for name, es := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := split.Balances(es)
+			if !errors.Is(err, split.ErrOverflow) {
+				t.Fatalf("got %v, want ErrOverflow", err)
+			}
+		})
 	}
 }
 

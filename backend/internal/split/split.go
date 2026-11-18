@@ -16,6 +16,12 @@ import (
 // ErrSharesMismatch is returned when a SharedExpense's shares do not sum to its total.
 var ErrSharesMismatch = errors.New("split: shares do not sum to total")
 
+// ErrInvalidSharedExpense is returned for an empty Payer, a negative Total or a negative share.
+var ErrInvalidSharedExpense = errors.New("split: invalid shared expense")
+
+// ErrOverflow is returned when an amount would overflow int64.
+var ErrOverflow = errors.New("split: int64 overflow")
+
 // MemberID identifies a Member. Opaque to this package except for ordering,
 // which is used to break ties deterministically.
 type MemberID string
@@ -33,16 +39,29 @@ type SharedExpense struct {
 func Balances(expenses []SharedExpense) (map[MemberID]int64, error) {
 	balances := make(map[MemberID]int64)
 	for i, e := range expenses {
+		if e.Payer == "" || e.Total < 0 {
+			return nil, fmt.Errorf("shared expense %d: %w", i, ErrInvalidSharedExpense)
+		}
 		var sum int64
 		for _, share := range e.Shares {
-			sum += share
+			if share < 0 {
+				return nil, fmt.Errorf("shared expense %d: negative share: %w", i, ErrInvalidSharedExpense)
+			}
+			var ok bool
+			if sum, ok = add(sum, share); !ok {
+				return nil, fmt.Errorf("shared expense %d: %w", i, ErrOverflow)
+			}
 		}
 		if sum != e.Total {
 			return nil, fmt.Errorf("shared expense %d: shares sum to %d, total is %d: %w", i, sum, e.Total, ErrSharesMismatch)
 		}
-		balances[e.Payer] += e.Total
+		if err := credit(balances, e.Payer, e.Total); err != nil {
+			return nil, fmt.Errorf("shared expense %d: %w", i, err)
+		}
 		for m, share := range e.Shares {
-			balances[m] -= share
+			if err := credit(balances, m, -share); err != nil {
+				return nil, fmt.Errorf("shared expense %d: %w", i, err)
+			}
 		}
 	}
 	return balances, nil
@@ -96,6 +115,25 @@ func Settle(balances map[MemberID]int64) []Settlement {
 		return cmp.Compare(a.To, b.To)
 	})
 	return out
+}
+
+// add returns a+b and false if it overflows int64.
+func add(a, b int64) (int64, bool) {
+	s := a + b
+	if (b > 0 && s < a) || (b < 0 && s > a) {
+		return 0, false
+	}
+	return s, true
+}
+
+// credit adds amount to m's balance (amount may be negative), checking overflow.
+func credit(balances map[MemberID]int64, m MemberID, amount int64) error {
+	s, ok := add(balances[m], amount)
+	if !ok {
+		return ErrOverflow
+	}
+	balances[m] = s
+	return nil
 }
 
 type party struct {
