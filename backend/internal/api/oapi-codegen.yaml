@@ -1,0 +1,7 @@
+# Generates Go server types from ../../../api/openapi.yaml (run `make generate` at the repo root).
+package: api
+output: openapi.gen.go
+generate:
+  models: true
+  chi-server: true
+  strict-server: true
