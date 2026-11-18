@@ -10,6 +10,7 @@ Domain language for Budgestify. No implementation details here.
 | **Owner** | Who a line belongs to: one Member, or the Household ("Shared"). Never partial. | — |
 | **Shared** | Owned by the Household rather than a Member. | common |
 | **Split rule** | How a Shared expense is divided between Members: equal, income-proportional, fixed shares, exact amounts. One default per Household, overridable. | ratio |
+| **Shared expense** | A Transaction owned by the Household, split between Members by a Split rule. | — |
 | **Recurring charge** | A planned movement that repeats (rent, salary, subscription) with a real periodicity. Can be income. Amount fixed or estimated. | recurrence |
 | **Due item** | One expected occurrence of a Recurring charge on a date. "Unmet" when no Transaction settles it within its grace period. | — |
 | **Transaction** | A real movement on an Account. May settle a Due item. | expense |
@@ -19,7 +20,7 @@ Domain language for Budgestify. No implementation details here.
 | **Reference currency** | The currency a Household aggregates in. | base currency |
 | **Account** | A bank account, card, savings, loan or investment account, with its own currency. Owned by a User or a Household (joint). | — |
 | **Transfer** | A movement between two Accounts, with two linked legs. Neither income nor spending. | — |
-| **Member balance** | What a Member owes to or is owed by another, from Shared spending and the Split rule. | debt |
+| **Member balance** | What the Household owes a Member (positive) or a Member owes the Household's other Members (negative), net. | debt |
 | **Settlement** | A payment that clears a Member balance. Marked paid by the debtor, confirmed by the creditor. | refund |
 | **Categorisation rule** | A condition on a Transaction that sets its category and may confirm a match. | — |
 | **Cap** | An optional monthly limit on a category, covering its whole subtree. No rollover. | envelope, budget |

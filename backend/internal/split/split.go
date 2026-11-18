@@ -64,11 +64,11 @@ func Balances(expenses []SharedExpense, paid []Settlement) (map[MemberID]int64, 
 		if sum != e.Total {
 			return nil, fmt.Errorf("shared expense %d: shares sum to %d, total is %d: %w", i, sum, e.Total, ErrSharesMismatch)
 		}
-		if err := credit(balances, e.Payer, e.Total); err != nil {
+		if err := adjust(balances, e.Payer, e.Total); err != nil {
 			return nil, fmt.Errorf("shared expense %d: %w", i, err)
 		}
 		for m, share := range e.Shares {
-			if err := credit(balances, m, -share); err != nil {
+			if err := adjust(balances, m, -share); err != nil {
 				return nil, fmt.Errorf("shared expense %d: %w", i, err)
 			}
 		}
@@ -77,30 +77,31 @@ func Balances(expenses []SharedExpense, paid []Settlement) (map[MemberID]int64, 
 		if s.From == "" || s.To == "" || s.Amount < 0 {
 			return nil, fmt.Errorf("paid settlement %d: %w", i, ErrInvalidSettlement)
 		}
-		if err := credit(balances, s.From, s.Amount); err != nil {
+		if err := adjust(balances, s.From, s.Amount); err != nil {
 			return nil, fmt.Errorf("paid settlement %d: %w", i, err)
 		}
-		if err := credit(balances, s.To, -s.Amount); err != nil {
+		if err := adjust(balances, s.To, -s.Amount); err != nil {
 			return nil, fmt.Errorf("paid settlement %d: %w", i, err)
 		}
 	}
 	return balances, nil
 }
 
-// Settlement is a payment of Amount from the debtor From to the creditor To.
+// Settlement is a payment of Amount from From (negative Member balance) to
+// To (positive Member balance).
 type Settlement struct {
 	From   MemberID
 	To     MemberID
 	Amount int64
 }
 
-// Settle returns Settlements that clear balances (which must sum to 0), using
-// greedy matching: repeatedly the largest debtor pays the largest creditor
-// min(debt, credit). Zero balances are ignored; at most n-1 Settlements result
-// for n non-zero balances.
+// Settle returns Settlements that clear balances (which must sum to 0, else
+// ErrUnbalanced), using greedy matching: repeatedly the Member who owes the
+// most pays the Member who is owed the most, the smaller of the two amounts.
+// Zero balances are ignored; at most n-1 Settlements result for n non-zero
+// balances.
 //
-// Deterministic: when two debtors (or two creditors) owe (or are owed) the same
-// amount, the smaller MemberID goes first. The result is then sorted by
+// Deterministic: when two Members owe (or are owed) the same amount, the smaller MemberID goes first. The result is then sorted by
 // (From, To), so the list does not depend on matching order. In the worked
 // example (Alice +50, Bob -40, Charlie -40, David +30) this gives
 // Bob->Alice 40, Charlie->Alice 10, Charlie->David 30.
@@ -115,27 +116,27 @@ func Settle(balances map[MemberID]int64) ([]Settlement, error) {
 	if sum != 0 {
 		return nil, fmt.Errorf("balances sum to %d: %w", sum, ErrUnbalanced)
 	}
-	var debtors, creditors []party
+	var owing, owed []party
 	for m, b := range balances {
 		switch {
 		case b < 0:
-			debtors = append(debtors, party{m, -b})
+			owing = append(owing, party{m, -b})
 		case b > 0:
-			creditors = append(creditors, party{m, b})
+			owed = append(owed, party{m, b})
 		}
 	}
 	var out []Settlement
-	for len(debtors) > 0 && len(creditors) > 0 {
-		d, c := largest(debtors), largest(creditors)
-		amount := min(debtors[d].amount, creditors[c].amount)
-		out = append(out, Settlement{From: debtors[d].id, To: creditors[c].id, Amount: amount})
-		debtors[d].amount -= amount
-		creditors[c].amount -= amount
-		if debtors[d].amount == 0 {
-			debtors = slices.Delete(debtors, d, d+1)
+	for len(owing) > 0 && len(owed) > 0 {
+		d, c := largest(owing), largest(owed)
+		amount := min(owing[d].amount, owed[c].amount)
+		out = append(out, Settlement{From: owing[d].id, To: owed[c].id, Amount: amount})
+		owing[d].amount -= amount
+		owed[c].amount -= amount
+		if owing[d].amount == 0 {
+			owing = slices.Delete(owing, d, d+1)
 		}
-		if creditors[c].amount == 0 {
-			creditors = slices.Delete(creditors, c, c+1)
+		if owed[c].amount == 0 {
+			owed = slices.Delete(owed, c, c+1)
 		}
 	}
 	slices.SortFunc(out, func(a, b Settlement) int {
@@ -156,8 +157,8 @@ func add(a, b int64) (int64, bool) {
 	return s, true
 }
 
-// credit adds amount to m's balance (amount may be negative), checking overflow.
-func credit(balances map[MemberID]int64, m MemberID, amount int64) error {
+// adjust adds amount to m's balance (amount may be negative), checking overflow.
+func adjust(balances map[MemberID]int64, m MemberID, amount int64) error {
 	s, ok := add(balances[m], amount)
 	if !ok {
 		return ErrOverflow
