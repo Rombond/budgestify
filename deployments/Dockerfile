@@ -1,7 +1,7 @@
 # Build from the repository root: docker build -f deployments/Dockerfile .
 
 # 1) build the SvelteKit SPA (same on every architecture, so always built natively)
-FROM --platform=$BUILDPLATFORM node:25-alpine AS frontend
+FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -32,4 +32,5 @@ COPY --from=backend --chown=65532:65532 /data-empty /data
 ENV BUDGESTIFY_ADDR=:8080 BUDGESTIFY_DATABASE_URL=sqlite:/data/budgestify.db
 VOLUME /data
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/budgestify", "healthcheck"]
 ENTRYPOINT ["/budgestify"]
