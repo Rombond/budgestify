@@ -9,3 +9,5 @@ build/
 *.xcuserstate
 /data/
 /dev/plaid-spike/out/
+backend/internal/web/dist/*
+!backend/internal/web/dist/.gitkeep
