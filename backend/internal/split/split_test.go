@@ -106,6 +106,19 @@ func TestBalancesCountsPaidSettlements(t *testing.T) {
 	}
 }
 
+func TestSettleIsDeterministicWithTies(t *testing.T) {
+	balances := map[split.MemberID]int64{
+		"m1": 30, "m2": 30, "m3": 30, "m4": 10,
+		"m5": -25, "m6": -25, "m7": -25, "m8": -25,
+	}
+	first := mustSettle(t, balances)
+	for range 100 {
+		if got := mustSettle(t, maps.Clone(balances)); !reflect.DeepEqual(got, first) {
+			t.Fatalf("got %v, first run gave %v", got, first)
+		}
+	}
+}
+
 func TestSettleClearsRandomBalances(t *testing.T) {
 	rng := rand.New(rand.NewPCG(7, 7))
 	for range 1000 {
