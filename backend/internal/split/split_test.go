@@ -1,0 +1,121 @@
+package split_test
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"math/rand/v2"
+	"reflect"
+	"testing"
+
+	"github.com/Rombond/budgestify/backend/internal/split"
+)
+
+const (
+	alice   split.MemberID = "alice"
+	bob     split.MemberID = "bob"
+	charlie split.MemberID = "charlie"
+	david   split.MemberID = "david"
+)
+
+// workedExample is the four-Member example from the owner's notes.
+var workedExample = []split.SharedExpense{
+	{Payer: alice, Total: 120, Shares: map[split.MemberID]int64{alice: 40, bob: 40, charlie: 40}},
+	{Payer: bob, Total: 60, Shares: map[split.MemberID]int64{bob: 20, charlie: 20, david: 20}},
+	{Payer: charlie, Total: 90, Shares: map[split.MemberID]int64{alice: 30, charlie: 30, david: 30}},
+	{Payer: david, Total: 80, Shares: map[split.MemberID]int64{bob: 40, charlie: 40}},
+}
+
+func TestBalancesWorkedExample(t *testing.T) {
+	got, err := split.Balances(workedExample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[split.MemberID]int64{alice: 50, bob: -40, charlie: -40, david: 30}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestSettleWorkedExample(t *testing.T) {
+	got := split.Settle(map[split.MemberID]int64{alice: 50, bob: -40, charlie: -40, david: 30})
+	want := []split.Settlement{
+		{From: bob, To: alice, Amount: 40},
+		{From: charlie, To: alice, Amount: 10},
+		{From: charlie, To: david, Amount: 30},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestSettleAlreadySettled(t *testing.T) {
+	if got := split.Settle(map[split.MemberID]int64{alice: 0, bob: 0}); len(got) != 0 {
+		t.Fatalf("got %v, want no Settlements", got)
+	}
+}
+
+func TestSettleTwoMembers(t *testing.T) {
+	balances, err := split.Balances([]split.SharedExpense{
+		{Payer: alice, Total: 1001, Shares: map[split.MemberID]int64{alice: 500, bob: 501}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := split.Settle(balances)
+	want := []split.Settlement{{From: bob, To: alice, Amount: 501}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestSettleClearsRandomBalances(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 7))
+	for range 1000 {
+		n := 1 + rng.IntN(10)
+		balances := make(map[split.MemberID]int64, n)
+		var sum int64
+		for i := range n - 1 {
+			b := rng.Int64N(20001) - 10000
+			if rng.IntN(4) == 0 {
+				b = 0
+			}
+			balances[split.MemberID(fmt.Sprintf("m%02d", i))] = b
+			sum += b
+		}
+		balances[split.MemberID(fmt.Sprintf("m%02d", n-1))] = -sum
+
+		nonZero := 0
+		for _, b := range balances {
+			if b != 0 {
+				nonZero++
+			}
+		}
+		got := split.Settle(balances)
+		if nonZero > 0 && len(got) > nonZero-1 {
+			t.Fatalf("%v: %d Settlements, want <= %d", balances, len(got), nonZero-1)
+		}
+		left := maps.Clone(balances)
+		for _, s := range got {
+			if s.Amount <= 0 {
+				t.Fatalf("%v: non-positive Settlement %v", balances, s)
+			}
+			left[s.From] += s.Amount
+			left[s.To] -= s.Amount
+		}
+		for m, b := range left {
+			if b != 0 {
+				t.Fatalf("%v: %s left at %d after %v", balances, m, b, got)
+			}
+		}
+	}
+}
+
+func TestBalancesRejectsSharesNotSummingToTotal(t *testing.T) {
+	_, err := split.Balances([]split.SharedExpense{
+		{Payer: alice, Total: 100, Shares: map[split.MemberID]int64{alice: 50, bob: 49}},
+	})
+	if !errors.Is(err, split.ErrSharesMismatch) {
+		t.Fatalf("got %v, want ErrSharesMismatch", err)
+	}
+}
