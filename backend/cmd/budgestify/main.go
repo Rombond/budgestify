@@ -1,10 +1,15 @@
-// Command budgestify runs the Budgestify server: the JSON API under /api and the embedded web app.
+// Command budgestify runs the Budgestify server: the JSON API under /api/v1 and the embedded web app.
+//
+//	budgestify              run the server
+//	budgestify healthcheck  exit 0 if the local server answers /api/v1/health (Docker HEALTHCHECK)
 package main
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -21,13 +26,27 @@ import (
 )
 
 func main() {
+	run := serve
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		run = healthcheck
+	}
 	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run() error {
+// newRouter is the whole HTTP surface: /api/* goes to the API (JSON errors only), everything else to the SPA.
+func newRouter() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer)
+	r.Handle("/api", api.NewHandler())
+	r.Handle("/api/*", api.NewHandler())
+	r.Handle("/*", web.Handler())
+	return r
+}
+
+func serve() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -40,15 +59,20 @@ func run() error {
 		return err
 	}
 	defer func() { _ = st.Close() }()
-	v, _ := st.Version(ctx)
+	v, err := st.Version(ctx)
+	if err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
 	slog.Info("database ready", "schema_version", v)
 
-	r := chi.NewRouter()
-	r.Use(middleware.Recoverer)
-	api.Mount(r)
-	r.Handle("/*", web.Handler())
-
-	srv := &http.Server{Addr: cfg.Addr, Handler: r, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           newRouter(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
 	errc := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "addr", cfg.Addr, "version", api.Version)
@@ -65,4 +89,26 @@ func run() error {
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+// healthcheck asks the server on this machine (port from BUDGESTIFY_ADDR) for /api/v1/health.
+func healthcheck() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	_, port, err := net.SplitHostPort(cfg.Addr)
+	if err != nil {
+		return fmt.Errorf("BUDGESTIFY_ADDR: %w", err)
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://" + net.JoinHostPort("127.0.0.1", port) + api.BasePath + "/health")
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("health: HTTP %d", resp.StatusCode)
+	}
+	return nil
 }
