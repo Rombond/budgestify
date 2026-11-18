@@ -29,7 +29,8 @@ RUN mkdir /data-empty
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=backend /budgestify /budgestify
 COPY --from=backend --chown=65532:65532 /data-empty /data
-ENV BUDGESTIFY_ADDR=:8080 BUDGESTIFY_DATABASE_URL=sqlite:/data/budgestify.db
+# settings come from the environment (compose env_file); an optional /data/.env is read too
+ENV BUDGESTIFY_ADDR=:8080 BUDGESTIFY_DATABASE_URL=sqlite:/data/budgestify.db BUDGESTIFY_ENV_FILE=/data/.env
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/budgestify", "healthcheck"]
