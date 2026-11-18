@@ -14,40 +14,35 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Every check is a Makefile target, so CI and `make lint` / `make test` stay the same thing.
 jobs:
   backend:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
-      - run: go vet ./...
-      - run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run ./...
-      - run: go test -race -count=1 ./...
+      # gofmt, go vet, golangci-lint (version pinned in the Makefile)
+      - run: make lint-backend
+      - run: make test-backend
 
   frontend:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 25
+          node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run check
-      - run: npm run check:i18n
-      - run: npm run lint
+        working-directory: frontend
+      - run: make lint-frontend
+      - run: make test-frontend
       - run: npm run build
+        working-directory: frontend
 
   generated-code-is-current:
     # Go server types and the TS client are generated from api/openapi.yaml; fail if they drifted.
@@ -60,9 +55,8 @@ jobs:
           cache-dependency-path: backend/go.sum
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 25
-      - run: make generate
-      - run: git diff --exit-code -- backend/internal/api frontend/src/lib/api
+          node-version: 24
+      - run: make generate-check
 
   docker:
     # Checks the image builds; never pushes.
