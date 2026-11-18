@@ -102,10 +102,20 @@ type Rule struct {
 	End *Date
 	// Count, when > 0, caps the series at Count occurrences counted from Anchor.
 	Count int
-	// IsHoliday is the seam for a holiday calendar used by LastBusinessDay.
-	// Nil means Monday to Friday are all business days.
-	IsHoliday func(Date) bool
 }
+
+// Calendar reports whether a weekday is a holiday. It is the seam for a
+// holiday calendar used by LastBusinessDay; nil means Monday to Friday are all
+// business days.
+type Calendar func(Date) bool
+
+// Option tunes Occurrences.
+type Option func(*options)
+
+type options struct{ holiday Calendar }
+
+// WithCalendar makes LastBusinessDay skip the holidays of c.
+func WithCalendar(c Calendar) Option { return func(o *options) { o.holiday = c } }
 
 // Validate reports a nonsensical Rule.
 func Validate(r Rule) error {
@@ -131,10 +141,21 @@ func Validate(r Rule) error {
 }
 
 // Occurrences returns the Due item dates of r within [from, to], inclusive and
-// sorted. It returns nil for an invalid Rule or an empty range.
-func Occurrences(r Rule, from, to Date) []Date {
-	if Validate(r) != nil || to.Before(from) {
-		return nil
+// sorted. Dates before Anchor are never returned. It fails on an invalid Rule,
+// an invalid from or to, or to before from.
+func Occurrences(r Rule, from, to Date, opts ...Option) ([]Date, error) {
+	if err := Validate(r); err != nil {
+		return nil, err
+	}
+	if !from.valid() || !to.valid() {
+		return nil, errors.New("schedule: invalid range date")
+	}
+	if to.Before(from) {
+		return nil, errors.New("schedule: range ends before it starts")
+	}
+	var o options
+	for _, opt := range opts {
+		opt(&o)
 	}
 	var out []Date
 	start := 0
@@ -143,7 +164,7 @@ func Occurrences(r Rule, from, to Date) []Date {
 		start = (from.dayNumber() - r.Anchor.dayNumber()) / step
 	}
 	for k := start; r.Count == 0 || k < r.Count; k++ {
-		occ := r.nth(k)
+		occ := r.nth(k, o.holiday)
 		if to.Before(occ) || (r.End != nil && r.End.Before(occ)) {
 			break
 		}
@@ -151,7 +172,7 @@ func Occurrences(r Rule, from, to Date) []Date {
 			out = append(out, occ)
 		}
 	}
-	return out
+	return out, nil
 }
 
 func (r Rule) dayStep() int {
@@ -164,7 +185,7 @@ func (r Rule) dayStep() int {
 	return 0
 }
 
-func (r Rule) nth(k int) Date {
+func (r Rule) nth(k int, holiday Calendar) Date {
 	if step := r.dayStep(); step > 0 {
 		return r.Anchor.addDays(k * step)
 	}
@@ -179,14 +200,14 @@ func (r Rule) nth(k int) Date {
 	case LastDay:
 		return Date{y, m, last}
 	case LastBusinessDay:
-		return r.lastBusinessDay(y, m, last)
+		return lastBusinessDay(y, m, last, holiday)
 	}
 	return Date{y, m, min(r.Anchor.Day, last)}
 }
 
 // lastBusinessDay walks back from the month's last day, never past day 1.
 // If every weekday is a holiday it falls back to the last weekday.
-func (r Rule) lastBusinessDay(y int, m time.Month, last int) Date {
+func lastBusinessDay(y int, m time.Month, last int, holiday Calendar) Date {
 	fallback := Date{}
 	for day := last; day >= 1; day-- {
 		d := Date{y, m, day}
@@ -196,22 +217,42 @@ func (r Rule) lastBusinessDay(y int, m time.Month, last int) Date {
 		if fallback == (Date{}) {
 			fallback = d
 		}
-		if r.IsHoliday == nil || !r.IsHoliday(d) {
+		if holiday == nil || !holiday(d) {
 			return d
 		}
 	}
 	return fallback
 }
 
-// PerMonth returns the exact number of occurrences per month as the reduced
-// fraction num/den, for the Monthly-equivalent amount. End and Count are ignored.
+// PerMonth returns the exact number of occurrences per month of r in the given
+// month, as the reduced fraction num/den, for the Monthly-equivalent amount.
+// It is 0/1 when the month is outside the charge's lifetime: before the
+// Anchor's month, after End's month, or after the month of the Count-th
+// occurrence. It fails on an invalid Rule or month.
 //
 // Convention: the exact Gregorian year, 146097/400 days (365.2425). So every N
 // days is 146097/(4800N), every N weeks 146097/(33600N) (weekly = 6957/1600
-// reduced), monthly 1/1, every N months 1/N, yearly 1/12, every N years 1/(12N). Returns 0/1 for an invalid Rule.
-func PerMonth(r Rule) (num, den int64) {
-	if Validate(r) != nil {
-		return 0, 1
+// reduced), monthly 1/1, every N months 1/N, yearly 1/12, every N years 1/(12N).
+func PerMonth(r Rule, year int, month time.Month) (num, den int64, err error) {
+	if err := Validate(r); err != nil {
+		return 0, 1, err
+	}
+	if month < time.January || month > time.December {
+		return 0, 1, errors.New("schedule: invalid month")
+	}
+	idx := monthIndex(year, month)
+	last := -1
+	if r.End != nil {
+		last = monthIndex(r.End.Year, r.End.Month)
+	}
+	if r.Count > 0 {
+		c := r.nth(r.Count-1, nil)
+		if ci := monthIndex(c.Year, c.Month); last < 0 || ci < last {
+			last = ci
+		}
+	}
+	if idx < monthIndex(r.Anchor.Year, r.Anchor.Month) || (last >= 0 && idx > last) {
+		return 0, 1, nil
 	}
 	n := int64(r.Every)
 	switch r.Unit {
@@ -225,8 +266,10 @@ func PerMonth(r Rule) (num, den int64) {
 		num, den = 1, 12*n
 	}
 	g := gcd(num, den)
-	return num / g, den / g
+	return num / g, den / g, nil
 }
+
+func monthIndex(y int, m time.Month) int { return y*12 + int(m) - 1 }
 
 func gcd(a, b int64) int64 {
 	for b != 0 {
