@@ -1,6 +1,7 @@
 // Tiny typed i18n runtime. Catalogs are the JSON files in `locales/<code>/web.json` at the repository root;
-// `locales/languages.json` lists the languages. English defines the keys; another language may leave a key
-// out and English is shown instead.
+// `locales/languages.json` lists the languages. Messages use ICU MessageFormat (`{name}`, `{count, plural, one {…}
+// other {…}}`). English defines the keys; another language may leave a key out and English is shown instead.
+import { IntlMessageFormat } from 'intl-messageformat';
 import en from '../../../../locales/en/web.json';
 import languageList from '../../../../locales/languages.json';
 
@@ -36,6 +37,11 @@ export function supported(code: string | null | undefined): Locale | null {
 class I18n {
 	locale = $state<Locale>('en');
 
+	/** BCP 47 tag of the current language, for Intl (e.g. fr-FR). */
+	get tag(): string {
+		return LOCALES.find((l) => l.code === this.locale)?.tag ?? 'en-US';
+	}
+
 	/** Saved choice, then the browser languages, then English. */
 	init() {
 		let saved: string | null = null;
@@ -66,10 +72,19 @@ class I18n {
 
 export const i18n = new I18n();
 
-/** The message for key in the current language, with {name} placeholders filled from params. */
+// parsed messages, per language and key (a plain cache, not reactive state)
+// eslint-disable-next-line svelte/prefer-svelte-reactivity
+const compiled = new Map<string, IntlMessageFormat>();
+
+/** The message for key in the current language, formatted with params (ICU MessageFormat). */
 export function t(key: Key, params: Record<string, string | number> = {}): string {
-	const msg = catalogs[i18n.locale]?.[key] ?? en[key];
-	return msg.replace(/\{(\w+)\}/g, (m, name: string) =>
-		name in params ? String(params[name]) : m
-	);
+	const own = catalogs[i18n.locale]?.[key];
+	const locale = own === undefined ? 'en' : i18n.locale;
+	const id = `${locale}\u0000${key}`;
+	let fmt = compiled.get(id);
+	if (!fmt) {
+		fmt = new IntlMessageFormat(own ?? en[key], locale === 'en' ? 'en-US' : i18n.tag);
+		compiled.set(id, fmt);
+	}
+	return String(fmt.format(params));
 }

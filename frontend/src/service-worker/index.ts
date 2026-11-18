@@ -10,10 +10,12 @@ import { immutable, assets } from '$app/manifest';
 import { asset, resolve } from '$app/paths';
 
 const CACHE = `budgestify-${version}`;
+const NON_LATIN_FONT = /\/[^/]*-(cyrillic|cyrillic-ext|greek|greek-ext|vietnamese)-[^/]*\.woff2$/;
 const SHELL = resolve('/');
 const ASSETS = new Set([
-	// immutable paths are relative to the base path, like the shell
-	...immutable.map((a) => SHELL + a.path),
+	// immutable paths are relative to the base path, like the shell. Font subsets other than Latin are left out:
+	// the browser fetches them only if a page needs those characters.
+	...immutable.map((a) => SHELL + a.path).filter((p) => !NON_LATIN_FONT.test(p)),
 	...assets.map((a) => asset(a.path)),
 	SHELL
 ]);
