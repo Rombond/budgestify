@@ -1,0 +1,10 @@
+.env
+*.db
+*.sqlite
+node_modules/
+build/
+.svelte-kit/
+.DS_Store
+.idea/
+*.xcuserstate
+/data/

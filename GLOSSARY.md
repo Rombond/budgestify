@@ -1,0 +1,28 @@
+# Glossary
+
+Domain language for Budgestify. No implementation details here.
+
+| Term | Definition | Avoid |
+|---|---|---|
+| **User** | A person who logs in (local account or OIDC). Can belong to several Households. | account |
+| **Household** | A group of Members sharing a budget. A trip with friends is also a Household. | house, group |
+| **Member** | A User within a given Household. | participant |
+| **Owner** | Who a line belongs to: one Member, or the Household ("Shared"). Never partial. | — |
+| **Shared** | Owned by the Household rather than a Member. | common |
+| **Split rule** | How a Shared expense is divided between Members: equal, income-proportional, fixed shares, exact amounts. One default per Household, overridable. | ratio |
+| **Recurring charge** | A planned movement that repeats (rent, salary, subscription) with a real periodicity. Can be income. Amount fixed or estimated. | recurrence |
+| **Due item** | One expected occurrence of a Recurring charge on a date. "Unmet" when no Transaction settles it within its grace period. | — |
+| **Transaction** | A real movement on an Account. May settle a Due item. | expense |
+| **Monthly-equivalent amount** | A Recurring charge expressed per month (29.95/year → 2.50/month). | — |
+| **Left to live** | Monthly planned income − monthly-equivalent charges − real spending outside charges. Per Member and per Household. | remainder |
+| **Scenario** | A copy of the plan with changed assumptions. Never touches real data. Exactly one is active. | simulation |
+| **Reference currency** | The currency a Household aggregates in. | base currency |
+| **Account** | A bank account, card, savings, loan or investment account, with its own currency. Owned by a User or a Household (joint). | — |
+| **Transfer** | A movement between two Accounts, with two linked legs. Neither income nor spending. | — |
+| **Member balance** | What a Member owes to or is owed by another, from Shared spending and the Split rule. | debt |
+| **Settlement** | A payment that clears a Member balance. Marked paid by the debtor, confirmed by the creditor. | refund |
+| **Categorisation rule** | A condition on a Transaction that sets its category and may confirm a match. | — |
+| **Cap** | An optional monthly limit on a category, covering its whole subtree. No rollover. | envelope, budget |
+| **Connector** | An automatic source of Transactions: aggregator (Plaid), direct API or file import. | sync, integration |
+| **Position** | A holding of one security in an investment Account (quantity, cost basis). | — |
+| **Net worth** | Assets + investments − liabilities, tracked over time. | — |
