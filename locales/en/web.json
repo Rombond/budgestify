@@ -1,0 +1,10 @@
+{
+  "app.name": "Budgestify",
+  "app.tagline": "Your household budget, self-hosted.",
+  "health.title": "Server status",
+  "health.checking": "Checking…",
+  "health.ok": "Online",
+  "health.error": "Unreachable",
+  "health.version": "Version {version}",
+  "language.label": "Language"
+}
