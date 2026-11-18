@@ -47,6 +47,9 @@ func (d Date) t() time.Time { return time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 
 
 func fromT(t time.Time) Date { return Date{Year: t.Year(), Month: t.Month(), Day: t.Day()} }
 
+// dayNumber counts days since 1970-01-01.
+func (d Date) dayNumber() int { return int(d.t().Unix() / 86400) }
+
 func (d Date) addDays(n int) Date { return fromT(d.t().AddDate(0, 0, n)) }
 
 func daysIn(y int, m time.Month) int { return time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC).Day() }
@@ -63,6 +66,9 @@ func sign(x int) int {
 
 // Unit is the period a Rule repeats on.
 type Unit int
+
+// MaxEvery is the largest Every a Rule accepts; it keeps date arithmetic far from overflow.
+const MaxEvery = 1000
 
 // Units.
 const (
@@ -104,8 +110,8 @@ type Rule struct {
 // Validate reports a nonsensical Rule.
 func Validate(r Rule) error {
 	switch {
-	case r.Every < 1:
-		return errors.New("schedule: Every must be at least 1")
+	case r.Every < 1 || r.Every > MaxEvery:
+		return errors.New("schedule: Every must be between 1 and 1000")
 	case r.Unit < Days || r.Unit > Years:
 		return errors.New("schedule: unknown unit")
 	case r.DayMode < FixedDay || r.DayMode > LastBusinessDay:
@@ -134,15 +140,14 @@ func Occurrences(r Rule, from, to Date) []Date {
 	start := 0
 	if step := r.dayStep(); step > 0 && r.Anchor.Before(from) {
 		// Skip straight to the first occurrence near from.
-		gap := int(from.t().Sub(r.Anchor.t()).Hours()/24) / step
-		start = gap
+		start = (from.dayNumber() - r.Anchor.dayNumber()) / step
 	}
 	for k := start; r.Count == 0 || k < r.Count; k++ {
 		occ := r.nth(k)
 		if to.Before(occ) || (r.End != nil && r.End.Before(occ)) {
 			break
 		}
-		if !occ.Before(from) {
+		if !occ.Before(from) && !occ.Before(r.Anchor) {
 			out = append(out, occ)
 		}
 	}
@@ -174,28 +179,36 @@ func (r Rule) nth(k int) Date {
 	case LastDay:
 		return Date{y, m, last}
 	case LastBusinessDay:
-		day := Date{y, m, last}
-		for !r.isBusinessDay(day) {
-			day = day.addDays(-1)
-		}
-		return day
+		return r.lastBusinessDay(y, m, last)
 	}
 	return Date{y, m, min(r.Anchor.Day, last)}
 }
 
-func (r Rule) isBusinessDay(d Date) bool {
-	if wd := d.Weekday(); wd == time.Saturday || wd == time.Sunday {
-		return false
+// lastBusinessDay walks back from the month's last day, never past day 1.
+// If every weekday is a holiday it falls back to the last weekday.
+func (r Rule) lastBusinessDay(y int, m time.Month, last int) Date {
+	fallback := Date{}
+	for day := last; day >= 1; day-- {
+		d := Date{y, m, day}
+		if wd := d.Weekday(); wd == time.Saturday || wd == time.Sunday {
+			continue
+		}
+		if fallback == (Date{}) {
+			fallback = d
+		}
+		if r.IsHoliday == nil || !r.IsHoliday(d) {
+			return d
+		}
 	}
-	return r.IsHoliday == nil || !r.IsHoliday(d)
+	return fallback
 }
 
 // PerMonth returns the exact number of occurrences per month as the reduced
 // fraction num/den, for the Monthly-equivalent amount. End and Count are ignored.
 //
-// Convention: a year is 12 months of 52 weeks or 365 days. So weekly is 52/12
-// (13/3), every N weeks 52/(12N), every N days 365/(12N), monthly 1/1, every
-// N months 1/N, yearly 1/12, every N years 1/(12N). Returns 0/1 for an invalid Rule.
+// Convention: the exact Gregorian year, 146097/400 days (365.2425). So every N
+// days is 146097/(4800N), every N weeks 146097/(33600N) (weekly = 6957/1600
+// reduced), monthly 1/1, every N months 1/N, yearly 1/12, every N years 1/(12N). Returns 0/1 for an invalid Rule.
 func PerMonth(r Rule) (num, den int64) {
 	if Validate(r) != nil {
 		return 0, 1
@@ -203,9 +216,9 @@ func PerMonth(r Rule) (num, den int64) {
 	n := int64(r.Every)
 	switch r.Unit {
 	case Days:
-		num, den = 365, 12*n
+		num, den = 146097, 4800*n
 	case Weeks:
-		num, den = 52, 12*n
+		num, den = 146097, 33600*n
 	case Months:
 		num, den = 1, n
 	default:

@@ -40,6 +40,19 @@ func TestLastBusinessDaySkipsHolidaysFromCalendar(t *testing.T) {
 	assertDates(t, schedule.Occurrences(r, d(2026, 8, 1), d(2026, 8, 31)), d(2026, 8, 28))
 }
 
+func TestLastBusinessDayNeverLeavesTheMonth(t *testing.T) {
+	r := schedule.Rule{Every: 1, Unit: schedule.Months, Anchor: d(2026, 8, 1), DayMode: schedule.LastBusinessDay,
+		IsHoliday: func(schedule.Date) bool { return true }}
+	// Every day is a holiday: fall back to the last weekday, Mon 31 Aug.
+	assertDates(t, schedule.Occurrences(r, d(2026, 8, 1), d(2026, 8, 31)), d(2026, 8, 31))
+}
+
+func TestOccurrenceBeforeAnchorIsDropped(t *testing.T) {
+	// Oct 2026's last business day is Fri 30, before the anchor Sat 31.
+	r := schedule.Rule{Every: 1, Unit: schedule.Months, Anchor: d(2026, 10, 31), DayMode: schedule.LastBusinessDay}
+	assertDates(t, schedule.Occurrences(r, d(2026, 10, 1), d(2026, 11, 30)), d(2026, 11, 30))
+}
+
 func TestLastDayOfMonth(t *testing.T) {
 	r := schedule.Rule{Every: 1, Unit: schedule.Months, Anchor: d(2028, 1, 15), DayMode: schedule.LastDay}
 	assertDates(t, schedule.Occurrences(r, d(2028, 1, 1), d(2028, 3, 31)),
@@ -97,9 +110,9 @@ func TestPerMonth(t *testing.T) {
 		{"every 3 months", schedule.Rule{Every: 3, Unit: schedule.Months}, 1, 3},
 		{"yearly", schedule.Rule{Every: 1, Unit: schedule.Years}, 1, 12},
 		{"every 2 years", schedule.Rule{Every: 2, Unit: schedule.Years}, 1, 24},
-		{"weekly", schedule.Rule{Every: 1, Unit: schedule.Weeks}, 13, 3},
-		{"every 2 weeks", schedule.Rule{Every: 2, Unit: schedule.Weeks}, 13, 6},
-		{"daily", schedule.Rule{Every: 1, Unit: schedule.Days}, 365, 12},
+		{"weekly", schedule.Rule{Every: 1, Unit: schedule.Weeks}, 6957, 1600},        // = 146097/33600 reduced
+		{"every 2 weeks", schedule.Rule{Every: 2, Unit: schedule.Weeks}, 6957, 3200}, // = 146097/67200 reduced
+		{"daily", schedule.Rule{Every: 1, Unit: schedule.Days}, 48699, 1600},         // = 146097/4800 reduced
 	}
 	for _, c := range cases {
 		c.r.Anchor = d(2026, 1, 1)
@@ -112,6 +125,10 @@ func TestPerMonth(t *testing.T) {
 
 func TestValidateRejectsNonsense(t *testing.T) {
 	before := d(2025, 12, 31)
+	badEnd := d(2026, 13, 1)
+	if err := schedule.Validate(schedule.Rule{Every: 1000, Unit: schedule.Years, Anchor: d(2026, 1, 1)}); err != nil {
+		t.Fatalf("Every 1000 rejected: %v", err)
+	}
 	ok := schedule.Rule{Every: 1, Unit: schedule.Months, Anchor: d(2026, 1, 1)}
 	if err := schedule.Validate(ok); err != nil {
 		t.Fatalf("valid rule rejected: %v", err)
@@ -124,6 +141,9 @@ func TestValidateRejectsNonsense(t *testing.T) {
 		"negative count":     {Every: 1, Unit: schedule.Months, Anchor: d(2026, 1, 1), Count: -1},
 		"end before anchor":  {Every: 1, Unit: schedule.Months, Anchor: d(2026, 1, 1), End: &before},
 		"unknown day mode":   {Every: 1, Unit: schedule.Months, Anchor: d(2026, 1, 1), DayMode: 9},
+		"every above 1000":   {Every: 1001, Unit: schedule.Days, Anchor: d(2026, 1, 1)},
+		"unit above years":   {Every: 1, Unit: schedule.Years + 1, Anchor: d(2026, 1, 1)},
+		"invalid end date":   {Every: 1, Unit: schedule.Months, Anchor: d(2026, 1, 1), End: &badEnd},
 	}
 	for name, r := range bad {
 		if schedule.Validate(r) == nil {
