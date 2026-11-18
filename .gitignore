@@ -8,3 +8,4 @@ build/
 .idea/
 *.xcuserstate
 /data/
+/dev/plaid-spike/out/
