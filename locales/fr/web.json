@@ -1,0 +1,10 @@
+{
+  "app.name": "Budgestify",
+  "app.tagline": "Le budget de ton foyer, auto-hébergé.",
+  "health.title": "État du serveur",
+  "health.checking": "Vérification…",
+  "health.ok": "En ligne",
+  "health.error": "Injoignable",
+  "health.version": "Version {version}",
+  "language.label": "Langue"
+}
