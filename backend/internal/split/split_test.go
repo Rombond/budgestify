@@ -27,6 +27,29 @@ var workedExample = []split.SharedExpense{
 	{Payer: david, Total: 80, Shares: map[split.MemberID]int64{bob: 40, charlie: 40}},
 }
 
+func mustSettle(t *testing.T, balances map[split.MemberID]int64) []split.Settlement {
+	t.Helper()
+	s, err := split.Settle(balances)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestSettleRejectsUnbalanced(t *testing.T) {
+	cases := map[string]map[split.MemberID]int64{
+		"off by one": {alice: 50, bob: -49},
+		"wraps to 0": {alice: math.MaxInt64, bob: math.MaxInt64, charlie: 2},
+	}
+	for name, b := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := split.Settle(b); !errors.Is(err, split.ErrUnbalanced) && !errors.Is(err, split.ErrOverflow) {
+				t.Fatalf("got %v, want ErrUnbalanced or ErrOverflow", err)
+			}
+		})
+	}
+}
+
 func TestBalancesWorkedExample(t *testing.T) {
 	got, err := split.Balances(workedExample)
 	if err != nil {
@@ -39,7 +62,7 @@ func TestBalancesWorkedExample(t *testing.T) {
 }
 
 func TestSettleWorkedExample(t *testing.T) {
-	got := split.Settle(map[split.MemberID]int64{alice: 50, bob: -40, charlie: -40, david: 30})
+	got := mustSettle(t, map[split.MemberID]int64{alice: 50, bob: -40, charlie: -40, david: 30})
 	want := []split.Settlement{
 		{From: bob, To: alice, Amount: 40},
 		{From: charlie, To: alice, Amount: 10},
@@ -51,7 +74,7 @@ func TestSettleWorkedExample(t *testing.T) {
 }
 
 func TestSettleAlreadySettled(t *testing.T) {
-	if got := split.Settle(map[split.MemberID]int64{alice: 0, bob: 0}); len(got) != 0 {
+	if got := mustSettle(t, map[split.MemberID]int64{alice: 0, bob: 0}); len(got) != 0 {
 		t.Fatalf("got %v, want no Settlements", got)
 	}
 }
@@ -63,7 +86,7 @@ func TestSettleTwoMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := split.Settle(balances)
+	got := mustSettle(t, balances)
 	want := []split.Settlement{{From: bob, To: alice, Amount: 501}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
@@ -92,7 +115,7 @@ func TestSettleClearsRandomBalances(t *testing.T) {
 				nonZero++
 			}
 		}
-		got := split.Settle(balances)
+		got := mustSettle(t, balances)
 		if nonZero > 0 && len(got) > nonZero-1 {
 			t.Fatalf("%v: %d Settlements, want <= %d", balances, len(got), nonZero-1)
 		}

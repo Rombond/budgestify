@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 )
 
@@ -21,6 +22,9 @@ var ErrInvalidSharedExpense = errors.New("split: invalid shared expense")
 
 // ErrOverflow is returned when an amount would overflow int64.
 var ErrOverflow = errors.New("split: int64 overflow")
+
+// ErrUnbalanced is returned by Settle when the balances do not sum to 0.
+var ErrUnbalanced = errors.New("split: balances do not sum to 0")
 
 // MemberID identifies a Member. Opaque to this package except for ordering,
 // which is used to break ties deterministically.
@@ -84,7 +88,17 @@ type Settlement struct {
 // (From, To), so the list does not depend on matching order. In the worked
 // example (Alice +50, Bob -40, Charlie -40, David +30) this gives
 // Bob->Alice 40, Charlie->Alice 10, Charlie->David 30.
-func Settle(balances map[MemberID]int64) []Settlement {
+func Settle(balances map[MemberID]int64) ([]Settlement, error) {
+	var sum int64
+	for _, b := range balances {
+		var ok bool
+		if sum, ok = add(sum, b); !ok || b == math.MinInt64 {
+			return nil, ErrOverflow
+		}
+	}
+	if sum != 0 {
+		return nil, fmt.Errorf("balances sum to %d: %w", sum, ErrUnbalanced)
+	}
 	var debtors, creditors []party
 	for m, b := range balances {
 		switch {
@@ -114,7 +128,7 @@ func Settle(balances map[MemberID]int64) []Settlement {
 		}
 		return cmp.Compare(a.To, b.To)
 	})
-	return out
+	return out, nil
 }
 
 // add returns a+b and false if it overflows int64.
