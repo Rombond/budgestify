@@ -20,6 +20,9 @@ var ErrSharesMismatch = errors.New("split: shares do not sum to total")
 // ErrInvalidSharedExpense is returned for an empty Payer, a negative Total or a negative share.
 var ErrInvalidSharedExpense = errors.New("split: invalid shared expense")
 
+// ErrInvalidSettlement is returned for a paid Settlement with an empty Member or a negative Amount.
+var ErrInvalidSettlement = errors.New("split: invalid settlement")
+
 // ErrOverflow is returned when an amount would overflow int64.
 var ErrOverflow = errors.New("split: int64 overflow")
 
@@ -38,9 +41,11 @@ type SharedExpense struct {
 	Shares map[MemberID]int64
 }
 
-// Balances returns each Member balance: positive means the Member is owed
+// Balances returns each Member balance from the Shared expenses, reduced by
+// the Settlements already paid (From's balance rises, To's falls by Amount).
+// Positive means the Member is owed
 // money, negative means they owe. The balances always sum to 0.
-func Balances(expenses []SharedExpense) (map[MemberID]int64, error) {
+func Balances(expenses []SharedExpense, paid []Settlement) (map[MemberID]int64, error) {
 	balances := make(map[MemberID]int64)
 	for i, e := range expenses {
 		if e.Payer == "" || e.Total < 0 {
@@ -66,6 +71,17 @@ func Balances(expenses []SharedExpense) (map[MemberID]int64, error) {
 			if err := credit(balances, m, -share); err != nil {
 				return nil, fmt.Errorf("shared expense %d: %w", i, err)
 			}
+		}
+	}
+	for i, s := range paid {
+		if s.From == "" || s.To == "" || s.Amount < 0 {
+			return nil, fmt.Errorf("paid settlement %d: %w", i, ErrInvalidSettlement)
+		}
+		if err := credit(balances, s.From, s.Amount); err != nil {
+			return nil, fmt.Errorf("paid settlement %d: %w", i, err)
+		}
+		if err := credit(balances, s.To, -s.Amount); err != nil {
+			return nil, fmt.Errorf("paid settlement %d: %w", i, err)
 		}
 	}
 	return balances, nil

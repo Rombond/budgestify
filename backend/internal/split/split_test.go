@@ -51,7 +51,7 @@ func TestSettleRejectsUnbalanced(t *testing.T) {
 }
 
 func TestBalancesWorkedExample(t *testing.T) {
-	got, err := split.Balances(workedExample)
+	got, err := split.Balances(workedExample, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestSettleAlreadySettled(t *testing.T) {
 func TestSettleTwoMembers(t *testing.T) {
 	balances, err := split.Balances([]split.SharedExpense{
 		{Payer: alice, Total: 1001, Shares: map[split.MemberID]int64{alice: 500, bob: 501}},
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,6 +90,19 @@ func TestSettleTwoMembers(t *testing.T) {
 	want := []split.Settlement{{From: bob, To: alice, Amount: 501}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestBalancesCountsPaidSettlements(t *testing.T) {
+	balances, err := split.Balances(
+		[]split.SharedExpense{{Payer: alice, Total: 1001, Shares: map[split.MemberID]int64{alice: 500, bob: 501}}},
+		[]split.Settlement{{From: bob, To: alice, Amount: 501}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustSettle(t, balances); len(got) != 0 {
+		t.Fatalf("got %v, want no Settlements", got)
 	}
 }
 
@@ -143,7 +156,7 @@ func TestBalancesRejectsInvalidSharedExpense(t *testing.T) {
 	}
 	for name, e := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := split.Balances([]split.SharedExpense{e})
+			_, err := split.Balances([]split.SharedExpense{e}, nil)
 			if !errors.Is(err, split.ErrInvalidSharedExpense) {
 				t.Fatalf("got %v, want ErrInvalidSharedExpense", err)
 			}
@@ -162,7 +175,7 @@ func TestBalancesRejectsOverflow(t *testing.T) {
 	}
 	for name, es := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := split.Balances(es)
+			_, err := split.Balances(es, nil)
 			if !errors.Is(err, split.ErrOverflow) {
 				t.Fatalf("got %v, want ErrOverflow", err)
 			}
@@ -173,7 +186,7 @@ func TestBalancesRejectsOverflow(t *testing.T) {
 func TestBalancesRejectsSharesNotSummingToTotal(t *testing.T) {
 	_, err := split.Balances([]split.SharedExpense{
 		{Payer: alice, Total: 100, Shares: map[split.MemberID]int64{alice: 50, bob: 49}},
-	})
+	}, nil)
 	if !errors.Is(err, split.ErrSharesMismatch) {
 		t.Fatalf("got %v, want ErrSharesMismatch", err)
 	}
