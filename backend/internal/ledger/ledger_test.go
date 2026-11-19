@@ -21,6 +21,7 @@ var yes, no = func() (*bool, *bool) { t, f := true, false; return &t, &f }()
 
 type fixture struct {
 	t   *testing.T
+	st  *store.Store
 	l   *ledger.Service
 	now time.Time
 }
@@ -33,7 +34,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	f := &fixture{t: t, now: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)}
+	f := &fixture{t: t, st: st, now: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)}
 	for _, login := range []string{"ann", "bob", "cid"} {
 		_, err := st.CreateUser(ctx, store.NewUser{User: store.User{ID: login, Login: login, DisplayName: login,
 			Locale: "en", CreatedAt: 1, UpdatedAt: 1}, SkipInvitation: true,

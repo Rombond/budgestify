@@ -261,6 +261,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/households/{householdId}/fx-rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Today's rate into the Reference currency of each currency the Household uses (Members)
+         * @description One entry per currency of the Household's joint Accounts (and per forced rate) other than its Reference
+         *     currency. The rate is the forced one when set, else the automatic one on today's date or the closest
+         *     earlier business day, else a cross rate through CAD or EUR; `rate` is absent when none exists (lines in
+         *     that currency are then `unconverted` in the budget reports).
+         */
+        get: operations["listHouseholdFxRates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/fx-rates/{currency}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+                currency: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Force the rate of a currency into the Reference currency (admins; 403 for other Members)
+         * @description The forced rate overrides the automatic ones for every date, in both directions. 400 for the Reference
+         *     currency itself, an unknown currency or a rate that is not a positive decimal.
+         */
+        put: operations["putForcedFxRate"];
+        post?: never;
+        /** Remove the forced rate of a currency, back to the automatic ones (admins; 404 when none) */
+        delete: operations["deleteForcedFxRate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/households/{householdId}/members": {
         parameters: {
             query?: never;
@@ -935,8 +985,8 @@ export interface paths {
          * @description Without `householdId`, the User's personal tree. Any Member reads a Household's Caps (404 for a Household
          *     the User is not a Member of). Spending follows the Spending rule; a Household counts its Shared lines, a
          *     personal tree the User's own lines. Only spending in the tree's currency (the Household's Reference
-         *     currency, or the personal Caps' one) rolls into the Caps; spending in another currency is listed in
-         *     `unconverted` and counts nowhere (conversion comes later).
+         *     currency, or the personal Caps' one) rolls into the Caps; spending in another currency is converted into it at the rate of each line's date (ADR 0012); only
+         *     spending with no rate available is listed in `unconverted` and counts nowhere.
          */
         get: operations["getCapStatus"];
         put?: never;
@@ -1003,7 +1053,10 @@ export interface paths {
          * @description Planned incomes (Recurring charges with a positive amount) − Monthly-equivalent charges − real spending
          *     outside charges (the month's Spending without the Transactions that settle a Due item). The Cash view
          *     counts the Due items that fall in the month instead. Active charges only (not archived). A Household uses
-         *     its Shared charges and lines; without `householdId`, the User's own. No conversion: one entry per currency.
+         *     its Shared charges and lines; without `householdId`, the User's own. A Household converts amounts in another
+         *     currency into its Reference currency (ADR 0012): lines at the rate of their date, charges at the rate of the
+         *     month's last day (today's for a later month); an amount with no rate keeps its own currency's entry. A
+         *     personal tree converts nothing: one entry per currency.
          */
         get: operations["getLeftToLive"];
         put?: never;
@@ -1028,8 +1081,10 @@ export interface paths {
          *     side is grouped as "other". Income above spending flows to `savings`, spending above income is drawn
          *     from `deficit`. Same scope and Spending rule as Left to live (Transfers excluded, expense categories
          *     netted per category); uncategorised inflows count as income. A Household uses its Shared lines and its
-         *     Reference currency; without `householdId`, the User's own lines in the currency most of them use. No
-         *     conversion: lines in another currency are listed in `unconverted` and counted nowhere.
+         *     Reference currency; without `householdId`, the User's own lines in the currency most of them use. A
+         *     Household converts lines in another currency into its Reference currency at the rate of each line's date
+         *     (ADR 0012); lines with no rate available, and every line in another currency of a personal tree, are
+         *     listed in `unconverted` and counted nowhere.
          */
         get: operations["getCashflow"];
         put?: never;
@@ -2155,6 +2210,29 @@ export interface components {
             transaction: components["schemas"]["Transaction"];
             score: number;
         };
+        /** @description What converts a currency into a Household's Reference currency today (ADR 0012). */
+        FxRate: {
+            currency: string;
+            /** @description The Household's Reference currency. */
+            reference: string;
+            /**
+             * @description Units of `reference` per one unit of `currency`, a plain decimal. Automatic rates are shown to 10
+             *     decimals; a forced rate is exact. Absent when no rate is available.
+             */
+            rate?: string;
+            /** @description Date of the automatic rate behind it (the oldest one of a cross rate); absent when forced. */
+            date?: string;
+            /**
+             * @description Absent when no rate is available.
+             * @enum {string}
+             */
+            source?: "manual" | "boc" | "ecb" | "cross";
+            forced: boolean;
+        };
+        ForcedFxRateInput: {
+            /** @description Units of the Reference currency per one unit of the currency, a positive decimal such as 1.4181. */
+            rate: string;
+        };
         CapInput: {
             amount: components["schemas"]["Money"];
         };
@@ -2193,7 +2271,7 @@ export interface components {
             caps: components["schemas"]["Cap"][];
             statuses: components["schemas"]["CapStatus"][];
             alerts: components["schemas"]["CoherenceAlert"][];
-            /** @description Spending in another currency than the tree's, not counted in any Cap. */
+            /** @description Spending in another currency than the tree's with no rate to convert it, not counted in any Cap. */
             unconverted: components["schemas"]["CategorySpending"][];
         };
         /** @description One currency's month. The first four use Monthly-equivalent amounts; the cash ones the Due items in the month. */
@@ -2237,7 +2315,7 @@ export interface components {
             /** @description Ordered by column (sources, deficit, budget, expenses, savings), biggest first. */
             nodes: components["schemas"]["CashflowNode"][];
             links: components["schemas"]["CashflowLink"][];
-            /** @description Income and spending in another currency, counted nowhere. */
+            /** @description Income and spending in another currency with no rate to convert it, counted nowhere. */
             unconverted: components["schemas"]["CashflowSkipped"][];
         };
         LeftToLive: {
@@ -2752,6 +2830,79 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Household"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listHouseholdFxRates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rates, by currency. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FxRate"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    putForcedFxRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+                currency: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForcedFxRateInput"];
+            };
+        };
+        responses: {
+            /** @description The currency's rate, now forced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FxRate"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteForcedFxRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+                currency: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

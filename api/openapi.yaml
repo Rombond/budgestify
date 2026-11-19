@@ -327,6 +327,70 @@ paths:
                 $ref: '#/components/schemas/Household'
         default:
           $ref: '#/components/responses/Error'
+  /households/{householdId}/fx-rates:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+    get:
+      operationId: listHouseholdFxRates
+      summary: Today's rate into the Reference currency of each currency the Household uses (Members)
+      description: |
+        One entry per currency of the Household's joint Accounts (and per forced rate) other than its Reference
+        currency. The rate is the forced one when set, else the automatic one on today's date or the closest
+        earlier business day, else a cross rate through CAD or EUR; `rate` is absent when none exists (lines in
+        that currency are then `unconverted` in the budget reports).
+      tags: [ledger]
+      responses:
+        '200':
+          description: The rates, by currency.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FxRate'
+        default:
+          $ref: '#/components/responses/Error'
+  /households/{householdId}/fx-rates/{currency}:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+      - name: currency
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 3
+          maxLength: 3
+    put:
+      operationId: putForcedFxRate
+      summary: Force the rate of a currency into the Reference currency (admins; 403 for other Members)
+      description: |
+        The forced rate overrides the automatic ones for every date, in both directions. 400 for the Reference
+        currency itself, an unknown currency or a rate that is not a positive decimal.
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForcedFxRateInput'
+      responses:
+        '200':
+          description: The currency's rate, now forced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FxRate'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteForcedFxRate
+      summary: Remove the forced rate of a currency, back to the automatic ones (admins; 404 when none)
+      tags: [ledger]
+      responses:
+        '204':
+          description: Removed.
+        default:
+          $ref: '#/components/responses/Error'
   /households/{householdId}/members:
     parameters:
       - $ref: '#/components/parameters/HouseholdId'
@@ -1249,8 +1313,8 @@ paths:
         Without `householdId`, the User's personal tree. Any Member reads a Household's Caps (404 for a Household
         the User is not a Member of). Spending follows the Spending rule; a Household counts its Shared lines, a
         personal tree the User's own lines. Only spending in the tree's currency (the Household's Reference
-        currency, or the personal Caps' one) rolls into the Caps; spending in another currency is listed in
-        `unconverted` and counts nowhere (conversion comes later).
+        currency, or the personal Caps' one) rolls into the Caps; spending in another currency is converted into it at the rate of each line's date (ADR 0012); only
+        spending with no rate available is listed in `unconverted` and counts nowhere.
       tags: [budget]
       parameters:
         - $ref: '#/components/parameters/BudgetHouseholdId'
@@ -1325,7 +1389,10 @@ paths:
         Planned incomes (Recurring charges with a positive amount) − Monthly-equivalent charges − real spending
         outside charges (the month's Spending without the Transactions that settle a Due item). The Cash view
         counts the Due items that fall in the month instead. Active charges only (not archived). A Household uses
-        its Shared charges and lines; without `householdId`, the User's own. No conversion: one entry per currency.
+        its Shared charges and lines; without `householdId`, the User's own. A Household converts amounts in another
+        currency into its Reference currency (ADR 0012): lines at the rate of their date, charges at the rate of the
+        month's last day (today's for a later month); an amount with no rate keeps its own currency's entry. A
+        personal tree converts nothing: one entry per currency.
       tags: [budget]
       parameters:
         - $ref: '#/components/parameters/BudgetHouseholdId'
@@ -1349,8 +1416,10 @@ paths:
         side is grouped as "other". Income above spending flows to `savings`, spending above income is drawn
         from `deficit`. Same scope and Spending rule as Left to live (Transfers excluded, expense categories
         netted per category); uncategorised inflows count as income. A Household uses its Shared lines and its
-        Reference currency; without `householdId`, the User's own lines in the currency most of them use. No
-        conversion: lines in another currency are listed in `unconverted` and counted nowhere.
+        Reference currency; without `householdId`, the User's own lines in the currency most of them use. A
+        Household converts lines in another currency into its Reference currency at the rate of each line's date
+        (ADR 0012); lines with no rate available, and every line in another currency of a personal tree, are
+        listed in `unconverted` and counted nowhere.
       tags: [budget]
       parameters:
         - $ref: '#/components/parameters/BudgetHouseholdId'
@@ -3214,6 +3283,41 @@ components:
           type: integer
           minimum: 1
           maximum: 100
+    FxRate:
+      type: object
+      additionalProperties: false
+      required: [currency, reference, forced]
+      description: What converts a currency into a Household's Reference currency today (ADR 0012).
+      properties:
+        currency:
+          type: string
+        reference:
+          type: string
+          description: The Household's Reference currency.
+        rate:
+          type: string
+          description: |
+            Units of `reference` per one unit of `currency`, a plain decimal. Automatic rates are shown to 10
+            decimals; a forced rate is exact. Absent when no rate is available.
+        date:
+          type: string
+          description: Date of the automatic rate behind it (the oldest one of a cross rate); absent when forced.
+        source:
+          type: string
+          enum: [manual, boc, ecb, cross]
+          description: Absent when no rate is available.
+        forced:
+          type: boolean
+    ForcedFxRateInput:
+      type: object
+      additionalProperties: false
+      required: [rate]
+      properties:
+        rate:
+          type: string
+          maxLength: 30
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Units of the Reference currency per one unit of the currency, a positive decimal such as 1.4181.
     CapInput:
       type: object
       additionalProperties: false
@@ -3303,7 +3407,7 @@ components:
             $ref: '#/components/schemas/CoherenceAlert'
         unconverted:
           type: array
-          description: Spending in another currency than the tree's, not counted in any Cap.
+          description: Spending in another currency than the tree's with no rate to convert it, not counted in any Cap.
           items:
             $ref: '#/components/schemas/CategorySpending'
     ForecastTotals:
@@ -3393,7 +3497,7 @@ components:
             $ref: '#/components/schemas/CashflowLink'
         unconverted:
           type: array
-          description: Income and spending in another currency, counted nowhere.
+          description: Income and spending in another currency with no rate to convert it, counted nowhere.
           items:
             $ref: '#/components/schemas/CashflowSkipped'
     LeftToLive:

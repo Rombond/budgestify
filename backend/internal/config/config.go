@@ -48,6 +48,10 @@ type Config struct {
 	// FakeConnector, from BUDGESTIFY_CONNECTOR=fake (the only accepted value), swaps Plaid for an in-memory
 	// development connector with invented banks. Never set it on a real server.
 	FakeConnector bool
+	// FXFetch, from BUDGESTIFY_FX_FETCH (on | off, default on), turns the daily fetch of exchange rates from
+	// the Bank of Canada and the ECB on or off (ADR 0012). Off, only the rates already stored and the Households'
+	// forced rates are used.
+	FXFetch bool
 }
 
 // Secret is the key sources: at most one of KeyFile (BUDGESTIFY_SECRET_KEY_FILE), Key (BUDGESTIFY_SECRET_KEY,
@@ -137,6 +141,13 @@ func Load() (Config, error) {
 	}
 	if c.FakeConnector && c.Plaid.Enabled() {
 		return Config{}, errors.New("BUDGESTIFY_CONNECTOR=fake cannot be used with PLAID_CLIENT_ID and PLAID_SECRET set: it would break the real bank connections")
+	}
+	switch strings.ToLower(getenv("BUDGESTIFY_FX_FETCH", "on")) {
+	case "on", "true", "1":
+		c.FXFetch = true
+	case "off", "false", "0":
+	default:
+		return Config{}, errors.New("BUDGESTIFY_FX_FETCH must be on or off")
 	}
 	if c.Plaid.Env != "sandbox" && c.Plaid.Env != "production" {
 		return Config{}, errors.New("PLAID_ENV must be sandbox or production")

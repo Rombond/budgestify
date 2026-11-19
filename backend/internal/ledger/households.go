@@ -153,6 +153,10 @@ func (s *Service) UpdateHousehold(ctx context.Context, actor, id string, in Hous
 			if len(cs) > 0 {
 				return ErrCapsExist
 			}
+			// forced rates convert into the old Reference currency: they mean nothing for the new one
+			if err := sc.l.DeleteHouseholdFXRates(ctx, id); err != nil {
+				return err
+			}
 		}
 		row.Name, row.ReferenceCurrency, row.UpdatedAt = strings.TrimSpace(in.Name), in.ReferenceCurrency, s.now().Unix()
 		return sc.l.UpdateHousehold(ctx, row)

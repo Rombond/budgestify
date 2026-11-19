@@ -129,3 +129,17 @@ func TestPlaidConnectHost(t *testing.T) {
 		t.Fatal("none expected")
 	}
 }
+
+func TestFXFetchDefaultsOnAndAcceptsOnOrOff(t *testing.T) {
+	t.Setenv("BUDGESTIFY_ENV_FILE", filepath.Join(t.TempDir(), "none"))
+	for value, want := range map[string]bool{"": true, "on": true, "OFF": false, "false": false} {
+		t.Setenv("BUDGESTIFY_FX_FETCH", value)
+		if c, err := Load(); err != nil || c.FXFetch != want {
+			t.Errorf("BUDGESTIFY_FX_FETCH=%q: %v, %v; want %v", value, c.FXFetch, err, want)
+		}
+	}
+	t.Setenv("BUDGESTIFY_FX_FETCH", "maybe")
+	if _, err := Load(); err == nil {
+		t.Error("BUDGESTIFY_FX_FETCH=maybe accepted")
+	}
+}

@@ -90,11 +90,12 @@ type scope struct {
 	l     store.Ledger
 	actor string
 	roles map[string]Role
+	today string // "YYYY-MM-DD": rates of a later date are those of today
 }
 
 func (s *Service) scopeOf(ctx context.Context, l store.Ledger, actor string) (scope, error) {
 	ms, err := l.Memberships(ctx, actor)
-	sc := scope{l: l, actor: actor, roles: map[string]Role{}}
+	sc := scope{l: l, actor: actor, roles: map[string]Role{}, today: isoDay(s.now())}
 	for _, m := range ms {
 		sc.roles[m.HouseholdID] = Role(m.Role)
 	}

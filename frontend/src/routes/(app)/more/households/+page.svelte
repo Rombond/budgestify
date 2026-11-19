@@ -3,6 +3,7 @@
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import FxRates from '#lib/components/app/fx-rates.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -273,6 +274,13 @@
 				</Card.Root>
 			{/if}
 		</section>
+
+		<FxRates
+			householdId={household.id}
+			householdName={household.name}
+			referenceCurrency={household.referenceCurrency}
+			{isAdmin}
+		/>
 	{/if}
 
 	<Card.Root class="rounded-2xl border-none shadow-sm">

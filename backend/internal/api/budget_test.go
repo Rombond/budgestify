@@ -227,3 +227,42 @@ func TestScenarioWhatIfOverHTTP(t *testing.T) {
 	e.expect(e.do(ann, "POST", url, map[string]any{"month": "2026-13"}), 400, "bad_request")
 	e.expect(e.do(bob, "POST", url, map[string]any{"month": month(1)}), 404, "not_found")
 }
+
+// TestForcedFxRateOverHTTP: a Household's rates into its Reference currency, set and cleared by its admin.
+func TestForcedFxRateOverHTTP(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	v1 := "/api/v1"
+	r := e.do(ann, "POST", v1+"/households", map[string]any{"name": "Trip", "referenceCurrency": "CAD"})
+	hh := r.body["id"].(string)
+	e.expect(e.do(ann, "POST", v1+"/accounts", map[string]any{"householdId": hh, "name": "Card", "type": "checking",
+		"currency": "USD", "openingBalance": map[string]any{"minor": "0", "currency": "USD"}}), 201, "")
+
+	r = e.do(ann, "GET", v1+"/households/"+hh+"/fx-rates", nil)
+	e.expect(r, 200, "")
+	if len(r.list) != 1 || r.list[0].(map[string]any)["currency"] != "USD" || r.list[0].(map[string]any)["rate"] != nil {
+		t.Fatalf("rates = %v", r.list) // no automatic rate was fetched: none available
+	}
+	e.expect(e.do(bob, "GET", v1+"/households/"+hh+"/fx-rates", nil), 404, "not_found")
+	e.expect(e.do(ann, "PUT", v1+"/households/"+hh+"/fx-rates/USD", map[string]any{"rate": "0"}), 400, "bad_request")
+	e.expect(e.do(ann, "PUT", v1+"/households/"+hh+"/fx-rates/CAD", map[string]any{"rate": "1.2"}), 400, "bad_request")
+	r = e.do(ann, "PUT", v1+"/households/"+hh+"/fx-rates/USD", map[string]any{"rate": "1.3750"})
+	e.expect(r, 200, "")
+	if r.body["rate"] != "1.3750" || r.body["forced"] != true || r.body["source"] != "manual" || r.body["reference"] != "CAD" {
+		t.Fatalf("forced = %v", r.body)
+	}
+	e.expect(e.do(ann, "DELETE", v1+"/households/"+hh+"/fx-rates/USD", nil), 204, "")
+	e.expect(e.do(ann, "DELETE", v1+"/households/"+hh+"/fx-rates/USD", nil), 404, "not_found")
+}
+
+func TestFxRatesAreForcedByAdminsOnlyOverHTTP(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	v1 := "/api/v1"
+	hh := e.do(ann, "POST", v1+"/households", map[string]any{"name": "Trip", "referenceCurrency": "CAD"}).body["id"].(string)
+	e.expect(e.do(ann, "POST", v1+"/households/"+hh+"/invitations", map[string]any{"login": "bob"}), 202, "")
+	inv := e.do(bob, "GET", v1+"/me/household-invitations", nil).list[0].(map[string]any)["id"].(string)
+	e.expect(e.do(bob, "POST", v1+"/me/household-invitations/"+inv+"/accept", nil), 200, "")
+	e.expect(e.do(bob, "GET", v1+"/households/"+hh+"/fx-rates", nil), 200, "")
+	e.expect(e.do(bob, "PUT", v1+"/households/"+hh+"/fx-rates/USD", map[string]any{"rate": "1.3"}), 403, "forbidden")
+	e.expect(e.do(ann, "PUT", v1+"/households/"+hh+"/fx-rates/USD", map[string]any{"rate": "1.3"}), 200, "")
+	e.expect(e.do(bob, "DELETE", v1+"/households/"+hh+"/fx-rates/USD", nil), 403, "forbidden")
+}

@@ -128,7 +128,7 @@ func (s *Service) Import(ctx context.Context, b ImportBatch) (ImportResult, erro
 		if len(bad) > 0 {
 			return &TargetsError{AccountIDs: bad}
 		}
-		sc := scope{l: l, actor: ConnectorActor, roles: map[string]Role{}}
+		sc := scope{l: l, actor: ConnectorActor, roles: map[string]Role{}, today: isoDay(s.now())}
 		now := s.now().Unix()
 		imp := &importer{book: newRuleBook(l), owner: owner, categorised: map[string]bool{}}
 		for _, in := range ordered(b.Lines) {

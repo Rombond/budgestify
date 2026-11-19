@@ -28,6 +28,8 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/config"
 	"github.com/Rombond/budgestify/backend/internal/connections"
 	"github.com/Rombond/budgestify/backend/internal/connector/plaid"
+	"github.com/Rombond/budgestify/backend/internal/fx"
+	"github.com/Rombond/budgestify/backend/internal/fx/fxhttp"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/notify"
 	"github.com/Rombond/budgestify/backend/internal/secretbox"
@@ -147,6 +149,13 @@ func serve() error {
 	defer loops.Wait()
 	defer cancelLoops()
 	loops.Go(func() { alertLoop(loopCtx, notifySvc) })
+	if cfg.FXFetch {
+		client := fxhttp.NewClient()
+		fxSvc := fx.New(st, fx.Options{Sources: []fx.Source{fxhttp.BoC{Client: client}, fxhttp.ECB{Client: client}}})
+		loops.Go(func() { fxLoop(loopCtx, fxSvc) })
+	} else {
+		slog.Info("exchange rate fetch off: BUDGESTIFY_FX_FETCH=off")
+	}
 	conns, err := bankConnections(cfg, led, st, box)
 	if err != nil {
 		return err
@@ -209,6 +218,31 @@ func alertLoop(ctx context.Context, n *notify.Service) {
 		case <-t.C:
 		}
 		sweep(ctx, n)
+	}
+}
+
+// fxLoop fetches the exchange rates half a minute after start, then every fx.RefreshInterval; a failure is
+// logged and retried at the next tick, a panic is never fatal to the server.
+func fxLoop(ctx context.Context, f *fx.Service) {
+	wait := 30 * time.Second
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = fx.RefreshInterval
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					slog.Error("fx refresh panicked", "panic", r)
+				}
+			}()
+			if err := f.Refresh(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("fetch exchange rates", "err", err)
+				wait = fx.RetryInterval
+			}
+		}()
 	}
 }
 

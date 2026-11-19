@@ -97,7 +97,8 @@ func (s *Service) readTx(ctx context.Context, actor string, fn func(scope) error
 	})
 }
 
-// monthLines is the tree's Transactions of the month, with their category's kind.
+// monthLines is the tree's Transactions of the month, with their category's kind. A Household's lines in
+// another currency are converted into its Reference currency where a rate exists (see converter).
 func monthLines(ctx context.Context, sc scope, t tree, m Month) ([]store.SpendingRow, error) {
 	from, to := m.bounds()
 	f := store.TransactionFilter{OwnerUserID: sc.actor, From: from, To: to}
@@ -114,7 +115,7 @@ func monthLines(ctx context.Context, sc scope, t tree, m Month) ([]store.Spendin
 			kept = append(kept, r)
 		}
 	}
-	return kept, nil
+	return kept, sc.converter(ctx, t).convertRows(kept)
 }
 
 // monthSpending is the tree's Spending of the month per category and currency (netByCategory), leaving out
@@ -416,6 +417,9 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, planIn
 		return p, info, err
 	}
 	charges := map[string]store.RecurringChargeRow{}
+	// a charge in another currency is planned at the rate of the month's last day (today's for a later month)
+	_, rateDay := m.bounds()
+	conv := sc.converter(ctx, t)
 	for _, c := range rows {
 		if !t.ownsLine(c.OwnerUserID, c.HouseholdID) {
 			continue
@@ -427,6 +431,9 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, planIn
 		info.cats[c.ID] = c.CategoryID
 		info.charges[c.ID] = c
 		amt, _ := money.New(c.AmountMinor, c.Currency)
+		if amt, _, err = conv.convert(amt, rateDay); err != nil {
+			return p, info, err
+		}
 		kind := forecast.Income
 		if c.AmountMinor < 0 {
 			kind = forecast.Charge

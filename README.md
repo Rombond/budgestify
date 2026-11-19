@@ -71,6 +71,7 @@ A Docker image and a compose file will be published with the first alpha.
 | `BUDGESTIFY_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_REDIRECT_URL` | – | Enable OpenID Connect sign-in |
 | `BUDGESTIFY_OIDC_AUTO_CREATE` | `false` | Create a user on first OIDC sign-in |
 | `BUDGESTIFY_NTFY_HOSTS` | – | Comma-separated origins (`https://ntfy.example.com`, `http://ntfy.lan:8080`) of ntfy servers users may add, besides `https://ntfy.sh` |
+| `BUDGESTIFY_FX_FETCH` | `on` | `off` stops the background fetch of exchange rates (Bank of Canada, ECB); stored and forced rates still apply |
 | `BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS` | – | Comma-separated exact origins (host and port) allowed to resolve to private addresses (a ntfy server or push relay on the LAN). Never opens a whole host |
 | `BUDGESTIFY_PUSH_RELAY_URL`, `_KEY` | – | Self-hosted push relay for the native apps (both or neither); plain `http` only for an origin listed above. See ADR 0009 for the relay app it needs |
 
