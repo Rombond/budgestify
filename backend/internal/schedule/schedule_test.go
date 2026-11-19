@@ -105,6 +105,31 @@ func TestCountCutsSeriesEvenWhenRangeStartsLater(t *testing.T) {
 	assertDates(t, occ(t, r, d(2026, 1, 10), d(2026, 12, 31)), d(2026, 1, 15))
 }
 
+func TestFarPastStartSkipsStraightToTheWindow(t *testing.T) {
+	monthly := schedule.Rule{Every: 1, Unit: schedule.Months, Anchor: d(1900, 1, 31)}
+	assertDates(t, occ(t, monthly, d(2199, 2, 1), d(2199, 3, 31)), d(2199, 2, 28), d(2199, 3, 31))
+	yearly := schedule.Rule{Every: 3, Unit: schedule.Years, Anchor: d(1900, 2, 28), DayMode: schedule.LastDay}
+	assertDates(t, occ(t, yearly, d(2196, 1, 1), d(2200, 12, 31)), d(2197, 2, 28), d(2200, 2, 28))
+	every5 := schedule.Rule{Every: 5, Unit: schedule.Months, Anchor: d(1900, 3, 15), Count: 3}
+	assertDates(t, occ(t, every5, d(1900, 8, 1), d(2100, 1, 1)), d(1900, 8, 15), d(1901, 1, 15))
+}
+
+func TestValidateBoundsDatesTo1900Through2200(t *testing.T) {
+	end := d(2201, 1, 1)
+	for name, r := range map[string]schedule.Rule{
+		"anchor": {Every: 1, Unit: schedule.Days, Anchor: d(1899, 12, 31)},
+		"end":    {Every: 1, Unit: schedule.Days, Anchor: d(2000, 1, 1), End: &end},
+	} {
+		if schedule.Validate(r) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	last := d(2200, 12, 31)
+	if err := schedule.Validate(schedule.Rule{Every: 1, Unit: schedule.Days, Anchor: d(1900, 1, 1), End: &last}); err != nil {
+		t.Errorf("bounds rejected: %v", err)
+	}
+}
+
 func TestRangeBeforeAnchorIsEmpty(t *testing.T) {
 	r := schedule.Rule{Every: 1, Unit: schedule.Days, Anchor: d(2026, 5, 1)}
 	assertDates(t, occ(t, r, d(2026, 4, 1), d(2026, 4, 30)))

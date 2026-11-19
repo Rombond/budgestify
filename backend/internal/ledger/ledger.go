@@ -39,6 +39,8 @@ var (
 	ErrCurrencyMismatch = errors.New("currency mismatch")
 	// ErrRateLimited: too many attempts recently (Household invitations).
 	ErrRateLimited = errors.New("rate limited")
+	// ErrTooManyItems: a listing would exceed its cap (Due items: MaxDueItems); narrow the request.
+	ErrTooManyItems = errors.New("too many items")
 )
 
 func invalid(format string, a ...any) error {

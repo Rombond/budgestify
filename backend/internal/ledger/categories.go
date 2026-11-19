@@ -291,6 +291,9 @@ func (s *Service) DeleteCategory(ctx context.Context, actor, id string) error {
 				return err
 			}
 		}
+		if err := s.uncategoriseCharges(ctx, sc, id); err != nil {
+			return err
+		}
 		return notFound(sc.l.DeleteCategory(ctx, id))
 	})
 }

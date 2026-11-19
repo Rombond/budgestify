@@ -62,9 +62,13 @@ func (e AccountType) Valid() bool {
 
 // Defines values for AuditEntryAction.
 const (
-	Create AuditEntryAction = "create"
-	Delete AuditEntryAction = "delete"
-	Update AuditEntryAction = "update"
+	Create  AuditEntryAction = "create"
+	Delete  AuditEntryAction = "delete"
+	Match   AuditEntryAction = "match"
+	Skip    AuditEntryAction = "skip"
+	Unmatch AuditEntryAction = "unmatch"
+	Unskip  AuditEntryAction = "unskip"
+	Update  AuditEntryAction = "update"
 )
 
 // Valid indicates whether the value is a known member of the AuditEntryAction enum.
@@ -73,6 +77,14 @@ func (e AuditEntryAction) Valid() bool {
 	case Create:
 		return true
 	case Delete:
+		return true
+	case Match:
+		return true
+	case Skip:
+		return true
+	case Unmatch:
+		return true
+	case Unskip:
 		return true
 	case Update:
 		return true
@@ -83,14 +95,17 @@ func (e AuditEntryAction) Valid() bool {
 
 // Defines values for AuditEntryEntityType.
 const (
-	AuditEntryEntityTypeAccount     AuditEntryEntityType = "account"
-	AuditEntryEntityTypeTransaction AuditEntryEntityType = "transaction"
+	AuditEntryEntityTypeAccount         AuditEntryEntityType = "account"
+	AuditEntryEntityTypeRecurringCharge AuditEntryEntityType = "recurring_charge"
+	AuditEntryEntityTypeTransaction     AuditEntryEntityType = "transaction"
 )
 
 // Valid indicates whether the value is a known member of the AuditEntryEntityType enum.
 func (e AuditEntryEntityType) Valid() bool {
 	switch e {
 	case AuditEntryEntityTypeAccount:
+		return true
+	case AuditEntryEntityTypeRecurringCharge:
 		return true
 	case AuditEntryEntityTypeTransaction:
 		return true
@@ -135,6 +150,33 @@ func (e CreatedInvitationStatus) Valid() bool {
 	case CreatedInvitationStatusRevoked:
 		return true
 	case CreatedInvitationStatusUsed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DueItemState.
+const (
+	Due      DueItemState = "due"
+	Matched  DueItemState = "matched"
+	Overdue  DueItemState = "overdue"
+	Skipped  DueItemState = "skipped"
+	Upcoming DueItemState = "upcoming"
+)
+
+// Valid indicates whether the value is a known member of the DueItemState enum.
+func (e DueItemState) Valid() bool {
+	switch e {
+	case Due:
+		return true
+	case Matched:
+		return true
+	case Overdue:
+		return true
+	case Skipped:
+		return true
+	case Upcoming:
 		return true
 	default:
 		return false
@@ -228,6 +270,51 @@ func (e Role) Valid() bool {
 	}
 }
 
+// Defines values for ScheduleDayMode.
+const (
+	Fixed           ScheduleDayMode = "fixed"
+	LastBusinessDay ScheduleDayMode = "last_business_day"
+	LastDay         ScheduleDayMode = "last_day"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleDayMode enum.
+func (e ScheduleDayMode) Valid() bool {
+	switch e {
+	case Fixed:
+		return true
+	case LastBusinessDay:
+		return true
+	case LastDay:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleUnit.
+const (
+	Day   ScheduleUnit = "day"
+	Month ScheduleUnit = "month"
+	Week  ScheduleUnit = "week"
+	Year  ScheduleUnit = "year"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleUnit enum.
+func (e ScheduleUnit) Valid() bool {
+	switch e {
+	case Day:
+		return true
+	case Month:
+		return true
+	case Week:
+		return true
+	case Year:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account Owned by a User (`ownerUserId`, personal) or a Household (`householdId`, joint), never both.
 type Account struct {
 	Archived    bool      `json:"archived"`
@@ -273,6 +360,7 @@ type AccountType string
 
 // AuditEntry defines model for AuditEntry.
 type AuditEntry struct {
+	// Action match, unmatch, skip and unskip concern a Due item of a Recurring charge.
 	Action AuditEntryAction `json:"action"`
 
 	// ActorId Absent once the User is gone.
@@ -290,7 +378,7 @@ type AuditEntry struct {
 	Id         string                  `json:"id"`
 }
 
-// AuditEntryAction defines model for AuditEntry.Action.
+// AuditEntryAction match, unmatch, skip and unskip concern a Due item of a Recurring charge.
 type AuditEntryAction string
 
 // AuditEntryEntityType defines model for AuditEntry.EntityType.
@@ -369,11 +457,36 @@ type CreatedInvitationStatus string
 // Date A civil date, YYYY-MM-DD.
 type Date = string
 
+// DueItem defines model for DueItem.
+type DueItem struct {
+	// Amount An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Amount     Money  `json:"amount"`
+	ChargeId   string `json:"chargeId"`
+	ChargeName string `json:"chargeName"`
+
+	// Date A civil date, YYYY-MM-DD.
+	Date Date `json:"date"`
+
+	// GraceEnd A civil date, YYYY-MM-DD.
+	GraceEnd Date `json:"graceEnd"`
+
+	// State upcoming: the date is after today; due: within the grace period; overdue: past it with no match;
+	// matched: a Transaction settles it; skipped: marked as not happening.
+	State DueItemState `json:"state"`
+
+	// TransactionId The Transaction that settles it, when matched.
+	TransactionId *string `json:"transactionId,omitempty"`
+}
+
+// DueItemState upcoming: the date is after today; due: within the grace period; overdue: past it with no match;
+// matched: a Transaction settles it; skipped: marked as not happening.
+type DueItemState string
+
 // Error defines model for Error.
 type Error struct {
 	// Code Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
 	// forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
-	// invitation_invalid, oidc_unavailable, conflict, currency_mismatch.
+	// invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items.
 	Code    string `json:"code"`
 	Message string `json:"message"`
 }
@@ -447,6 +560,17 @@ type LoginRequest struct {
 	Password string `json:"password"`
 }
 
+// MatchRequest defines model for MatchRequest.
+type MatchRequest struct {
+	TransactionId string `json:"transactionId"`
+}
+
+// MatchSuggestion defines model for MatchSuggestion.
+type MatchSuggestion struct {
+	Score       int         `json:"score"`
+	Transaction Transaction `json:"transaction"`
+}
+
 // Member defines model for Member.
 type Member struct {
 	DisplayName string    `json:"displayName"`
@@ -472,6 +596,62 @@ type OIDCRedirect struct {
 	Url string `json:"url"`
 }
 
+// RecurringCharge defines model for RecurringCharge.
+type RecurringCharge struct {
+	AccountId *string `json:"accountId,omitempty"`
+
+	// Amount An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Amount     Money     `json:"amount"`
+	Archived   bool      `json:"archived"`
+	CategoryId *string   `json:"categoryId,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
+	GraceDays  int       `json:"graceDays"`
+
+	// HouseholdId Absent for a charge outside any Household.
+	HouseholdId *string `json:"householdId,omitempty"`
+	Id          string  `json:"id"`
+	Name        string  `json:"name"`
+	OwnerUserId *string `json:"ownerUserId,omitempty"`
+
+	// Schedule When a Recurring charge occurs: every `every` `unit`s from `start`, until `end` (inclusive) or `count`
+	// occurrences. `dayMode` (monthly and yearly only) picks the day: `fixed` keeps the start's day, clamped to
+	// the month's length; `last_day`; `last_business_day` (Monday to Friday).
+	Schedule Schedule `json:"schedule"`
+
+	// Shared Owned by the Household; otherwise owned by `ownerUserId`. Always true on a joint Account.
+	Shared    bool      `json:"shared"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// RecurringChargeInput defines model for RecurringChargeInput.
+type RecurringChargeInput struct {
+	AccountId *string `json:"accountId,omitempty"`
+
+	// Amount An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Amount Money `json:"amount"`
+
+	// Archived An archived charge keeps its history but leaves the Due item lists. Omitted is false on create and
+	// keeps the current value on update.
+	Archived   *bool   `json:"archived,omitempty"`
+	CategoryId *string `json:"categoryId,omitempty"`
+
+	// GraceDays Days after its date a Due item stays `due` before it is `overdue`. Default 3; omitted on update keeps
+	// it.
+	GraceDays *int `json:"graceDays,omitempty"`
+
+	// HouseholdId As on TransactionInput (omitted keeps the current one on update).
+	HouseholdId *string `json:"householdId,omitempty"`
+	Name        string  `json:"name"`
+
+	// Schedule When a Recurring charge occurs: every `every` `unit`s from `start`, until `end` (inclusive) or `count`
+	// occurrences. `dayMode` (monthly and yearly only) picks the day: `fixed` keeps the start's day, clamped to
+	// the month's length; `last_day`; `last_business_day` (Monday to Friday).
+	Schedule Schedule `json:"schedule"`
+
+	// Shared As on TransactionInput.
+	Shared *bool `json:"shared,omitempty"`
+}
+
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
 	DisplayName string `json:"displayName"`
@@ -489,6 +669,31 @@ type RegisterRequest struct {
 
 // Role Admins manage the Household (Members, joint Accounts, name); every Member records lines.
 type Role string
+
+// Schedule When a Recurring charge occurs: every `every` `unit`s from `start`, until `end` (inclusive) or `count`
+// occurrences. `dayMode` (monthly and yearly only) picks the day: `fixed` keeps the start's day, clamped to
+// the month's length; `last_day`; `last_business_day` (Monday to Friday).
+type Schedule struct {
+	Count   *int             `json:"count,omitempty"`
+	DayMode *ScheduleDayMode `json:"dayMode,omitempty"`
+
+	// End A civil date, YYYY-MM-DD, in the years 1900 to 2200 (schedules and Due item windows).
+	End   *ScheduleDate `json:"end,omitempty"`
+	Every int           `json:"every"`
+
+	// Start A civil date, YYYY-MM-DD, in the years 1900 to 2200 (schedules and Due item windows).
+	Start ScheduleDate `json:"start"`
+	Unit  ScheduleUnit `json:"unit"`
+}
+
+// ScheduleDayMode defines model for Schedule.DayMode.
+type ScheduleDayMode string
+
+// ScheduleUnit defines model for Schedule.Unit.
+type ScheduleUnit string
+
+// ScheduleDate A civil date, YYYY-MM-DD, in the years 1900 to 2200 (schedules and Due item windows).
+type ScheduleDate = string
 
 // SentHouseholdInvitation A live invitation as the Household's admins see it: the login as typed, whether or not it exists.
 type SentHouseholdInvitation struct {
@@ -607,6 +812,12 @@ type User struct {
 // AccountId defines model for AccountId.
 type AccountId = string
 
+// ChargeId defines model for ChargeId.
+type ChargeId = string
+
+// DueDate A civil date, YYYY-MM-DD, in the years 1900 to 2200 (schedules and Due item windows).
+type DueDate = ScheduleDate
+
 // HouseholdId defines model for HouseholdId.
 type HouseholdId = string
 
@@ -627,6 +838,20 @@ type OidcCallbackParams struct {
 type ListCategoriesParams struct {
 	// HouseholdId Omit for the personal categories.
 	HouseholdId *string `form:"householdId,omitempty" json:"householdId,omitempty"`
+}
+
+// ListDueItemsParams defines parameters for ListDueItems.
+type ListDueItemsParams struct {
+	From        ScheduleDate `form:"from" json:"from"`
+	To          ScheduleDate `form:"to" json:"to"`
+	HouseholdId *string      `form:"householdId,omitempty" json:"householdId,omitempty"`
+	ChargeId    *string      `form:"chargeId,omitempty" json:"chargeId,omitempty"`
+}
+
+// ListRecurringChargesParams defines parameters for ListRecurringCharges.
+type ListRecurringChargesParams struct {
+	HouseholdId     *string `form:"householdId,omitempty" json:"householdId,omitempty"`
+	IncludeArchived *bool   `form:"includeArchived,omitempty" json:"includeArchived,omitempty"`
 }
 
 // ListTransactionsParams defines parameters for ListTransactions.
@@ -678,6 +903,15 @@ type SetMemberRoleJSONRequestBody = MemberRoleRequest
 
 // CreateInvitationJSONRequestBody defines body for CreateInvitation for application/json ContentType.
 type CreateInvitationJSONRequestBody = CreateInvitationRequest
+
+// CreateRecurringChargeJSONRequestBody defines body for CreateRecurringCharge for application/json ContentType.
+type CreateRecurringChargeJSONRequestBody = RecurringChargeInput
+
+// UpdateRecurringChargeJSONRequestBody defines body for UpdateRecurringCharge for application/json ContentType.
+type UpdateRecurringChargeJSONRequestBody = RecurringChargeInput
+
+// MatchDueItemJSONRequestBody defines body for MatchDueItem for application/json ContentType.
+type MatchDueItemJSONRequestBody = MatchRequest
 
 // CreateTransactionJSONRequestBody defines body for CreateTransaction for application/json ContentType.
 type CreateTransactionJSONRequestBody = TransactionInput
@@ -741,6 +975,9 @@ type ServerInterface interface {
 	// UpdateCategory Rename or move a category
 	// (PUT /categories/{categoryId})
 	UpdateCategory(w http.ResponseWriter, r *http.Request, categoryId string)
+	// ListDueItems Due items of the visible Recurring charges between two dates, by date
+	// (GET /due-items)
+	ListDueItems(w http.ResponseWriter, r *http.Request, params ListDueItemsParams)
 	// GetHealth Liveness and server version
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
@@ -795,6 +1032,39 @@ type ServerInterface interface {
 	// DeclineHouseholdInvitation Decline a live invitation addressed to the current User (404 otherwise)
 	// (POST /me/household-invitations/{invitationId}/decline)
 	DeclineHouseholdInvitation(w http.ResponseWriter, r *http.Request, invitationId HouseholdInvitationId)
+	// ListRecurringCharges Recurring charges the current User can see, by name
+	// (GET /recurring-charges)
+	ListRecurringCharges(w http.ResponseWriter, r *http.Request, params ListRecurringChargesParams)
+	// CreateRecurringCharge Create a Recurring charge
+	// (POST /recurring-charges)
+	CreateRecurringCharge(w http.ResponseWriter, r *http.Request)
+	// DeleteRecurringCharge Delete a Recurring charge (soft delete; its history stays, its matches are released)
+	// (DELETE /recurring-charges/{chargeId})
+	DeleteRecurringCharge(w http.ResponseWriter, r *http.Request, chargeId ChargeId)
+	// GetRecurringCharge One Recurring charge the current User can see (404 otherwise, and once deleted)
+	// (GET /recurring-charges/{chargeId})
+	GetRecurringCharge(w http.ResponseWriter, r *http.Request, chargeId ChargeId)
+	// UpdateRecurringCharge Replace a Recurring charge
+	// (PUT /recurring-charges/{chargeId})
+	UpdateRecurringCharge(w http.ResponseWriter, r *http.Request, chargeId ChargeId)
+	// UnmatchDueItem Remove a Due item's match (409 `conflict` when it has none)
+	// (DELETE /recurring-charges/{chargeId}/due-items/{date}/match)
+	UnmatchDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate)
+	// MatchDueItem Settle a Due item with a Transaction
+	// (PUT /recurring-charges/{chargeId}/due-items/{date}/match)
+	MatchDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate)
+	// UnskipDueItem Take a skip back (409 `conflict` when not skipped)
+	// (DELETE /recurring-charges/{chargeId}/due-items/{date}/skip)
+	UnskipDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate)
+	// SkipDueItem Mark a Due item as not happening (409 `conflict` when matched)
+	// (PUT /recurring-charges/{chargeId}/due-items/{date}/skip)
+	SkipDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate)
+	// ListDueItemSuggestions Transactions that could settle a Due item, best first (at most 10)
+	// (GET /recurring-charges/{chargeId}/due-items/{date}/suggestions)
+	ListDueItemSuggestions(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate)
+	// GetRecurringChargeHistory Every change of a Recurring charge and of its Due items' matches and skips, newest first
+	// (GET /recurring-charges/{chargeId}/history)
+	GetRecurringChargeHistory(w http.ResponseWriter, r *http.Request, chargeId ChargeId)
 	// ListTransactions Transactions the current User can see, newest first
 	// (GET /transactions)
 	ListTransactions(w http.ResponseWriter, r *http.Request, params ListTransactionsParams)
@@ -924,6 +1194,12 @@ func (_ Unimplemented) UpdateCategory(w http.ResponseWriter, r *http.Request, ca
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListDueItems Due items of the visible Recurring charges between two dates, by date
+// (GET /due-items)
+func (_ Unimplemented) ListDueItems(w http.ResponseWriter, r *http.Request, params ListDueItemsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetHealth Liveness and server version
 // (GET /health)
 func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
@@ -1029,6 +1305,72 @@ func (_ Unimplemented) AcceptHouseholdInvitation(w http.ResponseWriter, r *http.
 // DeclineHouseholdInvitation Decline a live invitation addressed to the current User (404 otherwise)
 // (POST /me/household-invitations/{invitationId}/decline)
 func (_ Unimplemented) DeclineHouseholdInvitation(w http.ResponseWriter, r *http.Request, invitationId HouseholdInvitationId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListRecurringCharges Recurring charges the current User can see, by name
+// (GET /recurring-charges)
+func (_ Unimplemented) ListRecurringCharges(w http.ResponseWriter, r *http.Request, params ListRecurringChargesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateRecurringCharge Create a Recurring charge
+// (POST /recurring-charges)
+func (_ Unimplemented) CreateRecurringCharge(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteRecurringCharge Delete a Recurring charge (soft delete; its history stays, its matches are released)
+// (DELETE /recurring-charges/{chargeId})
+func (_ Unimplemented) DeleteRecurringCharge(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetRecurringCharge One Recurring charge the current User can see (404 otherwise, and once deleted)
+// (GET /recurring-charges/{chargeId})
+func (_ Unimplemented) GetRecurringCharge(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateRecurringCharge Replace a Recurring charge
+// (PUT /recurring-charges/{chargeId})
+func (_ Unimplemented) UpdateRecurringCharge(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UnmatchDueItem Remove a Due item's match (409 `conflict` when it has none)
+// (DELETE /recurring-charges/{chargeId}/due-items/{date}/match)
+func (_ Unimplemented) UnmatchDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// MatchDueItem Settle a Due item with a Transaction
+// (PUT /recurring-charges/{chargeId}/due-items/{date}/match)
+func (_ Unimplemented) MatchDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UnskipDueItem Take a skip back (409 `conflict` when not skipped)
+// (DELETE /recurring-charges/{chargeId}/due-items/{date}/skip)
+func (_ Unimplemented) UnskipDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SkipDueItem Mark a Due item as not happening (409 `conflict` when matched)
+// (PUT /recurring-charges/{chargeId}/due-items/{date}/skip)
+func (_ Unimplemented) SkipDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListDueItemSuggestions Transactions that could settle a Due item, best first (at most 10)
+// (GET /recurring-charges/{chargeId}/due-items/{date}/suggestions)
+func (_ Unimplemented) ListDueItemSuggestions(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetRecurringChargeHistory Every change of a Recurring charge and of its Due items' matches and skips, newest first
+// (GET /recurring-charges/{chargeId}/history)
+func (_ Unimplemented) GetRecurringChargeHistory(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1457,6 +1799,78 @@ func (siw *ServerInterfaceWrapper) UpdateCategory(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListDueItems operation middleware
+func (siw *ServerInterfaceWrapper) ListDueItems(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDueItemsParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "householdId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "householdId", r.URL.Query(), &params.HouseholdId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "householdId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "chargeId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "chargeId", r.URL.Query(), &params.ChargeId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "chargeId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDueItems(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Request) {
 
@@ -1859,6 +2273,345 @@ func (siw *ServerInterfaceWrapper) DeclineHouseholdInvitation(w http.ResponseWri
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeclineHouseholdInvitation(w, r, invitationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRecurringCharges operation middleware
+func (siw *ServerInterfaceWrapper) ListRecurringCharges(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRecurringChargesParams
+
+	// ------------- Optional query parameter "householdId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "householdId", r.URL.Query(), &params.HouseholdId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "householdId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "includeArchived" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "includeArchived", r.URL.Query(), &params.IncludeArchived, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "includeArchived"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "includeArchived", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecurringCharges(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRecurringCharge operation middleware
+func (siw *ServerInterfaceWrapper) CreateRecurringCharge(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRecurringCharge(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRecurringCharge operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRecurringCharge(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRecurringCharge(w, r, chargeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRecurringCharge operation middleware
+func (siw *ServerInterfaceWrapper) GetRecurringCharge(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRecurringCharge(w, r, chargeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRecurringCharge operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRecurringCharge(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRecurringCharge(w, r, chargeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnmatchDueItem operation middleware
+func (siw *ServerInterfaceWrapper) UnmatchDueItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "date" -------------
+	var date DueDate
+
+	err = runtime.BindStyledParameterWithOptions("simple", "date", chi.URLParam(r, "date"), &date, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnmatchDueItem(w, r, chargeId, date)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MatchDueItem operation middleware
+func (siw *ServerInterfaceWrapper) MatchDueItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "date" -------------
+	var date DueDate
+
+	err = runtime.BindStyledParameterWithOptions("simple", "date", chi.URLParam(r, "date"), &date, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MatchDueItem(w, r, chargeId, date)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnskipDueItem operation middleware
+func (siw *ServerInterfaceWrapper) UnskipDueItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "date" -------------
+	var date DueDate
+
+	err = runtime.BindStyledParameterWithOptions("simple", "date", chi.URLParam(r, "date"), &date, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnskipDueItem(w, r, chargeId, date)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SkipDueItem operation middleware
+func (siw *ServerInterfaceWrapper) SkipDueItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "date" -------------
+	var date DueDate
+
+	err = runtime.BindStyledParameterWithOptions("simple", "date", chi.URLParam(r, "date"), &date, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SkipDueItem(w, r, chargeId, date)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDueItemSuggestions operation middleware
+func (siw *ServerInterfaceWrapper) ListDueItemSuggestions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "date" -------------
+	var date DueDate
+
+	err = runtime.BindStyledParameterWithOptions("simple", "date", chi.URLParam(r, "date"), &date, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDueItemSuggestions(w, r, chargeId, date)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRecurringChargeHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetRecurringChargeHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRecurringChargeHistory(w, r, chargeId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2349,6 +3102,42 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/transfers", wrapper.CreateTransfer)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/recurring-charges", wrapper.ListRecurringCharges)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/recurring-charges", wrapper.CreateRecurringCharge)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/recurring-charges/{chargeId}", wrapper.DeleteRecurringCharge)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/recurring-charges/{chargeId}", wrapper.GetRecurringCharge)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/recurring-charges/{chargeId}", wrapper.UpdateRecurringCharge)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/recurring-charges/{chargeId}/history", wrapper.GetRecurringChargeHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/due-items", wrapper.ListDueItems)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/recurring-charges/{chargeId}/due-items/{date}/match", wrapper.UnmatchDueItem)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/recurring-charges/{chargeId}/due-items/{date}/match", wrapper.MatchDueItem)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/recurring-charges/{chargeId}/due-items/{date}/skip", wrapper.UnskipDueItem)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/recurring-charges/{chargeId}/due-items/{date}/skip", wrapper.SkipDueItem)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/recurring-charges/{chargeId}/due-items/{date}/suggestions", wrapper.ListDueItemSuggestions)
 	})
 
 	return r
@@ -2991,6 +3780,45 @@ type UpdateCategorydefaultJSONResponse struct {
 }
 
 func (response UpdateCategorydefaultJSONResponse) VisitUpdateCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDueItemsRequestObject struct {
+	Params ListDueItemsParams
+}
+
+type ListDueItemsResponseObject interface {
+	VisitListDueItemsResponse(w http.ResponseWriter) error
+}
+
+type ListDueItems200JSONResponse []DueItem
+
+func (response ListDueItems200JSONResponse) VisitListDueItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDueItemsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListDueItemsdefaultJSONResponse) VisitListDueItemsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -3675,6 +4503,436 @@ func (response DeclineHouseholdInvitationdefaultJSONResponse) VisitDeclineHouseh
 	return err
 }
 
+type ListRecurringChargesRequestObject struct {
+	Params ListRecurringChargesParams
+}
+
+type ListRecurringChargesResponseObject interface {
+	VisitListRecurringChargesResponse(w http.ResponseWriter) error
+}
+
+type ListRecurringCharges200JSONResponse []RecurringCharge
+
+func (response ListRecurringCharges200JSONResponse) VisitListRecurringChargesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurringChargesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListRecurringChargesdefaultJSONResponse) VisitListRecurringChargesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecurringChargeRequestObject struct {
+	Body *CreateRecurringChargeJSONRequestBody
+}
+
+type CreateRecurringChargeResponseObject interface {
+	VisitCreateRecurringChargeResponse(w http.ResponseWriter) error
+}
+
+type CreateRecurringCharge201JSONResponse RecurringCharge
+
+func (response CreateRecurringCharge201JSONResponse) VisitCreateRecurringChargeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecurringChargedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateRecurringChargedefaultJSONResponse) VisitCreateRecurringChargeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecurringChargeRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+}
+
+type DeleteRecurringChargeResponseObject interface {
+	VisitDeleteRecurringChargeResponse(w http.ResponseWriter) error
+}
+
+type DeleteRecurringCharge204Response struct {
+}
+
+func (response DeleteRecurringCharge204Response) VisitDeleteRecurringChargeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRecurringChargedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteRecurringChargedefaultJSONResponse) VisitDeleteRecurringChargeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurringChargeRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+}
+
+type GetRecurringChargeResponseObject interface {
+	VisitGetRecurringChargeResponse(w http.ResponseWriter) error
+}
+
+type GetRecurringCharge200JSONResponse RecurringCharge
+
+func (response GetRecurringCharge200JSONResponse) VisitGetRecurringChargeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurringChargedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetRecurringChargedefaultJSONResponse) VisitGetRecurringChargeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecurringChargeRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+	Body     *UpdateRecurringChargeJSONRequestBody
+}
+
+type UpdateRecurringChargeResponseObject interface {
+	VisitUpdateRecurringChargeResponse(w http.ResponseWriter) error
+}
+
+type UpdateRecurringCharge200JSONResponse RecurringCharge
+
+func (response UpdateRecurringCharge200JSONResponse) VisitUpdateRecurringChargeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecurringChargedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdateRecurringChargedefaultJSONResponse) VisitUpdateRecurringChargeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnmatchDueItemRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+	Date     DueDate  `json:"date"`
+}
+
+type UnmatchDueItemResponseObject interface {
+	VisitUnmatchDueItemResponse(w http.ResponseWriter) error
+}
+
+type UnmatchDueItem200JSONResponse DueItem
+
+func (response UnmatchDueItem200JSONResponse) VisitUnmatchDueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnmatchDueItemdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UnmatchDueItemdefaultJSONResponse) VisitUnmatchDueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MatchDueItemRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+	Date     DueDate  `json:"date"`
+	Body     *MatchDueItemJSONRequestBody
+}
+
+type MatchDueItemResponseObject interface {
+	VisitMatchDueItemResponse(w http.ResponseWriter) error
+}
+
+type MatchDueItem200JSONResponse DueItem
+
+func (response MatchDueItem200JSONResponse) VisitMatchDueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MatchDueItemdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response MatchDueItemdefaultJSONResponse) VisitMatchDueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnskipDueItemRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+	Date     DueDate  `json:"date"`
+}
+
+type UnskipDueItemResponseObject interface {
+	VisitUnskipDueItemResponse(w http.ResponseWriter) error
+}
+
+type UnskipDueItem200JSONResponse DueItem
+
+func (response UnskipDueItem200JSONResponse) VisitUnskipDueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnskipDueItemdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UnskipDueItemdefaultJSONResponse) VisitUnskipDueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SkipDueItemRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+	Date     DueDate  `json:"date"`
+}
+
+type SkipDueItemResponseObject interface {
+	VisitSkipDueItemResponse(w http.ResponseWriter) error
+}
+
+type SkipDueItem200JSONResponse DueItem
+
+func (response SkipDueItem200JSONResponse) VisitSkipDueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SkipDueItemdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SkipDueItemdefaultJSONResponse) VisitSkipDueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDueItemSuggestionsRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+	Date     DueDate  `json:"date"`
+}
+
+type ListDueItemSuggestionsResponseObject interface {
+	VisitListDueItemSuggestionsResponse(w http.ResponseWriter) error
+}
+
+type ListDueItemSuggestions200JSONResponse []MatchSuggestion
+
+func (response ListDueItemSuggestions200JSONResponse) VisitListDueItemSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDueItemSuggestionsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListDueItemSuggestionsdefaultJSONResponse) VisitListDueItemSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurringChargeHistoryRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+}
+
+type GetRecurringChargeHistoryResponseObject interface {
+	VisitGetRecurringChargeHistoryResponse(w http.ResponseWriter) error
+}
+
+type GetRecurringChargeHistory200JSONResponse []AuditEntry
+
+func (response GetRecurringChargeHistory200JSONResponse) VisitGetRecurringChargeHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurringChargeHistorydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetRecurringChargeHistorydefaultJSONResponse) VisitGetRecurringChargeHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTransactionsRequestObject struct {
 	Params ListTransactionsParams
 }
@@ -3996,6 +5254,9 @@ type StrictServerInterface interface {
 	// UpdateCategory Rename or move a category
 	// (PUT /categories/{categoryId})
 	UpdateCategory(ctx context.Context, request UpdateCategoryRequestObject) (UpdateCategoryResponseObject, error)
+	// ListDueItems Due items of the visible Recurring charges between two dates, by date
+	// (GET /due-items)
+	ListDueItems(ctx context.Context, request ListDueItemsRequestObject) (ListDueItemsResponseObject, error)
 	// GetHealth Liveness and server version
 	// (GET /health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
@@ -4050,6 +5311,39 @@ type StrictServerInterface interface {
 	// DeclineHouseholdInvitation Decline a live invitation addressed to the current User (404 otherwise)
 	// (POST /me/household-invitations/{invitationId}/decline)
 	DeclineHouseholdInvitation(ctx context.Context, request DeclineHouseholdInvitationRequestObject) (DeclineHouseholdInvitationResponseObject, error)
+	// ListRecurringCharges Recurring charges the current User can see, by name
+	// (GET /recurring-charges)
+	ListRecurringCharges(ctx context.Context, request ListRecurringChargesRequestObject) (ListRecurringChargesResponseObject, error)
+	// CreateRecurringCharge Create a Recurring charge
+	// (POST /recurring-charges)
+	CreateRecurringCharge(ctx context.Context, request CreateRecurringChargeRequestObject) (CreateRecurringChargeResponseObject, error)
+	// DeleteRecurringCharge Delete a Recurring charge (soft delete; its history stays, its matches are released)
+	// (DELETE /recurring-charges/{chargeId})
+	DeleteRecurringCharge(ctx context.Context, request DeleteRecurringChargeRequestObject) (DeleteRecurringChargeResponseObject, error)
+	// GetRecurringCharge One Recurring charge the current User can see (404 otherwise, and once deleted)
+	// (GET /recurring-charges/{chargeId})
+	GetRecurringCharge(ctx context.Context, request GetRecurringChargeRequestObject) (GetRecurringChargeResponseObject, error)
+	// UpdateRecurringCharge Replace a Recurring charge
+	// (PUT /recurring-charges/{chargeId})
+	UpdateRecurringCharge(ctx context.Context, request UpdateRecurringChargeRequestObject) (UpdateRecurringChargeResponseObject, error)
+	// UnmatchDueItem Remove a Due item's match (409 `conflict` when it has none)
+	// (DELETE /recurring-charges/{chargeId}/due-items/{date}/match)
+	UnmatchDueItem(ctx context.Context, request UnmatchDueItemRequestObject) (UnmatchDueItemResponseObject, error)
+	// MatchDueItem Settle a Due item with a Transaction
+	// (PUT /recurring-charges/{chargeId}/due-items/{date}/match)
+	MatchDueItem(ctx context.Context, request MatchDueItemRequestObject) (MatchDueItemResponseObject, error)
+	// UnskipDueItem Take a skip back (409 `conflict` when not skipped)
+	// (DELETE /recurring-charges/{chargeId}/due-items/{date}/skip)
+	UnskipDueItem(ctx context.Context, request UnskipDueItemRequestObject) (UnskipDueItemResponseObject, error)
+	// SkipDueItem Mark a Due item as not happening (409 `conflict` when matched)
+	// (PUT /recurring-charges/{chargeId}/due-items/{date}/skip)
+	SkipDueItem(ctx context.Context, request SkipDueItemRequestObject) (SkipDueItemResponseObject, error)
+	// ListDueItemSuggestions Transactions that could settle a Due item, best first (at most 10)
+	// (GET /recurring-charges/{chargeId}/due-items/{date}/suggestions)
+	ListDueItemSuggestions(ctx context.Context, request ListDueItemSuggestionsRequestObject) (ListDueItemSuggestionsResponseObject, error)
+	// GetRecurringChargeHistory Every change of a Recurring charge and of its Due items' matches and skips, newest first
+	// (GET /recurring-charges/{chargeId}/history)
+	GetRecurringChargeHistory(ctx context.Context, request GetRecurringChargeHistoryRequestObject) (GetRecurringChargeHistoryResponseObject, error)
 	// ListTransactions Transactions the current User can see, newest first
 	// (GET /transactions)
 	ListTransactions(ctx context.Context, request ListTransactionsRequestObject) (ListTransactionsResponseObject, error)
@@ -4578,6 +5872,32 @@ func (sh *strictHandler) UpdateCategory(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ListDueItems operation middleware
+func (sh *strictHandler) ListDueItems(w http.ResponseWriter, r *http.Request, params ListDueItemsParams) {
+	var request ListDueItemsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListDueItems(ctx, request.(ListDueItemsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDueItems")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDueItemsResponseObject); ok {
+		if err := validResponse.VisitListDueItemsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetHealth operation middleware
 func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	var request GetHealthRequestObject
@@ -5073,6 +6393,316 @@ func (sh *strictHandler) DeclineHouseholdInvitation(w http.ResponseWriter, r *ht
 	}
 }
 
+// ListRecurringCharges operation middleware
+func (sh *strictHandler) ListRecurringCharges(w http.ResponseWriter, r *http.Request, params ListRecurringChargesParams) {
+	var request ListRecurringChargesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRecurringCharges(ctx, request.(ListRecurringChargesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecurringCharges")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecurringChargesResponseObject); ok {
+		if err := validResponse.VisitListRecurringChargesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRecurringCharge operation middleware
+func (sh *strictHandler) CreateRecurringCharge(w http.ResponseWriter, r *http.Request) {
+	var request CreateRecurringChargeRequestObject
+
+	var body CreateRecurringChargeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateRecurringCharge(ctx, request.(CreateRecurringChargeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRecurringCharge")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRecurringChargeResponseObject); ok {
+		if err := validResponse.VisitCreateRecurringChargeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRecurringCharge operation middleware
+func (sh *strictHandler) DeleteRecurringCharge(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	var request DeleteRecurringChargeRequestObject
+
+	request.ChargeId = chargeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteRecurringCharge(ctx, request.(DeleteRecurringChargeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRecurringCharge")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRecurringChargeResponseObject); ok {
+		if err := validResponse.VisitDeleteRecurringChargeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRecurringCharge operation middleware
+func (sh *strictHandler) GetRecurringCharge(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	var request GetRecurringChargeRequestObject
+
+	request.ChargeId = chargeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRecurringCharge(ctx, request.(GetRecurringChargeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRecurringCharge")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRecurringChargeResponseObject); ok {
+		if err := validResponse.VisitGetRecurringChargeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRecurringCharge operation middleware
+func (sh *strictHandler) UpdateRecurringCharge(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	var request UpdateRecurringChargeRequestObject
+
+	request.ChargeId = chargeId
+
+	var body UpdateRecurringChargeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateRecurringCharge(ctx, request.(UpdateRecurringChargeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRecurringCharge")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRecurringChargeResponseObject); ok {
+		if err := validResponse.VisitUpdateRecurringChargeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnmatchDueItem operation middleware
+func (sh *strictHandler) UnmatchDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate) {
+	var request UnmatchDueItemRequestObject
+
+	request.ChargeId = chargeId
+	request.Date = date
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UnmatchDueItem(ctx, request.(UnmatchDueItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnmatchDueItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnmatchDueItemResponseObject); ok {
+		if err := validResponse.VisitUnmatchDueItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MatchDueItem operation middleware
+func (sh *strictHandler) MatchDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate) {
+	var request MatchDueItemRequestObject
+
+	request.ChargeId = chargeId
+	request.Date = date
+
+	var body MatchDueItemJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.MatchDueItem(ctx, request.(MatchDueItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MatchDueItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MatchDueItemResponseObject); ok {
+		if err := validResponse.VisitMatchDueItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnskipDueItem operation middleware
+func (sh *strictHandler) UnskipDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate) {
+	var request UnskipDueItemRequestObject
+
+	request.ChargeId = chargeId
+	request.Date = date
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UnskipDueItem(ctx, request.(UnskipDueItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnskipDueItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnskipDueItemResponseObject); ok {
+		if err := validResponse.VisitUnskipDueItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SkipDueItem operation middleware
+func (sh *strictHandler) SkipDueItem(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate) {
+	var request SkipDueItemRequestObject
+
+	request.ChargeId = chargeId
+	request.Date = date
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SkipDueItem(ctx, request.(SkipDueItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SkipDueItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SkipDueItemResponseObject); ok {
+		if err := validResponse.VisitSkipDueItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDueItemSuggestions operation middleware
+func (sh *strictHandler) ListDueItemSuggestions(w http.ResponseWriter, r *http.Request, chargeId ChargeId, date DueDate) {
+	var request ListDueItemSuggestionsRequestObject
+
+	request.ChargeId = chargeId
+	request.Date = date
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListDueItemSuggestions(ctx, request.(ListDueItemSuggestionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDueItemSuggestions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDueItemSuggestionsResponseObject); ok {
+		if err := validResponse.VisitListDueItemSuggestionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRecurringChargeHistory operation middleware
+func (sh *strictHandler) GetRecurringChargeHistory(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	var request GetRecurringChargeHistoryRequestObject
+
+	request.ChargeId = chargeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRecurringChargeHistory(ctx, request.(GetRecurringChargeHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRecurringChargeHistory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRecurringChargeHistoryResponseObject); ok {
+		if err := validResponse.VisitGetRecurringChargeHistoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListTransactions operation middleware
 func (sh *strictHandler) ListTransactions(w http.ResponseWriter, r *http.Request, params ListTransactionsParams) {
 	var request ListTransactionsRequestObject
@@ -5277,138 +6907,173 @@ func (sh *strictHandler) CreateTransfer(w http.ResponseWriter, r *http.Request) 
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"LcjWO7Pna5lnvZPeIVuIw5sjPED/PQA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

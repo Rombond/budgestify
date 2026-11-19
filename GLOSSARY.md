@@ -19,6 +19,8 @@ Domain language for Budgestify. No implementation details here.
 | **Shared expense** | A Transaction owned by the Household, split between Members by a Split rule. | — |
 | **Recurring charge** | A planned movement that repeats (rent, salary, subscription) with a real periodicity. Can be income. Amount fixed or estimated. | recurrence |
 | **Due item** | One expected occurrence of a Recurring charge on a date. "Unmet" when no Transaction settles it within its grace period. | — |
+| **Grace period** | How many days after its date a Due item may still be settled before it is overdue. | tolerance |
+| **Match** | The link saying a Transaction settles a Due item. One Transaction settles at most one Due item. | reconciliation |
 | **Transaction** | A real movement on an Account. May settle a Due item. | expense |
 | **Monthly-equivalent amount** | A Recurring charge expressed per month (29.95/year → 2.50/month). A charge that ends provisions each Due item evenly over the period leading up to it, never before its start and never after its last Due item, so over its life it adds up exactly to what is paid. | — |
 | **Left to live** | Monthly planned income − monthly-equivalent charges − real spending outside charges. Per Member and per Household. | remainder |

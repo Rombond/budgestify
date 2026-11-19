@@ -623,6 +623,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recurring-charges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recurring charges the current User can see, by name
+         * @description Visible like Transactions: the User's own charges and the Shared charges of their Households. Archived
+         *     charges are listed only with `includeArchived`. Filtering on a Household the User is not a Member of is 404.
+         */
+        get: operations["listRecurringCharges"];
+        put?: never;
+        /**
+         * Create a Recurring charge
+         * @description Owned like a Transaction: on a joint Account it belongs to its Household and is Shared; otherwise `shared`
+         *     makes the Household the Owner. With an Account the amount must be in its currency (400
+         *     `currency_mismatch`); an archived Account takes no new charge (409 `conflict`). A User, or a Household
+         *     for its Shared charges, holds at most 1000 charges (409 `conflict`).
+         */
+        post: operations["createRecurringCharge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recurring-charges/{chargeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        /** One Recurring charge the current User can see (404 otherwise, and once deleted) */
+        get: operations["getRecurringCharge"];
+        /**
+         * Replace a Recurring charge
+         * @description Any Member may edit a Shared charge. Omitted `shared`, `householdId` and `graceDays` keep their values;
+         *     only the charge's owner, or its creator for a Shared one, may change `shared`, `householdId` or
+         *     `accountId` (403 `forbidden`). Matches and skips of dates that are no longer occurrences are dropped.
+         */
+        put: operations["updateRecurringCharge"];
+        post?: never;
+        /** Delete a Recurring charge (soft delete; its history stays, its matches are released) */
+        delete: operations["deleteRecurringCharge"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recurring-charges/{chargeId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Every change of a Recurring charge and of its Due items' matches and skips, newest first
+         * @description Snapshots are filtered as in a Transaction's history.
+         */
+        get: operations["getRecurringChargeHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/due-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Due items of the visible Recurring charges between two dates, by date
+         * @description Due items whose date or grace period meets the window. At most 400 days (400 `bad_request` otherwise) and 5000 Due items (400 `too_many_items`: narrow the window or filter).
+         *     Archived charges are left out unless `chargeId` names one. States are computed against today's date
+         *     (UTC); a stored match whose Transaction no longer fits the charge (deleted, moved, other currency or
+         *     sign) does not count. A `householdId` the User is not a Member of is 404; a `chargeId` of another
+         *     Household than `householdId` is 400.
+         */
+        get: operations["listDueItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recurring-charges/{chargeId}/due-items/{date}/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+                /** @description The Due item's date, an occurrence of the charge. */
+                date: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Settle a Due item with a Transaction
+         * @description The Transaction must be visible (404), owned like the charge (Shared with the same Household for a Shared
+         *     charge, the owner's own line for a private one), of the charge's sign and not a Transfer leg (400
+         *     `bad_request`), in the charge's currency (400 `currency_mismatch`). A Transaction settles one Due item and a Due item has one Transaction; a skipped
+         *     Due item takes no match (409 `conflict`). A date that is not an occurrence is 404.
+         */
+        put: operations["matchDueItem"];
+        post?: never;
+        /** Remove a Due item's match (409 `conflict` when it has none) */
+        delete: operations["unmatchDueItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recurring-charges/{chargeId}/due-items/{date}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+                /** @description The Due item's date, an occurrence of the charge. */
+                date: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark a Due item as not happening (409 `conflict` when matched) */
+        put: operations["skipDueItem"];
+        post?: never;
+        /** Take a skip back (409 `conflict` when not skipped) */
+        delete: operations["unskipDueItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recurring-charges/{chargeId}/due-items/{date}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+                /** @description The Due item's date, an occurrence of the charge. */
+                date: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Transactions that could settle a Due item, best first (at most 10)
+         * @description Visible lines owned like the charge, in its currency, not Transfer legs, settling no Due item yet, with
+         *     the expected sign and dated within the grace period either side. The score (1-100) weighs amount
+         *     closeness, date proximity, same Account and same category. A matched or skipped Due item has none.
+         */
+        get: operations["listDueItemSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -637,7 +813,7 @@ export interface components {
             /**
              * @description Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
              *     forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
-             *     invitation_invalid, oidc_unavailable, conflict, currency_mismatch.
+             *     invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items.
              */
             code: string;
             message: string;
@@ -701,6 +877,8 @@ export interface components {
         };
         /** @description A civil date, YYYY-MM-DD. */
         Date: string;
+        /** @description A civil date, YYYY-MM-DD, in the years 1900 to 2200 (schedules and Due item windows). */
+        ScheduleDate: string;
         /**
          * @description Admins manage the Household (Members, joint Accounts, name); every Member records lines.
          * @enum {string}
@@ -895,10 +1073,13 @@ export interface components {
         AuditEntry: {
             id: string;
             /** @enum {string} */
-            entityType: "account" | "transaction";
+            entityType: "account" | "transaction" | "recurring_charge";
             entityId: string;
-            /** @enum {string} */
-            action: "create" | "update" | "delete";
+            /**
+             * @description match, unmatch, skip and unskip concern a Due item of a Recurring charge.
+             * @enum {string}
+             */
+            action: "create" | "update" | "delete" | "match" | "unmatch" | "skip" | "unskip";
             /** @description Absent once the User is gone. */
             actorId?: string;
             /** Format: date-time */
@@ -910,6 +1091,86 @@ export interface components {
             before?: Record<string, never>;
             /** @description Snapshot after the change (a delete keeps the deleted row, with `deletedAt` in unix seconds). */
             after?: Record<string, never>;
+        };
+        /**
+         * @description When a Recurring charge occurs: every `every` `unit`s from `start`, until `end` (inclusive) or `count`
+         *     occurrences. `dayMode` (monthly and yearly only) picks the day: `fixed` keeps the start's day, clamped to
+         *     the month's length; `last_day`; `last_business_day` (Monday to Friday).
+         */
+        Schedule: {
+            every: number;
+            /** @enum {string} */
+            unit: "day" | "week" | "month" | "year";
+            /**
+             * @default fixed
+             * @enum {string}
+             */
+            dayMode: "fixed" | "last_day" | "last_business_day";
+            start: components["schemas"]["ScheduleDate"];
+            end?: components["schemas"]["ScheduleDate"];
+            count?: number;
+        };
+        RecurringCharge: {
+            id: string;
+            /** @description Absent for a charge outside any Household. */
+            householdId?: string;
+            /** @description Owned by the Household; otherwise owned by `ownerUserId`. Always true on a joint Account. */
+            shared: boolean;
+            ownerUserId?: string;
+            name: string;
+            amount: components["schemas"]["Money"];
+            accountId?: string;
+            categoryId?: string;
+            schedule: components["schemas"]["Schedule"];
+            graceDays: number;
+            archived: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        RecurringChargeInput: {
+            name: string;
+            amount: components["schemas"]["Money"];
+            accountId?: string;
+            /** @description As on TransactionInput (omitted keeps the current one on update). */
+            householdId?: string;
+            /** @description As on TransactionInput. */
+            shared?: boolean;
+            categoryId?: string;
+            schedule: components["schemas"]["Schedule"];
+            /**
+             * @description Days after its date a Due item stays `due` before it is `overdue`. Default 3; omitted on update keeps
+             *     it.
+             */
+            graceDays?: number;
+            /**
+             * @description An archived charge keeps its history but leaves the Due item lists. Omitted is false on create and
+             *     keeps the current value on update.
+             */
+            archived?: boolean;
+        };
+        DueItem: {
+            chargeId: string;
+            chargeName: string;
+            amount: components["schemas"]["Money"];
+            date: components["schemas"]["Date"];
+            graceEnd: components["schemas"]["Date"];
+            /**
+             * @description upcoming: the date is after today; due: within the grace period; overdue: past it with no match;
+             *     matched: a Transaction settles it; skipped: marked as not happening.
+             * @enum {string}
+             */
+            state: "upcoming" | "due" | "overdue" | "matched" | "skipped";
+            /** @description The Transaction that settles it, when matched. */
+            transactionId?: string;
+        };
+        MatchRequest: {
+            transactionId: string;
+        };
+        MatchSuggestion: {
+            transaction: components["schemas"]["Transaction"];
+            score: number;
         };
     };
     responses: {
@@ -928,6 +1189,9 @@ export interface components {
         AccountId: string;
         HouseholdInvitationId: string;
         TransactionId: string;
+        ChargeId: string;
+        /** @description The Due item's date, an occurrence of the charge. */
+        DueDate: components["schemas"]["ScheduleDate"];
     };
     requestBodies: never;
     headers: never;
@@ -1911,6 +2175,304 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Transfer"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listRecurringCharges: {
+        parameters: {
+            query?: {
+                householdId?: string;
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The charges. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringCharge"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createRecurringCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringChargeInput"];
+            };
+        };
+        responses: {
+            /** @description The new charge. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringCharge"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRecurringCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The charge. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringCharge"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateRecurringCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringChargeInput"];
+            };
+        };
+        responses: {
+            /** @description The updated charge. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringCharge"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteRecurringCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getRecurringChargeHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntry"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listDueItems: {
+        parameters: {
+            query: {
+                from: components["schemas"]["ScheduleDate"];
+                to: components["schemas"]["ScheduleDate"];
+                householdId?: string;
+                chargeId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Due items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueItem"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    matchDueItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+                /** @description The Due item's date, an occurrence of the charge. */
+                date: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchRequest"];
+            };
+        };
+        responses: {
+            /** @description The Due item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueItem"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unmatchDueItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+                /** @description The Due item's date, an occurrence of the charge. */
+                date: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Due item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueItem"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    skipDueItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+                /** @description The Due item's date, an occurrence of the charge. */
+                date: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Due item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueItem"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unskipDueItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+                /** @description The Due item's date, an occurrence of the charge. */
+                date: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Due item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueItem"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listDueItemSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+                /** @description The Due item's date, an occurrence of the charge. */
+                date: components["parameters"]["DueDate"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ranked candidates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchSuggestion"][];
                 };
             };
             default: components["responses"]["Error"];

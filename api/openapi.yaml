@@ -839,6 +839,264 @@ paths:
                 $ref: '#/components/schemas/Transfer'
         default:
           $ref: '#/components/responses/Error'
+  /recurring-charges:
+    get:
+      operationId: listRecurringCharges
+      summary: Recurring charges the current User can see, by name
+      description: |
+        Visible like Transactions: the User's own charges and the Shared charges of their Households. Archived
+        charges are listed only with `includeArchived`. Filtering on a Household the User is not a Member of is 404.
+      tags: [recurring]
+      parameters:
+        - name: householdId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+        - name: includeArchived
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: The charges.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RecurringCharge'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createRecurringCharge
+      summary: Create a Recurring charge
+      description: |
+        Owned like a Transaction: on a joint Account it belongs to its Household and is Shared; otherwise `shared`
+        makes the Household the Owner. With an Account the amount must be in its currency (400
+        `currency_mismatch`); an archived Account takes no new charge (409 `conflict`). A User, or a Household
+        for its Shared charges, holds at most 1000 charges (409 `conflict`).
+      tags: [recurring]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringChargeInput'
+      responses:
+        '201':
+          description: The new charge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringCharge'
+        default:
+          $ref: '#/components/responses/Error'
+  /recurring-charges/{chargeId}:
+    parameters:
+      - $ref: '#/components/parameters/ChargeId'
+    get:
+      operationId: getRecurringCharge
+      summary: One Recurring charge the current User can see (404 otherwise, and once deleted)
+      tags: [recurring]
+      responses:
+        '200':
+          description: The charge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringCharge'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: updateRecurringCharge
+      summary: Replace a Recurring charge
+      description: |
+        Any Member may edit a Shared charge. Omitted `shared`, `householdId` and `graceDays` keep their values;
+        only the charge's owner, or its creator for a Shared one, may change `shared`, `householdId` or
+        `accountId` (403 `forbidden`). Matches and skips of dates that are no longer occurrences are dropped.
+      tags: [recurring]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringChargeInput'
+      responses:
+        '200':
+          description: The updated charge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringCharge'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteRecurringCharge
+      summary: Delete a Recurring charge (soft delete; its history stays, its matches are released)
+      tags: [recurring]
+      responses:
+        '204':
+          description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
+  /recurring-charges/{chargeId}/history:
+    parameters:
+      - $ref: '#/components/parameters/ChargeId'
+    get:
+      operationId: getRecurringChargeHistory
+      summary: Every change of a Recurring charge and of its Due items' matches and skips, newest first
+      description: Snapshots are filtered as in a Transaction's history.
+      tags: [recurring]
+      responses:
+        '200':
+          description: Audit entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEntry'
+        default:
+          $ref: '#/components/responses/Error'
+  /due-items:
+    get:
+      operationId: listDueItems
+      summary: Due items of the visible Recurring charges between two dates, by date
+      description: |
+        Due items whose date or grace period meets the window. At most 400 days (400 `bad_request` otherwise) and 5000 Due items (400 `too_many_items`: narrow the window or filter).
+        Archived charges are left out unless `chargeId` names one. States are computed against today's date
+        (UTC); a stored match whose Transaction no longer fits the charge (deleted, moved, other currency or
+        sign) does not count. A `householdId` the User is not a Member of is 404; a `chargeId` of another
+        Household than `householdId` is 400.
+      tags: [recurring]
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/ScheduleDate'
+        - name: to
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/ScheduleDate'
+        - name: householdId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+        - name: chargeId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+      responses:
+        '200':
+          description: The Due items.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DueItem'
+        default:
+          $ref: '#/components/responses/Error'
+  /recurring-charges/{chargeId}/due-items/{date}/match:
+    parameters:
+      - $ref: '#/components/parameters/ChargeId'
+      - $ref: '#/components/parameters/DueDate'
+    put:
+      operationId: matchDueItem
+      summary: Settle a Due item with a Transaction
+      description: |
+        The Transaction must be visible (404), owned like the charge (Shared with the same Household for a Shared
+        charge, the owner's own line for a private one), of the charge's sign and not a Transfer leg (400
+        `bad_request`), in the charge's currency (400 `currency_mismatch`). A Transaction settles one Due item and a Due item has one Transaction; a skipped
+        Due item takes no match (409 `conflict`). A date that is not an occurrence is 404.
+      tags: [recurring]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MatchRequest'
+      responses:
+        '200':
+          description: The Due item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DueItem'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: unmatchDueItem
+      summary: Remove a Due item's match (409 `conflict` when it has none)
+      tags: [recurring]
+      responses:
+        '200':
+          description: The Due item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DueItem'
+        default:
+          $ref: '#/components/responses/Error'
+  /recurring-charges/{chargeId}/due-items/{date}/skip:
+    parameters:
+      - $ref: '#/components/parameters/ChargeId'
+      - $ref: '#/components/parameters/DueDate'
+    put:
+      operationId: skipDueItem
+      summary: Mark a Due item as not happening (409 `conflict` when matched)
+      tags: [recurring]
+      responses:
+        '200':
+          description: The Due item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DueItem'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: unskipDueItem
+      summary: Take a skip back (409 `conflict` when not skipped)
+      tags: [recurring]
+      responses:
+        '200':
+          description: The Due item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DueItem'
+        default:
+          $ref: '#/components/responses/Error'
+  /recurring-charges/{chargeId}/due-items/{date}/suggestions:
+    parameters:
+      - $ref: '#/components/parameters/ChargeId'
+      - $ref: '#/components/parameters/DueDate'
+    get:
+      operationId: listDueItemSuggestions
+      summary: Transactions that could settle a Due item, best first (at most 10)
+      description: |
+        Visible lines owned like the charge, in its currency, not Transfer legs, settling no Due item yet, with
+        the expected sign and dated within the grace period either side. The score (1-100) weighs amount
+        closeness, date proximity, same Account and same category. A matched or skipped Due item has none.
+      tags: [recurring]
+      responses:
+        '200':
+          description: Ranked candidates.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MatchSuggestion'
+        default:
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     session:
@@ -874,6 +1132,20 @@ components:
       schema:
         type: string
         maxLength: 191
+    ChargeId:
+      name: chargeId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
+    DueDate:
+      name: date
+      in: path
+      required: true
+      description: The Due item's date, an occurrence of the charge.
+      schema:
+        $ref: '#/components/schemas/ScheduleDate'
   responses:
     Error:
       description: Any error. Clients branch on `code`; `message` is for logs and is never localised.
@@ -903,7 +1175,7 @@ components:
           description: |
             Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
             forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
-            invitation_invalid, oidc_unavailable, conflict, currency_mismatch.
+            invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items.
         message:
           type: string
     Money:
@@ -1037,6 +1309,10 @@ components:
       type: string
       description: A civil date, YYYY-MM-DD.
       pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+    ScheduleDate:
+      type: string
+      description: A civil date, YYYY-MM-DD, in the years 1900 to 2200 (schedules and Due item windows).
+      pattern: '^(19[0-9]{2}|2[01][0-9]{2}|2200)-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
     Role:
       type: string
       enum: [admin, member]
@@ -1413,12 +1689,13 @@ components:
           type: string
         entityType:
           type: string
-          enum: [account, transaction]
+          enum: [account, transaction, recurring_charge]
         entityId:
           type: string
         action:
           type: string
-          enum: [create, update, delete]
+          enum: [create, update, delete, match, unmatch, skip, unskip]
+          description: match, unmatch, skip and unskip concern a Due item of a Recurring charge.
         actorId:
           type: string
           description: Absent once the User is gone.
@@ -1433,3 +1710,147 @@ components:
         after:
           type: object
           description: Snapshot after the change (a delete keeps the deleted row, with `deletedAt` in unix seconds).
+    Schedule:
+      type: object
+      additionalProperties: false
+      required: [every, unit, start]
+      description: |
+        When a Recurring charge occurs: every `every` `unit`s from `start`, until `end` (inclusive) or `count`
+        occurrences. `dayMode` (monthly and yearly only) picks the day: `fixed` keeps the start's day, clamped to
+        the month's length; `last_day`; `last_business_day` (Monday to Friday).
+      properties:
+        every:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        unit:
+          type: string
+          enum: [day, week, month, year]
+        dayMode:
+          type: string
+          enum: [fixed, last_day, last_business_day]
+          default: fixed
+        start:
+          $ref: '#/components/schemas/ScheduleDate'
+        end:
+          $ref: '#/components/schemas/ScheduleDate'
+        count:
+          type: integer
+          minimum: 1
+          maximum: 100000
+    RecurringCharge:
+      type: object
+      additionalProperties: false
+      required: [id, name, amount, shared, schedule, graceDays, archived, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        householdId:
+          type: string
+          description: Absent for a charge outside any Household.
+        shared:
+          type: boolean
+          description: Owned by the Household; otherwise owned by `ownerUserId`. Always true on a joint Account.
+        ownerUserId:
+          type: string
+        name:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        accountId:
+          type: string
+        categoryId:
+          type: string
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+        graceDays:
+          type: integer
+        archived:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RecurringChargeInput:
+      type: object
+      additionalProperties: false
+      required: [name, amount, schedule]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 191
+        amount:
+          $ref: '#/components/schemas/Money'
+        accountId:
+          type: string
+          maxLength: 191
+        householdId:
+          type: string
+          maxLength: 191
+          description: As on TransactionInput (omitted keeps the current one on update).
+        shared:
+          type: boolean
+          description: As on TransactionInput.
+        categoryId:
+          type: string
+          maxLength: 191
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+        graceDays:
+          type: integer
+          minimum: 0
+          maximum: 90
+          description: |
+            Days after its date a Due item stays `due` before it is `overdue`. Default 3; omitted on update keeps
+            it.
+        archived:
+          type: boolean
+          description: |
+            An archived charge keeps its history but leaves the Due item lists. Omitted is false on create and
+            keeps the current value on update.
+    DueItem:
+      type: object
+      additionalProperties: false
+      required: [chargeId, chargeName, amount, date, graceEnd, state]
+      properties:
+        chargeId:
+          type: string
+        chargeName:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        date:
+          $ref: '#/components/schemas/Date'
+        graceEnd:
+          $ref: '#/components/schemas/Date'
+        state:
+          type: string
+          enum: [upcoming, due, overdue, matched, skipped]
+          description: |
+            upcoming: the date is after today; due: within the grace period; overdue: past it with no match;
+            matched: a Transaction settles it; skipped: marked as not happening.
+        transactionId:
+          type: string
+          description: The Transaction that settles it, when matched.
+    MatchRequest:
+      type: object
+      additionalProperties: false
+      required: [transactionId]
+      properties:
+        transactionId:
+          type: string
+          maxLength: 191
+    MatchSuggestion:
+      type: object
+      additionalProperties: false
+      required: [transaction, score]
+      properties:
+        transaction:
+          $ref: '#/components/schemas/Transaction'
+        score:
+          type: integer
+          minimum: 1
+          maximum: 100

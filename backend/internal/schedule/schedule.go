@@ -35,6 +35,27 @@ func (d Date) Compare(o Date) int {
 	}
 }
 
+// DaysUntil is the number of days from d to o (negative when o is before d).
+func (d Date) DaysUntil(o Date) int { return o.dayNumber() - d.dayNumber() }
+
+// AddDays is d moved by n days.
+func (d Date) AddDays(n int) Date { return d.addDays(n) }
+
+// ParseDate reads "YYYY-MM-DD"; ok is false for anything else or an impossible date.
+func ParseDate(s string) (Date, bool) {
+	t, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		return Date{}, false
+	}
+	return fromT(t), true
+}
+
+// DateOf is the civil date of t in t's location.
+func DateOf(t time.Time) Date { return Date{Year: t.Year(), Month: t.Month(), Day: t.Day()} }
+
+// Valid reports whether d is a real calendar date.
+func (d Date) Valid() bool { return d.valid() }
+
 // Weekday returns the day of the week of d.
 func (d Date) Weekday() time.Weekday { return d.t().Weekday() }
 
@@ -117,6 +138,14 @@ type options struct{ holiday Calendar }
 // WithCalendar makes LastBusinessDay skip the holidays of c.
 func WithCalendar(c Calendar) Option { return func(o *options) { o.holiday = c } }
 
+// MinYear and MaxYear bound a Rule's dates, so a series stays short enough to walk.
+const (
+	MinYear = 1900
+	MaxYear = 2200
+)
+
+func inBounds(d Date) bool { return d.Year >= MinYear && d.Year <= MaxYear }
+
 // Validate reports a nonsensical Rule.
 func Validate(r Rule) error {
 	switch {
@@ -128,12 +157,12 @@ func Validate(r Rule) error {
 		return errors.New("schedule: unknown day mode")
 	case r.DayMode != FixedDay && (r.Unit == Days || r.Unit == Weeks):
 		return errors.New("schedule: day mode applies only to monthly and yearly rules")
-	case !r.Anchor.valid():
-		return errors.New("schedule: invalid anchor date")
+	case !r.Anchor.valid() || !inBounds(r.Anchor):
+		return errors.New("schedule: invalid anchor date (years 1900 to 2200)")
 	case r.Count < 0:
 		return errors.New("schedule: Count must not be negative")
-	case r.End != nil && !r.End.valid():
-		return errors.New("schedule: invalid end date")
+	case r.End != nil && (!r.End.valid() || !inBounds(*r.End)):
+		return errors.New("schedule: invalid end date (years 1900 to 2200)")
 	case r.End != nil && r.End.Before(r.Anchor):
 		return errors.New("schedule: end date before anchor")
 	}
@@ -162,6 +191,9 @@ func Occurrences(r Rule, from, to Date, opts ...Option) ([]Date, error) {
 	if step := r.dayStep(); step > 0 && r.Anchor.Before(from) {
 		// Skip straight to the first occurrence near from.
 		start = (from.dayNumber() - r.Anchor.dayNumber()) / step
+	} else if months := r.monthStep(); months > 0 && r.Anchor.Before(from) {
+		// occurrence k falls in month anchor+k*months: start at the last one in or before from's month
+		start = (monthIndex(from.Year, from.Month) - monthIndex(r.Anchor.Year, r.Anchor.Month)) / months
 	}
 	for k := start; r.Count == 0 || k < r.Count; k++ {
 		occ := r.nth(k, o.holiday)
@@ -181,6 +213,17 @@ func (r Rule) dayStep() int {
 		return r.Every
 	case Weeks:
 		return 7 * r.Every
+	}
+	return 0
+}
+
+// monthStep is the months between occurrences of a Months or Years rule, 0 otherwise.
+func (r Rule) monthStep() int {
+	switch r.Unit {
+	case Months:
+		return r.Every
+	case Years:
+		return 12 * r.Every
 	}
 	return 0
 }

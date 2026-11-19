@@ -26,6 +26,8 @@ func ledgerError(err error) (int, Error, error) {
 		return http.StatusForbidden, Error{Code: "forbidden", Message: "not allowed"}, nil
 	case errors.Is(err, ledger.ErrCurrencyMismatch):
 		return http.StatusBadRequest, Error{Code: "currency_mismatch", Message: "the amount's currency is not the account's"}, nil
+	case errors.Is(err, ledger.ErrTooManyItems):
+		return http.StatusBadRequest, Error{Code: "too_many_items", Message: "too many items: narrow the request"}, nil
 	case errors.Is(err, ledger.ErrInvalid):
 		return http.StatusBadRequest, Error{Code: "bad_request", Message: err.Error()}, nil
 	case errors.Is(err, ledger.ErrConflict):
