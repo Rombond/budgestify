@@ -70,6 +70,11 @@ A Docker image and a compose file will be published with the first alpha.
 | `BUDGESTIFY_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (client IP, secure cookies). The proxy must keep the public `Host` header. |
 | `BUDGESTIFY_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_REDIRECT_URL` | – | Enable OpenID Connect sign-in |
 | `BUDGESTIFY_OIDC_AUTO_CREATE` | `false` | Create a user on first OIDC sign-in |
+| `BUDGESTIFY_NTFY_HOSTS` | – | Comma-separated origins (`https://ntfy.example.com`, `http://ntfy.lan:8080`) of ntfy servers users may add, besides `https://ntfy.sh` |
+| `BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS` | – | Comma-separated exact origins (host and port) allowed to resolve to private addresses (a ntfy server or push relay on the LAN). Never opens a whole host |
+| `BUDGESTIFY_PUSH_RELAY_URL`, `_KEY` | – | Self-hosted push relay for the native apps (both or neither); plain `http` only for an origin listed above. See ADR 0009 for the relay app it needs |
+
+**Secret key.** Notification channel tokens (and bank access tokens) are encrypted with a key that is now created at every first start, as `budgestify.key` next to the database, unless `BUDGESTIFY_SECRET_KEY_FILE`, `BUDGESTIFY_SECRET_KEY` or `BUDGESTIFY_SECRET_PASSPHRASE` is set. Back it up apart from the database: without it the stored tokens are unreadable, and the server refuses to start when encrypted secrets exist and the key is missing.
 
 ## Tech
 

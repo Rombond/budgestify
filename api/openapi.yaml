@@ -1484,6 +1484,159 @@ paths:
                 $ref: '#/components/schemas/TestNotificationResult'
         default:
           $ref: '#/components/responses/Error'
+  /notifications/channels:
+    get:
+      operationId: listNotificationChannels
+      summary: The current User's notification channels (ntfy, Telegram), oldest first
+      tags: [notifications]
+      responses:
+        '200':
+          description: The channels. Secrets are never returned (`hasSecret` says one is stored).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NotificationChannel'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createNotificationChannel
+      summary: Add a notification channel (ADR 0009)
+      description: |
+        At most 10 per User (409 `too_many_items`). An ntfy server must be https on a public host unless the
+        Admin allowed it in `BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS` (400 `bad_request`). The ntfy token and the
+        Telegram bot token are sealed at rest and never returned. 503 `channels_unavailable` when the server
+        cannot seal secrets.
+      tags: [notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationChannelInput'
+      responses:
+        '201':
+          description: The new channel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationChannel'
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications/channels/{channelId}:
+    parameters:
+      - $ref: '#/components/parameters/ChannelId'
+    put:
+      operationId: updateNotificationChannel
+      summary: Replace a notification channel's settings
+      description: |
+        The kind cannot change. An omitted `secret` keeps the stored one; an empty one clears it (ntfy only: a
+        Telegram channel needs its bot token).
+      tags: [notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationChannelInput'
+      responses:
+        '200':
+          description: The channel.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationChannel'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteNotificationChannel
+      summary: Delete a notification channel
+      tags: [notifications]
+      responses:
+        '204':
+          description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications/channels/{channelId}/test:
+    parameters:
+      - $ref: '#/components/parameters/ChannelId'
+    post:
+      operationId: sendTestToNotificationChannel
+      summary: Send a test notification through one channel (even a turned-off one)
+      description: |
+        At most once every 30 seconds per channel (429 `rate_limited`). 502 `channel_failed` when the channel
+        did not accept it; the message gives a short reason (such as HTTP 401), never a URL or secret.
+      tags: [notifications]
+      responses:
+        '204':
+          description: The channel accepted it.
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications/devices:
+    get:
+      operationId: listPushDevices
+      summary: The current User's native app devices registered for the Push relay
+      tags: [notifications]
+      responses:
+        '200':
+          description: Whether the server has a Push relay, and the devices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushDevices'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: registerPushDevice
+      summary: Register (or refresh) a native app device token for the Push relay
+      description: |
+        503 `relay_unavailable` when the Admin configured no Push relay. At most 20 devices per User (409
+        `too_many_items`). A token already registered moves to the current User. Devices the relay reports
+        gone are deleted.
+      tags: [notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushDeviceInput'
+      responses:
+        '200':
+          description: The device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushDevice'
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications/devices/test:
+    post:
+      operationId: sendTestToPushDevices
+      summary: Send a test notification to every registered device through the Push relay
+      description: At most once every 30 seconds per User (429 `rate_limited`); 503 `relay_unavailable` without a relay.
+      tags: [notifications]
+      responses:
+        '200':
+          description: How many devices the relay accepted it for.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestNotificationResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications/devices/{deviceId}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    delete:
+      operationId: deletePushDevice
+      summary: Forget a device (204 even when unknown)
+      tags: [notifications]
+      responses:
+        '204':
+          description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
   /connections:
     get:
       operationId: listConnections
@@ -1644,6 +1797,20 @@ components:
       in: cookie
       name: budgestify_session
   parameters:
+    ChannelId:
+      name: channelId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
     HouseholdId:
       name: householdId
       in: path
@@ -1933,6 +2100,117 @@ components:
           maxItems: 200
           items:
             type: string
+    NotificationChannel:
+      type: object
+      additionalProperties: false
+      required: [id, kind, name, enabled, target, hasSecret, locale, createdAt]
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/NotificationChannelKind'
+        name:
+          type: string
+        enabled:
+          type: boolean
+        serverUrl:
+          type: string
+          description: The ntfy server (absent for Telegram).
+        target:
+          type: string
+          description: The ntfy topic, or the Telegram chat id.
+        hasSecret:
+          type: boolean
+          description: A token is stored (ntfy access token, Telegram bot token); it is never returned.
+        locale:
+          type: string
+          description: The language alerts are written in.
+        lastSuccessAt:
+          type: string
+          format: date-time
+          description: Absent until a send worked.
+        lastError:
+          type: string
+          description: Short reason the last send failed (absent when it worked).
+        createdAt:
+          type: string
+          format: date-time
+    NotificationChannelKind:
+      type: string
+      enum: [ntfy, telegram]
+    NotificationChannelInput:
+      type: object
+      additionalProperties: false
+      required: [kind, target, enabled]
+      properties:
+        kind:
+          $ref: '#/components/schemas/NotificationChannelKind'
+        name:
+          type: string
+          maxLength: 191
+          description: A label (default the topic, or "Telegram").
+        enabled:
+          type: boolean
+        serverUrl:
+          type: string
+          maxLength: 2048
+          description: ntfy only; default https://ntfy.sh.
+        target:
+          type: string
+          maxLength: 191
+          description: The ntfy topic (letters, digits, `_`, `-`), or the Telegram chat id (number or @channel).
+        secret:
+          type: string
+          maxLength: 512
+          description: |
+            The ntfy access token (optional) or the Telegram bot token (required). Omitted on update keeps the
+            stored one; empty clears it.
+        locale:
+          type: string
+          maxLength: 16
+          description: Language of the alerts (default en).
+    PushDevices:
+      type: object
+      additionalProperties: false
+      required: [available, devices]
+      properties:
+        available:
+          type: boolean
+          description: The server has a Push relay.
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/PushDevice'
+    PushDevice:
+      type: object
+      additionalProperties: false
+      required: [id, platform, createdAt]
+      properties:
+        id:
+          type: string
+        platform:
+          $ref: '#/components/schemas/PushPlatform'
+        createdAt:
+          type: string
+          format: date-time
+    PushPlatform:
+      type: string
+      enum: [ios, android]
+    PushDeviceInput:
+      type: object
+      additionalProperties: false
+      required: [platform, token]
+      properties:
+        platform:
+          $ref: '#/components/schemas/PushPlatform'
+        token:
+          type: string
+          maxLength: 1024
+          description: The device's push token (APNs or FCM).
+        locale:
+          type: string
+          maxLength: 16
+          description: Language of the alerts (default en).
     TestNotificationResult:
       type: object
       additionalProperties: false
@@ -1963,7 +2241,7 @@ components:
             forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
             invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items, login_required,
             connector_unavailable, connector_failed, sync_in_progress, relink_required,
-            account_already_linked, sync_timeout.
+            account_already_linked, sync_timeout, channels_unavailable, relay_unavailable, channel_failed.
         message:
           type: string
     Money:

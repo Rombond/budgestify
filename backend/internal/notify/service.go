@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/schedule"
+	"github.com/Rombond/budgestify/backend/internal/secretbox"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
@@ -84,19 +86,32 @@ type Options struct {
 	NewSender func(store.VAPIDKeys) Sender
 	// Hosts allowlists push service hosts (DefaultPushHosts when nil).
 	Hosts Hosts
+	// Box seals the secrets of ntfy and Telegram channels (ADR 0009); nil turns those channels off.
+	Box *secretbox.Box
+	// Channels delivers to ntfy, Telegram and the Push relay (HTTPChannels over Outbound's client when nil).
+	Channels Channels
+	// Outbound is the SSRF policy of User-supplied channel URLs.
+	Outbound Outbound
+	// Relay says the Admin configured a Push relay (devices can register).
+	Relay bool
 }
 
 // Service manages subscriptions, preferences and the alert engine.
 type Service struct {
-	st     *store.Store
-	ledger *ledger.Service
-	now    func() time.Time
-	keys   store.VAPIDKeys
-	sender Sender
-	hosts  Hosts
+	st       *store.Store
+	ledger   *ledger.Service
+	now      func() time.Time
+	keys     store.VAPIDKeys
+	sender   Sender
+	hosts    Hosts
+	box      *secretbox.Box
+	out      Channels
+	outbound Outbound
+	relay    bool
 
 	mu       sync.Mutex
 	lastTest map[string]time.Time
+	events   map[string][]time.Time
 }
 
 // New resolves the VAPID keys and builds the Service.
@@ -107,7 +122,11 @@ func New(ctx context.Context, st *store.Store, l *ledger.Service, o Options) (*S
 	if o.Hosts == nil {
 		o.Hosts = DefaultPushHosts
 	}
-	s := &Service{st: st, ledger: l, now: o.Now, keys: o.VAPID, hosts: o.Hosts, lastTest: map[string]time.Time{}}
+	s := &Service{st: st, ledger: l, now: o.Now, keys: o.VAPID, hosts: o.Hosts, lastTest: map[string]time.Time{},
+		box: o.Box, out: o.Channels, outbound: o.Outbound, relay: o.Relay}
+	if s.out == nil {
+		s.out = &HTTPChannels{Client: o.Outbound.Client(), RelayClient: o.Outbound.Client()}
+	}
 	if s.keys == (store.VAPIDKeys{}) {
 		k, err := st.VAPIDKeys(ctx, o.Now().Unix(), GenerateVAPIDKeys)
 		if err != nil {
@@ -201,10 +220,13 @@ func validP256dh(s string) bool {
 	return err == nil
 }
 
-// EndSession removes the subscriptions a session enabled: called on explicit logout, before the session goes.
+// EndSession removes the subscriptions and relay devices a session enabled: called on explicit logout, before the session goes.
 func (s *Service) EndSession(ctx context.Context, sessionID string) error {
 	if sessionID == "" {
 		return nil
+	}
+	if err := s.st.DeleteSessionPushDevices(ctx, sessionID); err != nil {
+		return err
 	}
 	return s.st.DeleteSessionPushSubscriptions(ctx, sessionID)
 }
@@ -345,19 +367,9 @@ func (s *Service) sendOne(ctx context.Context, sub store.PushSubscription, a Ale
 // SendTest sends a test notification to every browser of the User (at most once per TestEvery); it returns
 // how many accepted it.
 func (s *Service) SendTest(ctx context.Context, userID string) (int, error) {
-	now := s.now()
-	s.mu.Lock()
-	if last, ok := s.lastTest[userID]; ok && now.Sub(last) < TestEvery {
-		s.mu.Unlock()
+	if !s.rateLimit(userID) {
 		return 0, ErrRateLimited
 	}
-	s.lastTest[userID] = now
-	for u, t := range s.lastTest {
-		if now.Sub(t) >= TestEvery {
-			delete(s.lastTest, u)
-		}
-	}
-	s.mu.Unlock()
 	subs, err := s.st.PushSubscriptions(ctx, userID)
 	if err != nil {
 		return 0, err
@@ -372,24 +384,53 @@ func (s *Service) Sweep(ctx context.Context) error {
 		now.Add(-neverSucceededFor).Unix()); err != nil {
 		return err
 	}
+	if s.relay {
+		if err := s.st.DropFailingPushDevices(ctx, maxDeviceFailures, now.Add(-deviceGrace).Unix(),
+			now.Add(-deviceGrace).Unix()); err != nil {
+			return err
+		}
+	}
 	subs, err := s.st.PushSubscriptions(ctx, "")
 	if err != nil {
 		return err
 	}
-	byUser := map[string][]store.PushSubscription{}
-	var users []string
-	for _, sub := range subs {
-		if byUser[sub.UserID] == nil {
-			users = append(users, sub.UserID)
-		}
-		byUser[sub.UserID] = append(byUser[sub.UserID], sub)
+	chans, err := s.st.NotificationChannels(ctx, "")
+	if err != nil {
+		return err
 	}
+	var devs []store.PushDevice
+	if s.relay {
+		if devs, err = s.st.PushDevices(ctx, ""); err != nil {
+			return err
+		}
+	}
+	byUser := map[string]*targets{}
+	var users []string
+	of := func(u string) *targets {
+		if byUser[u] == nil {
+			byUser[u] = &targets{}
+			users = append(users, u)
+		}
+		return byUser[u]
+	}
+	for _, sub := range subs {
+		of(sub.UserID).subs = append(of(sub.UserID).subs, sub)
+	}
+	for _, c := range chans {
+		if c.Enabled && s.box != nil {
+			of(c.UserID).chans = append(of(c.UserID).chans, c)
+		}
+	}
+	for _, d := range devs {
+		of(d.UserID).devs = append(of(d.UserID).devs, d)
+	}
+	sort.Strings(users)
 	for _, u := range users {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		uctx, cancel := context.WithTimeout(ctx, userBudget)
-		err := s.sweepUser(uctx, u, byUser[u])
+		err := s.sweepUser(uctx, u, *byUser[u])
 		cancel()
 		if err != nil {
 			slog.ErrorContext(ctx, "alert sweep", "user", u, "err", err)
@@ -398,7 +439,15 @@ func (s *Service) Sweep(ctx context.Context) error {
 	return s.st.PurgeSentAlerts(ctx, s.now().Add(-keepSent).Unix())
 }
 
-func (s *Service) sweepUser(ctx context.Context, userID string, subs []store.PushSubscription) error {
+// targets are where one User's alerts go: browsers, enabled channels, and relay devices.
+type targets struct {
+	subs  []store.PushSubscription
+	chans []store.NotificationChannel
+	devs  []store.PushDevice
+}
+
+func (s *Service) sweepUser(ctx context.Context, userID string, tg targets) error {
+	subs := tg.subs
 	p, err := s.st.NotificationPrefs(ctx, userID)
 	if err != nil {
 		return err
@@ -407,31 +456,80 @@ func (s *Service) sweepUser(ctx context.Context, userID string, subs []store.Pus
 	for _, h := range p.MutedHouseholds {
 		prefs.Muted[h] = true
 	}
-	locale := "" // the language of the User's devices (the first subscription's); English when none is stored
-	if len(subs) > 0 {
-		locale = subs[0].Locale
-	}
-	snap, err := s.snapshot(ctx, userID, prefs, locale)
-	if err != nil {
-		return err
-	}
 	sent, err := s.st.SentAlertKeys(ctx, userID)
 	if err != nil {
 		return err
 	}
-	var fresh []Alert
-	for _, a := range Compute(snap, prefs, sent) {
+	// Alerts carry names in the recipient's language (seeded categories), so each distinct locale of the User's
+	// targets gets its own snapshot; keys do not depend on it, so the first locale decides what is new.
+	var locales []string
+	seen := map[string]bool{}
+	note := func(l string) {
+		if !seen[l] {
+			seen[l] = true
+			locales = append(locales, l)
+		}
+	}
+	for _, x := range subs {
+		note(x.Locale)
+	}
+	for _, x := range tg.chans {
+		note(x.Locale)
+	}
+	for _, x := range tg.devs {
+		note(x.Locale)
+	}
+	byLocale := map[string][]Alert{}
+	for _, l := range locales {
+		snap, err := s.snapshot(ctx, userID, prefs, l)
+		if err != nil {
+			return err
+		}
+		byLocale[l] = Compute(snap, prefs, sent)
+	}
+	fresh := map[string]bool{}
+	for _, a := range byLocale[locales[0]] {
 		// recorded before sending: an alert is sent at most once, even if a send fails
 		first, err := s.st.MarkAlertSent(ctx, userID, a.Key, s.now().Unix())
 		if err != nil {
 			return err
 		}
 		if first {
-			fresh = append(fresh, a)
+			fresh[a.Key] = true
 		}
 	}
-	for _, a := range Collapse(fresh, s.now()) {
-		s.deliver(ctx, subs, a)
+	for _, l := range locales {
+		var mine []Alert
+		for _, a := range byLocale[l] {
+			if fresh[a.Key] {
+				mine = append(mine, a)
+			}
+		}
+		var lsubs []store.PushSubscription
+		var lchans []store.NotificationChannel
+		var ldevs []store.PushDevice
+		for _, x := range subs {
+			if x.Locale == l {
+				lsubs = append(lsubs, x)
+			}
+		}
+		for _, x := range tg.chans {
+			if x.Locale == l {
+				lchans = append(lchans, x)
+			}
+		}
+		for _, x := range tg.devs {
+			if x.Locale == l {
+				ldevs = append(ldevs, x)
+			}
+		}
+		for _, a := range Collapse(mine, s.now()) {
+			// every target on its own: one failing never blocks the others
+			var wg sync.WaitGroup
+			wg.Go(func() { s.deliver(ctx, lsubs, a) })
+			wg.Go(func() { s.deliverExtra(ctx, lchans, ldevs, a) })
+			wg.Wait()
+		}
 	}
 	return nil
 }

@@ -145,7 +145,10 @@ const KNOWN = new Set([
 	'sync_in_progress',
 	'relink_required',
 	'account_already_linked',
-	'sync_timeout'
+	'sync_timeout',
+	'channels_unavailable',
+	'relay_unavailable',
+	'channel_failed'
 ]);
 
 /** A translated message for an API error code (or a redirect ?error= code). */

@@ -45,3 +45,5 @@ Domain language for Budgestify. No implementation details here.
 | **Bank connection** | A User's link to one bank login through an aggregator Connector. Each of its bank accounts is mapped to an Account, or ignored; its Transactions are imported from then on. | item, link |
 | **Position** | A holding of one security in an investment Account (quantity, cost basis). | — |
 | **Net worth** | Assets + investments − liabilities, tracked over time. | — |
+| **Notification channel** | An extra place a User receives alerts besides the browser's Web Push: an ntfy topic, a Telegram chat, or the User's native app devices (through the server's Push relay). Each is the User's own and can be turned off. | integration, webhook |
+| **Push relay** | A self-hosted service the server Admin configures, that forwards alerts to native apps' devices. | gateway |

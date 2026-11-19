@@ -71,3 +71,27 @@ func TestSecretKeyAndPlaidEnv(t *testing.T) {
 		t.Fatalf("config: %v env=%q previous=%d", err, c.Plaid.Env, len(c.Secret.Previous))
 	}
 }
+
+func TestPushRelayAndOutboundEnv(t *testing.T) {
+	t.Setenv("BUDGESTIFY_ENV_FILE", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("BUDGESTIFY_PUSH_RELAY_URL", "https://relay.example.com/")
+	t.Setenv("BUDGESTIFY_PUSH_RELAY_KEY", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("want an error for a relay URL without its key")
+	}
+	t.Setenv("BUDGESTIFY_PUSH_RELAY_KEY", "k")
+	t.Setenv("BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS", " http://ntfy.lan:8080, http://10.0.0.5 ")
+	t.Setenv("BUDGESTIFY_NTFY_HOSTS", "https://ntfy.example.com")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.PushRelayURL != "https://relay.example.com" || c.PushRelayKey != "k" ||
+		strings.Join(c.OutboundPrivate, ",") != "http://ntfy.lan:8080,http://10.0.0.5" || strings.Join(c.NtfyHosts, ",") != "https://ntfy.example.com" {
+		t.Fatalf("config = %+v", c)
+	}
+	t.Setenv("BUDGESTIFY_PUSH_RELAY_URL", "ftp://x")
+	if _, err := Load(); err == nil {
+		t.Fatal("want an error for a non-http relay URL")
+	}
+}

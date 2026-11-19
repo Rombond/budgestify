@@ -206,6 +206,10 @@ type Session struct {
 func (s *Store) CreateSession(ctx context.Context, sess Session, replacedHash string) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		if replacedHash != "" {
+			// a native app's devices follow their session, like logout (Web Push keeps its subscriptions)
+			if _, err := tx.ExecContext(ctx, `DELETE FROM push_devices WHERE session_id = ?`, replacedHash); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, replacedHash); err != nil {
 				return err
 			}

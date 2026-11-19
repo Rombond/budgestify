@@ -4,6 +4,7 @@
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import NotificationChannels from '#lib/components/app/notification-channels.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { i18n, pageTitle, t } from '#lib/i18n/index.svelte.js';
@@ -189,4 +190,6 @@
 			</Card.Content>
 		</Card.Root>
 	{/if}
+
+	<NotificationChannels />
 </div>

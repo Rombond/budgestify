@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -99,7 +100,31 @@ func serve() error {
 		OnUserCreate: ledger.SeedPersonalCategories})
 	go purgeLoop(ctx, authSvc)
 	led := ledger.New(st, ledger.Options{})
+	box, err := sealingBox(ctx, cfg, st)
+	if err != nil {
+		return err
+	}
+	private, err := notify.ParseOrigins(cfg.OutboundPrivate)
+	if err != nil {
+		return fmt.Errorf("BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS: %w", err)
+	}
+	ntfyHosts, err := notify.ParseOrigins(cfg.NtfyHosts)
+	if err != nil {
+		return fmt.Errorf("BUDGESTIFY_NTFY_HOSTS: %w", err)
+	}
+	outbound := notify.Outbound{Private: private, Ntfy: ntfyHosts}
+	// the relay key travels in a header: plain http only to a host the Admin listed as private (a LAN relay)
+	if ro, err := relayOrigin(cfg.PushRelayURL); cfg.PushRelayURL != "" && (err != nil ||
+		(ro.Scheme == "http" && !outbound.AllowsPrivateOrigin(ro))) {
+		return errors.New("BUDGESTIFY_PUSH_RELAY_URL must be https, or http with its origin in BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS")
+	}
+	relayClient := &http.Client{Timeout: notify.SendTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	notifySvc, err := notify.New(ctx, st, led, notify.Options{
+		Box: box, Outbound: outbound, Relay: cfg.PushRelayURL != "",
+		// the relay is the Admin's own service (maybe on the LAN): a plain client, no redirects
+		Channels: &notify.HTTPChannels{Client: outbound.Client(), RelayClient: relayClient,
+			RelayURL: cfg.PushRelayURL, RelayKey: cfg.PushRelayKey},
 		VAPID:     store.VAPIDKeys{Public: cfg.VAPIDPublic, Private: cfg.VAPIDPrivate},
 		NewSender: func(k store.VAPIDKeys) notify.Sender { return notify.NewWebPush(k, cfg.VAPIDSubject) },
 		Hosts:     append(append(notify.Hosts{}, notify.DefaultPushHosts...), cfg.PushHosts...)})
@@ -114,7 +139,7 @@ func serve() error {
 	defer loops.Wait()
 	defer cancelLoops()
 	loops.Go(func() { alertLoop(loopCtx, notifySvc) })
-	conns, err := bankConnections(ctx, cfg, st, led)
+	conns, err := bankConnections(cfg, led, st, box)
 	if err != nil {
 		return err
 	}
@@ -191,14 +216,10 @@ func sweep(ctx context.Context, n *notify.Service) {
 	}
 }
 
-// bankConnections is the Bank connections service, or nil (feature off, logged) without Plaid credentials. The
-// sealing key comes from the configured source, or a key file generated next to the database (ADR 0008); its
-// origin is logged, never the key or credentials.
-func bankConnections(ctx context.Context, cfg config.Config, st *store.Store, led *ledger.Service) (*connections.Service, error) {
-	if !cfg.Plaid.Enabled() {
-		slog.Info("bank connections off: PLAID_CLIENT_ID and PLAID_SECRET are not set")
-		return nil, nil
-	}
+// sealingBox opens the key that seals secrets at rest (bank access tokens, channel tokens), from the configured
+// source or a key file generated next to the database (ADR 0008, 0009); its origin is logged, never the key. A
+// missing generated key fails startup when something is already sealed with it.
+func sealingBox(ctx context.Context, cfg config.Config, st *store.Store) (*secretbox.Box, error) {
 	auto := ""
 	if path, ok := strings.CutPrefix(cfg.DatabaseURL, "sqlite:"); ok && path != ":memory:" {
 		auto = filepath.Join(filepath.Dir(path), "budgestify.key")
@@ -207,6 +228,11 @@ func bankConnections(ctx context.Context, cfg config.Config, st *store.Store, le
 	if err != nil {
 		return nil, err
 	}
+	if !keep {
+		if keep, err = st.HasNotificationSecrets(ctx); err != nil {
+			return nil, err
+		}
+	}
 	key, origin, err := secretbox.Resolve(ctx, secretbox.Sources{File: cfg.Secret.KeyFile, Base64: cfg.Secret.Key,
 		Passphrase: cfg.Secret.Passphrase, AutoPath: auto, KeepAuto: keep}, func(ctx context.Context) ([]byte, error) {
 		return st.KDFSalt(ctx, secretbox.SaltSize, time.Now().Unix())
@@ -214,15 +240,21 @@ func bankConnections(ctx context.Context, cfg config.Config, st *store.Store, le
 	if err != nil {
 		return nil, err
 	}
-	box, err := secretbox.New(key, cfg.Secret.Previous...)
-	if err != nil {
-		return nil, err
+	slog.Info("secret key ready", "secret_key", origin)
+	return secretbox.New(key, cfg.Secret.Previous...)
+}
+
+// bankConnections is the Bank connections service, or nil (feature off, logged) without Plaid credentials.
+func bankConnections(cfg config.Config, led *ledger.Service, st *store.Store, box *secretbox.Box) (*connections.Service, error) {
+	if !cfg.Plaid.Enabled() {
+		slog.Info("bank connections off: PLAID_CLIENT_ID and PLAID_SECRET are not set")
+		return nil, nil
 	}
 	pc, err := plaid.New(plaid.Config{ClientID: cfg.Plaid.ClientID, Secret: cfg.Plaid.Secret, Env: cfg.Plaid.Env})
 	if err != nil {
 		return nil, err
 	}
-	slog.Info("bank connections on", "provider", "plaid", "env", cfg.Plaid.Env, "secret_key", origin)
+	slog.Info("bank connections on", "provider", "plaid", "env", cfg.Plaid.Env)
 	return connections.New(st, led, pc, box, connections.Options{Provider: "plaid"}), nil
 }
 
@@ -272,4 +304,13 @@ func healthcheck() error {
 		return fmt.Errorf("health: HTTP %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// relayOrigin is the origin of the relay's base URL (which may carry a path).
+func relayOrigin(raw string) (notify.Origin, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return notify.Origin{}, err
+	}
+	return notify.ParseOrigin(u.Scheme + "://" + u.Host)
 }

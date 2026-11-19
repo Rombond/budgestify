@@ -101,7 +101,7 @@ func autoKey(path string, keep bool) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	if keep {
-		return nil, false, fmt.Errorf("secret key file %s is missing but bank connections exist: restore it "+
+		return nil, false, fmt.Errorf("secret key file %s is missing but encrypted secrets exist: restore it "+
 			"(is its volume mounted?) or set BUDGESTIFY_SECRET_KEY_FILE", path)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {

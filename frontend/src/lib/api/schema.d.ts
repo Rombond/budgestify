@@ -1125,6 +1125,139 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifications/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The current User's notification channels (ntfy, Telegram), oldest first */
+        get: operations["listNotificationChannels"];
+        put?: never;
+        /**
+         * Add a notification channel (ADR 0009)
+         * @description At most 10 per User (409 `too_many_items`). An ntfy server must be https on a public host unless the
+         *     Admin allowed it in `BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS` (400 `bad_request`). The ntfy token and the
+         *     Telegram bot token are sealed at rest and never returned. 503 `channels_unavailable` when the server
+         *     cannot seal secrets.
+         */
+        post: operations["createNotificationChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/channels/{channelId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: components["parameters"]["ChannelId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a notification channel's settings
+         * @description The kind cannot change. An omitted `secret` keeps the stored one; an empty one clears it (ntfy only: a
+         *     Telegram channel needs its bot token).
+         */
+        put: operations["updateNotificationChannel"];
+        post?: never;
+        /** Delete a notification channel */
+        delete: operations["deleteNotificationChannel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/channels/{channelId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: components["parameters"]["ChannelId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test notification through one channel (even a turned-off one)
+         * @description At most once every 30 seconds per channel (429 `rate_limited`). 502 `channel_failed` when the channel
+         *     did not accept it; the message gives a short reason (such as HTTP 401), never a URL or secret.
+         */
+        post: operations["sendTestToNotificationChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The current User's native app devices registered for the Push relay */
+        get: operations["listPushDevices"];
+        put?: never;
+        /**
+         * Register (or refresh) a native app device token for the Push relay
+         * @description 503 `relay_unavailable` when the Admin configured no Push relay. At most 20 devices per User (409
+         *     `too_many_items`). A token already registered moves to the current User. Devices the relay reports
+         *     gone are deleted.
+         */
+        post: operations["registerPushDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/devices/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test notification to every registered device through the Push relay
+         * @description At most once every 30 seconds per User (429 `rate_limited`); 503 `relay_unavailable` without a relay.
+         */
+        post: operations["sendTestToPushDevices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/devices/{deviceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget a device (204 even when unknown) */
+        delete: operations["deletePushDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/connections": {
         parameters: {
             query?: never;
@@ -1377,6 +1510,68 @@ export interface components {
             /** @description Households whose Shared charges and Caps never alert. */
             mutedHouseholdIds: string[];
         };
+        NotificationChannel: {
+            id: string;
+            kind: components["schemas"]["NotificationChannelKind"];
+            name: string;
+            enabled: boolean;
+            /** @description The ntfy server (absent for Telegram). */
+            serverUrl?: string;
+            /** @description The ntfy topic, or the Telegram chat id. */
+            target: string;
+            /** @description A token is stored (ntfy access token, Telegram bot token); it is never returned. */
+            hasSecret: boolean;
+            /** @description The language alerts are written in. */
+            locale: string;
+            /**
+             * Format: date-time
+             * @description Absent until a send worked.
+             */
+            lastSuccessAt?: string;
+            /** @description Short reason the last send failed (absent when it worked). */
+            lastError?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {string} */
+        NotificationChannelKind: "ntfy" | "telegram";
+        NotificationChannelInput: {
+            kind: components["schemas"]["NotificationChannelKind"];
+            /** @description A label (default the topic, or "Telegram"). */
+            name?: string;
+            enabled: boolean;
+            /** @description ntfy only; default https://ntfy.sh. */
+            serverUrl?: string;
+            /** @description The ntfy topic (letters, digits, `_`, `-`), or the Telegram chat id (number or @channel). */
+            target: string;
+            /**
+             * @description The ntfy access token (optional) or the Telegram bot token (required). Omitted on update keeps the
+             *     stored one; empty clears it.
+             */
+            secret?: string;
+            /** @description Language of the alerts (default en). */
+            locale?: string;
+        };
+        PushDevices: {
+            /** @description The server has a Push relay. */
+            available: boolean;
+            devices: components["schemas"]["PushDevice"][];
+        };
+        PushDevice: {
+            id: string;
+            platform: components["schemas"]["PushPlatform"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {string} */
+        PushPlatform: "ios" | "android";
+        PushDeviceInput: {
+            platform: components["schemas"]["PushPlatform"];
+            /** @description The device's push token (APNs or FCM). */
+            token: string;
+            /** @description Language of the alerts (default en). */
+            locale?: string;
+        };
         TestNotificationResult: {
             sent: number;
         };
@@ -1392,7 +1587,7 @@ export interface components {
              *     forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
              *     invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items, login_required,
              *     connector_unavailable, connector_failed, sync_in_progress, relink_required,
-             *     account_already_linked, sync_timeout.
+             *     account_already_linked, sync_timeout, channels_unavailable, relay_unavailable, channel_failed.
              */
             code: string;
             message: string;
@@ -1987,6 +2182,8 @@ export interface components {
         };
     };
     parameters: {
+        ChannelId: string;
+        DeviceId: string;
         HouseholdId: string;
         AccountId: string;
         HouseholdInvitationId: string;
@@ -3762,6 +3959,209 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TestNotificationResult"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listNotificationChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The channels. Secrets are never returned (`hasSecret` says one is stored). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannel"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationChannelInput"];
+            };
+        };
+        responses: {
+            /** @description The new channel. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannel"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: components["parameters"]["ChannelId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationChannelInput"];
+            };
+        };
+        responses: {
+            /** @description The channel. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationChannel"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: components["parameters"]["ChannelId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sendTestToNotificationChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: components["parameters"]["ChannelId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The channel accepted it. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listPushDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the server has a Push relay, and the devices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDevices"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    registerPushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushDeviceInput"];
+            };
+        };
+        responses: {
+            /** @description The device. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDevice"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sendTestToPushDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many devices the relay accepted it for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestNotificationResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deletePushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

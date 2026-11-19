@@ -53,6 +53,9 @@ type env struct {
 	// push records Web Push sends; notify is the service behind the API (for Sweep)
 	push   *fakeSender
 	notify *notify.Service
+	// out records channel deliveries (ntfy, Telegram, Push relay); st is the store behind everything
+	out *fakeChannels
+	st  *store.Store
 	// bank is the fake aggregator behind Bank connections; conns the service (for SyncAll)
 	bank  *connector.Fake
 	conns *connections.Service
@@ -62,6 +65,7 @@ type env struct {
 type envCfg struct {
 	oidc, autoCreate, trustProxy bool
 	noConnections                bool   // the server has no Plaid configuration
+	noRelay                      bool   // the server has no Push relay
 	issuer                       string // overrides the fake provider's URL (an unreachable provider)
 }
 
@@ -94,9 +98,18 @@ func newEnvWith(t *testing.T, cfg envCfg) *env {
 	}
 	led := ledger.New(st, ledger.Options{Now: e.clock.now})
 	e.push = &fakeSender{gone: map[string]bool{}}
+	e.out = &fakeChannels{fail: map[string]error{}}
+	e.st = st
+	chanBox, err3 := secretbox.New(bytes.Repeat([]byte{7}, 32))
+	if err3 != nil {
+		t.Fatal(err3)
+	}
 	var err2 error
 	e.notify, err2 = notify.New(context.Background(), st, led, notify.Options{Now: e.clock.now,
-		NewSender: func(store.VAPIDKeys) notify.Sender { return e.push }})
+		NewSender: func(store.VAPIDKeys) notify.Sender { return e.push }, Box: chanBox, Channels: e.out,
+		Relay: !cfg.noRelay, Outbound: notify.Outbound{
+			Ntfy:    []notify.Origin{{Scheme: "https", Host: "ntfy.example.com", Port: "443"}, {Scheme: "http", Host: "ntfy.lan", Port: "8080"}},
+			Private: []notify.Origin{{Scheme: "http", Host: "ntfy.lan", Port: "8080"}}}})
 	if err2 != nil {
 		t.Fatal(err2)
 	}

@@ -31,6 +31,15 @@ type Config struct {
 	// PushHosts, from BUDGESTIFY_PUSH_HOSTS (comma-separated), extends the allowlist of push service hosts
 	// ("*" allows any named host).
 	PushHosts []string
+	// PushRelayURL and PushRelayKey, from BUDGESTIFY_PUSH_RELAY_URL and _KEY (both or neither), are the
+	// self-hosted Push relay native apps' devices are reached through (ADR 0009). Never logged.
+	PushRelayURL, PushRelayKey string
+	// NtfyHosts, from BUDGESTIFY_NTFY_HOSTS (comma-separated origins, scheme://host[:port]), adds ntfy servers
+	// Users may use to the default https://ntfy.sh.
+	NtfyHosts []string
+	// OutboundPrivate, from BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS (comma-separated origins), are the exact origins
+	// (host and port) allowed to resolve to private addresses, such as a ntfy server on the LAN.
+	OutboundPrivate []string
 	// Secret is where the key that seals bank connection access tokens comes from (ADR 0008).
 	Secret Secret
 	// Plaid, from PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV (sandbox | production, default sandbox). Bank
@@ -113,6 +122,24 @@ func Load() (Config, error) {
 	for _, h := range strings.Split(getenv("BUDGESTIFY_PUSH_HOSTS", ""), ",") {
 		if h = strings.TrimSpace(h); h != "" {
 			c.PushHosts = append(c.PushHosts, h)
+		}
+	}
+	c.PushRelayURL = strings.TrimRight(getenv("BUDGESTIFY_PUSH_RELAY_URL", ""), "/")
+	c.PushRelayKey = getenv("BUDGESTIFY_PUSH_RELAY_KEY", "")
+	if (c.PushRelayURL == "") != (c.PushRelayKey == "") {
+		return Config{}, errors.New("BUDGESTIFY_PUSH_RELAY_URL and BUDGESTIFY_PUSH_RELAY_KEY go together")
+	}
+	if u := c.PushRelayURL; u != "" && !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
+		return Config{}, errors.New("BUDGESTIFY_PUSH_RELAY_URL must be an http:// or https:// URL")
+	}
+	for _, h := range strings.Split(getenv("BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS", ""), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			c.OutboundPrivate = append(c.OutboundPrivate, h)
+		}
+	}
+	for _, h := range strings.Split(getenv("BUDGESTIFY_NTFY_HOSTS", ""), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			c.NtfyHosts = append(c.NtfyHosts, h)
 		}
 	}
 	if (c.VAPIDPublic == "") != (c.VAPIDPrivate == "") {
