@@ -1,0 +1,42 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import { session } from '#lib/session.svelte.js';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import UserIcon from '@lucide/svelte/icons/user';
+	import ShieldIcon from '@lucide/svelte/icons/shield';
+	import TicketIcon from '@lucide/svelte/icons/ticket';
+</script>
+
+<svelte:head>
+	<title>{pageTitle(t('nav.more'))}</title>
+</svelte:head>
+
+{#snippet row(href: string, Icon: typeof UserIcon, label: string)}
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- href is already resolved -->
+	<a {href} class="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-muted/60">
+		<Icon class="size-5 text-muted-foreground" />
+		<span class="flex-1 font-medium">{label}</span>
+		<ChevronRightIcon class="size-4 text-muted-foreground" />
+	</a>
+{/snippet}
+
+<h1 class="mb-6 text-3xl font-semibold tracking-tight">{t('nav.more')}</h1>
+
+<section class="space-y-2">
+	<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('page.more.settings')}</h2>
+	<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+		{@render row(resolve('/(app)/profile'), UserIcon, t('shell.profile'))}
+		{@render row(resolve('/(app)/settings/security'), ShieldIcon, t('shell.security'))}
+	</Card.Root>
+</section>
+
+{#if session.user?.isAdmin}
+	<section class="mt-8 space-y-2">
+		<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('page.more.admin')}</h2>
+		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			{@render row(resolve('/(app)/more/invitations'), TicketIcon, t('invitations.title'))}
+		</Card.Root>
+	</section>
+{/if}

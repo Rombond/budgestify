@@ -34,6 +34,11 @@ export default defineConfig(
 		}
 	},
 	{
+		// the generated shadcn-svelte Button passes through an href its callers already resolved
+		files: ['src/lib/components/ui/button/button.svelte'],
+		rules: { 'svelte/no-navigation-without-resolve': 'off' }
+	},
+	{
 		// Override or add rule settings here, such as:
 		// 'svelte/button-has-type': 'error'
 		rules: {}

@@ -146,22 +146,32 @@ func (s Server) OidcCallback(ctx context.Context, req OidcCallbackRequestObject)
 	if req.Params.Error != nil {
 		return redirect("/login?error=oidc_failed"), nil
 	}
-	_, tok, err := s.auth.OIDCFinish(ctx, browserState, deref(req.Params.State), deref(req.Params.Code), s.cookieValue(ctx, SessionCookie))
+	_, tok, linking, err := s.auth.OIDCFinish(ctx, browserState, deref(req.Params.State), deref(req.Params.Code), s.cookieValue(ctx, SessionCookie))
+	// a link flow comes back to the security settings it started from, a login flow to the login screen
+	fail := func(code string) OidcCallback302Response {
+		if linking {
+			return redirect("/settings/security?error=" + code)
+		}
+		return redirect("/login?error=" + code)
+	}
 	_, r := rawHTTP(ctx)
 	switch {
 	case errors.Is(err, auth.ErrOIDCNoAccount):
-		return redirect("/login?error=oidc_no_account"), nil
+		return fail("oidc_no_account"), nil
 	case errors.Is(err, auth.ErrOIDCUnavailable):
 		logInfo(r, "oidc provider unavailable", err)
-		return redirect("/login?error=oidc_unavailable"), nil
+		return fail("oidc_unavailable"), nil
 	case errors.Is(err, auth.ErrOIDCFailed):
 		logInfo(r, "oidc login failed", err)
-		return redirect("/login?error=oidc_failed"), nil
+		return fail("oidc_failed"), nil
 	case err != nil:
 		code, body, err := authError(err)
 		return OidcCallbackdefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
 	s.setSession(ctx, tok)
+	if linking {
+		return redirect("/settings/security?linked=1"), nil
+	}
 	return redirect("/"), nil
 }
 

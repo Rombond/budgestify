@@ -2,5 +2,10 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema.js';
 
-// same origin under /api/v1 (the spec's server URL): the Go binary serves the app, Vite proxies /api in dev
-export const api = createClient<paths>({ baseUrl: '/api/v1' });
+/**
+ * The API's path (the spec's server URL). The Go binary serves it at the origin root, not under the web app's
+ * base path, so it is not a SvelteKit route and does not go through resolve(). Vite proxies /api in dev.
+ */
+export const API_BASE = '/api/v1';
+
+export const api = createClient<paths>({ baseUrl: API_BASE });

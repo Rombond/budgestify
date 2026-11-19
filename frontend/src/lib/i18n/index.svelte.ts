@@ -88,3 +88,8 @@ export function t(key: Key, params: Record<string, string | number> = {}): strin
 	}
 	return String(fmt.format(params));
 }
+
+/** The document title for a page: "{page} · Budgestify". */
+export function pageTitle(page: string): string {
+	return t('app.pageTitle', { page });
+}

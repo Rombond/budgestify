@@ -11,7 +11,7 @@ import { asset, resolve } from '$app/paths';
 
 const CACHE = `budgestify-${version}`;
 const NON_LATIN_FONT = /\/[^/]*-(cyrillic|cyrillic-ext|greek|greek-ext|vietnamese)-[^/]*\.woff2$/;
-const SHELL = resolve('/');
+const SHELL = resolve('/(app)');
 const ASSETS = new Set([
 	// immutable paths are relative to the base path, like the shell. Font subsets other than Latin are left out:
 	// the browser fetches them only if a page needs those characters.

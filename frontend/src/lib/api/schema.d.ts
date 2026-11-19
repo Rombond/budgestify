@@ -152,8 +152,9 @@ export interface paths {
          * OIDC redirect target (browser navigation)
          * @description Exchanges the code, verifies the ID token, and logs in the User linked to its subject. An unknown subject
          *     is linked to the User who started /auth/oidc/link, else gets a new User when auto-create is on.
-         *     Redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`, `oidc_no_account`,
-         *     `oidc_unavailable`).
+         *     A login flow redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`,
+         *     `oidc_no_account`, `oidc_unavailable`). A flow started by /auth/oidc/link redirects to
+         *     `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise.
          */
         get: operations["oidcCallback"];
         put?: never;

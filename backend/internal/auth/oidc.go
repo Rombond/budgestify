@@ -115,24 +115,27 @@ func (s *Service) OIDCBegin(ctx context.Context, linkTo *User) (redirect, state 
 
 // OIDCFinish completes a login: browserState is the state bound to the browser, state and code come from the
 // provider's redirect. Starts a session replacing oldToken's. Errors: ErrOIDCFailed, ErrOIDCNoAccount.
-func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, oldToken string) (User, string, error) {
+// linking reports whether the flow was started by OIDCBegin with a User to link (known once the flow is found,
+// so also on most errors).
+func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, oldToken string) (u User, session string, linking bool, err error) {
 	if s.oidc == nil {
-		return User{}, "", ErrOIDCDisabled
+		return User{}, "", linking, ErrOIDCDisabled
 	}
 	if state == "" || code == "" || browserState != state {
-		return User{}, "", ErrOIDCFailed
+		return User{}, "", linking, ErrOIDCFailed
 	}
 	now := s.now()
 	flow, err := s.st.TakeOIDCFlow(ctx, hashToken(state), now.Unix())
 	if errors.Is(err, store.ErrNotFound) {
-		return User{}, "", ErrOIDCFailed
+		return User{}, "", false, ErrOIDCFailed
 	}
 	if err != nil {
-		return User{}, "", err
+		return User{}, "", false, err
 	}
+	linking = flow.LinkUserID != ""
 	p, oc, err := s.oidc.get(ctx)
 	if err != nil {
-		return User{}, "", err
+		return User{}, "", linking, err
 	}
 	cctx, cancel := s.oidc.withClient(ctx)
 	defer cancel()
@@ -140,17 +143,17 @@ func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, old
 	if err != nil {
 		var re *oauth2.RetrieveError
 		if errors.As(err, &re) {
-			return User{}, "", errors.Join(ErrOIDCFailed, err) // the provider answered: refused
+			return User{}, "", linking, errors.Join(ErrOIDCFailed, err) // the provider answered: refused
 		}
-		return User{}, "", errors.Join(ErrOIDCUnavailable, err)
+		return User{}, "", linking, errors.Join(ErrOIDCUnavailable, err)
 	}
 	raw, ok := tok.Extra("id_token").(string)
 	if !ok {
-		return User{}, "", ErrOIDCFailed
+		return User{}, "", linking, ErrOIDCFailed
 	}
 	idt, err := p.Verifier(&oidc.Config{ClientID: s.oidc.cfg.ClientID, Now: s.now}).Verify(cctx, raw)
 	if err != nil || idt.Nonce != flow.Nonce {
-		return User{}, "", errors.Join(ErrOIDCFailed, err)
+		return User{}, "", linking, errors.Join(ErrOIDCFailed, err)
 	}
 	var claims struct {
 		PreferredUsername string `json:"preferred_username"`
@@ -159,30 +162,30 @@ func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, old
 		Locale            string `json:"locale"`
 	}
 	if err := idt.Claims(&claims); err != nil {
-		return User{}, "", errors.Join(ErrOIDCFailed, err)
+		return User{}, "", linking, errors.Join(ErrOIDCFailed, err)
 	}
 	ident := store.Identity{ID: uuid.NewString(), Issuer: idt.Issuer, Subject: idt.Subject}
-	u, err := s.st.UserByIdentity(ctx, idt.Issuer, idt.Subject)
+	u, err = s.st.UserByIdentity(ctx, idt.Issuer, idt.Subject)
 	switch {
 	case err == nil:
 	case !errors.Is(err, store.ErrNotFound):
-		return User{}, "", err
+		return User{}, "", linking, err
 	case flow.LinkUserID != "":
 		if err := s.st.LinkIdentity(ctx, flow.LinkUserID, ident, now.Unix()); err != nil {
-			return User{}, "", err
+			return User{}, "", linking, err
 		}
 		if u, err = s.st.UserByIdentity(ctx, idt.Issuer, idt.Subject); err != nil {
-			return User{}, "", err
+			return User{}, "", linking, err
 		}
 	case s.oidc.cfg.AutoCreate:
 		if u, err = s.createOIDCUser(ctx, ident, claims.PreferredUsername, claims.Email, claims.Name, claims.Locale); err != nil {
-			return User{}, "", err
+			return User{}, "", linking, err
 		}
 	default:
-		return User{}, "", ErrOIDCNoAccount
+		return User{}, "", linking, ErrOIDCNoAccount
 	}
-	session, err := s.startSession(ctx, u.ID, oldToken)
-	return u, session, err
+	session, err = s.startSession(ctx, u.ID, oldToken)
+	return u, session, linking, err
 }
 
 var loginChars = regexp.MustCompile(`[^A-Za-z0-9._@-]+`)

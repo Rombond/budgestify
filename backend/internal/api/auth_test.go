@@ -373,15 +373,43 @@ func TestOIDCWithoutAutoCreate(t *testing.T) {
 	// the explicit link: POST returns the provider URL, the browser follows it
 	link := e.do(c, "POST", "/api/v1/auth/oidc/link", nil)
 	e.expect(link, 200, "")
-	res, err := c.Get(link.body["url"].(string))
-	if err != nil {
-		t.Fatal(err)
+	if to := followToApp(t, c, link.body["url"].(string)); to != "/settings/security?linked=1" {
+		t.Fatalf("link ends on %s", to)
 	}
-	_ = res.Body.Close()
 	fresh := e.client()
 	e.do(fresh, "GET", "/api/v1/auth/oidc/login", nil)
 	if m := e.do(fresh, "GET", "/api/v1/me", nil); m.status != 200 || m.body["login"] != "alice" {
 		t.Fatalf("linked login: %d %v", m.status, m.body)
+	}
+}
+
+// followToApp follows the provider round trip from url and returns the web app location it ends on.
+func followToApp(t *testing.T, c *http.Client, url string) string {
+	t.Helper()
+	cc := *c
+	cc.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
+		if !strings.HasPrefix(req.URL.Path, "/api/") && req.URL.Path != "/authorize" {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}
+	res, err := cc.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	return res.Header.Get("Location")
+}
+
+func TestOIDCLinkFailureReturnsToSecuritySettings(t *testing.T) {
+	e := newEnv(t, true, false)
+	e.idp.subject, e.idp.badNonce = "sub-1", true
+	c := e.client()
+	e.expect(e.do(c, "POST", "/api/v1/auth/register", reg("alice", "correct horse", "")), 201, "")
+	link := e.do(c, "POST", "/api/v1/auth/oidc/link", nil)
+	e.expect(link, 200, "")
+	if to := followToApp(t, c, link.body["url"].(string)); to != "/settings/security?error=oidc_failed" {
+		t.Fatalf("failed link ends on %s", to)
 	}
 }
 
