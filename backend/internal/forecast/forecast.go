@@ -9,7 +9,9 @@
 // months ending with the item's month, never before the Line's first month
 // (a clipped item is spread over the months left), with money.Split so each
 // item is provisioned to the minor unit; Days and Weeks items are provisioned
-// in their own month. Months after the last Due item get nothing, so over a
+// in their own month. A Line's optional ProvisionFrom moves the start of its
+// first Due item's provisioning to that date's month (a one-off saved up for
+// months ahead); later items keep the period rule. Months after the last Due item get nothing, so over a
 // finite Line's life the smoothed total equals the cash total.
 package forecast
 
@@ -38,6 +40,10 @@ type Line struct {
 	Kind   Kind
 	Amount money.Amount
 	Rule   schedule.Rule
+	// ProvisionFrom, when set on a finite Line, is the date from which its
+	// first Due item is provisioned evenly up to its own month; it must lie in
+	// 1900-2200 and not after that Due item. Ignored by open-ended Lines.
+	ProvisionFrom *schedule.Date
 }
 
 // Plan is the base plan for a month: its Lines and the real spending so far
@@ -94,7 +100,7 @@ func Evaluate(p Plan, year int, month time.Month, opts ...Option) (Result, error
 	if month < time.January || month > time.December {
 		return nil, errors.New("forecast: invalid month")
 	}
-	if err := validate(p.Lines); err != nil {
+	if err := validate(p.Lines, o.sched); err != nil {
 		return nil, err
 	}
 	acc := map[string]*Totals{}
@@ -218,20 +224,41 @@ func provision(l Line, year int, month time.Month, sched []schedule.Option) (mon
 		return total, false, err
 	}
 	active := false
-	for _, d := range dates {
-		due := monthIndex(d.Year, d.Month)
-		from := max(due-span+1, start)
-		if idx < from {
-			continue
+	share := func(due, from int) error {
+		if idx < from || idx > due {
+			return nil
 		}
 		parts, err := money.Split(l.Amount, make1s(due-from+1))
 		if err != nil {
-			return total, false, err
+			return err
 		}
 		if total, err = total.Add(parts[idx-from]); err != nil {
-			return total, false, err
+			return err
 		}
 		active = true
+		return nil
+	}
+	first, hasFirst := schedule.Date{}, false
+	if l.ProvisionFrom != nil {
+		if first, hasFirst, err = schedule.First(l.Rule, sched...); err != nil {
+			return total, false, err
+		}
+	}
+	for _, d := range dates {
+		if hasFirst && d == first {
+			continue // handled below: it may start provisioning before this window
+		}
+		due := monthIndex(d.Year, d.Month)
+		if err := share(due, max(due-span+1, start)); err != nil {
+			return total, false, err
+		}
+	}
+	if hasFirst {
+		due := monthIndex(first.Year, first.Month)
+		from := min(monthIndex(l.ProvisionFrom.Year, l.ProvisionFrom.Month), due)
+		if err := share(due, from); err != nil {
+			return total, false, err
+		}
 	}
 	return total, active, nil
 }
@@ -287,7 +314,7 @@ func apply(lines []Line, s Scenario) ([]Line, error) {
 	return out, nil
 }
 
-func validate(lines []Line) error {
+func validate(lines []Line, sched []schedule.Option) error {
 	seen := map[string]bool{}
 	for _, l := range lines {
 		switch {
@@ -302,6 +329,17 @@ func validate(lines []Line) error {
 		}
 		if err := schedule.Validate(l.Rule); err != nil {
 			return fmt.Errorf("forecast: line %q: %w", l.ID, err)
+		}
+		if l.ProvisionFrom != nil {
+			pf := *l.ProvisionFrom
+			if !pf.Valid() || pf.Year < schedule.MinYear || pf.Year > schedule.MaxYear {
+				return fmt.Errorf("forecast: line %q: invalid provisionFrom (years 1900 to 2200)", l.ID)
+			}
+			if first, ok, err := schedule.First(l.Rule, sched...); err != nil {
+				return fmt.Errorf("forecast: line %q: %w", l.ID, err)
+			} else if ok && first.Before(pf) {
+				return fmt.Errorf("forecast: line %q: provisionFrom after the first Due item", l.ID)
+			}
 		}
 		seen[l.ID] = true
 	}

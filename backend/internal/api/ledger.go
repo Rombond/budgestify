@@ -86,7 +86,7 @@ func accountInput(b *AccountInput) ledger.AccountInput {
 
 func categoryJSON(c ledger.Category) Category {
 	out := Category{Id: c.ID, HouseholdId: ptr(c.HouseholdID), ParentId: ptr(c.ParentID), Key: ptr(c.SeedKey),
-		Name: c.Name, Kind: CategoryKind(c.Kind), Children: make([]Category, 0, len(c.Children))}
+		Name: c.Name, NameCustom: c.NameCustom || c.SeedKey == "", Kind: CategoryKind(c.Kind), Children: make([]Category, 0, len(c.Children))}
 	for _, k := range c.Children {
 		out.Children = append(out.Children, categoryJSON(k))
 	}
@@ -202,7 +202,11 @@ func (s Server) ListHouseholdInvitations(ctx context.Context, req ListHouseholdI
 	}
 	out := ListHouseholdInvitations200JSONResponse{}
 	for _, i := range invs {
-		out = append(out, SentHouseholdInvitation{Id: i.ID, InviteeLogin: i.InviteeLogin,
+		status := SentHouseholdInvitationStatusPending
+		if i.Undelivered {
+			status = SentHouseholdInvitationStatusUndelivered
+		}
+		out = append(out, SentHouseholdInvitation{Id: i.ID, InviteeLogin: i.InviteeLogin, Status: status,
 			InvitedByName: i.InvitedByName, Role: Role(i.Role), CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt})
 	}
 	return out, nil

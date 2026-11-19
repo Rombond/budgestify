@@ -169,6 +169,31 @@ func Validate(r Rule) error {
 	return nil
 }
 
+// First returns the first Due item date of r (the same calendar as Occurrences); ok is false when the series is
+// empty (an End before its first occurrence, a Count of occurrences that all fall before the Anchor). Occurrences
+// before the Anchor are never returned, so with LastDay or LastBusinessDay it may be a period later than the
+// Anchor's month. It fails on an invalid Rule.
+func First(r Rule, opts ...Option) (d Date, ok bool, err error) {
+	if err := Validate(r); err != nil {
+		return d, false, err
+	}
+	step := 1
+	switch r.Unit {
+	case Weeks:
+		step = 7
+	case Months:
+		step = 31
+	case Years:
+		step = 366
+	}
+	// occurrence 0 is within the Anchor's month (or year); occurrence 1 one period later at most
+	dates, err := Occurrences(r, r.Anchor, r.Anchor.AddDays(2*r.Every*step+62), opts...)
+	if err != nil || len(dates) == 0 {
+		return d, false, err
+	}
+	return dates[0], true, nil
+}
+
 // Occurrences returns the Due item dates of r within [from, to], inclusive and
 // sorted. Dates before Anchor are never returned. It fails on an invalid Rule,
 // an invalid from or to, or to before from.

@@ -28,10 +28,13 @@ describe('cap tree', () => {
 		{
 			id: 'food',
 			name: 'Food',
+			nameCustom: true,
 			kind: 'expense' as const,
-			children: [{ id: 'groc', name: 'Groceries', kind: 'expense' as const, children: [] }]
+			children: [
+				{ id: 'groc', name: 'Groceries', nameCustom: true, kind: 'expense' as const, children: [] }
+			]
 		},
-		{ id: 'pay', name: 'Salary', kind: 'income' as const, children: [] }
+		{ id: 'pay', name: 'Salary', nameCustom: true, kind: 'income' as const, children: [] }
 	];
 	const report = {
 		caps: [{ categoryId: 'groc', amount: eur('20000'), updatedAt: '2026-01-01T00:00:00Z' }],

@@ -34,6 +34,9 @@ and its matchability rule.
   Transactions are read by their own date in the month (one query joining due_items, charges and
   transactions), so a Due item settled in another month counts in the month of its payment. Per currency,
   smoothed and cash; forecast refusals (an overflowing sum) are 400. No conversion.
+- **Provision start:** the plan's Lines carry the charge's `provisionFrom` (ADR 0005) into `forecast.Line`, so
+  Left to live smooths the first Due item of a finite charge from that month; Scenario lines that replace a
+  charge are rebuilt from the Scenario and do not carry it.
 - **Scenarios:** named, per Household (any Member creates, edits and deletes) or personal (owner only). Overrides
   are stored as versioned JSON: charge ids removed and lines set (a line with `chargeId` replaces that charge and
   keeps its id; a new line gets a generated id). Referenced charges must be visible (404) and of the Scenario's

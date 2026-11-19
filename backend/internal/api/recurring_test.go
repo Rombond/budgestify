@@ -145,3 +145,45 @@ func TestOutsidersGet404OnDueItemsAndSchedulesStayWithin1900To2200(t *testing.T)
 	e.expect(e.do(ann, "POST", v1+"/recurring-charges", gym), 400, "bad_request")
 	e.expect(e.do(ann, "GET", v1+"/due-items?from=2201-01-01&to=2201-01-31", nil), 400, "bad_request")
 }
+
+func TestProvisionFromOverHTTPSpreadsALeftToLiveCharge(t *testing.T) {
+	e, ann, _ := ledgerUsers(t)
+	v1 := "/api/v1"
+	one := func(provisionFrom any) map[string]any {
+		b := map[string]any{"name": "Tyres", "amount": eurJSON("-120000"),
+			"schedule": map[string]any{"every": 1, "unit": "year", "start": "2026-12-01", "count": 1}}
+		if provisionFrom != nil {
+			b["provisionFrom"] = provisionFrom
+		}
+		return b
+	}
+	for _, bad := range []any{"2026-12-02", "1899-12-31", "2026-02-30", "soon"} {
+		e.expect(e.do(ann, "POST", v1+"/recurring-charges", one(bad)), 400, "bad_request")
+	}
+	r := e.do(ann, "POST", v1+"/recurring-charges", one("2026-09-10"))
+	e.expect(r, 201, "")
+	if r.body["provisionFrom"] != "2026-09-10" {
+		t.Fatalf("charge = %v", r.body)
+	}
+	id := r.body["id"].(string)
+	charges := func(month string) string {
+		r := e.do(ann, "GET", v1+"/budget/left-to-live?month="+month, nil)
+		e.expect(r, 200, "")
+		tot := r.body["totals"].([]any)
+		if len(tot) == 0 {
+			return ""
+		}
+		return minorOf(tot[0].(map[string]any)["charges"])
+	}
+	// Sep..Dec: 4 months of 300.00; the cash view keeps the whole payment in December
+	for month, want := range map[string]string{"2026-08": "", "2026-09": "30000", "2026-11": "30000", "2026-12": "30000", "2027-01": ""} {
+		if got := charges(month); got != want {
+			t.Errorf("%s charges = %q, want %q", month, got, want)
+		}
+	}
+	// replacing without it clears it: December alone
+	e.expect(e.do(ann, "PUT", v1+"/recurring-charges/"+id, one(nil)), 200, "")
+	if got := charges("2026-11"); got != "" {
+		t.Errorf("after clearing, November charges = %q", got)
+	}
+}

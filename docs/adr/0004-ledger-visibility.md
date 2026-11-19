@@ -31,11 +31,14 @@ each keeps private finances.
     Account stay with the Household.
 - Members join with consent: a Household admin invites by login (the answer never says whether the login
   exists), the invitee accepts or declines from their own list. An invitation is live while pending, younger
-  than 14 days and its inviter is still a Household admin (re-checked at accept); only live ones are listed,
+  than 7 days and its inviter is still a Household admin (re-checked at accept); only live ones are listed,
   accepted, declined or revoked (404 otherwise). Admins list and revoke their Household's live invitations.
   Inviting always answers 202 and runs the same lookups whatever the login, and stores a row with the typed
-  login whether or not it exists, so the admins' list is no login oracle. A row for an unknown login, or for a
-  User who already declined this Household twice, has no invitee and can never be accepted. A login that is
+  login whether or not it exists, so the admins' list is no login oracle. A row for an unknown login has no invitee and can never be accepted. Once a User has declined this
+  Household five times, further invitations are still answered 202 but stored with status `undelivered`: the
+  Household's admins see them in the sent list (badge "Not delivered, declined 5 times", and may revoke them),
+  the invitee never does. That badge tells admins the login exists and was refused; it is the owner's choice,
+  admins being trusted members of a Household that already chose to invite them. A login that is
   already a Member stores nothing (admins see Members anyway). Each admin has 20 invitations per sliding hour
   (429 `rate_limited`, in memory, unknown logins counted; a failed attempt gives its slot back). Demoting or
   removing an admin revokes their pending invitations in the same transaction, so re-promoting them never
@@ -59,7 +62,10 @@ each keeps private finances.
   skipped: the database clears their category (`ON DELETE SET NULL`) without an audit row, and their History
   keeps the category they had when deleted.
 - Default categories are seeded in a new Household, and in the transaction that creates a User (personal),
-  named in the creator's locale with a stable `key`.
+  named in the creator's locale with a stable `key`. A seeded category follows the UI language: the API
+  carries `key` and `nameCustom` (set when a User really renames it, never when an update sends back a seed's
+  English or French default), and clients show their own translation of `key` while `nameCustom` is false, the
+  stored name otherwise. Migration 009 back-fills `name_custom` for rows whose name is neither default.
 
 ## Consequences
 List queries take their visibility predicate from the scope: `owner_user_id = actor OR (owner_user_id IS NULL

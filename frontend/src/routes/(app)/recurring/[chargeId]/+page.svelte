@@ -19,8 +19,9 @@
 		type Account,
 		type AuditEntry
 	} from '#lib/ledger/data.js';
+	import { optionPath } from '#lib/ledger/categories.js';
 	import { households } from '#lib/ledger/household.svelte.js';
-	import type { RecurringCharge } from '#lib/ledger/recurring.js';
+	import { inputOfCharge, type RecurringCharge } from '#lib/ledger/recurring.js';
 	import { request } from '#lib/ledger/request.js';
 	import { session } from '#lib/session.svelte.js';
 	import type { PageProps } from './$types';
@@ -67,7 +68,7 @@
 		]);
 		if (isStale()) return;
 		if (members?.ok) for (const m of members.data) map.set(m.userId, m.displayName);
-		if (cats.ok) for (const c of cats.data) map.set(c.id, c.path);
+		if (cats.ok) for (const c of cats.data) map.set(c.id, optionPath(c));
 		names = map;
 		charge = one.data;
 	}
@@ -120,15 +121,7 @@
 		const res = await request(
 			api.PUT('/recurring-charges/{chargeId}', {
 				params: { path: { chargeId: c.id } },
-				body: {
-					name: c.name,
-					amount: c.amount,
-					schedule: c.schedule,
-					...(c.accountId ? { accountId: c.accountId } : {}),
-					...(c.categoryId ? { categoryId: c.categoryId } : {}),
-					graceDays: c.graceDays,
-					archived
-				}
+				body: inputOfCharge(c, archived)
 			})
 		);
 		busy = false;

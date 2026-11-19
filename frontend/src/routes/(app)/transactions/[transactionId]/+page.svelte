@@ -18,6 +18,7 @@
 		type AuditEntry,
 		type Transaction
 	} from '#lib/ledger/data.js';
+	import { optionPath } from '#lib/ledger/categories.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
@@ -68,7 +69,7 @@
 		]);
 		if (isStale()) return;
 		if (members?.ok) for (const m of members.data) map.set(m.userId, m.displayName);
-		if (cats.ok) for (const c of cats.data) map.set(c.id, c.path);
+		if (cats.ok) for (const c of cats.data) map.set(c.id, optionPath(c));
 		names = map;
 		tx = one.data;
 	}

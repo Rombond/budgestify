@@ -395,7 +395,7 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, error)
 				return p, err
 			}
 		}
-		p.Lines = append(p.Lines, forecast.Line{ID: c.ID, Kind: kind, Amount: amt, Rule: ruleOf(c)})
+		p.Lines = append(p.Lines, forecast.Line{ID: c.ID, Kind: kind, Amount: amt, Rule: ruleOf(c), ProvisionFrom: provisionOf(c)})
 	}
 	from, to := m.bounds()
 	stored, err := sc.l.DueItemsSettledBetween(ctx, f, from, to)

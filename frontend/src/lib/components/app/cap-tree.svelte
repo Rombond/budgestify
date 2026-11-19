@@ -9,6 +9,7 @@
 	import { decimalSeparator, formatMoney } from '#lib/i18n/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { statusProgress, type CapNode } from '#lib/budget/caps.js';
+	import { categoryLabel } from '#lib/ledger/categories.js';
 	import type { AuditEntry } from '#lib/ledger/data.js';
 	import { amountText, minorOf, parseAmount, toMoney, type Money } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
@@ -114,7 +115,9 @@
 		{@const p = n.status ? statusProgress(n.status) : null}
 		<li class="flex flex-col gap-2 py-3" style:padding-left="{n.depth * 1.25}rem">
 			<div class="flex flex-wrap items-center gap-2">
-				<span class={['min-w-0 flex-1 truncate', n.depth === 0 && 'font-medium']}>{n.name}</span>
+				<span class={['min-w-0 flex-1 truncate', n.depth === 0 && 'font-medium']}>
+					{categoryLabel(n.cat)}
+				</span>
 				{#if n.status}
 					{#if p?.over}<Badge variant="destructive">{t('budget.caps.over')}</Badge>{/if}
 					<span class="text-sm tabular-nums">
@@ -131,8 +134,8 @@
 						variant="ghost"
 						size="sm"
 						aria-label={n.cap
-							? t('budget.caps.editFor', { name: n.name })
-							: t('budget.caps.setFor', { name: n.name })}
+							? t('budget.caps.editFor', { name: categoryLabel(n.cat) })
+							: t('budget.caps.setFor', { name: categoryLabel(n.cat) })}
 						onclick={() => edit(n)}
 					>
 						{n.cap ? t('budget.caps.edit') : t('budget.caps.set')}
@@ -143,7 +146,7 @@
 						variant="ghost"
 						size="sm"
 						aria-expanded={historyOf === n.id}
-						aria-label={t('budget.caps.historyFor', { name: n.name })}
+						aria-label={t('budget.caps.historyFor', { name: categoryLabel(n.cat) })}
 						onclick={() => toggleHistory(n)}
 					>
 						{t('budget.caps.history')}
@@ -154,7 +157,7 @@
 				<div
 					class="h-2 overflow-hidden rounded-full bg-muted"
 					role="progressbar"
-					aria-label={t('budget.caps.progress', { name: n.name })}
+					aria-label={t('budget.caps.progress', { name: categoryLabel(n.cat) })}
 					aria-valuemin={0}
 					aria-valuemax={100}
 					aria-valuenow={p.percent}
@@ -184,7 +187,7 @@
 								inputmode="decimal"
 								autocomplete="off"
 								required
-								aria-label={t('budget.caps.amountFor', { name: n.name, currency })}
+								aria-label={t('budget.caps.amountFor', { name: categoryLabel(n.cat), currency })}
 								bind:value={amount}
 							/>
 						</label>
@@ -198,7 +201,9 @@
 					</div>
 					{#if n.cap && confirmRemove}
 						<div class="flex flex-wrap items-center gap-2 text-sm">
-							<span class="flex-1">{t('budget.caps.confirmRemove', { name: n.name })}</span>
+							<span class="flex-1">
+								{t('budget.caps.confirmRemove', { name: categoryLabel(n.cat) })}
+							</span>
 							<Button variant="destructive" size="sm" disabled={busy} onclick={() => remove(n)}>
 								{t('budget.caps.remove')}
 							</Button>

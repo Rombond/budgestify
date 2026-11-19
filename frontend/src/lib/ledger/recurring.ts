@@ -9,6 +9,25 @@ export type RecurringCharge = components['schemas']['RecurringCharge'];
 export type DueItem = components['schemas']['DueItem'];
 export type DueState = DueItem['state'];
 
+export type RecurringChargeInput = components['schemas']['RecurringChargeInput'];
+
+/**
+ * A PUT body that replaces a charge with itself but for `archived`. A PUT replaces, so every optional field the
+ * form can set (the Provision start included) has to travel or it would be cleared.
+ */
+export function inputOfCharge(c: RecurringCharge, archived: boolean): RecurringChargeInput {
+	return {
+		name: c.name,
+		amount: c.amount,
+		schedule: c.schedule,
+		...(c.accountId ? { accountId: c.accountId } : {}),
+		...(c.categoryId ? { categoryId: c.categoryId } : {}),
+		...(c.provisionFrom ? { provisionFrom: c.provisionFrom } : {}),
+		graceDays: c.graceDays,
+		archived
+	};
+}
+
 /** Grace days of a new charge. */
 export const DEFAULT_GRACE_DAYS = 3;
 

@@ -7,7 +7,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { decimalSeparator } from '#lib/i18n/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import type { CategoryOption } from '#lib/ledger/categories.js';
+	import { optionLabel, type CategoryOption } from '#lib/ledger/categories.js';
 	import {
 		loadCategories,
 		loadMembers,
@@ -246,7 +246,7 @@
 				<option value={form.categoryId}>{t('tx.categoryElsewhere')}</option>
 			{/if}
 			{#each categories as c (c.id)}
-				<option value={c.id}>{'  '.repeat(c.depth)}{c.name}</option>
+				<option value={c.id}>{'  '.repeat(c.depth)}{optionLabel(c)}</option>
 			{/each}
 		</select>
 		{#if categoryElsewhere}

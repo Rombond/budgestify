@@ -3,12 +3,14 @@ import {
 	addDays,
 	dueActions,
 	groupByDate,
+	inputOfCharge,
 	isMonth,
 	monthWindow,
 	overdueWindow,
 	ruleSummary,
 	shiftMonth,
-	type DueItem
+	type DueItem,
+	type RecurringCharge
 } from './recurring.js';
 
 const names = {
@@ -108,5 +110,31 @@ describe('due items', () => {
 		expect(dueActions('overdue')).toEqual(['match', 'skip']);
 		expect(dueActions('matched')).toEqual(['unmatch']);
 		expect(dueActions('skipped')).toEqual(['unskip']);
+	});
+});
+
+describe('inputOfCharge', () => {
+	const charge: RecurringCharge = {
+		id: 'c',
+		name: 'Tyres',
+		amount: { minor: '-120000', currency: 'EUR' },
+		shared: false,
+		schedule: { every: 1, unit: 'year', dayMode: 'fixed', start: '2026-12-01', count: 1 },
+		provisionFrom: '2026-09-10',
+		graceDays: 3,
+		archived: false,
+		createdAt: '2026-01-01T00:00:00Z',
+		updatedAt: '2026-01-01T00:00:00Z'
+	};
+	it('keeps the Provision start when archiving, because a PUT replaces', () => {
+		expect(inputOfCharge(charge, true)).toMatchObject({
+			provisionFrom: '2026-09-10',
+			archived: true
+		});
+	});
+	it('leaves out what the charge does not have', () => {
+		const got = inputOfCharge({ ...charge, provisionFrom: undefined }, false);
+		expect('provisionFrom' in got).toBe(false);
+		expect('accountId' in got).toBe(false);
 	});
 });

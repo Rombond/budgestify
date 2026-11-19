@@ -24,10 +24,10 @@ func TestAHouseholdInvitationExpires(t *testing.T) {
 		t.Fatal(err)
 	}
 	inv := f.invitations("bob")
-	if len(inv) != 1 || !inv[0].ExpiresAt.Equal(f.now.Add(14*24*time.Hour)) {
-		t.Fatalf("invitations = %+v, want one expiring in 14 days", inv)
+	if len(inv) != 1 || !inv[0].ExpiresAt.Equal(f.now.Add(7*24*time.Hour)) {
+		t.Fatalf("invitations = %+v, want one expiring in 7 days", inv)
 	}
-	f.now = f.now.Add(14*24*time.Hour + time.Second)
+	f.now = f.now.Add(7*24*time.Hour + time.Second)
 	if got := f.invitations("bob"); len(got) != 0 {
 		t.Errorf("expired invitation still listed: %+v", got)
 	}
@@ -163,10 +163,10 @@ func TestInvitingIsRateLimitedPerAdmin(t *testing.T) {
 	}
 }
 
-func TestReInvitesAreCappedAfterDeclines(t *testing.T) {
+func TestReInvitesAreUndeliveredAfterFiveDeclines(t *testing.T) {
 	f := newFixture(t)
 	h := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "EUR"}))
-	for i := range 2 {
+	for i := range 5 {
 		if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
 			t.Fatal(err)
 		}
@@ -174,19 +174,40 @@ func TestReInvitesAreCappedAfterDeclines(t *testing.T) {
 		if len(inv) != 1 {
 			t.Fatalf("round %d: invitations = %+v", i, inv)
 		}
+		if got := must[[]ledger.HouseholdInvitation](t)(f.l.SentInvitations(ctx, "ann", h.ID)); len(got) != 1 || got[0].Undelivered {
+			t.Fatalf("round %d: admins' list = %+v, want one delivered row", i, got)
+		}
 		if err := f.l.DeclineHouseholdInvitation(ctx, "bob", inv[0].ID); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// after two declines the answer and the admins' list look the same, but nothing reaches bob
+	// the sixth is answered like any other, stored as undelivered for the admins, and never reaches bob
 	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
-		t.Errorf("third invite: %v, want nil (same answer)", err)
+		t.Fatalf("sixth invite: %v, want nil (same answer)", err)
 	}
 	if got := f.invitations("bob"); len(got) != 0 {
-		t.Errorf("third invite reached bob: %+v", got)
+		t.Errorf("sixth invite reached bob: %+v", got)
 	}
-	if got := must[[]ledger.HouseholdInvitation](t)(f.l.SentInvitations(ctx, "ann", h.ID)); len(got) != 1 || got[0].InviteeLogin != "bob" {
-		t.Errorf("admins' list after the third invite = %+v, want one row like any other", got)
+	sent := must[[]ledger.HouseholdInvitation](t)(f.l.SentInvitations(ctx, "ann", h.ID))
+	if len(sent) != 1 || sent[0].InviteeLogin != "bob" || !sent[0].Undelivered {
+		t.Fatalf("admins' list = %+v, want one undelivered row for bob", sent)
+	}
+	// a second invite while it is live stores nothing; an admin may revoke it
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if got := must[[]ledger.HouseholdInvitation](t)(f.l.SentInvitations(ctx, "ann", h.ID)); len(got) != 1 {
+		t.Errorf("repeat invite stored another row: %+v", got)
+	}
+	if err := f.l.RevokeHouseholdInvitation(ctx, "ann", h.ID, sent[0].ID); err != nil {
+		t.Errorf("revoking an undelivered invitation: %v", err)
+	}
+	// an unknown login stays an ordinary-looking pending row
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "nobody", ledger.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if got := must[[]ledger.HouseholdInvitation](t)(f.l.SentInvitations(ctx, "ann", h.ID)); len(got) != 1 || got[0].Undelivered {
+		t.Errorf("unknown login row = %+v, want one pending row", got)
 	}
 }
 

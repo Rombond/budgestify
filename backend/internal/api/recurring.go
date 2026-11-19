@@ -41,16 +41,26 @@ func scheduleRule(s Schedule) schedule.Rule {
 }
 
 func chargeJSON(c ledger.RecurringCharge) RecurringCharge {
-	return RecurringCharge{Id: c.ID, HouseholdId: ptr(c.HouseholdID), Shared: c.OwnerUserID == "",
+	out := RecurringCharge{Id: c.ID, HouseholdId: ptr(c.HouseholdID), Shared: c.OwnerUserID == "",
 		OwnerUserId: ptr(c.OwnerUserID), Name: c.Name, Amount: c.Amount, AccountId: ptr(c.AccountID),
 		CategoryId: ptr(c.CategoryID), Schedule: scheduleJSON(c.Rule), GraceDays: c.GraceDays, Archived: c.Archived,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
+	if c.ProvisionFrom != nil {
+		pf := c.ProvisionFrom.String()
+		out.ProvisionFrom = &pf
+	}
+	return out
 }
 
 func chargeInput(b *RecurringChargeInput) ledger.RecurringChargeInput {
-	return ledger.RecurringChargeInput{HouseholdID: str(b.HouseholdId), Shared: b.Shared, Name: b.Name, Amount: b.Amount,
+	in := ledger.RecurringChargeInput{HouseholdID: str(b.HouseholdId), Shared: b.Shared, Name: b.Name, Amount: b.Amount,
 		AccountID: str(b.AccountId), CategoryID: str(b.CategoryId), Rule: scheduleRule(b.Schedule), GraceDays: b.GraceDays,
 		Archived: b.Archived}
+	if b.ProvisionFrom != nil {
+		pf, _ := schedule.ParseDate(*b.ProvisionFrom) // matched the spec's ScheduleDate pattern
+		in.ProvisionFrom = &pf
+	}
+	return in
 }
 
 func dueJSON(d ledger.DueItem) DueItem {

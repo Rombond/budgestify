@@ -1,6 +1,7 @@
 // The Caps screen's tree: the category tree of a Household (or the personal one) with each category's Cap and
 // the month's status, and the helpers that turn the report into what is drawn.
 import type { components } from '#lib/api/schema.js';
+import { categoryLabel, type Labelled } from '#lib/ledger/categories.js';
 import { minorOf } from '#lib/ledger/money.js';
 
 export type Category = components['schemas']['Category'];
@@ -10,7 +11,8 @@ export type Cap = components['schemas']['Cap'];
 
 export type CapNode = {
 	id: string;
-	name: string;
+	/** What the label comes from: see categoryLabel (the label follows the UI language). */
+	cat: Labelled;
 	depth: number;
 	/** Income categories take no Cap. */
 	cappable: boolean;
@@ -34,7 +36,7 @@ export function buildCapTree(
 			.filter((c) => c.kind !== 'income')
 			.map((c) => ({
 				id: c.id,
-				name: c.name,
+				cat: c,
 				depth,
 				cappable: true,
 				cap: caps.get(c.id),
@@ -49,13 +51,13 @@ export function flattenCapTree(nodes: CapNode[]): CapNode[] {
 	return nodes.flatMap((n) => [n, ...flattenCapTree(n.children)]);
 }
 
-/** Category names by id, from a tree. */
+/** Category labels by id, from a tree (seeded ones in the current UI language). */
 export function categoryNames(
 	tree: Category[],
 	out = new Map<string, string>()
 ): Map<string, string> {
 	for (const c of tree) {
-		out.set(c.id, c.name);
+		out.set(c.id, categoryLabel(c));
 		categoryNames(c.children, out);
 	}
 	return out;

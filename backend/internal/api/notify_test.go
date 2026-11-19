@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -362,5 +363,30 @@ func TestAlertSweepCollapsesManyAlertsIntoASummary(t *testing.T) {
 	}
 	if got := fmt.Sprint(e.push.sentTo(t)); got != "[a summary <nil>]" {
 		t.Fatalf("sweep = %s", got)
+	}
+}
+
+// A seeded category nobody renamed is named in the language of the recipient's device; a renamed one keeps its name.
+func TestCapAlertNamesSeededCategoriesInTheRecipientsLanguage(t *testing.T) {
+	e, ann, _ := ledgerUsers(t)
+	v1 := "/api/v1"
+	ctx := context.Background()
+	mine := e.do(ann, "POST", v1+"/accounts", map[string]any{"name": "Mine", "type": "checking",
+		"currency": "EUR", "openingBalance": eurJSON("0")}).body["id"].(string)
+	var food string
+	for _, c := range e.do(ann, "GET", v1+"/categories", nil).list {
+		if c.(map[string]any)["key"] == "food" {
+			food = c.(map[string]any)["id"].(string)
+		}
+	}
+	e.expect(e.do(ann, "PUT", v1+"/budget/caps/"+food, map[string]any{"amount": eurJSON("1000")}), 200, "")
+	e.expect(e.do(ann, "POST", v1+"/transactions", map[string]any{"accountId": mine, "amount": eurJSON("-2500"),
+		"date": "2026-11-18", "categoryId": food}), 201, "")
+	e.expect(e.do(ann, "POST", v1+"/notifications/subscriptions", pushSub("https://fcm.googleapis.com/fcm/send/a")), 204, "")
+	if err := e.notify.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(e.push.take(t)); !strings.Contains(got, "Alimentation") {
+		t.Fatalf("sweep = %s, want the French seed name", got)
 	}
 }

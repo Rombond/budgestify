@@ -729,3 +729,41 @@ func TestAccountHistorySurvivesTheDeleteAndIsSeparateFromTransactions(t *testing
 		t.Errorf("someone else's account history: %v, want ErrNotFound", err)
 	}
 }
+
+// A seeded category follows the UI language until a User renames it: NameCustom says whether the name is theirs.
+func TestSeededCategoryNameCustomisedOnlyByARealRename(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	find := func(key string) ledger.Category {
+		for _, c := range must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", h.ID)) {
+			for _, k := range append([]ledger.Category{c}, c.Children...) {
+				if k.SeedKey == key {
+					return k
+				}
+			}
+		}
+		t.Fatalf("no seed %s", key)
+		return ledger.Category{}
+	}
+	g := find("groceries")
+	if g.NameCustom {
+		t.Fatal("a fresh seed is not custom")
+	}
+	// the form sends back a localised default (French), possibly with a move: still not custom
+	got := must[ledger.Category](t)(f.l.UpdateCategory(ctx, "ann", g.ID, ledger.CategoryInput{Name: "Courses", ParentID: g.ParentID}))
+	if got.NameCustom || find("groceries").NameCustom {
+		t.Error("re-sending a seed default must not customise the name")
+	}
+	got = must[ledger.Category](t)(f.l.UpdateCategory(ctx, "ann", g.ID, ledger.CategoryInput{Name: "Supermarket", ParentID: g.ParentID}))
+	if !got.NameCustom || !find("groceries").NameCustom {
+		t.Error("a real rename must customise the name")
+	}
+	got = must[ledger.Category](t)(f.l.UpdateCategory(ctx, "ann", g.ID, ledger.CategoryInput{Name: "Groceries", ParentID: g.ParentID}))
+	if got.NameCustom || find("groceries").NameCustom {
+		t.Error("renaming back to a seed default must follow the UI language again")
+	}
+	own := must[ledger.Category](t)(f.l.CreateCategory(ctx, "ann", ledger.CategoryInput{HouseholdID: h.ID, Name: "Mine"}))
+	if own.NameCustom {
+		t.Error("a User-made category has no seed to follow")
+	}
+}

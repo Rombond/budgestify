@@ -1,16 +1,45 @@
-// The category tree flattened for a picker.
+// The category tree flattened for a picker, and the one place that decides how a category is named.
 import type { components } from '#lib/api/schema.js';
+import en from '../../../../locales/en/web.json';
+import { t, type Key } from '#lib/i18n/index.svelte.js';
 
 export type Category = components['schemas']['Category'];
-export type CategoryOption = { id: string; name: string; depth: number; path: string };
+/** What a label needs from a category. */
+export type Labelled = Pick<Category, 'name' | 'nameCustom'> & { key?: string };
+/** A picker entry: the category and its ancestors (root first), so labels follow the UI language live. */
+export type CategoryOption = { id: string; depth: number; chain: Labelled[] };
 
-/** Every category of the tree, parents before their children, with its depth and full path ("Food › Groceries"). */
-export function flattenCategories(tree: Category[], depth = 0, parent = ''): CategoryOption[] {
+type Translate = (key: Key) => string;
+
+/**
+ * How a category is shown: a seeded category nobody renamed is translated in the current UI language
+ * (`category.seed.<key>`), anything else shows its stored name. Use it wherever a category is displayed or
+ * picked.
+ */
+export function categoryLabel(cat: Labelled, translate: Translate = t): string {
+	const id = `category.seed.${cat.key}`;
+	if (cat.key && !cat.nameCustom && id in en) return translate(id as Key);
+	return cat.name;
+}
+
+/** The label of a picker entry. */
+export function optionLabel(o: CategoryOption, translate: Translate = t): string {
+	return categoryLabel(o.chain[o.chain.length - 1], translate);
+}
+
+/** The full path of a picker entry ("Food › Groceries"). */
+export function optionPath(o: CategoryOption, translate: Translate = t): string {
+	return o.chain.map((c) => categoryLabel(c, translate)).join(' › ');
+}
+
+/** Every category of the tree, parents before their children, with its depth and its chain of ancestors. */
+export function flattenCategories(
+	tree: Category[],
+	depth = 0,
+	parents: Labelled[] = []
+): CategoryOption[] {
 	return tree.flatMap((c) => {
-		const path = parent ? `${parent} › ${c.name}` : c.name;
-		return [
-			{ id: c.id, name: c.name, depth, path },
-			...flattenCategories(c.children, depth + 1, path)
-		];
+		const chain = [...parents, c];
+		return [{ id: c.id, depth, chain }, ...flattenCategories(c.children, depth + 1, chain)];
 	});
 }

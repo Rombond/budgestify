@@ -37,6 +37,7 @@ type RecurringChargeRow struct {
 	Currency, AccountID, CategoryID    string
 	Every                              int
 	Unit, DayMode, StartDate, EndDate  string
+	ProvisionFrom                      string // "": none
 	Count, GraceDays                   int
 	Archived                           bool
 	CreatedBy                          string
@@ -55,23 +56,24 @@ type DueItemRow struct {
 
 const chargeCols = `id, COALESCE(household_id, ''), COALESCE(owner_user_id, ''), name, amount_minor, currency,
 	COALESCE(account_id, ''), COALESCE(category_id, ''), every_n, unit, day_mode, start_date, COALESCE(end_date, ''),
-	occurrence_count, grace_days, archived, COALESCE(created_by, ''), created_at, updated_at, COALESCE(deleted_at, 0)`
+	occurrence_count, grace_days, archived, COALESCE(created_by, ''), created_at, updated_at, COALESCE(deleted_at, 0),
+	COALESCE(provision_from, '')`
 
 func scanCharge(row interface{ Scan(...any) error }) (RecurringChargeRow, error) {
 	var c RecurringChargeRow
 	err := row.Scan(&c.ID, &c.HouseholdID, &c.OwnerUserID, &c.Name, &c.AmountMinor, &c.Currency, &c.AccountID,
 		&c.CategoryID, &c.Every, &c.Unit, &c.DayMode, &c.StartDate, &c.EndDate, &c.Count, &c.GraceDays, &c.Archived,
-		&c.CreatedBy, &c.CreatedAt, &c.UpdatedAt, &c.DeletedAt)
+		&c.CreatedBy, &c.CreatedAt, &c.UpdatedAt, &c.DeletedAt, &c.ProvisionFrom)
 	return c, one(err)
 }
 
 func (l Ledger) InsertRecurringCharge(ctx context.Context, c RecurringChargeRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO recurring_charges (id, household_id, owner_user_id, name,
 		amount_minor, currency, account_id, category_id, every_n, unit, day_mode, start_date, end_date,
-		occurrence_count, grace_days, archived, created_by, created_at, updated_at) VALUES (`+placeholders(19)+`)`,
+		occurrence_count, grace_days, archived, created_by, created_at, updated_at, provision_from) VALUES (`+placeholders(20)+`)`,
 		c.ID, nullable(c.HouseholdID), nullable(c.OwnerUserID), c.Name, c.AmountMinor, c.Currency, nullable(c.AccountID),
 		nullable(c.CategoryID), c.Every, c.Unit, c.DayMode, c.StartDate, nullable(c.EndDate), c.Count, c.GraceDays,
-		c.Archived, nullable(c.CreatedBy), c.CreatedAt, c.UpdatedAt)
+		c.Archived, nullable(c.CreatedBy), c.CreatedAt, c.UpdatedAt, nullable(c.ProvisionFrom))
 	return err
 }
 
@@ -79,10 +81,10 @@ func (l Ledger) InsertRecurringCharge(ctx context.Context, c RecurringChargeRow)
 func (l Ledger) UpdateRecurringCharge(ctx context.Context, c RecurringChargeRow) error {
 	return affected(l.q.ExecContext(ctx, `UPDATE recurring_charges SET household_id = ?, owner_user_id = ?, name = ?,
 		amount_minor = ?, currency = ?, account_id = ?, category_id = ?, every_n = ?, unit = ?, day_mode = ?,
-		start_date = ?, end_date = ?, occurrence_count = ?, grace_days = ?, archived = ?, updated_at = ?, deleted_at = ?
-		WHERE id = ?`, nullable(c.HouseholdID), nullable(c.OwnerUserID), c.Name, c.AmountMinor, c.Currency,
+		start_date = ?, end_date = ?, occurrence_count = ?, grace_days = ?, archived = ?, updated_at = ?, deleted_at = ?,
+		provision_from = ? WHERE id = ?`, nullable(c.HouseholdID), nullable(c.OwnerUserID), c.Name, c.AmountMinor, c.Currency,
 		nullable(c.AccountID), nullable(c.CategoryID), c.Every, c.Unit, c.DayMode, c.StartDate, nullable(c.EndDate),
-		c.Count, c.GraceDays, c.Archived, c.UpdatedAt, nullableInt(c.DeletedAt), c.ID))
+		c.Count, c.GraceDays, c.Archived, c.UpdatedAt, nullableInt(c.DeletedAt), nullable(c.ProvisionFrom), c.ID))
 }
 
 // RecurringCharge reads a Recurring charge, deleted or not.

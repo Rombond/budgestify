@@ -7,7 +7,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { decimalSeparator } from '#lib/i18n/format.js';
 	import { t, type Key } from '#lib/i18n/index.svelte.js';
-	import type { CategoryOption } from '#lib/ledger/categories.js';
+	import { optionLabel, type CategoryOption } from '#lib/ledger/categories.js';
 	import { loadCategories, SELECT_CLASS, today, type Account } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import {
@@ -72,7 +72,8 @@
 			ends: s?.end ? 'date' : s?.count ? 'count' : 'never',
 			end: s?.end ?? '',
 			count: String(s?.count ?? 12),
-			graceDays: String(c?.graceDays ?? DEFAULT_GRACE_DAYS)
+			graceDays: String(c?.graceDays ?? DEFAULT_GRACE_DAYS),
+			provisionFrom: c?.provisionFrom ?? ''
 		};
 	})();
 	let form = $state(start);
@@ -176,6 +177,12 @@
 			if (count === null) return fail('recurring.error.count', { min: 1, max: 100000 });
 			schedule.count = count;
 		}
+		if (
+			form.ends !== 'never' &&
+			form.provisionFrom &&
+			(form.provisionFrom < DATE_MIN || form.provisionFrom > DATE_MAX)
+		)
+			return fail('recurring.error.provisionFrom');
 		const body: ChargeInput = {
 			name,
 			amount: toMoney(form.kind === 'spending' ? -parsed : parsed, currency),
@@ -185,6 +192,8 @@
 		const accountId = locked ? charge?.accountId : account?.id;
 		if (accountId) body.accountId = accountId;
 		if (form.categoryId) body.categoryId = form.categoryId;
+		// only a finite charge uses it
+		if (form.ends !== 'never' && form.provisionFrom) body.provisionFrom = form.provisionFrom;
 		if (canShare) {
 			body.shared = form.shared;
 			if (form.shared) {
@@ -283,7 +292,7 @@
 				<option value={form.categoryId}>{t('tx.categoryElsewhere')}</option>
 			{/if}
 			{#each categories ?? [] as c (c.id)}
-				<option value={c.id}>{'  '.repeat(c.depth)}{c.name}</option>
+				<option value={c.id}>{'  '.repeat(c.depth)}{optionLabel(c)}</option>
 			{/each}
 		</select>
 	</div>
@@ -354,6 +363,23 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if form.ends !== 'never'}
+		<div class="grid gap-2">
+			<Label for="rc-provision">{t('recurring.field.provisionFrom')}</Label>
+			<Input
+				id="rc-provision"
+				type="date"
+				min={DATE_MIN}
+				max={form.start || DATE_MAX}
+				aria-describedby="rc-provision-hint"
+				bind:value={form.provisionFrom}
+			/>
+			<p id="rc-provision-hint" class="text-xs text-muted-foreground">
+				{t('recurring.field.provisionFromHint')}
+			</p>
+		</div>
+	{/if}
 
 	<div class="grid gap-2">
 		<Label for="rc-grace">{t('recurring.field.graceDays')}</Label>

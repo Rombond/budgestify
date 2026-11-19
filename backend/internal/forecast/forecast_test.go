@@ -317,3 +317,64 @@ func TestEvaluateRejectsMoreBadInput(t *testing.T) {
 		t.Errorf("zero amount error should name the line: %v", err)
 	}
 }
+
+func TestProvisionFromSpreadsTheFirstDueItemOverEarlierMonths(t *testing.T) {
+	from := schedule.NewDate(2026, 2, 15)
+	one := schedule.Rule{Every: 1, Unit: schedule.Years, Anchor: schedule.NewDate(2026, 6, 1), Count: 1}
+	l := eurLine(t, "x", forecast.Charge, 120000, one)
+	l.ProvisionFrom = &from
+	smooth, cash := months(t, l, 12)
+	want := []int64{0, 24000, 24000, 24000, 24000, 24000, 0, 0, 0, 0, 0, 0}
+	if !slices.Equal(smooth, want) {
+		t.Fatalf("smooth %v, want %v", smooth, want)
+	}
+	if cash[5] != 120000 || sum(cash) != 120000 {
+		t.Fatalf("cash %v: provisioning must not move the cash view", cash)
+	}
+	// exact totals when the amount does not divide: 100000 over Mar..Jun
+	from = schedule.NewDate(2026, 3, 31)
+	l = eurLine(t, "x", forecast.Charge, 100001, one)
+	l.ProvisionFrom = &from
+	smooth, _ = months(t, l, 12)
+	if sum(smooth) != 100001 || smooth[1] != 0 || smooth[2] == 0 {
+		t.Fatalf("smooth %v, want 100001 spread from March", smooth)
+	}
+}
+
+func TestProvisionFromOnlyChangesTheFirstDueItem(t *testing.T) {
+	from := schedule.NewDate(2025, 10, 1)
+	r := schedule.Rule{Every: 3, Unit: schedule.Months, Anchor: schedule.NewDate(2026, 1, 1), Count: 2}
+	l := eurLine(t, "x", forecast.Charge, 30000, r)
+	l.ProvisionFrom = &from
+	smooth, cash := months(t, l, 12)
+	// the first item (Jan) is provisioned over Oct..Jan, 7500 a month, only Jan being in this window; the
+	// second (Apr) keeps the quarter rule: Feb..Apr
+	want := []int64{7500, 10000, 10000, 10000, 0, 0, 0, 0, 0, 0, 0, 0}
+	if !slices.Equal(smooth, want) || cash[0] != 30000 || cash[3] != 30000 {
+		t.Fatalf("smooth %v cash %v, want smooth %v", smooth, cash, want)
+	}
+}
+
+func TestProvisionFromRejectsADateAfterTheFirstDueItem(t *testing.T) {
+	one := schedule.Rule{Every: 1, Unit: schedule.Years, Anchor: schedule.NewDate(2026, 6, 1), Count: 1}
+	for _, from := range []schedule.Date{schedule.NewDate(2026, 6, 2), schedule.NewDate(1899, 1, 1), schedule.NewDate(2026, 2, 30)} {
+		l := eurLine(t, "x", forecast.Charge, 1000, one)
+		l.ProvisionFrom = &from
+		if _, err := forecast.Evaluate(forecast.Plan{Lines: []forecast.Line{l}}, 2026, time.June); err == nil {
+			t.Errorf("provisionFrom %v accepted", from)
+		}
+	}
+}
+
+func TestProvisionFromIsCheckedAgainstTheRealFirstDueItem(t *testing.T) {
+	end := schedule.NewDate(2026, 12, 31)
+	r := schedule.Rule{Every: 1, Unit: schedule.Months, Anchor: schedule.NewDate(2026, 5, 31), DayMode: schedule.LastBusinessDay, End: &end}
+	for from, ok := range map[schedule.Date]bool{schedule.NewDate(2026, 6, 30): true, schedule.NewDate(2026, 7, 1): false} {
+		l := eurLine(t, "x", forecast.Charge, 1000, r)
+		l.ProvisionFrom = &from
+		_, err := forecast.Evaluate(forecast.Plan{Lines: []forecast.Line{l}}, 2026, time.June)
+		if (err == nil) != ok {
+			t.Errorf("provisionFrom %v: err = %v, want accepted = %v", from, err, ok)
+		}
+	}
+}

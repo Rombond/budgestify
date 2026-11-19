@@ -49,6 +49,12 @@ Release 1.0, M2: Recurring charges (rent, salary, subscriptions) produce Due ite
   (400 `too_many_items`). Suggestion candidates also carry the actor's visibility predicate and are cut at
   1000, closest date to the Due item first (`julianday`, SQLite; PostgreSQL will need its date difference).
   The database checks the enums and ranges too.
+- **Provision start** (`provisionFrom`, migration 010): an optional date (1900–2200, not after the first Due item,
+  a 400 otherwise) on a charge. It only moves the Monthly-equivalent smoothing of a finite charge: its first Due
+  item is provisioned evenly from that date's month to its own (`money.Split`, so the totals stay exact), where
+  the period rule alone would start one period earlier, or at the charge's start, whichever is later. Later
+  items keep the period rule; the cash view and open-ended charges ignore it. A PUT without it clears it; Scenario
+  lines replacing a charge do not carry it.
 - **Defaults:** grace period 3 days (0 to 90); archived charges leave the lists unless asked for (by id for Due
   items, `includeArchived` for charges).
 

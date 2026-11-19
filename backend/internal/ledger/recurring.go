@@ -43,11 +43,13 @@ type RecurringCharge struct {
 	AccountID   string
 	CategoryID  string
 	Rule        schedule.Rule
-	GraceDays   int
-	Archived    bool
-	CreatedBy   string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// ProvisionFrom: finite charges provision their first Due item from this date's month (nil: the period rule).
+	ProvisionFrom *schedule.Date
+	GraceDays     int
+	Archived      bool
+	CreatedBy     string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // RecurringChargeInput creates or replaces a Recurring charge. HouseholdID and Shared work as on
@@ -63,8 +65,10 @@ type RecurringChargeInput struct {
 	AccountID   string
 	CategoryID  string
 	Rule        schedule.Rule
-	GraceDays   *int
-	Archived    *bool
+	// ProvisionFrom: optional, 1900-2200 and not after the first Due item; nil clears it (a replace).
+	ProvisionFrom *schedule.Date
+	GraceDays     *int
+	Archived      *bool
 }
 
 // DueState is where a Due item stands, relative to today.
@@ -156,10 +160,18 @@ func ruleOf(r store.RecurringChargeRow) schedule.Rule {
 	return rule
 }
 
+// provisionOf is the row's ProvisionFrom, nil when none.
+func provisionOf(r store.RecurringChargeRow) *schedule.Date {
+	if d, ok := schedule.ParseDate(r.ProvisionFrom); ok {
+		return &d
+	}
+	return nil
+}
+
 func chargeOf(r store.RecurringChargeRow) RecurringCharge {
 	amt, _ := money.New(r.AmountMinor, r.Currency) // validated on write
 	return RecurringCharge{ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Amount: amt,
-		AccountID: r.AccountID, CategoryID: r.CategoryID, Rule: ruleOf(r), GraceDays: r.GraceDays, Archived: r.Archived,
+		AccountID: r.AccountID, CategoryID: r.CategoryID, Rule: ruleOf(r), ProvisionFrom: provisionOf(r), GraceDays: r.GraceDays, Archived: r.Archived,
 		CreatedBy: r.CreatedBy, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
 
@@ -297,7 +309,20 @@ func (s *Service) chargeRow(ctx context.Context, sc scope, in RecurringChargeInp
 		}
 	}
 	rule := in.Rule
-	return store.RecurringChargeRow{HouseholdID: household, OwnerUserID: owner, Name: name, AmountMinor: in.Amount.Minor(),
+	provisionFrom := ""
+	if in.ProvisionFrom != nil {
+		pf := *in.ProvisionFrom
+		if !pf.Valid() || pf.Year < schedule.MinYear || pf.Year > schedule.MaxYear {
+			return r, invalid("provisionFrom: a date in 1900 to 2200")
+		}
+		if first, ok, err := schedule.First(rule); err != nil {
+			return r, invalid("schedule: %s", strings.TrimPrefix(err.Error(), "schedule: "))
+		} else if ok && first.Before(pf) {
+			return r, invalid("provisionFrom: not after the first due date")
+		}
+		provisionFrom = pf.String()
+	}
+	return store.RecurringChargeRow{ProvisionFrom: provisionFrom, HouseholdID: household, OwnerUserID: owner, Name: name, AmountMinor: in.Amount.Minor(),
 		Currency: in.Amount.Currency().Code(), AccountID: in.AccountID, CategoryID: in.CategoryID, Every: rule.Every,
 		Unit: unitNames[rule.Unit], DayMode: dayModeNames[rule.DayMode], StartDate: rule.Anchor.String(),
 		EndDate: ruleEnd(rule), Count: rule.Count, GraceDays: grace, Archived: archived}, nil
@@ -777,29 +802,30 @@ func (s *Service) DueItemSuggestions(ctx context.Context, actor, chargeID string
 // --- audit snapshots (same rules as lineSnapshot: add fields, or bump V)
 
 type chargeSnapshot struct {
-	V           int          `json:"v"`
-	HouseholdID string       `json:"householdId,omitempty"`
-	OwnerUserID string       `json:"ownerUserId,omitempty"`
-	Name        string       `json:"name"`
-	Amount      money.Amount `json:"amount"`
-	AccountID   string       `json:"accountId,omitempty"`
-	CategoryID  string       `json:"categoryId,omitempty"`
-	Every       int          `json:"every"`
-	Unit        string       `json:"unit"`
-	DayMode     string       `json:"dayMode"`
-	Start       string       `json:"start"`
-	End         string       `json:"end,omitempty"`
-	Count       int          `json:"count,omitempty"`
-	GraceDays   int          `json:"graceDays"`
-	Archived    bool         `json:"archived"`
-	DeletedAt   int64        `json:"deletedAt,omitempty"`
+	V             int          `json:"v"`
+	HouseholdID   string       `json:"householdId,omitempty"`
+	OwnerUserID   string       `json:"ownerUserId,omitempty"`
+	Name          string       `json:"name"`
+	Amount        money.Amount `json:"amount"`
+	AccountID     string       `json:"accountId,omitempty"`
+	CategoryID    string       `json:"categoryId,omitempty"`
+	Every         int          `json:"every"`
+	Unit          string       `json:"unit"`
+	DayMode       string       `json:"dayMode"`
+	Start         string       `json:"start"`
+	End           string       `json:"end,omitempty"`
+	Count         int          `json:"count,omitempty"`
+	ProvisionFrom string       `json:"provisionFrom,omitempty"`
+	GraceDays     int          `json:"graceDays"`
+	Archived      bool         `json:"archived"`
+	DeletedAt     int64        `json:"deletedAt,omitempty"`
 }
 
 func chargeSnap(r store.RecurringChargeRow) chargeSnapshot {
 	amt, _ := money.New(r.AmountMinor, r.Currency)
 	return chargeSnapshot{V: 1, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Amount: amt,
 		AccountID: r.AccountID, CategoryID: r.CategoryID, Every: r.Every, Unit: r.Unit, DayMode: r.DayMode,
-		Start: r.StartDate, End: r.EndDate, Count: r.Count, GraceDays: r.GraceDays, Archived: r.Archived, DeletedAt: r.DeletedAt}
+		Start: r.StartDate, End: r.EndDate, Count: r.Count, ProvisionFrom: r.ProvisionFrom, GraceDays: r.GraceDays, Archived: r.Archived, DeletedAt: r.DeletedAt}
 }
 
 // dueSnapshot is a Due item's stored match or skip; it carries the charge's owner and Household (as they were

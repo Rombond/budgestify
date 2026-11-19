@@ -239,3 +239,17 @@ func TestInvalidInputsReturnErrors(t *testing.T) {
 		t.Error("PerMonth: invalid month accepted")
 	}
 }
+
+func TestFirstSkipsALastBusinessDayBeforeTheAnchor(t *testing.T) {
+	// 2026-05-31 is a Sunday: May's last business day (the 29th) is before the Anchor, so the first Due item is June's
+	r := schedule.Rule{Every: 1, Unit: schedule.Months, Anchor: schedule.NewDate(2026, 5, 31), DayMode: schedule.LastBusinessDay}
+	got, ok, err := schedule.First(r)
+	if err != nil || !ok || got != schedule.NewDate(2026, 6, 30) {
+		t.Fatalf("First = %v, %v, %v; want 2026-06-30", got, ok, err)
+	}
+	end := schedule.NewDate(2026, 5, 31)
+	r.End = &end
+	if _, ok, _ := schedule.First(r); ok {
+		t.Error("an End before the first occurrence has no first Due item")
+	}
+}

@@ -17,6 +17,7 @@ type Category struct {
 	ParentID    string // "" at the top level
 	SeedKey     string // stable key of a seeded default ("groceries"), "" for one a User made
 	Name        string
+	NameCustom  bool // a seeded category a User renamed: clients show Name, otherwise they translate SeedKey
 	Kind        CategoryKind
 	Children    []Category // filled by Categories only
 	CreatedAt   time.Time
@@ -46,7 +47,7 @@ type CategoryInput struct {
 
 func categoryOf(r store.CategoryRow) Category {
 	return Category{ID: r.ID, HouseholdID: r.HouseholdID, ParentID: r.ParentID, SeedKey: r.SeedKey, Name: r.Name,
-		Kind: CategoryKind(r.Kind), CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
+		NameCustom: r.NameCustom, Kind: CategoryKind(r.Kind), CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
 
 type seed struct {
@@ -76,6 +77,31 @@ var defaultCategories = []seed{
 	{"income", "", "Income", "Revenus"},
 	{"salary", "income", "Salary", "Salaire"},
 	{"other", "", "Other", "Autre"},
+}
+
+// SeedName is the default name of a seeded category in the locale (French for "fr…", English otherwise); ""
+// for an unknown key.
+func SeedName(key, locale string) string {
+	for _, d := range defaultCategories {
+		if d.key == key {
+			if strings.HasPrefix(strings.ToLower(locale), "fr") {
+				return d.fr
+			}
+			return d.en
+		}
+	}
+	return ""
+}
+
+// isSeedDefault reports whether name is the English or French default of the seed. A form that sends back the
+// translated label it displayed (on a move, say) is not a rename.
+func isSeedDefault(key, name string) bool {
+	for _, d := range defaultCategories {
+		if d.key == key {
+			return name == d.en || name == d.fr
+		}
+	}
+	return false
 }
 
 // SeedPersonalCategories seeds a new User's personal categories. It is the store.NewUser OnCreate hook, run in
@@ -223,7 +249,16 @@ func (s *Service) UpdateCategory(ctx context.Context, actor, id string, in Categ
 			return err
 		}
 		kind := row.Kind
-		row.Name, row.ParentID, row.UpdatedAt = strings.TrimSpace(in.Name), in.ParentID, s.now().Unix()
+		name := strings.TrimSpace(in.Name)
+		if row.SeedKey != "" {
+			// a seed's own default (either language) follows the UI language again; any other new name is custom
+			if isSeedDefault(row.SeedKey, name) {
+				row.NameCustom = false
+			} else if name != row.Name {
+				row.NameCustom = true
+			}
+		}
+		row.Name, row.ParentID, row.UpdatedAt = name, in.ParentID, s.now().Unix()
 		if in.Kind != "" {
 			row.Kind = string(in.Kind)
 		}

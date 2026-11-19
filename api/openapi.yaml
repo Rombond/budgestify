@@ -369,9 +369,10 @@ paths:
       summary: Invite a User by login to join the Household (Household admins)
       description: |
         Always 202 with no body, whether the login exists, is already a Member, already invited or has declined
-        this Household's invitations twice, so nothing about Users leaks: the admins' list shows the typed login
-        in every case (but a Member), and only an existing User who has not declined twice can accept it. An invitation
-        expires after 14 days, and is void once its inviter is no longer a Household admin. Each admin may
+        this Household's invitations five times, so the answer leaks nothing: the admins' list shows the typed login
+        in every case (but a Member), and only an existing User who has not declined five times can accept it.
+        Past five declines the invitation is stored with status `undelivered`: admins see it in the sent list, the
+        invitee never does. An invitation expires after 7 days, and is void once its inviter is no longer a Household admin. Each admin may
         invite 20 times per hour, unknown logins included: past that, 429 `rate_limited`. The invitee joins
         only by accepting (/me/household-invitations).
       tags: [ledger]
@@ -2123,12 +2124,16 @@ components:
     SentHouseholdInvitation:
       type: object
       additionalProperties: false
-      required: [id, inviteeLogin, invitedByName, role, createdAt, expiresAt]
+      required: [id, inviteeLogin, invitedByName, role, status, createdAt, expiresAt]
       description: |
         A live invitation as the Household's admins see it: the login as typed, whether or not it exists.
       properties:
         id:
           type: string
+        status:
+          type: string
+          enum: [pending, undelivered]
+          description: '`undelivered`: the invitee declined five times, so the invitation was never shown to them.'
         inviteeLogin:
           type: string
         invitedByName:
@@ -2217,7 +2222,7 @@ components:
     Category:
       type: object
       additionalProperties: false
-      required: [id, name, kind, children]
+      required: [id, name, nameCustom, kind, children]
       properties:
         id:
           type: string
@@ -2229,9 +2234,15 @@ components:
           description: Absent at the top level.
         key:
           type: string
-          description: Stable key of a seeded default category (clients may translate it); absent for one a User made.
+          description: Stable key of a seeded default category; absent for one a User made.
         name:
           type: string
+          description: The name stored. For a seeded category that is not `nameCustom`, clients show their own translation of `key` instead.
+        nameCustom:
+          type: boolean
+          description: |
+            True when a User gave the category its own name (always true without a `key`). A seeded category
+            with `nameCustom` false follows the UI language: clients translate `key`.
         kind:
           $ref: '#/components/schemas/CategoryKind'
         children:
@@ -2489,6 +2500,8 @@ components:
           type: string
         schedule:
           $ref: '#/components/schemas/Schedule'
+        provisionFrom:
+          $ref: '#/components/schemas/ScheduleDate'
         graceDays:
           type: integer
         archived:
@@ -2525,6 +2538,13 @@ components:
           maxLength: 191
         schedule:
           $ref: '#/components/schemas/Schedule'
+        provisionFrom:
+          description: |
+            Optional. Left to live provisions the first Due item of a finite charge (a one-off, a payment plan)
+            evenly from this date's month to its own, instead of only over the period leading up to it. It must
+            not be after the first Due item; ignored by open-ended charges. The cash view is unaffected. A PUT
+            without it clears it.
+          $ref: '#/components/schemas/ScheduleDate'
         graceDays:
           type: integer
           minimum: 0

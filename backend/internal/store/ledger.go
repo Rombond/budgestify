@@ -50,6 +50,7 @@ type AccountRow struct {
 type CategoryRow struct {
 	ID, HouseholdID, OwnerUserID, ParentID, SeedKey, Name string
 	Kind                                                  string // expense | income
+	NameCustom                                            bool   // a seeded category a User renamed
 	CreatedAt, UpdatedAt                                  int64
 }
 
@@ -307,25 +308,26 @@ func (l Ledger) AccountHasTransactions(ctx context.Context, id string) (bool, er
 // --- Categories
 
 const categoryCols = `id, COALESCE(household_id, ''), COALESCE(owner_user_id, ''), COALESCE(parent_id, ''),
-	COALESCE(seed_key, ''), name, kind, created_at, updated_at`
+	COALESCE(seed_key, ''), name, kind, name_custom, created_at, updated_at`
 
 func scanCategory(row interface{ Scan(...any) error }) (CategoryRow, error) {
 	var c CategoryRow
-	err := row.Scan(&c.ID, &c.HouseholdID, &c.OwnerUserID, &c.ParentID, &c.SeedKey, &c.Name, &c.Kind, &c.CreatedAt, &c.UpdatedAt)
+	err := row.Scan(&c.ID, &c.HouseholdID, &c.OwnerUserID, &c.ParentID, &c.SeedKey, &c.Name, &c.Kind, &c.NameCustom, &c.CreatedAt, &c.UpdatedAt)
 	return c, one(err)
 }
 
 func (l Ledger) InsertCategory(ctx context.Context, c CategoryRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO categories (id, household_id, owner_user_id, parent_id, seed_key,
-		name, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.ID, nullable(c.HouseholdID),
-		nullable(c.OwnerUserID), nullable(c.ParentID), nullable(c.SeedKey), c.Name, c.Kind, c.CreatedAt, c.UpdatedAt)
+		name, kind, name_custom, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.ID,
+		nullable(c.HouseholdID), nullable(c.OwnerUserID), nullable(c.ParentID), nullable(c.SeedKey), c.Name, c.Kind,
+		c.NameCustom, c.CreatedAt, c.UpdatedAt)
 	return err
 }
 
-// UpdateCategory writes the name, the parent and the kind.
+// UpdateCategory writes the name, the parent, the kind and whether the name is custom.
 func (l Ledger) UpdateCategory(ctx context.Context, c CategoryRow) error {
-	return affected(l.q.ExecContext(ctx, `UPDATE categories SET name = ?, parent_id = ?, kind = ?, updated_at = ?
-		WHERE id = ?`, c.Name, nullable(c.ParentID), c.Kind, c.UpdatedAt, c.ID))
+	return affected(l.q.ExecContext(ctx, `UPDATE categories SET name = ?, parent_id = ?, kind = ?, name_custom = ?,
+		updated_at = ? WHERE id = ?`, c.Name, nullable(c.ParentID), c.Kind, c.NameCustom, c.UpdatedAt, c.ID))
 }
 
 func (l Ledger) DeleteCategory(ctx context.Context, id string) error {
@@ -389,9 +391,14 @@ const invitationSelect = `SELECT i.id, i.household_id, COALESCE(i.invitee_user_i
 	COALESCE(i.responded_at, 0)
 	FROM household_invitations i JOIN households h ON h.id = i.household_id LEFT JOIN users u ON u.id = i.invited_by`
 
-// liveInvitation: pending, not expired at ?, and its inviter is still an admin of the Household.
-const liveInvitation = ` AND i.status = 'pending' AND i.expires_at > ? AND EXISTS (SELECT 1 FROM members ma
+// liveInvitation: pending, not expired at ?, and its inviter is still an admin of the Household. liveSent also
+// takes the undelivered ones (the invitee declined too often): only the Household's admins ever see those.
+const (
+	liveInvitation = ` AND i.status = 'pending'` + liveRest
+	liveSent       = ` AND i.status IN ('pending', 'undelivered')` + liveRest
+	liveRest       = ` AND i.expires_at > ? AND EXISTS (SELECT 1 FROM members ma
 	WHERE ma.household_id = i.household_id AND ma.user_id = i.invited_by AND ma.role = 'admin')`
+)
 
 func scanInvitation(row interface{ Scan(...any) error }) (HouseholdInvitationRow, error) {
 	var r HouseholdInvitationRow
@@ -400,8 +407,8 @@ func scanInvitation(row interface{ Scan(...any) error }) (HouseholdInvitationRow
 	return r, one(err)
 }
 
-func (l Ledger) queryInvitations(ctx context.Context, where string, args ...any) ([]HouseholdInvitationRow, error) {
-	rows, err := l.q.QueryContext(ctx, invitationSelect+` WHERE `+where+liveInvitation+` ORDER BY i.created_at, i.id`, args...)
+func (l Ledger) queryInvitations(ctx context.Context, live, where string, args ...any) ([]HouseholdInvitationRow, error) {
+	rows, err := l.q.QueryContext(ctx, invitationSelect+` WHERE `+where+live+` ORDER BY i.created_at, i.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -420,17 +427,22 @@ func (l Ledger) queryInvitations(ctx context.Context, where string, args ...any)
 // LiveInvitationsOfUser lists the live invitations (pending, unexpired at now, inviter still an admin) addressed
 // to a User, oldest first.
 func (l Ledger) LiveInvitationsOfUser(ctx context.Context, userID string, now int64) ([]HouseholdInvitationRow, error) {
-	return l.queryInvitations(ctx, `i.invitee_user_id = ?`, userID, now)
+	return l.queryInvitations(ctx, liveInvitation, `i.invitee_user_id = ?`, userID, now)
 }
 
 // LiveInvitationsOfHousehold lists a Household's live invitations, oldest first.
 func (l Ledger) LiveInvitationsOfHousehold(ctx context.Context, householdID string, now int64) ([]HouseholdInvitationRow, error) {
-	return l.queryInvitations(ctx, `i.household_id = ?`, householdID, now)
+	return l.queryInvitations(ctx, liveSent, `i.household_id = ?`, householdID, now)
 }
 
 // LiveInvitationsOfLogin lists a Household's live invitations to this login (case ignored), oldest first.
 func (l Ledger) LiveInvitationsOfLogin(ctx context.Context, householdID, login string, now int64) ([]HouseholdInvitationRow, error) {
-	return l.queryInvitations(ctx, `i.household_id = ? AND i.invitee_login_key = ?`, householdID, LoginKey(login), now)
+	return l.queryInvitations(ctx, liveSent, `i.household_id = ? AND i.invitee_login_key = ?`, householdID, LoginKey(login), now)
+}
+
+// LiveSentInvitation reads one live invitation, undelivered ones included (ErrNotFound otherwise).
+func (l Ledger) LiveSentInvitation(ctx context.Context, id string, now int64) (HouseholdInvitationRow, error) {
+	return scanInvitation(l.q.QueryRowContext(ctx, invitationSelect+` WHERE i.id = ?`+liveSent, id, now))
 }
 
 // LiveHouseholdInvitation reads one live invitation (ErrNotFound otherwise).
@@ -446,16 +458,16 @@ func (l Ledger) DeclinedHouseholdInvitations(ctx context.Context, householdID, u
 	return n, err
 }
 
-// RespondHouseholdInvitation sets a pending invitation's status (ErrNotFound if it is not pending).
+// RespondHouseholdInvitation sets a pending or undelivered invitation's status (ErrNotFound otherwise).
 func (l Ledger) RespondHouseholdInvitation(ctx context.Context, id, status string, now int64) error {
 	return affected(l.q.ExecContext(ctx, `UPDATE household_invitations SET status = ?, responded_at = ?
-		WHERE id = ? AND status = 'pending'`, status, now, id))
+		WHERE id = ? AND status IN ('pending', 'undelivered')`, status, now, id))
 }
 
-// RevokeInvitationsBy revokes every pending invitation that inviterID sent for householdID.
+// RevokeInvitationsBy revokes every pending or undelivered invitation that inviterID sent for householdID.
 func (l Ledger) RevokeInvitationsBy(ctx context.Context, householdID, inviterID string, now int64) error {
 	_, err := l.q.ExecContext(ctx, `UPDATE household_invitations SET status = 'revoked', responded_at = ?
-		WHERE household_id = ? AND invited_by = ? AND status = 'pending'`, now, householdID, inviterID)
+		WHERE household_id = ? AND invited_by = ? AND status IN ('pending', 'undelivered')`, now, householdID, inviterID)
 	return err
 }
 

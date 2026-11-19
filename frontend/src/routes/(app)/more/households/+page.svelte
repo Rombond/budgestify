@@ -16,11 +16,13 @@
 	import { session } from '#lib/session.svelte.js';
 
 	type HouseholdInvitation = components['schemas']['HouseholdInvitation'];
+	type SentInvitation = components['schemas']['SentHouseholdInvitation'];
 	type Role = components['schemas']['Role'];
 
 	let invitations = $state<HouseholdInvitation[] | null>(null);
 	let listError = $state('');
 	let members = $state<Member[]>([]);
+	let sent = $state<SentInvitation[]>([]);
 	let invite = $state({ login: '', role: 'member' as Role });
 	let inviteError = $state('');
 	let create = $state({ name: '', referenceCurrency: 'EUR' });
@@ -41,6 +43,27 @@
 		else listError = res.message;
 	}
 	void loadInvitations();
+
+	async function loadSent(householdId: string) {
+		const res = await request(
+			api.GET('/households/{householdId}/invitations', { params: { path: { householdId } } })
+		);
+		return res.ok ? res.data : [];
+	}
+
+	// the admins' list of invitations sent
+	$effect(() => {
+		const id = household?.id;
+		sent = [];
+		if (!id || !isAdmin) return;
+		let stale = false;
+		void loadSent(id).then((list) => {
+			if (!stale) sent = list;
+		});
+		return () => {
+			stale = true;
+		};
+	});
 
 	$effect(() => {
 		const id = household?.id;
@@ -95,6 +118,7 @@
 		// the answer is the same whether the login exists or not
 		toast.success(t('households.invite.sent'));
 		invite.login = '';
+		sent = await loadSent(household.id);
 	}
 
 	async function createHousehold(e: SubmitEvent) {
@@ -193,6 +217,29 @@
 			</Card.Root>
 
 			{#if isAdmin}
+				{#if sent.length > 0}
+					<h3 class="mt-4 px-1 text-sm font-medium text-muted-foreground">
+						{t('households.sent.title')}
+					</h3>
+					<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+						{#each sent as s (s.id)}
+							<div class="flex flex-wrap items-center gap-3 px-5 py-3">
+								<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+									<span class="truncate font-medium">{s.inviteeLogin}</span>
+									<span class="text-sm text-muted-foreground">
+										{t('households.sent.expires', { date: formatDate(s.expiresAt) })}
+									</span>
+								</div>
+								<Badge variant="outline">{t(`households.role.${s.role}`)}</Badge>
+								{#if s.status === 'undelivered'}
+									<Badge variant="destructive">{t('households.sent.undelivered')}</Badge>
+								{:else}
+									<Badge variant="secondary">{t('households.sent.pending')}</Badge>
+								{/if}
+							</div>
+						{/each}
+					</Card.Root>
+				{/if}
 				<Card.Root class="mt-4 rounded-2xl border-none shadow-sm">
 					<Card.Header>
 						<Card.Title>{t('households.invite.title')}</Card.Title>

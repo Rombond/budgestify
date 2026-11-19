@@ -11,14 +11,18 @@ import (
 func TestOpenMigratesOnce(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "b.db")
+	all, err := loadMigrations(migrationsFS)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for range 2 { // re-open: migrations must not re-run
 		s, err := Open(ctx, "sqlite:"+path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		v, err := s.Version(ctx)
-		if err != nil || v != 8 {
-			t.Fatalf("version = %d, %v; want 8", v, err)
+		if err != nil || v != len(all) {
+			t.Fatalf("version = %d, %v; want %d", v, err, len(all))
 		}
 		_ = s.Close()
 	}

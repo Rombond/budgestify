@@ -58,6 +58,8 @@ type HouseholdInvitation struct {
 	Role          Role
 	CreatedAt     time.Time
 	ExpiresAt     time.Time
+	// Undelivered: the invitee declined maxDeclines times, so it was stored for the admins and never shown to them.
+	Undelivered bool
 }
 
 func householdOf(r store.HouseholdRow) Household {
@@ -176,21 +178,21 @@ func (s *Service) Members(ctx context.Context, actor, householdID string) ([]Mem
 
 // Household invitation limits.
 const (
-	invitationTTL = 14 * 24 * time.Hour
+	invitationTTL = 7 * 24 * time.Hour
 	// invitesPerWindow invitations per admin per invitesWindow, whatever the login (unknown ones included).
 	invitesPerWindow = 20
 	invitesWindow    = time.Hour
-	// maxDeclines: once a User declined this many invitations of a Household, its admins can no longer reach
-	// them (the answer stays the same).
-	maxDeclines = 2
+	// maxDeclines: once a User declined this many invitations of a Household, further ones are answered as
+	// usual but stored as undelivered: the admins see them, the invitee never does.
+	maxDeclines = 5
 )
 
 // InviteMember invites the User with this login (case ignored) to a Household (Household admins). The answer
 // is the same whether the login exists, is already invited or declined too often, and so is the admins' list:
 // a row with the typed login is stored in every case, but only a known User who has not declined this
-// Household maxDeclines times can accept it. A login that is already a Member stores nothing (admins see the
+// Household maxDeclines times can accept it (past that the row is undelivered). A login that is already a Member stores nothing (admins see the
 // Members anyway). An admin may invite invitesPerWindow times per hour (ErrRateLimited); a failed attempt gives
-// its slot back. The invitation expires after 14 days; the User joins only by accepting.
+// its slot back. The invitation expires after 7 days; the User joins only by accepting.
 func (s *Service) InviteMember(ctx context.Context, actor, householdID, login string, role Role) error {
 	if !role.valid() {
 		return invalid("role")
@@ -231,6 +233,8 @@ func (s *Service) InviteMember(ctx context.Context, actor, householdID, login st
 			ExpiresAt: now.Add(invitationTTL).Unix()}
 		if known && declined < maxDeclines {
 			row.InviteeUserID = uid
+		} else if known {
+			row.Status = "undelivered"
 		}
 		return sc.l.InsertHouseholdInvitation(ctx, row)
 	})
@@ -243,7 +247,8 @@ func (s *Service) InviteMember(ctx context.Context, actor, householdID, login st
 func invitationOf(r store.HouseholdInvitationRow) HouseholdInvitation {
 	return HouseholdInvitation{ID: r.ID, HouseholdID: r.HouseholdID, HouseholdName: r.HouseholdName,
 		InvitedByName: r.InviterName, InviteeLogin: r.InviteeLogin, Role: Role(r.Role),
-		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), ExpiresAt: time.Unix(r.ExpiresAt, 0).UTC()}
+		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), ExpiresAt: time.Unix(r.ExpiresAt, 0).UTC(),
+		Undelivered: r.Status == "undelivered"}
 }
 
 // HouseholdInvitations lists actor's live Household invitations (pending, unexpired, inviter still an admin),
@@ -257,7 +262,7 @@ func (s *Service) HouseholdInvitations(ctx context.Context, actor string) ([]Hou
 	return out, err
 }
 
-// SentInvitations lists a Household's live invitations, oldest first (Household admins).
+// SentInvitations lists a Household's live invitations (pending or undelivered), oldest first (Household admins).
 func (s *Service) SentInvitations(ctx context.Context, actor, householdID string) ([]HouseholdInvitation, error) {
 	out := []HouseholdInvitation{}
 	err := s.read(ctx, actor, func(sc scope) error {
@@ -281,7 +286,7 @@ func (s *Service) RevokeHouseholdInvitation(ctx context.Context, actor, househol
 			return err
 		}
 		now := s.now().Unix()
-		inv, err := sc.l.LiveHouseholdInvitation(ctx, id, now)
+		inv, err := sc.l.LiveSentInvitation(ctx, id, now)
 		if err != nil {
 			return notFound(err)
 		}

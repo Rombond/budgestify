@@ -57,3 +57,35 @@ INSERT INTO categories (id, owner_user_id, parent_id, seed_key, name, created_at
 		}
 	}
 }
+
+// Migration 009 flags seeded categories whose name is neither of the seed's defaults as customised.
+func TestMigration009BackFillsNameCustom(t *testing.T) {
+	ctx := context.Background()
+	s := openEmpty(t)
+	if err := s.migrate(ctx, upTo(t, 7)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.write.ExecContext(ctx, `
+INSERT INTO users (id, login, login_key, display_name, locale, is_admin, created_at, updated_at)
+	VALUES ('u', 'u', 'u', 'u', 'en', 0, 1, 1);
+INSERT INTO categories (id, owner_user_id, parent_id, seed_key, name, kind, created_at, updated_at) VALUES
+	('en', 'u', NULL, 'groceries', 'Groceries', 'expense', 1, 1),
+	('fr', 'u', NULL, 'rent', 'Loyer', 'expense', 1, 1),
+	('renamed', 'u', NULL, 'food', 'Nourriture', 'expense', 1, 1),
+	('mine', 'u', NULL, NULL, 'Groceries', 'expense', 1, 1);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.migrate(ctx, migrationsFS); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int{"en": 0, "fr": 0, "renamed": 1, "mine": 0}
+	for id, w := range want {
+		var got int
+		if err := s.read.QueryRowContext(ctx, `SELECT name_custom FROM categories WHERE id = ?`, id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != w {
+			t.Errorf("%s name_custom = %d, want %d", id, got, w)
+		}
+	}
+}

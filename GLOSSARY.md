@@ -22,13 +22,14 @@ Domain language for Budgestify. No implementation details here.
 | **Grace period** | How many days after its date a Due item may still be settled before it is overdue. | tolerance |
 | **Match** | The link saying a Transaction settles a Due item. One Transaction settles at most one Due item. | reconciliation |
 | **Transaction** | A real movement on an Account. May settle a Due item. | expense |
-| **Monthly-equivalent amount** | A Recurring charge expressed per month (29.95/year → 2.50/month). A charge that ends provisions each Due item evenly over the period leading up to it, never before its start and never after its last Due item, so over its life it adds up exactly to what is paid. | — |
+| **Monthly-equivalent amount** | A Recurring charge expressed per month (29.95/year → 2.50/month). A charge that ends provisions each Due item evenly over the period leading up to it, never after its last Due item and, unless a **provision start** is set, never before its start, so over its life it adds up exactly to what is paid. | — |
+| **Provision start** | An optional date on a finite Recurring charge: its first Due item is provisioned evenly from that date's month to its own, to save up ahead of a one-off. Does not change the cash view. | — |
 | **Left to live** | Monthly planned income − monthly-equivalent charges − real spending outside charges. Per Member and per Household. | remainder |
 | **Cash view** | Left to live counting only the Due items that actually fall in the month, instead of Monthly-equivalent amounts. | — |
 | **Scenario** | A copy of the plan with changed assumptions. Never touches real data. Exactly one is active. | simulation |
 | **Reference currency** | The currency a Household aggregates in. | base currency |
 | **Account** | A bank account, card, savings, loan or investment account, with its own currency. Owned by a User or a Household (joint). | — |
-| **Category** | A label classifying Transactions, nested to any depth. Belongs to a Household, or to a User for lines outside any Household. Seeded defaults keep a stable key. | — |
+| **Category** | A label classifying Transactions, nested to any depth. Belongs to a Household, or to a User for lines outside any Household. Seeded defaults keep a stable key and are shown in the UI language until a User renames them. | — |
 | **Tag** | A free-form label on a Transaction, several per line. | label |
 | **History** | The audit trail of an Account or Transaction: who changed it, when, before and after. Kept after a delete. | log |
 | **Transfer** | A movement between two Accounts, with two linked legs. Neither income nor spending. | — |

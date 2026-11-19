@@ -407,7 +407,11 @@ func (s *Service) sweepUser(ctx context.Context, userID string, subs []store.Pus
 	for _, h := range p.MutedHouseholds {
 		prefs.Muted[h] = true
 	}
-	snap, err := s.snapshot(ctx, userID, prefs)
+	locale := "" // the language of the User's devices (the first subscription's); English when none is stored
+	if len(subs) > 0 {
+		locale = subs[0].Locale
+	}
+	snap, err := s.snapshot(ctx, userID, prefs, locale)
 	if err != nil {
 		return err
 	}
@@ -433,7 +437,7 @@ func (s *Service) sweepUser(ctx context.Context, userID string, subs []store.Pus
 }
 
 // snapshot reads what the User sees, through the ledger (its visibility rules), skipping what prefs turn off.
-func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs) (Snapshot, error) {
+func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, locale string) (Snapshot, error) {
 	now := s.now().UTC()
 	today := schedule.DateOf(now)
 	snap := Snapshot{Today: today.String()}
@@ -463,7 +467,7 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs) (Sna
 	}
 	month := now.Format("2006-01")
 	for _, h := range trees {
-		t, err := s.tree(ctx, userID, h, month)
+		t, err := s.tree(ctx, userID, h, month, locale)
 		if err != nil {
 			return snap, err
 		}
@@ -472,7 +476,7 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs) (Sna
 	return snap, nil
 }
 
-func (s *Service) tree(ctx context.Context, userID, household, month string) (Tree, error) {
+func (s *Service) tree(ctx context.Context, userID, household, month, locale string) (Tree, error) {
 	t := Tree{Household: household, Month: month}
 	rep, err := s.ledger.CapStatus(ctx, userID, household, ledger.Month(month))
 	if err != nil || len(rep.Caps) == 0 {
@@ -487,6 +491,11 @@ func (s *Service) tree(ctx context.Context, userID, household, month string) (Tr
 	walk = func(cs []ledger.Category) {
 		for _, c := range cs {
 			names[c.ID] = c.Name
+			if c.SeedKey != "" && !c.NameCustom { // a seeded name follows the recipient's language
+				if n := ledger.SeedName(c.SeedKey, locale); n != "" {
+					names[c.ID] = n
+				}
+			}
 			walk(c.Children)
 		}
 	}

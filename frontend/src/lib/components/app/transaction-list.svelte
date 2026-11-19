@@ -18,6 +18,7 @@
 		type CategoryGroup,
 		type Transaction
 	} from '#lib/ledger/data.js';
+	import { optionLabel, optionPath } from '#lib/ledger/categories.js';
 	import {
 		EMPTY_FILTERS,
 		filtersFromParams,
@@ -56,7 +57,7 @@
 
 	const accountName = $derived(new Map(accounts.map((a) => [a.id, a.name])));
 	const categoryName = $derived(
-		new Map(categories.flatMap((g) => g.options.map((c) => [c.id, c.path] as const)))
+		new Map(categories.flatMap((g) => g.options.map((c) => [c.id, optionPath(c)] as const)))
 	);
 
 	// Member names of the Households in view, for the Personal charge badge
@@ -144,7 +145,7 @@
 						{#each categories as g (g.householdId ?? '')}
 							<optgroup label={g.label}>
 								{#each g.options as c (c.id)}
-									<option value={c.id}>{'  '.repeat(c.depth)}{c.name}</option>
+									<option value={c.id}>{'  '.repeat(c.depth)}{optionLabel(c)}</option>
 								{/each}
 							</optgroup>
 						{/each}
