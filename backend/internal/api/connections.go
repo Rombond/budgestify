@@ -21,6 +21,8 @@ func connError(err error) (int, Error, error) {
 		return http.StatusConflict, Error{Code: "login_required", Message: "log in to the bank again"}, nil
 	case errors.Is(err, connections.ErrRateLimited):
 		return http.StatusTooManyRequests, Error{Code: "rate_limited", Message: "the bank data provider asks to wait"}, nil
+	case errors.Is(err, connections.ErrWrongConnector):
+		return http.StatusConflict, Error{Code: "connector_mismatch", Message: "this bank connection belongs to another connector than the one the server runs"}, nil
 	case errors.Is(err, connections.ErrRelinkRequired):
 		return http.StatusConflict, Error{Code: "relink_required", Message: "unlink this bank and link it again"}, nil
 	case errors.Is(err, connections.ErrAlreadyLinked):
@@ -88,7 +90,7 @@ func (s Server) CreateLinkToken(ctx context.Context, _ CreateLinkTokenRequestObj
 		code, body, err := connError(err)
 		return CreateLinkTokendefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
-	return CreateLinkToken200JSONResponse{LinkToken: tok}, nil
+	return CreateLinkToken200JSONResponse{LinkToken: tok, Connector: LinkTokenConnector(c.Provider())}, nil
 }
 
 // CreateUpdateLinkToken starts an update-mode link flow.
@@ -102,7 +104,7 @@ func (s Server) CreateUpdateLinkToken(ctx context.Context, req CreateUpdateLinkT
 		code, body, err := connError(err)
 		return CreateUpdateLinkTokendefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
-	return CreateUpdateLinkToken200JSONResponse{LinkToken: tok}, nil
+	return CreateUpdateLinkToken200JSONResponse{LinkToken: tok, Connector: LinkTokenConnector(c.Provider())}, nil
 }
 
 // CreateConnection finishes a link flow.

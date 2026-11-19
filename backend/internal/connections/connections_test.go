@@ -696,3 +696,42 @@ func TestUnlinkingRestoresTheCategoriesLinkingCleared(t *testing.T) {
 		t.Fatalf("imported leg category = %q, want the rule's", got)
 	}
 }
+
+// A row made by another connector (the server was switched) is left alone: no sync, map, delete or update link.
+func TestOtherConnectorRowsAreUntouched(t *testing.T) {
+	f := newFixture(t)
+	acc := f.account("ann", "", "Chequing")
+	c := f.connect("ann", "item-1", acc.ID)
+	box, err := secretbox.New(key(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := connections.New(f.st, f.led, connector.NewFake(), box, connections.Options{Now: f.clock, Provider: "fake"})
+	f.advance(2 * time.Minute)
+	if _, err := other.Sync(ctx, "ann", c.ID); !errors.Is(err, connections.ErrWrongConnector) {
+		t.Fatalf("sync: %v", err)
+	}
+	if _, err := other.UpdateLinkToken(ctx, "ann", c.ID); !errors.Is(err, connections.ErrWrongConnector) {
+		t.Fatalf("link token: %v", err)
+	}
+	if _, err := other.MapAccounts(ctx, "ann", c.ID, []connections.Mapping{{ExternalID: "chq", Ignore: true}}); !errors.Is(err, connections.ErrWrongConnector) {
+		t.Fatalf("map: %v", err)
+	}
+	if err := other.Delete(ctx, "ann", c.ID); !errors.Is(err, connections.ErrWrongConnector) {
+		t.Fatalf("delete: %v", err)
+	}
+	// reading still works, the periodic sync skips it, and the original service still owns it
+	if _, err := other.Connection(ctx, "ann", c.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.advance(7 * time.Hour)
+	if err := other.SyncAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := ok[connections.Connection](t)(f.svc.Connection(ctx, "ann", c.ID)); !got.LastSyncAt.IsZero() {
+		t.Fatalf("the other connector synced it: %v", got.LastSyncAt)
+	}
+	if err := f.svc.Delete(ctx, "ann", c.ID); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -67,6 +67,9 @@ var (
 	ErrProvider = errors.New("provider failed")
 	// ErrBusy: this connection is syncing already.
 	ErrBusy = errors.New("sync in progress")
+	// ErrWrongConnector: the connection was made through another connector than the one running (the server
+	// was switched between Plaid and the development connector): it is left untouched.
+	ErrWrongConnector = errors.New("bank connection belongs to another connector")
 	// ErrRelinkRequired: the connection's access token cannot be decrypted (key lost): unlink and link again.
 	ErrRelinkRequired = errors.New("bank connection must be linked again")
 	// ErrAlreadyLinked: the target Account already receives another live connection's lines (every line would
@@ -121,7 +124,7 @@ type SyncResult struct {
 
 // Options configure the Service.
 type Options struct {
-	Provider string // "plaid"
+	Provider string // "plaid" (default) or "fake"
 	Now      func() time.Time
 }
 
@@ -265,6 +268,15 @@ func (s *Service) own(ctx context.Context, actor, id string) (store.BankConnecti
 	return r, err
 }
 
+// ownActive is own for an operation that talks to the connector: a row of another provider is refused.
+func (s *Service) ownActive(ctx context.Context, actor, id string) (store.BankConnectionRow, error) {
+	r, err := s.own(ctx, actor, id)
+	if err == nil && r.Provider != s.provider {
+		return r, ErrWrongConnector
+	}
+	return r, err
+}
+
 // token opens a connection's access token, re-sealing it under the current key when a previous one sealed it.
 func (s *Service) token(ctx context.Context, r store.BankConnectionRow) (string, error) {
 	tok, stale, err := s.box.Open(r.AccessToken, r.ID)
@@ -278,6 +290,9 @@ func (s *Service) token(ctx context.Context, r store.BankConnectionRow) (string,
 	}
 	return tok, nil
 }
+
+// Provider is the connector's name: "plaid", or "fake" for the development connector.
+func (s *Service) Provider() string { return s.provider }
 
 // LinkToken starts a link flow for a new connection.
 func (s *Service) LinkToken(ctx context.Context, actor string) (string, error) {
@@ -293,7 +308,7 @@ func (s *Service) LinkToken(ctx context.Context, actor string) (string, error) {
 
 // UpdateLinkToken starts an update-mode link flow (log in to the bank again) for one of actor's connections.
 func (s *Service) UpdateLinkToken(ctx context.Context, actor, id string) (string, error) {
-	r, err := s.own(ctx, actor, id)
+	r, err := s.ownActive(ctx, actor, id)
 	if err != nil {
 		return "", err
 	}
@@ -435,7 +450,7 @@ func accountType(typ, subtype string) (ledger.AccountType, ledger.InvestmentSubt
 // through the ledger (its rules: a joint Account needs a Household admin); then every mapping is stored at once.
 // Changing a mapping affects later syncs only.
 func (s *Service) MapAccounts(ctx context.Context, actor, id string, ms []Mapping) (Connection, error) {
-	r, err := s.own(ctx, actor, id)
+	r, err := s.ownActive(ctx, actor, id)
 	if err != nil {
 		return Connection{}, err
 	}
@@ -525,7 +540,7 @@ func (s *Service) MapAccounts(ctx context.Context, actor, id string, ms []Mappin
 // longer knows the login is not an error; when the provider fails (or no key opens the token) the connection is
 // deleted here anyway and that is logged: the Item stays at the provider until removed from its dashboard.
 func (s *Service) Delete(ctx context.Context, actor, id string) error {
-	r, err := s.own(ctx, actor, id)
+	r, err := s.ownActive(ctx, actor, id)
 	if err != nil {
 		return err
 	}
@@ -549,7 +564,7 @@ func (s *Service) Delete(ctx context.Context, actor, id string) error {
 // deleted or archived, becomes undecided); ErrBusy while it syncs already; ErrThrottled past SyncsPerWindow;
 // ErrLoginRequired marks the connection login_required.
 func (s *Service) Sync(ctx context.Context, actor, id string) (SyncResult, error) {
-	r, err := s.own(ctx, actor, id)
+	r, err := s.ownActive(ctx, actor, id)
 	if err != nil {
 		return SyncResult{}, err
 	}
@@ -582,6 +597,9 @@ func (s *Service) SyncAll(ctx context.Context) error {
 	for _, r := range rows {
 		if ctx.Err() != nil {
 			return nil
+		}
+		if r.Provider != s.provider {
+			continue
 		}
 		unreadableWait := r.ErrorCode == TokenUnreadable && r.LastAttemptAt > s.now().Add(-unreadableRetry).Unix()
 		if r.LastAttemptAt > due || r.Status == StatusLoginRequired || unreadableWait || undecided(r.Accounts) {

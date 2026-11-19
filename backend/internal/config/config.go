@@ -45,6 +45,9 @@ type Config struct {
 	// Plaid, from PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV (sandbox | production, default sandbox). Bank
 	// connections are disabled without a client id and secret.
 	Plaid Plaid
+	// FakeConnector, from BUDGESTIFY_CONNECTOR=fake (the only accepted value), swaps Plaid for an in-memory
+	// development connector with invented banks. Never set it on a real server.
+	FakeConnector bool
 }
 
 // Secret is the key sources: at most one of KeyFile (BUDGESTIFY_SECRET_KEY_FILE), Key (BUDGESTIFY_SECRET_KEY,
@@ -59,6 +62,15 @@ type Secret struct {
 // Plaid is the Plaid API credentials and environment.
 type Plaid struct {
 	ClientID, Secret, Env string
+}
+
+// PlaidConnectHost is the one Plaid API origin the browser may call (Plaid Link), per PLAID_ENV; "" when Plaid is
+// off or the fake connector runs.
+func (c Config) PlaidConnectHost() string {
+	if c.FakeConnector || !c.Plaid.Enabled() {
+		return ""
+	}
+	return "https://" + c.Plaid.Env + ".plaid.com"
 }
 
 // Enabled reports whether Plaid credentials are configured.
@@ -115,6 +127,16 @@ func Load() (Config, error) {
 			return Config{}, err
 		}
 		c.Secret.Previous = append(c.Secret.Previous, k)
+	}
+	switch getenv("BUDGESTIFY_CONNECTOR", "") {
+	case "":
+	case "fake":
+		c.FakeConnector = true
+	default:
+		return Config{}, errors.New("BUDGESTIFY_CONNECTOR must be empty or fake")
+	}
+	if c.FakeConnector && c.Plaid.Enabled() {
+		return Config{}, errors.New("BUDGESTIFY_CONNECTOR=fake cannot be used with PLAID_CLIENT_ID and PLAID_SECRET set: it would break the real bank connections")
 	}
 	if c.Plaid.Env != "sandbox" && c.Plaid.Env != "production" {
 		return Config{}, errors.New("PLAID_ENV must be sandbox or production")

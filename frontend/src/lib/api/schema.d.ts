@@ -1438,7 +1438,8 @@ export interface paths {
         post?: never;
         /**
          * Unlink a bank
-         * @description Removes the login at the provider, then the connection; imported Transactions stay. When the provider
+         * @description 409 `connector_mismatch` for a connection made through another connector than the one the server runs
+         *     (same for the link-token, accounts and sync routes). Removes the login at the provider, then the connection; imported Transactions stay. When the provider
          *     fails, the connection is deleted here anyway (its login stays at the provider, logged).
          */
         delete: operations["deleteConnection"];
@@ -1529,6 +1530,12 @@ export interface components {
     schemas: {
         LinkToken: {
             linkToken: string;
+            /**
+             * @description `plaid`: open Plaid Link with the token. `fake`: the server runs the in-memory development connector
+             *     (`BUDGESTIFY_CONNECTOR=fake`): no Plaid window, the User types a public token (`fake-1`…).
+             * @enum {string}
+             */
+            connector: "plaid" | "fake";
         };
         CreateConnectionRequest: {
             publicToken: string;

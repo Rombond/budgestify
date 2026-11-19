@@ -10,6 +10,7 @@
 	import TicketIcon from '@lucide/svelte/icons/ticket';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
+	import LandmarkIcon from '@lucide/svelte/icons/landmark';
 	import PiggyBankIcon from '@lucide/svelte/icons/piggy-bank';
 	import TagsIcon from '@lucide/svelte/icons/tags';
 </script>
@@ -43,6 +44,7 @@
 		{@render row(resolve('/(app)/settings/security'), ShieldIcon, t('shell.security'))}
 		{@render row(resolve('/(app)/settings/notifications'), BellIcon, t('shell.notifications'))}
 		{@render row(resolve('/(app)/settings/rules'), TagsIcon, t('nav.rules'))}
+		{@render row(resolve('/(app)/settings/connections'), LandmarkIcon, t('bank.title'))}
 		{@render row(resolve('/(app)/more/households'), UsersIcon, t('households.title'))}
 	</Card.Root>
 </section>

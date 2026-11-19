@@ -95,3 +95,37 @@ func TestPushRelayAndOutboundEnv(t *testing.T) {
 		t.Fatal("want an error for a non-http relay URL")
 	}
 }
+
+func TestConnectorEnv(t *testing.T) {
+	t.Setenv("BUDGESTIFY_ENV_FILE", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("BUDGESTIFY_CONNECTOR", "fake")
+	if c, err := Load(); err != nil || !c.FakeConnector {
+		t.Fatalf("fake: %v %v", err, c.FakeConnector)
+	}
+	t.Setenv("BUDGESTIFY_CONNECTOR", "plaid")
+	if _, err := Load(); err == nil {
+		t.Fatal("anything but fake must be refused")
+	}
+}
+
+func TestFakeConnectorRefusedWithPlaidCredentials(t *testing.T) {
+	t.Setenv("BUDGESTIFY_ENV_FILE", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("BUDGESTIFY_CONNECTOR", "fake")
+	t.Setenv("PLAID_CLIENT_ID", "id")
+	t.Setenv("PLAID_SECRET", "s3cret")
+	_, err := Load()
+	if err == nil || strings.Contains(err.Error(), "s3cret") {
+		t.Fatalf("want a refusal without the secret: %v", err)
+	}
+}
+
+func TestPlaidConnectHost(t *testing.T) {
+	c := Config{Plaid: Plaid{ClientID: "a", Secret: "b", Env: "production"}}
+	if c.PlaidConnectHost() != "https://production.plaid.com" {
+		t.Fatal(c.PlaidConnectHost())
+	}
+	c.FakeConnector = true
+	if c.PlaidConnectHost() != "" || (Config{}).PlaidConnectHost() != "" {
+		t.Fatal("none expected")
+	}
+}

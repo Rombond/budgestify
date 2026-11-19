@@ -144,6 +144,7 @@ const KNOWN = new Set([
 	'connector_failed',
 	'sync_in_progress',
 	'relink_required',
+	'connector_mismatch',
 	'account_already_linked',
 	'sync_timeout',
 	'channels_unavailable',

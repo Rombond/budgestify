@@ -55,7 +55,7 @@ func TestBankConnectionLinkMapAndSyncOverHTTP(t *testing.T) {
 
 	r := e.do(ann, "POST", v1+"/connections/link-token", nil)
 	e.expect(r, 200, "")
-	if r.body["linkToken"] == "" {
+	if r.body["linkToken"] == "" || r.body["connector"] != "plaid" {
 		t.Fatalf("link token = %v", r.body)
 	}
 	e.expect(e.do(ann, "POST", v1+"/connections", map[string]any{"publicToken": "public-wrong"}), 400, "bad_request")

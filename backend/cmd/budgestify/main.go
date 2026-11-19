@@ -47,9 +47,10 @@ func main() {
 }
 
 // newRouter is the whole HTTP surface: /api/* goes to the API (JSON errors only), everything else to the SPA.
-func newRouter(o api.Options) http.Handler {
+// plaidHost is the Plaid API origin the CSP lets the browser call ("" = none).
+func newRouter(o api.Options, plaidHost string) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.Recoverer, securityHeaders)
+	r.Use(middleware.Recoverer, securityHeaders(plaidHost))
 	apiHandler := api.NewHandler(o)
 	r.Handle("/api", apiHandler)
 	r.Handle("/api/*", apiHandler)
@@ -58,21 +59,28 @@ func newRouter(o api.Options) http.Handler {
 }
 
 // securityHeaders hardens every response. Scripts: same origin plus the hashes of the inline scripts of the
-// built index.html (no 'unsafe-inline'). Styles keep 'unsafe-inline': SvelteKit's body wrapper, Svelte
+// built index.html (no 'unsafe-inline'). Plaid Link (loaded only when a User connects a bank, ADR 0008) needs
+// its one script, its iframe from cdn.plaid.com and the Plaid API hosts. That script runs with the app's origin:
+// the trade-off is recorded in ADR 0008. Styles keep 'unsafe-inline': SvelteKit's body wrapper, Svelte
 // transitions and bits-ui set style attributes at run time. HSTS is left to the TLS-terminating proxy.
-func securityHeaders(next http.Handler) http.Handler {
+// plaidLinkScript is the only third-party script the CSP allows (Plaid's documented Link loader).
+const plaidLinkScript = "https://cdn.plaid.com/link/v2/stable/link-initialize.js"
+
+func securityHeaders(plaidHost string) func(http.Handler) http.Handler {
 	script := strings.Join(append([]string{"'self'"}, web.ScriptHashes()...), " ")
-	csp := "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
-		"font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; " +
+	csp := "default-src 'self'; script-src " + script + " " + plaidLinkScript + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+		"font-src 'self' data:; connect-src 'self'" + strings.TrimRight(" "+plaidHost, " ") + "; frame-src 'self' https://cdn.plaid.com; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; " +
 		"base-uri 'self'; form-action 'self'; object-src 'none'"
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", csp)
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "same-origin")
-		next.ServeHTTP(w, r)
-	})
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := w.Header()
+			h.Set("Content-Security-Policy", csp)
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Referrer-Policy", "same-origin")
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 func serve() error {
@@ -150,7 +158,7 @@ func serve() error {
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: newRouter(api.Options{TrustProxy: cfg.TrustProxy, Auth: authSvc, Ledger: led, Notify: notifySvc,
-			Connections: conns}),
+			Connections: conns}, cfg.PlaidConnectHost()),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -246,6 +254,10 @@ func sealingBox(ctx context.Context, cfg config.Config, st *store.Store) (*secre
 
 // bankConnections is the Bank connections service, or nil (feature off, logged) without Plaid credentials.
 func bankConnections(cfg config.Config, led *ledger.Service, st *store.Store, box *secretbox.Box) (*connections.Service, error) {
+	if cfg.FakeConnector {
+		slog.Warn("bank connections use the FAKE development connector: invented banks, no Plaid (BUDGESTIFY_CONNECTOR=fake)")
+		return connections.New(st, led, devConnector(), box, connections.Options{Provider: "fake"}), nil
+	}
 	if !cfg.Plaid.Enabled() {
 		slog.Info("bank connections off: PLAID_CLIENT_ID and PLAID_SECRET are not set")
 		return nil, nil

@@ -90,6 +90,25 @@ real API. Webhooks would need a public URL; `/transactions/sync` with a cursor i
   decrypted) the connection is deleted here anyway, with a log line that its Plaid login was not revoked, so its
   Accounts are never kept blocked by `account_already_linked`.
 
+- **Web app and Plaid Link:** the screens live under Settings > Bank connections. Plaid Link's script is loaded
+  only when a User clicks "Connect a bank". The CSP allows exactly `https://cdn.plaid.com/link/v2/stable/link-initialize.js`
+  as script, `https://cdn.plaid.com` as frame (plus `'self'`) and `https://production.plaid.com` /
+  `https://sandbox.plaid.com` for connect. Trade-off: that script runs with the app's origin, so a compromise of
+  Plaid's CDN could act as the User in the app; Plaid's loader is not versioned by hash, so no SRI is possible.
+  Accepted because Link is the only supported way to log in to a bank; the allowance is one URL, not the host.
+  The link-token response tells which connector runs (`connector`: `plaid` | `fake`): with `fake` the UI asks for a
+  public token instead of opening Link.
+- **Development connector:** `BUDGESTIFY_CONNECTOR=fake` (the only accepted value, otherwise startup fails)
+  replaces Plaid with the in-memory `connector.Fake` and five invented banks (public tokens `fake-1` … `fake-5`,
+  one use each per start). Connections get provider `fake`. A warning is logged at startup. Startup fails when it is set
+  with `PLAID_CLIENT_ID`/`PLAID_SECRET`. A connection made by one connector is never touched by the other
+  (409 `connector_mismatch` on sync, delete, link token and mapping; the periodic sync skips it), so switching
+  never breaks or orphans real Items. The CSP's connect-src names only the Plaid host of `PLAID_ENV` (none with
+  the fake connector).
+- **Known limit, OAuth banks:** banks that authenticate by redirect (OAuth) need a `redirect_uri` registered at
+  Plaid and sent when the link token is created, and Link to be re-initialised on return. Neither is done yet, so
+  those institutions cannot be linked from the web app until a later release.
+
 ## Consequences
 - No webhooks: new transactions appear within 6 hours or on demand.
 - Re-linking the same bank gives new Plaid transaction ids; its lines are adopted (see above), so nothing is
