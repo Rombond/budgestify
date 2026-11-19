@@ -227,5 +227,9 @@
   "history.field.owner": "Owner",
   "history.field.tags": "Tags",
   "households.invitations.acceptLabel": "Accept the invitation to {household}",
-  "households.invitations.declineLabel": "Decline the invitation to {household}"
+  "households.invitations.declineLabel": "Decline the invitation to {household}",
+  "history.action.match": "Matched",
+  "history.action.unmatch": "Unmatched",
+  "history.action.skip": "Skipped",
+  "history.action.unskip": "Unskipped"
 }

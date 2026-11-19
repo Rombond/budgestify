@@ -227,5 +227,9 @@
   "history.field.owner": "Propriétaire",
   "history.field.tags": "Étiquettes",
   "households.invitations.acceptLabel": "Accepter l'invitation à {household}",
-  "households.invitations.declineLabel": "Refuser l'invitation à {household}"
+  "households.invitations.declineLabel": "Refuser l'invitation à {household}",
+  "history.action.match": "Rapprochée",
+  "history.action.unmatch": "Rapprochement annulé",
+  "history.action.skip": "Ignorée",
+  "history.action.unskip": "Plus ignorée"
 }
