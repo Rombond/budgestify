@@ -17,8 +17,8 @@ func TestOpenMigratesOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 		v, err := s.Version(ctx)
-		if err != nil || v != 6 {
-			t.Fatalf("version = %d, %v; want 6", v, err)
+		if err != nil || v != 7 {
+			t.Fatalf("version = %d, %v; want 7", v, err)
 		}
 		_ = s.Close()
 	}

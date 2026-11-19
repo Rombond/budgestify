@@ -979,10 +979,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifications/vapid-public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's VAPID public key, to subscribe a browser to Web Push */
+        get: operations["getVapidPublicKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Subscribe this browser to the current User's alerts (refreshes an existing endpoint)
+         * @description The endpoint must be an https URL on an allowlisted push service host (FCM, Mozilla, Apple, Windows by
+         *     default; the server's `BUDGESTIFY_PUSH_HOSTS` extends it), never an IP literal or localhost (400). At most
+         *     20 browsers per User (409 `too_many_items`). The subscription belongs to the current session and is
+         *     deleted when that session ends. With `refreshOnly`, the endpoint must already be this User's (404). An
+         *     endpoint of another User moves to this one only when its keys match (409 `conflict` otherwise).
+         *     Subscriptions the push service reports gone (403/404/410) or failing 5 times in a row or for 7 days are
+         *     deleted.
+         */
+        post: operations["subscribePush"];
+        /** Unsubscribe a browser of the current User (204 even when unknown) */
+        delete: operations["unsubscribePush"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The current User's alert preferences (every kind on by default) */
+        get: operations["getNotificationPreferences"];
+        /**
+         * Replace the current User's alert preferences
+         * @description Muted ids that are not the User's Households are dropped.
+         */
+        put: operations["putNotificationPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test notification to every browser of the current User
+         * @description At most once every 30 seconds per User (429 `rate_limited`).
+         */
+        post: operations["sendTestNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        VapidPublicKey: {
+            publicKey: string;
+        };
+        PushEndpoint: {
+            endpoint: string;
+        };
+        PushSubscriptionInput: {
+            endpoint: string;
+            keys: {
+                p256dh: string;
+                auth: string;
+            };
+            /** @description Language the service worker shows this browser's alerts in (default en). */
+            locale?: string;
+            /** @description Only refresh a subscription this User already has (never create or move one). */
+            refreshOnly?: boolean;
+        };
+        NotificationPreferences: {
+            /** @description A Due item became due or overdue. */
+            dueItems: boolean;
+            /** @description A Cap went over this month. */
+            capOver: boolean;
+            /** @description A new Coherence alert. */
+            coherence: boolean;
+            /** @description Households whose Shared charges and Caps never alert. */
+            mutedHouseholdIds: string[];
+        };
+        TestNotificationResult: {
+            sent: number;
+        };
         Health: {
             /** @enum {string} */
             status: "ok";
@@ -3054,6 +3169,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScenarioEvaluation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getVapidPublicKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key (base64url, unpadded). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VapidPublicKey"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    subscribePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSubscriptionInput"];
+            };
+        };
+        responses: {
+            /** @description Subscribed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unsubscribePush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushEndpoint"];
+            };
+        };
+        responses: {
+            /** @description Unsubscribed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preferences. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferences"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    putNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationPreferences"];
+            };
+        };
+        responses: {
+            /** @description The stored preferences. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPreferences"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sendTestNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many browsers accepted it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestNotificationResult"];
                 };
             };
             default: components["responses"]["Error"];

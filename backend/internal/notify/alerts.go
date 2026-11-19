@@ -1,0 +1,144 @@
+// Package notify sends Web Push alerts (ADR 0007): what to alert is the pure Compute; the Service reads the
+// ledger as each subscribed User, keeps preferences and subscriptions, and sends through a Sender.
+package notify
+
+import (
+	"sort"
+	"strconv"
+	"time"
+
+	"github.com/Rombond/budgestify/backend/internal/schedule"
+)
+
+// Kind is what an alert is about. The client turns it into a localised title and body.
+type Kind string
+
+// Alert kinds.
+const (
+	KindDue       Kind = "due_item_due"
+	KindOverdue   Kind = "due_item_overdue"
+	KindCapOver   Kind = "cap_over"
+	KindCoherence Kind = "coherence_alert"
+	KindTest      Kind = "test"
+	// KindSummary replaces more than MaxAlertsPerSweep alerts of one sweep.
+	KindSummary Kind = "summary"
+)
+
+// FreshDays is how old a Due item's date (due) or the end of its grace period (overdue) may be and still
+// alert: a User who subscribes is not flooded with old items.
+const FreshDays = 7
+
+// personalTree names a User's personal tree in alert keys.
+const personalTree = "me"
+
+// DueItem is a Due item of a charge the User sees. Household is "" for a personal charge.
+type DueItem struct {
+	ChargeID, ChargeName, Household string
+	Date, GraceEnd                  string // YYYY-MM-DD
+	State                           string // the ledger's Due state (upcoming, due, overdue, matched, skipped)
+}
+
+// CapOver is a capped category over its Cap this month.
+type CapOver struct {
+	CategoryID, CategoryName string
+}
+
+// Coherence is a Coherence alert. Signature (its Cap and children's Caps) changes when the Caps change, so a
+// changed alert is sent again.
+type Coherence struct {
+	CategoryID, CategoryName, Signature string
+}
+
+// Tree is the cap state of a Household (Household set) or of the User's personal tree for the month.
+type Tree struct {
+	Household string
+	Month     string // YYYY-MM
+	Over      []CapOver
+	Coherence []Coherence
+}
+
+// Snapshot is what one User sees now.
+type Snapshot struct {
+	Today string // YYYY-MM-DD, UTC like the ledger's Due states
+	Due   []DueItem
+	Trees []Tree
+}
+
+// Prefs are a User's alert preferences.
+type Prefs struct {
+	DueItems, CapOver, Coherence bool
+	Muted                        map[string]bool // Households
+}
+
+// Alert is one notification to send. Key identifies it for deduplication (kind|tree|entity|period).
+type Alert struct {
+	Key    string
+	Kind   Kind
+	Params map[string]string
+	URL    string
+}
+
+// Compute lists the alerts of s that p allows and that are not in sent, by key.
+func Compute(s Snapshot, p Prefs, sent map[string]bool) []Alert {
+	var out []Alert
+	add := func(a Alert) {
+		if !sent[a.Key] {
+			out = append(out, a)
+		}
+	}
+	today, ok := schedule.ParseDate(s.Today)
+	if p.DueItems && ok {
+		for _, d := range s.Due {
+			if d.Household != "" && p.Muted[d.Household] {
+				continue
+			}
+			from, kind := d.Date, KindDue
+			switch d.State {
+			case "due":
+			case "overdue":
+				from, kind = d.GraceEnd, KindOverdue
+			default:
+				continue
+			}
+			start, ok := schedule.ParseDate(from)
+			if !ok || start.DaysUntil(today) > FreshDays {
+				continue
+			}
+			add(Alert{Key: string(kind) + "|" + d.ChargeID + "|" + d.Date, Kind: kind, URL: "/",
+				Params: map[string]string{"name": d.ChargeName, "date": d.Date}})
+		}
+	}
+	for _, t := range s.Trees {
+		if t.Household != "" && p.Muted[t.Household] {
+			continue
+		}
+		tree := t.Household
+		if tree == "" {
+			tree = personalTree
+		}
+		if p.CapOver {
+			for _, c := range t.Over {
+				add(Alert{Key: string(KindCapOver) + "|" + tree + "|" + c.CategoryID + "|" + t.Month, Kind: KindCapOver,
+					URL: "/", Params: map[string]string{"category": c.CategoryName, "month": t.Month}})
+			}
+		}
+		if p.Coherence {
+			for _, c := range t.Coherence {
+				add(Alert{Key: string(KindCoherence) + "|" + tree + "|" + c.CategoryID + "|" + c.Signature,
+					Kind: KindCoherence, URL: "/", Params: map[string]string{"category": c.CategoryName}})
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+// Collapse returns as unless there are more than MaxAlertsPerSweep, in which case one summary alert (with the
+// count) replaces them all.
+func Collapse(as []Alert, now time.Time) []Alert {
+	if len(as) <= MaxAlertsPerSweep {
+		return as
+	}
+	return []Alert{{Key: "summary|" + strconv.FormatInt(now.Unix(), 10), Kind: KindSummary, URL: "/",
+		Params: map[string]string{"count": strconv.Itoa(len(as))}}}
+}

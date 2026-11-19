@@ -337,6 +337,14 @@ func newToken() (string, error) {
 }
 
 // hashToken is what the database stores for a session, invitation or OIDC state token.
+// SessionID is the stored id of the session a token opens (its hash), "" for no token.
+func SessionID(token string) string {
+	if token == "" {
+		return ""
+	}
+	return hashToken(token)
+}
+
 func hashToken(tok string) string {
 	sum := sha256.Sum256([]byte(tok))
 	return hex.EncodeToString(sum[:])

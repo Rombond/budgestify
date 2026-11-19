@@ -161,6 +161,11 @@ func (l Ledger) UpdateMemberRole(ctx context.Context, householdID, userID, role 
 }
 
 func (l Ledger) DeleteMember(ctx context.Context, householdID, userID string) error {
+	// a former Member's alert preferences about the Household go with the membership
+	if _, err := l.q.ExecContext(ctx, `DELETE FROM notification_muted_households WHERE household_id = ? AND user_id = ?`,
+		householdID, userID); err != nil {
+		return err
+	}
 	return affected(l.q.ExecContext(ctx, `DELETE FROM members WHERE household_id = ? AND user_id = ?`, householdID, userID))
 }
 

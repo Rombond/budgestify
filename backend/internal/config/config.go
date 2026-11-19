@@ -23,6 +23,12 @@ type Config struct {
 	// OIDC login, off unless BUDGESTIFY_OIDC_ISSUER is set: BUDGESTIFY_OIDC_ISSUER, _CLIENT_ID, _CLIENT_SECRET,
 	// _REDIRECT_URL (https://<host>/api/v1/auth/oidc/callback), _AUTO_CREATE ("true" creates unknown Users).
 	OIDC OIDC
+	// Web Push VAPID key pair (base64url) and contact, from BUDGESTIFY_VAPID_PUBLIC, _PRIVATE and _SUBJECT
+	// (mailto: or https: URL). Without a key pair, one is generated once and kept in the database.
+	VAPIDPublic, VAPIDPrivate, VAPIDSubject string
+	// PushHosts, from BUDGESTIFY_PUSH_HOSTS (comma-separated), extends the allowlist of push service hosts
+	// ("*" allows any named host).
+	PushHosts []string
 }
 
 // OIDC is the OpenID Connect provider settings.
@@ -48,6 +54,20 @@ func Load() (Config, error) {
 			RedirectURL:  getenv("BUDGESTIFY_OIDC_REDIRECT_URL", ""),
 			AutoCreate:   getenv("BUDGESTIFY_OIDC_AUTO_CREATE", "") == "true",
 		},
+		VAPIDPublic:  getenv("BUDGESTIFY_VAPID_PUBLIC", ""),
+		VAPIDPrivate: getenv("BUDGESTIFY_VAPID_PRIVATE", ""),
+		VAPIDSubject: getenv("BUDGESTIFY_VAPID_SUBJECT", ""),
+	}
+	for _, h := range strings.Split(getenv("BUDGESTIFY_PUSH_HOSTS", ""), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			c.PushHosts = append(c.PushHosts, h)
+		}
+	}
+	if (c.VAPIDPublic == "") != (c.VAPIDPrivate == "") {
+		return Config{}, errors.New("BUDGESTIFY_VAPID_PUBLIC and BUDGESTIFY_VAPID_PRIVATE go together")
+	}
+	if s := c.VAPIDSubject; s != "" && !strings.HasPrefix(s, "mailto:") && !strings.HasPrefix(s, "https://") {
+		return Config{}, errors.New("BUDGESTIFY_VAPID_SUBJECT must be a mailto: or https:// URL")
 	}
 	if c.OIDC.Issuer != "" && (c.OIDC.ClientID == "" || c.OIDC.RedirectURL == "") {
 		return Config{}, errors.New("BUDGESTIFY_OIDC_ISSUER needs BUDGESTIFY_OIDC_CLIENT_ID and BUDGESTIFY_OIDC_REDIRECT_URL")

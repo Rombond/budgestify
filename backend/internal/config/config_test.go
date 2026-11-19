@@ -28,3 +28,21 @@ func TestMalformedEnvFileErrorIsRedacted(t *testing.T) {
 		t.Fatalf("error should name the bad line: %v", err)
 	}
 }
+
+func TestVAPIDKeysGoTogether(t *testing.T) {
+	t.Setenv("BUDGESTIFY_ENV_FILE", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("BUDGESTIFY_VAPID_PUBLIC", "pub")
+	t.Setenv("BUDGESTIFY_VAPID_PRIVATE", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("want an error for a public key without its private key")
+	}
+	t.Setenv("BUDGESTIFY_VAPID_PRIVATE", "priv")
+	t.Setenv("BUDGESTIFY_VAPID_SUBJECT", "ops@example.com")
+	if _, err := Load(); err == nil {
+		t.Fatal("want an error for a subject that is not mailto: or https://")
+	}
+	t.Setenv("BUDGESTIFY_VAPID_SUBJECT", "mailto:ops@example.com")
+	if c, err := Load(); err != nil || c.VAPIDPublic != "pub" || c.VAPIDPrivate != "priv" {
+		t.Fatalf("config = %v, %v", c.VAPIDSubject, err)
+	}
+}

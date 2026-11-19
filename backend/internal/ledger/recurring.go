@@ -89,6 +89,7 @@ type DueItem struct {
 	GraceEnd      Date
 	State         DueState
 	TransactionID string
+	SharedWith    string // the Household of a Shared charge, "" for a personal one
 }
 
 // DueFilter selects the Due items whose date or grace period meets [From, To] (inclusive, at most
@@ -499,6 +500,9 @@ func dueItem(c store.RecurringChargeRow, d schedule.Date, stored *store.DueItemR
 	amt, _ := money.New(c.AmountMinor, c.Currency)
 	end := d.AddDays(c.GraceDays)
 	it := DueItem{ChargeID: c.ID, ChargeName: c.Name, Amount: amt, Date: dateOf(d), GraceEnd: dateOf(end)}
+	if c.OwnerUserID == "" {
+		it.SharedWith = c.HouseholdID
+	}
 	switch {
 	case stored != nil && stored.Skipped:
 		it.State = Skipped

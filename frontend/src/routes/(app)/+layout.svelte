@@ -4,7 +4,8 @@
 	import * as Select from '#lib/components/ui/select/index.js';
 	import UserMenu from '#lib/components/app/user-menu.svelte';
 	import { isActive, NAV } from '#lib/components/app/nav.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { i18n, t } from '#lib/i18n/index.svelte.js';
+	import { rebindDevice } from '#lib/push.js';
 	import { households, PERSONAL } from '#lib/ledger/household.svelte.js';
 	import { session } from '#lib/session.svelte.js';
 	import type { LayoutProps } from './$types';
@@ -16,6 +17,10 @@
 	// the Households are the logged-in User's: reload them whenever that User changes
 	$effect(() => {
 		if (user?.id) void households.load();
+	});
+	// a device this User enabled push on follows them into their new session
+	$effect(() => {
+		if (user?.id) void rebindDevice(user.id, i18n.locale);
 	});
 </script>
 

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/auth"
 	"github.com/Rombond/budgestify/backend/internal/config"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
+	"github.com/Rombond/budgestify/backend/internal/notify"
 	"github.com/Rombond/budgestify/backend/internal/store"
 	"github.com/Rombond/budgestify/backend/internal/web"
 )
@@ -92,10 +94,26 @@ func serve() error {
 		RedirectURL: cfg.OIDC.RedirectURL, AutoCreate: cfg.OIDC.AutoCreate},
 		OnUserCreate: ledger.SeedPersonalCategories})
 	go purgeLoop(ctx, authSvc)
+	led := ledger.New(st, ledger.Options{})
+	notifySvc, err := notify.New(ctx, st, led, notify.Options{
+		VAPID:     store.VAPIDKeys{Public: cfg.VAPIDPublic, Private: cfg.VAPIDPrivate},
+		NewSender: func(k store.VAPIDKeys) notify.Sender { return notify.NewWebPush(k, cfg.VAPIDSubject) },
+		Hosts:     append(append(notify.Hosts{}, notify.DefaultPushHosts...), cfg.PushHosts...)})
+	if err != nil {
+		return err
+	}
+	// deferred after st.Close, so it runs first: shutdown waits for a running sweep before closing the store
+	// loops stop with the server, also when ListenAndServe fails; deferred after st.Close, so they finish
+	// (Wait) before the store closes
+	loopCtx, cancelLoops := context.WithCancel(ctx)
+	var loops sync.WaitGroup
+	defer loops.Wait()
+	defer cancelLoops()
+	loops.Go(func() { alertLoop(loopCtx, notifySvc) })
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           newRouter(api.Options{TrustProxy: cfg.TrustProxy, Auth: authSvc, Ledger: ledger.New(st, ledger.Options{})}),
+		Handler:           newRouter(api.Options{TrustProxy: cfg.TrustProxy, Auth: authSvc, Ledger: led, Notify: notifySvc}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -132,6 +150,32 @@ func purgeLoop(ctx context.Context, a *auth.Service) {
 			return
 		case <-t.C:
 		}
+	}
+}
+
+// alertLoop sends the new Web Push alerts every notify.SweepInterval.
+func alertLoop(ctx context.Context, n *notify.Service) {
+	t := time.NewTicker(notify.SweepInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		sweep(ctx, n)
+	}
+}
+
+// sweep runs one alert sweep; a panic is logged, never fatal to the server.
+func sweep(ctx context.Context, n *notify.Service) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("alert sweep panicked", "panic", r)
+		}
+	}()
+	if err := n.Sweep(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("send alerts", "err", err)
 	}
 }
 

@@ -1320,6 +1320,108 @@ paths:
                 $ref: '#/components/schemas/ScenarioEvaluation'
         default:
           $ref: '#/components/responses/Error'
+  /notifications/vapid-public-key:
+    get:
+      operationId: getVapidPublicKey
+      summary: The server's VAPID public key, to subscribe a browser to Web Push
+      tags: [notifications]
+      responses:
+        '200':
+          description: The key (base64url, unpadded).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VapidPublicKey'
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications/subscriptions:
+    post:
+      operationId: subscribePush
+      summary: Subscribe this browser to the current User's alerts (refreshes an existing endpoint)
+      description: |
+        The endpoint must be an https URL on an allowlisted push service host (FCM, Mozilla, Apple, Windows by
+        default; the server's `BUDGESTIFY_PUSH_HOSTS` extends it), never an IP literal or localhost (400). At most
+        20 browsers per User (409 `too_many_items`). The subscription belongs to the current session and is
+        deleted when that session ends. With `refreshOnly`, the endpoint must already be this User's (404). An
+        endpoint of another User moves to this one only when its keys match (409 `conflict` otherwise).
+        Subscriptions the push service reports gone (403/404/410) or failing 5 times in a row or for 7 days are
+        deleted.
+      tags: [notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushSubscriptionInput'
+      responses:
+        '204':
+          description: Subscribed.
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: unsubscribePush
+      summary: Unsubscribe a browser of the current User (204 even when unknown)
+      tags: [notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushEndpoint'
+      responses:
+        '204':
+          description: Unsubscribed.
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications/preferences:
+    get:
+      operationId: getNotificationPreferences
+      summary: The current User's alert preferences (every kind on by default)
+      tags: [notifications]
+      responses:
+        '200':
+          description: The preferences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putNotificationPreferences
+      summary: Replace the current User's alert preferences
+      description: Muted ids that are not the User's Households are dropped.
+      tags: [notifications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationPreferences'
+      responses:
+        '200':
+          description: The stored preferences.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPreferences'
+        default:
+          $ref: '#/components/responses/Error'
+  /notifications/test:
+    post:
+      operationId: sendTestNotification
+      summary: Send a test notification to every browser of the current User
+      description: At most once every 30 seconds per User (429 `rate_limited`).
+      tags: [notifications]
+      responses:
+        '200':
+          description: How many browsers accepted it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestNotificationResult'
+        default:
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     session:
@@ -1406,6 +1508,78 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
+    VapidPublicKey:
+      type: object
+      additionalProperties: false
+      required: [publicKey]
+      properties:
+        publicKey:
+          type: string
+    PushEndpoint:
+      type: object
+      additionalProperties: false
+      required: [endpoint]
+      properties:
+        endpoint:
+          type: string
+          minLength: 1
+          maxLength: 2048
+    PushSubscriptionInput:
+      type: object
+      additionalProperties: false
+      required: [endpoint, keys]
+      properties:
+        endpoint:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        keys:
+          type: object
+          additionalProperties: false
+          required: [p256dh, auth]
+          properties:
+            p256dh:
+              type: string
+              minLength: 1
+              maxLength: 200
+            auth:
+              type: string
+              minLength: 1
+              maxLength: 100
+        locale:
+          type: string
+          description: Language the service worker shows this browser's alerts in (default en).
+          maxLength: 16
+        refreshOnly:
+          type: boolean
+          description: Only refresh a subscription this User already has (never create or move one).
+    NotificationPreferences:
+      type: object
+      additionalProperties: false
+      required: [dueItems, capOver, coherence, mutedHouseholdIds]
+      properties:
+        dueItems:
+          type: boolean
+          description: A Due item became due or overdue.
+        capOver:
+          type: boolean
+          description: A Cap went over this month.
+        coherence:
+          type: boolean
+          description: A new Coherence alert.
+        mutedHouseholdIds:
+          type: array
+          description: Households whose Shared charges and Caps never alert.
+          maxItems: 200
+          items:
+            type: string
+    TestNotificationResult:
+      type: object
+      additionalProperties: false
+      required: [sent]
+      properties:
+        sent:
+          type: integer
     Health:
       type: object
       additionalProperties: false

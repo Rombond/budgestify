@@ -3,6 +3,7 @@ import { error } from '@sveltejs/kit';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { api } from '#lib/api/client.js';
+import { unsubscribeDevice } from '#lib/push.js';
 import type { components } from '#lib/api/schema.js';
 import { t, type Key } from '#lib/i18n/index.svelte.js';
 
@@ -51,6 +52,8 @@ class Session {
 	/** Ends the session. Returns false when the server did not confirm it; on success leaves the app. */
 	async logout(): Promise<boolean> {
 		try {
+			// this device stops receiving the User's alerts before the session ends
+			await unsubscribeDevice();
 			const { response } = await api.POST('/auth/logout');
 			if (!response.ok) return false;
 		} catch {

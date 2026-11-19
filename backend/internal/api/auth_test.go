@@ -25,6 +25,7 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/api"
 	"github.com/Rombond/budgestify/backend/internal/auth"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
+	"github.com/Rombond/budgestify/backend/internal/notify"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
@@ -46,6 +47,9 @@ type env struct {
 	url   string
 	clock *clock
 	idp   *fakeIDP
+	// push records Web Push sends; notify is the service behind the API (for Sweep)
+	push   *fakeSender
+	notify *notify.Service
 }
 
 // newEnv runs the real API router on a temp SQLite store. With oidc, a fake identity provider is configured.
@@ -81,8 +85,15 @@ func newEnvWith(t *testing.T, cfg envCfg) *env {
 		opts.OIDC = auth.OIDCConfig{Issuer: issuer, ClientID: "budgestify", ClientSecret: "s3cret",
 			RedirectURL: srv.URL + "/api/v1/auth/oidc/callback", AutoCreate: cfg.autoCreate}
 	}
-	h = api.NewHandler(api.Options{Auth: auth.New(st, opts), Ledger: ledger.New(st, ledger.Options{Now: e.clock.now}),
-		TrustProxy: cfg.trustProxy})
+	led := ledger.New(st, ledger.Options{Now: e.clock.now})
+	e.push = &fakeSender{gone: map[string]bool{}}
+	var err2 error
+	e.notify, err2 = notify.New(context.Background(), st, led, notify.Options{Now: e.clock.now,
+		NewSender: func(store.VAPIDKeys) notify.Sender { return e.push }})
+	if err2 != nil {
+		t.Fatal(err2)
+	}
+	h = api.NewHandler(api.Options{Auth: auth.New(st, opts), Ledger: led, Notify: e.notify, TrustProxy: cfg.trustProxy})
 	return e
 }
 

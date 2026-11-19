@@ -76,7 +76,14 @@ func (s Server) Login(ctx context.Context, req LoginRequestObject) (LoginRespons
 
 // Logout ends the session.
 func (s Server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutResponseObject, error) {
-	if err := s.auth.Logout(ctx, s.cookieValue(ctx, SessionCookie)); err != nil {
+	tok := s.cookieValue(ctx, SessionCookie)
+	// this session's browsers stop receiving the User's alerts (an expired or replaced session keeps them)
+	if s.notify != nil {
+		if err := s.notify.EndSession(ctx, auth.SessionID(tok)); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.auth.Logout(ctx, tok); err != nil {
 		return nil, err
 	}
 	s.clearCookie(ctx, SessionCookie)
