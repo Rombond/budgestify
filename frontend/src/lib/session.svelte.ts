@@ -134,7 +134,8 @@ const KNOWN = new Set([
 	'oidc_no_account',
 	'not_found',
 	'conflict',
-	'currency_mismatch'
+	'currency_mismatch',
+	'too_many_items'
 ]);
 
 /** A translated message for an API error code (or a redirect ?error= code). */
