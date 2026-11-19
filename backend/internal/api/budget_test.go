@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"testing"
+	"time"
 )
 
 func cadJSON(minor string) map[string]any { return map[string]any{"minor": minor, "currency": "CAD"} }
@@ -154,4 +155,75 @@ func TestCashflowOverHTTP(t *testing.T) {
 	if r.body["currency"] != "CAD" || minorOf(r.body["income"]) != "0" || len(r.body["nodes"].([]any)) != 0 {
 		t.Fatalf("empty month = %v", r.body)
 	}
+}
+
+// TestScenarioWhatIfOverHTTP: category overrides are stored, a past month compares with actuals and a future
+// one with medians or numbers entered by hand.
+func TestScenarioWhatIfOverHTTP(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	v1 := "/api/v1"
+	r := e.do(ann, "POST", v1+"/households", map[string]any{"name": "Home", "referenceCurrency": "CAD"})
+	hh := r.body["id"].(string)
+	r = e.do(ann, "POST", v1+"/accounts", map[string]any{"householdId": hh, "name": "Joint", "type": "checking",
+		"currency": "CAD", "openingBalance": cadJSON("0")})
+	joint := r.body["id"].(string)
+	var find func(list []any, key string) string
+	find = func(list []any, key string) string {
+		for _, c := range list {
+			c := c.(map[string]any)
+			if c["key"] == key {
+				return c["id"].(string)
+			}
+			if kids, _ := c["children"].([]any); kids != nil {
+				if id := find(kids, key); id != "" {
+					return id
+				}
+			}
+		}
+		return ""
+	}
+	groceries := find(e.do(ann, "GET", v1+"/categories?householdId="+hh, nil).list, "groceries")
+	// spending in each of the last three months, whatever today is
+	now := time.Now().UTC()
+	for i, minor := range []string{"-10000", "-30000", "-20000"} {
+		d := time.Date(now.Year(), now.Month()-time.Month(i+1), 10, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
+		e.expect(e.do(ann, "POST", v1+"/transactions", map[string]any{"accountId": joint, "amount": cadJSON(minor),
+			"date": d, "categoryId": groceries}), 201, "")
+	}
+	r = e.do(ann, "POST", v1+"/budget/scenarios", map[string]any{"householdId": hh, "name": "Frugal",
+		"categories": []any{map[string]any{"categoryId": groceries, "amount": cadJSON("15000")}}})
+	e.expect(r, 201, "")
+	scen := r.body["id"].(string)
+	if cs := r.body["categories"].([]any); len(cs) != 1 || minorOf(cs[0].(map[string]any)["amount"]) != "15000" {
+		t.Fatalf("categories = %v", r.body["categories"])
+	}
+	month := func(i int) string {
+		return time.Date(now.Year(), now.Month()+time.Month(i), 1, 0, 0, 0, 0, time.UTC).Format("2006-01")
+	}
+	url := v1 + "/budget/scenarios/" + scen + "/compare"
+
+	r = e.do(ann, "POST", url, map[string]any{"month": month(-1)})
+	e.expect(r, 200, "")
+	row := r.body["rows"].([]any)[0].(map[string]any)
+	if r.body["currency"] != "CAD" || r.body["basis"] != "actuals" || row["categoryId"] != groceries || minorOf(row["baseline"]) != "10000" ||
+		minorOf(row["scenario"]) != "15000" || minorOf(row["delta"]) != "5000" {
+		t.Fatalf("past = %v", r.body)
+	}
+	r = e.do(ann, "POST", url, map[string]any{"month": month(1), "baseline": map[string]any{"mode": "medians", "months": 3}})
+	e.expect(r, 200, "")
+	row = r.body["rows"].([]any)[0].(map[string]any)
+	tot := r.body["totals"].([]any)[0].(map[string]any)["delta"].(map[string]any)
+	if r.body["basis"] != "medians" || r.body["monthsUsed"].(float64) != 3 || minorOf(row["baseline"]) != "20000" ||
+		minorOf(tot["leftOver"]) != "5000" {
+		t.Fatalf("future medians = %v", r.body)
+	}
+	r = e.do(ann, "POST", url, map[string]any{"month": month(2), "baseline": map[string]any{"mode": "manual",
+		"entries": []any{map[string]any{"categoryId": groceries, "kind": "charge", "amount": cadJSON("40000")}}}})
+	e.expect(r, 200, "")
+	if row = r.body["rows"].([]any)[0].(map[string]any); r.body["basis"] != "manual" || minorOf(row["baseline"]) != "40000" {
+		t.Fatalf("future manual = %v", r.body)
+	}
+	e.expect(e.do(ann, "POST", url, map[string]any{"month": month(1), "baseline": map[string]any{"months": 99}}), 400, "bad_request")
+	e.expect(e.do(ann, "POST", url, map[string]any{"month": "2026-13"}), 400, "bad_request")
+	e.expect(e.do(bob, "POST", url, map[string]any{"month": month(1)}), 404, "not_found")
 }

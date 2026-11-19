@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Rombond/budgestify/backend/internal/forecast"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/schedule"
@@ -357,5 +358,164 @@ func TestAMembersOwnLineInsideTheHouseholdStaysOutOfItsBudget(t *testing.T) {
 	}
 	if _, err := f.l.CreateScenario(ctx, "ann", ledger.ScenarioInput{HouseholdID: h.ID, Name: "x", RemoveChargeIDs: []string{charge.ID}}); !errors.Is(err, ledger.ErrInvalid) {
 		t.Fatalf("household scenario on a member's own charge: %v", err)
+	}
+}
+
+// whatIfFixture is the EUR Household "Home" with three months of history (today is 2026-11-18): groceries
+// 100/300/200 and a salary of 3000 in August, September and October, plus a 50/month gym charge in groceries, matched in August, September and October.
+func (f *fixture) whatIf() (h ledger.Household, groceries, restaurants, salary string, gym ledger.RecurringCharge) {
+	t := f.t
+	h = f.household()
+	cats := must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", h.ID))
+	groceries, restaurants, salary = seeded(cats, "groceries"), seeded(cats, "restaurants"), seeded(cats, "salary")
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	for _, m := range []struct {
+		date  string
+		spent int64
+	}{{"2026-08-10", 10000}, {"2026-09-10", 30000}, {"2026-10-10", 20000}, {"2026-11-05", 7000}} {
+		f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -m.spent), Date: ledger.Date(m.date), CategoryID: groceries})
+		f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, 300000), Date: ledger.Date(m.date[:8] + "28"), CategoryID: salary})
+	}
+	gym = must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{HouseholdID: h.ID,
+		Name: "gym", Amount: eur(t, -5000), AccountID: joint.ID, CategoryID: groceries, Rule: monthlyFrom(1)}))
+	for _, month := range []string{"2026-08", "2026-09", "2026-10"} { // the gym was paid, and matched, each month
+		paid := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -5000), Date: ledger.Date(month + "-01"), CategoryID: groceries})
+		must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", gym.ID, ledger.Date(month+"-01"), paid.ID))
+	}
+	return
+}
+
+func rowOf(t *testing.T, c ledger.Comparison, kind forecast.Kind, category string) forecast.Row {
+	t.Helper()
+	for _, r := range c.Rows {
+		if r.Key.Kind == kind && r.Key.Category == category {
+			return r
+		}
+	}
+	t.Fatalf("no row %v %q in %+v", kind, category, c.Rows)
+	return forecast.Row{}
+}
+
+func TestCompareScenarioUsesActualsForPastAndCurrentMonthsAndMediansOrManualNumbersForFutureOnes(t *testing.T) {
+	f := newFixture(t)
+	h, groceries, restaurants, salary, gym := f.whatIf()
+	s := must[ledger.Scenario](t)(f.l.CreateScenario(ctx, "ann", ledger.ScenarioInput{HouseholdID: h.ID, Name: "Less",
+		RemoveChargeIDs: []string{gym.ID},
+		Categories:      []ledger.CategoryOverride{{CategoryID: restaurants, Amount: eur(t, 15000)}}}))
+	if len(s.Categories) != 1 || s.Categories[0].CategoryID != restaurants {
+		t.Fatalf("categories not stored: %+v", s)
+	}
+
+	// past month: actuals, the gym's 50 paid in October comes off groceries (200 + 50)
+	c := must[ledger.Comparison](t)(f.l.CompareScenario(ctx, "ann", s.ID, "2026-10", ledger.BaselineInput{Mode: ledger.BaselineManual}))
+	if c.Basis != ledger.BasisActuals || c.Month != "2026-10" {
+		t.Fatalf("basis = %q", c.Basis)
+	}
+	if r := rowOf(t, c, forecast.Charge, groceries); r.Baseline.Minor() != 25000 || r.Scenario.Minor() != 20000 {
+		t.Errorf("groceries Oct = %+v", r)
+	}
+	if r := rowOf(t, c, forecast.Charge, restaurants); r.Baseline.Minor() != 0 || r.Scenario.Minor() != 15000 {
+		t.Errorf("restaurants Oct = %+v", r)
+	}
+	if r := rowOf(t, c, forecast.Income, salary); r.Baseline.Minor() != 300000 || r.Delta.Minor() != 0 {
+		t.Errorf("salary Oct = %+v", r)
+	}
+	tot := c.Totals["EUR"]
+	if tot.Baseline.LeftOver.Minor() != 275000 || tot.Scenario.LeftOver.Minor() != 265000 || tot.Delta.LeftOver.Minor() != -10000 {
+		t.Errorf("totals Oct = %+v", tot)
+	}
+
+	// current month: actuals so far, the gym's unpaid November due item counting at its planned 50
+	c = must[ledger.Comparison](t)(f.l.CompareScenario(ctx, "ann", s.ID, "2026-11", ledger.BaselineInput{}))
+	if r := rowOf(t, c, forecast.Charge, groceries); c.Basis != ledger.BasisActuals || r.Baseline.Minor() != 12000 || r.Scenario.Minor() != 7000 {
+		t.Fatalf("current month = %+v", c)
+	}
+	// replacing the unpaid gym by 100 adds 50, not 100
+	up := must[ledger.Scenario](t)(f.l.CreateScenario(ctx, "ann", ledger.ScenarioInput{HouseholdID: h.ID, Name: "Pricier",
+		Lines: []ledger.ScenarioLine{{ChargeID: gym.ID, Name: "gym", Kind: ledger.LineCharge, Amount: eur(t, 10000), Rule: monthlyFrom(1)}}}))
+	c = must[ledger.Comparison](t)(f.l.CompareScenario(ctx, "ann", up.ID, "2026-11", ledger.BaselineInput{}))
+	if r := rowOf(t, c, forecast.Charge, groceries); r.Baseline.Minor() != 12000 || r.Scenario.Minor() != 17000 || r.Delta.Minor() != 5000 {
+		t.Fatalf("replaced unpaid gym = %+v", r)
+	}
+
+	// future month: medians of the last 3 complete months (Aug-Oct): groceries 200 outside the gym, plus the gym's 50 of December
+	c = must[ledger.Comparison](t)(f.l.CompareScenario(ctx, "ann", s.ID, "2026-12", ledger.BaselineInput{Mode: ledger.BaselineMedians, Months: 3}))
+	if c.Basis != ledger.BasisMedians || c.MonthsUsed != 3 {
+		t.Fatalf("basis = %q over %d", c.Basis, c.MonthsUsed)
+	}
+	if r := rowOf(t, c, forecast.Charge, groceries); r.Baseline.Minor() != 25000 || r.Scenario.Minor() != 20000 {
+		t.Errorf("groceries Dec = %+v", r)
+	}
+	// default 6 months (May-Oct): groceries median of 0,0,0,100,200,300 -> 50, plus the gym's 50
+	c = must[ledger.Comparison](t)(f.l.CompareScenario(ctx, "ann", s.ID, "2026-12", ledger.BaselineInput{}))
+	if c.Basis != ledger.BasisMedians || c.MonthsUsed != 6 || rowOf(t, c, forecast.Charge, groceries).Baseline.Minor() != 10000 {
+		t.Fatalf("default medians = %+v", c)
+	}
+
+	// future month, numbers entered by hand
+	c = must[ledger.Comparison](t)(f.l.CompareScenario(ctx, "ann", s.ID, "2027-01", ledger.BaselineInput{Mode: ledger.BaselineManual,
+		Entries: []ledger.BaselineEntry{{CategoryID: groceries, Kind: ledger.LineCharge, Amount: eur(t, 40000)},
+			{CategoryID: salary, Kind: ledger.LineIncome, Amount: eur(t, 250000)}, {Kind: ledger.LineCharge, Amount: eur(t, 1000)}}}))
+	if c.Basis != ledger.BasisManual {
+		t.Fatalf("basis = %q", c.Basis)
+	}
+	if r := rowOf(t, c, forecast.Charge, groceries); r.Baseline.Minor() != 40000 || r.Scenario.Minor() != 35000 {
+		t.Errorf("groceries Jan = %+v", r)
+	}
+	if rowOf(t, c, forecast.Charge, "").Baseline.Minor() != 1000 {
+		t.Errorf("uncategorised row missing")
+	}
+
+	// refusals
+	if _, err := f.l.CompareScenario(ctx, "cid", s.ID, "2026-12", ledger.BaselineInput{}); !errors.Is(err, ledger.ErrNotFound) {
+		t.Errorf("outsider: %v", err)
+	}
+	for name, in := range map[string]ledger.BaselineInput{
+		"months": {Mode: ledger.BaselineMedians, Months: 25},
+		"mode":   {Mode: "nope"},
+		"entry":  {Mode: ledger.BaselineManual, Entries: []ledger.BaselineEntry{{CategoryID: "nope", Kind: ledger.LineCharge, Amount: eur(t, 1)}}},
+		"twice": {Mode: ledger.BaselineManual, Entries: []ledger.BaselineEntry{{Kind: ledger.LineCharge, Amount: eur(t, 1)},
+			{Kind: ledger.LineCharge, Amount: eur(t, 2)}}},
+	} {
+		if _, err := f.l.CompareScenario(ctx, "ann", s.ID, "2026-12", in); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if _, err := f.l.CompareScenario(ctx, "ann", s.ID, "2026-13", ledger.BaselineInput{}); !errors.Is(err, ledger.ErrInvalid) {
+		t.Errorf("bad month: %v", err)
+	}
+	// a category override must belong to the scenario's tree
+	personal := must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", ""))
+	if _, err := f.l.CreateScenario(ctx, "ann", ledger.ScenarioInput{HouseholdID: h.ID, Name: "x",
+		Categories: []ledger.CategoryOverride{{CategoryID: seeded(personal, "groceries"), Amount: eur(t, 1)}}}); !errors.Is(err, ledger.ErrInvalid) {
+		t.Errorf("category of another tree: %v", err)
+	}
+}
+
+func TestCategoryOverrideSetsTheSubtreeAndPersonalScenariosSeeHouseholdCategories(t *testing.T) {
+	f := newFixture(t)
+	h, groceries, _, _, _ := f.whatIf()
+	cats := must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", h.ID))
+	food := seeded(cats, "food")
+	s := must[ledger.Scenario](t)(f.l.CreateScenario(ctx, "ann", ledger.ScenarioInput{HouseholdID: h.ID, Name: "Food",
+		Categories: []ledger.CategoryOverride{{CategoryID: food, Amount: eur(t, 30000)}}}))
+	c := must[ledger.Comparison](t)(f.l.CompareScenario(ctx, "ann", s.ID, "2026-10", ledger.BaselineInput{}))
+	if r := rowOf(t, c, forecast.Charge, groceries); r.Scenario.Minor() != 0 {
+		t.Errorf("groceries = %+v, want zeroed by its parent's override", r)
+	}
+	if r := rowOf(t, c, forecast.Charge, food); r.Scenario.Minor() != 30000 || c.Currency != "EUR" {
+		t.Errorf("food = %+v in %q", r, c.Currency)
+	}
+
+	// a personal scenario: its currency comes from the lines, its categories are the personal ones
+	own := must[ledger.Account](t)(f.l.CreateAccount(ctx, "ann", ledger.AccountInput{Name: "Mine", Type: ledger.Checking,
+		Currency: "EUR", OpeningBalance: eur(t, 0)}))
+	mine := seeded(must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", "")), "groceries")
+	f.record("ann", ledger.TransactionInput{AccountID: own.ID, Amount: eur(t, -900), Date: "2026-10-12", CategoryID: mine})
+	p := must[ledger.Scenario](t)(f.l.CreateScenario(ctx, "ann", ledger.ScenarioInput{Name: "Mine",
+		Categories: []ledger.CategoryOverride{{CategoryID: mine, Amount: eur(t, 500)}}}))
+	c = must[ledger.Comparison](t)(f.l.CompareScenario(ctx, "ann", p.ID, "2026-10", ledger.BaselineInput{}))
+	if r := rowOf(t, c, forecast.Charge, mine); r.Baseline.Minor() != 900 || r.Scenario.Minor() != 500 || c.Currency != "EUR" {
+		t.Errorf("personal = %+v in %q (ignored %v)", r, c.Currency, c.IgnoredCategories)
 	}
 }

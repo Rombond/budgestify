@@ -1006,6 +1006,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/budget/scenarios/{scenarioId}/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenarioId: components["parameters"]["ScenarioId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What-if comparison of a Scenario with a baseline, by category and income, for any month
+         * @description Reads only (POST carries the numbers entered by hand). A past or the current month is compared with the
+         *     month's actuals (`baseline` is ignored). A future month is compared with the median, per category, of the
+         *     last `baseline.months` complete months (default 6, at most 24; a month without spending counts as zero),
+         *     or, with `baseline.mode` `manual`, with the `baseline.entries` (a category left out is zero). The
+         *     Scenario is applied on top: a removed or replaced Recurring charge comes off its category by what it
+         *     cashes in that month (never below zero), a new line goes to the uncategorised row, then the Scenario's
+         *     category overrides set their rows. Left over is income minus spending, per currency, with no conversion.
+         *     Overrides naming a charge no longer in the plan, or a category no longer in the tree, are left out and
+         *     listed. Everything is in cash (what is paid or falls due in the month), unlike Left to live, which smooths.
+         *     A category override sets the category's whole subtree. The baseline is the spending outside Recurring
+         *     charges plus what each charge contributed that month (its matched payments, plus in the current month its
+         *     unsettled Due items), so removing or replacing a charge takes out exactly that; numbers entered by hand are
+         *     taken as totals.
+         */
+        post: operations["compareScenario"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications/vapid-public-key": {
         parameters: {
             query?: never;
@@ -1852,6 +1886,8 @@ export interface components {
             name: string;
             removeChargeIds?: string[];
             lines?: components["schemas"]["ScenarioLineInput"][];
+            /** @description Per-category overrides for the what-if comparison; categories of the Scenario's tree, once per currency. */
+            categories?: components["schemas"]["ScenarioCategoryOverride"][];
         };
         Scenario: {
             id: string;
@@ -1860,10 +1896,76 @@ export interface components {
             name: string;
             removeChargeIds: string[];
             lines: components["schemas"]["ScenarioLine"][];
+            categories: components["schemas"]["ScenarioCategoryOverride"][];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        /** @description What the category amounts to in the Scenario, whatever the baseline says. Replaces its row in the amount's currency. */
+        ScenarioCategoryOverride: {
+            categoryId: string;
+            /** @description Not negative. */
+            amount: components["schemas"]["Money"];
+        };
+        BaselineEntry: {
+            /** @description Omitted for the uncategorised row. */
+            categoryId?: string;
+            kind: components["schemas"]["ScenarioLineKind"];
+            /** @description Not negative. */
+            amount: components["schemas"]["Money"];
+        };
+        BaselineInput: {
+            /**
+             * @description Default `medians`.
+             * @enum {string}
+             */
+            mode?: "medians" | "manual";
+            /** @description Complete months a median spans; default 6. Medians mode only. */
+            months?: number;
+            /** @description Manual mode only; at most one per category, kind and currency. */
+            entries?: components["schemas"]["BaselineEntry"][];
+        };
+        ScenarioComparisonInput: {
+            /** @description YYYY-MM; past, current or future. */
+            month: string;
+            baseline?: components["schemas"]["BaselineInput"];
+        };
+        ComparisonRow: {
+            kind: components["schemas"]["ScenarioLineKind"];
+            /** @description Omitted for the uncategorised row. */
+            categoryId?: string;
+            baseline: components["schemas"]["Money"];
+            scenario: components["schemas"]["Money"];
+            /** @description Scenario − baseline. */
+            delta: components["schemas"]["Money"];
+        };
+        ComparisonSummary: {
+            income: components["schemas"]["Money"];
+            spending: components["schemas"]["Money"];
+            /** @description Income − spending. */
+            leftOver: components["schemas"]["Money"];
+        };
+        ComparisonTotals: {
+            currency: string;
+            baseline: components["schemas"]["ComparisonSummary"];
+            scenario: components["schemas"]["ComparisonSummary"];
+            delta: components["schemas"]["ComparisonSummary"];
+        };
+        ScenarioComparison: {
+            month: string;
+            /** @description The Scenario's currency, for numbers entered by hand; the Household's Reference currency, or a personal tree's most used one. Omitted when unknown. */
+            currency?: string;
+            /** @enum {string} */
+            basis: "actuals" | "medians" | "manual";
+            /** @description Months behind a median baseline; 0 otherwise. */
+            monthsUsed: number;
+            /** @description Income rows first, then spending, by category id then currency. */
+            rows: components["schemas"]["ComparisonRow"][];
+            /** @description By currency code. */
+            totals: components["schemas"]["ComparisonTotals"][];
+            ignoredChargeIds: string[];
+            ignoredCategoryIds: string[];
         };
         ScenarioEvaluation: {
             month: string;
@@ -3498,6 +3600,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScenarioEvaluation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    compareScenario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenarioId: components["parameters"]["ScenarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioComparisonInput"];
+            };
+        };
+        responses: {
+            /** @description The comparison. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioComparison"];
                 };
             };
             default: components["responses"]["Error"];

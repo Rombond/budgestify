@@ -4,6 +4,7 @@ import { amountText, minorOf, parseAmount, toMoney, knownCurrency } from '#lib/l
 
 /** The API's limits on a Scenario (ScenarioInput; MaxLineMinor in the backend). */
 export const MAX_LINES = 200;
+export const MAX_CATEGORIES = 200;
 export const MAX_LINE_MINOR = 10_000_000_000_000n;
 
 export type Scenario = components['schemas']['Scenario'];
@@ -35,17 +36,26 @@ export type LineDraft = {
 	count: string;
 };
 
-export type ScenarioDraft = { name: string; removeChargeIds: string[]; lines: LineDraft[] };
+/** A category override as typed: what the category amounts to in the Scenario. */
+export type CategoryDraft = { key: string; categoryId: string; amount: string; currency: string };
+
+export type ScenarioDraft = {
+	name: string;
+	removeChargeIds: string[];
+	lines: LineDraft[];
+	categories: CategoryDraft[];
+};
 
 export type DraftError =
 	| { field: 'name' }
-	| { field: 'tooManyLines' }
+	| { field: 'tooManyLines' | 'tooManyCategories' }
 	| { field: 'goneLine'; line: number }
 	| {
 			field: 'amount' | 'currency' | 'every' | 'start' | 'end' | 'count' | 'lineName';
 			line: number;
 	  }
-	| { field: 'duplicate'; line: number };
+	| { field: 'duplicate'; line: number }
+	| { field: 'catCategory' | 'catAmount' | 'catCurrency' | 'catDuplicate'; line: number };
 
 let keys = 0;
 function nextKey(): string {
@@ -70,6 +80,11 @@ export function emptyLine(currency: string, start: string): LineDraft {
 		end: '',
 		count: ''
 	};
+}
+
+/** An empty category override in `currency`. */
+export function emptyCategory(currency: string): CategoryDraft {
+	return { key: nextKey(), categoryId: '', amount: '', currency };
 }
 
 function scheduleDraft(s: Schedule) {
@@ -114,6 +129,12 @@ export function draftFromScenario(s: Scenario, decimal: '.' | ',' = '.'): Scenar
 			amount: amountText(minorOf(l.amount), l.amount.currency, decimal),
 			currency: l.amount.currency,
 			...scheduleDraft(l.schedule)
+		})),
+		categories: s.categories.map((c) => ({
+			key: nextKey(),
+			categoryId: c.categoryId,
+			amount: amountText(minorOf(c.amount), c.amount.currency, decimal),
+			currency: c.amount.currency
 		}))
 	};
 }
@@ -198,13 +219,30 @@ export function draftToInput(
 			schedule
 		});
 	}
+	if (draft.categories.length > MAX_CATEGORIES)
+		return { ok: false, error: { field: 'tooManyLines' } };
+	const categories: NonNullable<ScenarioInput['categories']> = [];
+	const overridden = new Set<string>();
+	for (const [i, c] of draft.categories.entries()) {
+		if (!c.categoryId) return { ok: false, error: { field: 'catCategory', line: i } };
+		const currency = c.currency.trim().toUpperCase();
+		if (!knownCurrency(currency)) return { ok: false, error: { field: 'catCurrency', line: i } };
+		const minor = parseAmount(c.amount, currency, options.decimal);
+		if (minor === null || minor < 0n || minor > MAX_LINE_MINOR)
+			return { ok: false, error: { field: 'catAmount', line: i } };
+		const id = `${c.categoryId}/${currency}`;
+		if (overridden.has(id)) return { ok: false, error: { field: 'catDuplicate', line: i } };
+		overridden.add(id);
+		categories.push({ categoryId: c.categoryId, amount: toMoney(minor, currency) });
+	}
 	return {
 		ok: true,
 		body: {
 			...(options.householdId ? { householdId: options.householdId } : {}),
 			name,
 			removeChargeIds,
-			lines
+			lines,
+			...(categories.length > 0 ? { categories } : {})
 		}
 	};
 }

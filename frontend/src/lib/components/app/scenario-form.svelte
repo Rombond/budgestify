@@ -10,6 +10,7 @@
 		draftToInput,
 		goneCharges,
 		emptyLine,
+		emptyCategory,
 		lineFromCharge,
 		type DraftError,
 		type LineDraft,
@@ -18,6 +19,7 @@
 		type ScenarioInput
 	} from '#lib/budget/scenario.js';
 	import { SELECT_CLASS } from '#lib/ledger/data.js';
+	import { optionPath, type CategoryOption } from '#lib/ledger/categories.js';
 	import { DATE_MAX, DATE_MIN } from '#lib/ledger/recurring.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -26,11 +28,12 @@
 
 	/**
 	 * initial: the draft to start from (read once). charges: the Recurring charges the Scenario may remove or
-	 * replace. onsubmit: saves the body and returns an error message, or '' when saved.
+	 * replace. categories: the Scenario's tree, for the category overrides. onsubmit: saves the body and returns an error message, or '' when saved.
 	 */
 	let {
 		initial,
 		charges,
+		categories = [],
 		householdId,
 		currency,
 		start,
@@ -39,6 +42,7 @@
 	}: {
 		initial: ScenarioDraft;
 		charges: RecurringCharge[];
+		categories?: CategoryOption[];
 		householdId?: string;
 		currency: string;
 		start: string;
@@ -289,6 +293,60 @@
 			onclick={() => draft.lines.push(emptyLine(currency, start))}
 		>
 			{t('budget.scenario.addLine')}
+		</Button>
+	</fieldset>
+
+	<fieldset class="flex flex-col gap-3">
+		<legend class="mb-1 text-sm font-medium">{t('budget.scenario.categories')}</legend>
+		<p class="text-sm text-muted-foreground">{t('budget.scenario.categoriesHint')}</p>
+		{#each draft.categories as cat, i (cat.key)}
+			<div class="grid gap-2 sm:grid-cols-[1fr_8rem_5rem_auto] sm:items-end">
+				<div class="grid gap-1">
+					<Label for="c-cat-{cat.key}">{t('budget.scenario.category')}</Label>
+					<select id="c-cat-{cat.key}" class={SELECT_CLASS} bind:value={cat.categoryId}>
+						<option value="" disabled>{t('budget.scenario.pickCategory')}</option>
+						{#each categories as o (o.id)}
+							<option value={o.id}>{optionPath(o)}</option>
+						{/each}
+					</select>
+				</div>
+				<div class="grid gap-1">
+					<Label for="c-amt-{cat.key}">{t('budget.scenario.amount')}</Label>
+					<Input
+						id="c-amt-{cat.key}"
+						inputmode="decimal"
+						autocomplete="off"
+						required
+						bind:value={cat.amount}
+					/>
+				</div>
+				<div class="grid gap-1">
+					<Label for="c-cur-{cat.key}">{t('budget.scenario.currency')}</Label>
+					<Input
+						id="c-cur-{cat.key}"
+						required
+						maxlength={3}
+						class="uppercase"
+						autocapitalize="characters"
+						bind:value={cat.currency}
+					/>
+				</div>
+				<Button
+					variant="ghost"
+					size="sm"
+					onclick={() => draft.categories.splice(i, 1)}
+					aria-label={t('budget.scenario.removeCategory', { line: i + 1 })}
+				>
+					{t('budget.scenario.deleteLine')}
+				</Button>
+			</div>
+		{/each}
+		<Button
+			variant="outline"
+			class="self-start"
+			onclick={() => draft.categories.push(emptyCategory(currency))}
+		>
+			{t('budget.scenario.addCategory')}
 		</Button>
 	</fieldset>
 

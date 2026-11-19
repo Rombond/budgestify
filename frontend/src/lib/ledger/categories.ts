@@ -7,7 +7,12 @@ export type Category = components['schemas']['Category'];
 /** What a label needs from a category. */
 export type Labelled = Pick<Category, 'name' | 'nameCustom'> & { key?: string };
 /** A picker entry: the category and its ancestors (root first), so labels follow the UI language live. */
-export type CategoryOption = { id: string; depth: number; chain: Labelled[] };
+export type CategoryOption = {
+	id: string;
+	depth: number;
+	kind: Category['kind'];
+	chain: Labelled[];
+};
 
 type Translate = (key: Key) => string;
 
@@ -40,6 +45,9 @@ export function flattenCategories(
 ): CategoryOption[] {
 	return tree.flatMap((c) => {
 		const chain = [...parents, c];
-		return [{ id: c.id, depth, chain }, ...flattenCategories(c.children, depth + 1, chain)];
+		return [
+			{ id: c.id, depth, kind: c.kind, chain },
+			...flattenCategories(c.children, depth + 1, chain)
+		];
 	});
 }

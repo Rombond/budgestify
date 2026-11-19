@@ -1346,6 +1346,42 @@ paths:
                 $ref: '#/components/schemas/ScenarioEvaluation'
         default:
           $ref: '#/components/responses/Error'
+  /budget/scenarios/{scenarioId}/compare:
+    parameters:
+      - $ref: '#/components/parameters/ScenarioId'
+    post:
+      operationId: compareScenario
+      summary: What-if comparison of a Scenario with a baseline, by category and income, for any month
+      description: |
+        Reads only (POST carries the numbers entered by hand). A past or the current month is compared with the
+        month's actuals (`baseline` is ignored). A future month is compared with the median, per category, of the
+        last `baseline.months` complete months (default 6, at most 24; a month without spending counts as zero),
+        or, with `baseline.mode` `manual`, with the `baseline.entries` (a category left out is zero). The
+        Scenario is applied on top: a removed or replaced Recurring charge comes off its category by what it
+        cashes in that month (never below zero), a new line goes to the uncategorised row, then the Scenario's
+        category overrides set their rows. Left over is income minus spending, per currency, with no conversion.
+        Overrides naming a charge no longer in the plan, or a category no longer in the tree, are left out and
+        listed. Everything is in cash (what is paid or falls due in the month), unlike Left to live, which smooths.
+        A category override sets the category's whole subtree. The baseline is the spending outside Recurring
+        charges plus what each charge contributed that month (its matched payments, plus in the current month its
+        unsettled Due items), so removing or replacing a charge takes out exactly that; numbers entered by hand are
+        taken as totals.
+      tags: [budget]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioComparisonInput'
+      responses:
+        '200':
+          description: The comparison.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioComparison'
+        default:
+          $ref: '#/components/responses/Error'
   /notifications/vapid-public-key:
     get:
       operationId: getVapidPublicKey
@@ -2884,10 +2920,16 @@ components:
           maxItems: 200
           items:
             $ref: '#/components/schemas/ScenarioLineInput'
+        categories:
+          type: array
+          maxItems: 200
+          description: Per-category overrides for the what-if comparison; categories of the Scenario's tree, once per currency.
+          items:
+            $ref: '#/components/schemas/ScenarioCategoryOverride'
     Scenario:
       type: object
       additionalProperties: false
-      required: [id, name, removeChargeIds, lines, createdAt, updatedAt]
+      required: [id, name, removeChargeIds, lines, categories, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2905,12 +2947,148 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ScenarioLine'
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScenarioCategoryOverride'
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
+    ScenarioCategoryOverride:
+      type: object
+      additionalProperties: false
+      required: [categoryId, amount]
+      description: What the category amounts to in the Scenario, whatever the baseline says. Replaces its row in the amount's currency.
+      properties:
+        categoryId:
+          type: string
+          maxLength: 191
+        amount:
+          $ref: '#/components/schemas/Money'
+          description: Not negative.
+    BaselineEntry:
+      type: object
+      additionalProperties: false
+      required: [kind, amount]
+      properties:
+        categoryId:
+          type: string
+          maxLength: 191
+          description: Omitted for the uncategorised row.
+        kind:
+          $ref: '#/components/schemas/ScenarioLineKind'
+        amount:
+          $ref: '#/components/schemas/Money'
+          description: Not negative.
+    BaselineInput:
+      type: object
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [medians, manual]
+          description: Default `medians`.
+        months:
+          type: integer
+          minimum: 1
+          maximum: 24
+          description: Complete months a median spans; default 6. Medians mode only.
+        entries:
+          type: array
+          maxItems: 500
+          description: Manual mode only; at most one per category, kind and currency.
+          items:
+            $ref: '#/components/schemas/BaselineEntry'
+    ScenarioComparisonInput:
+      type: object
+      additionalProperties: false
+      required: [month]
+      properties:
+        month:
+          type: string
+          pattern: '^(19[0-9]{2}|2[01][0-9]{2}|2200)-(0[1-9]|1[0-2])$'
+          description: YYYY-MM; past, current or future.
+        baseline:
+          $ref: '#/components/schemas/BaselineInput'
+    ComparisonRow:
+      type: object
+      additionalProperties: false
+      required: [kind, baseline, scenario, delta]
+      properties:
+        kind:
+          $ref: '#/components/schemas/ScenarioLineKind'
+        categoryId:
+          type: string
+          description: Omitted for the uncategorised row.
+        baseline:
+          $ref: '#/components/schemas/Money'
+        scenario:
+          $ref: '#/components/schemas/Money'
+        delta:
+          $ref: '#/components/schemas/Money'
+          description: Scenario − baseline.
+    ComparisonSummary:
+      type: object
+      additionalProperties: false
+      required: [income, spending, leftOver]
+      properties:
+        income:
+          $ref: '#/components/schemas/Money'
+        spending:
+          $ref: '#/components/schemas/Money'
+        leftOver:
+          $ref: '#/components/schemas/Money'
+          description: Income − spending.
+    ComparisonTotals:
+      type: object
+      additionalProperties: false
+      required: [currency, baseline, scenario, delta]
+      properties:
+        currency:
+          type: string
+        baseline:
+          $ref: '#/components/schemas/ComparisonSummary'
+        scenario:
+          $ref: '#/components/schemas/ComparisonSummary'
+        delta:
+          $ref: '#/components/schemas/ComparisonSummary'
+    ScenarioComparison:
+      type: object
+      additionalProperties: false
+      required: [month, basis, monthsUsed, rows, totals, ignoredChargeIds, ignoredCategoryIds]
+      properties:
+        month:
+          type: string
+        currency:
+          type: string
+          description: The Scenario's currency, for numbers entered by hand; the Household's Reference currency, or a personal tree's most used one. Omitted when unknown.
+        basis:
+          type: string
+          enum: [actuals, medians, manual]
+        monthsUsed:
+          type: integer
+          description: Months behind a median baseline; 0 otherwise.
+        rows:
+          type: array
+          description: Income rows first, then spending, by category id then currency.
+          items:
+            $ref: '#/components/schemas/ComparisonRow'
+        totals:
+          type: array
+          description: By currency code.
+          items:
+            $ref: '#/components/schemas/ComparisonTotals'
+        ignoredChargeIds:
+          type: array
+          items:
+            type: string
+        ignoredCategoryIds:
+          type: array
+          items:
+            type: string
     ScenarioEvaluation:
       type: object
       additionalProperties: false

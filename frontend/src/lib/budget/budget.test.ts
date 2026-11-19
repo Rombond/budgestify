@@ -10,6 +10,15 @@ import {
 } from './caps.js';
 import { firstDay, monthFromParams, monthOf, shiftMonth, validMonth } from './month.js';
 import {
+	byCurrency,
+	comparisonBody,
+	isFutureMonth,
+	manualEntries,
+	medianMonths,
+	seedManual,
+	tone
+} from './whatif.js';
+import {
 	deltaFor,
 	draftFromScenario,
 	draftToInput,
@@ -118,6 +127,7 @@ describe('scenario draft', () => {
 			},
 			{ id: 'gym', chargeId: 'gym', name: 'Gym', kind: 'charge', amount: eur('2500'), schedule }
 		],
+		categories: [{ categoryId: 'food', amount: eur('45000') }],
 		createdAt: '2026-01-01T00:00:00Z',
 		updatedAt: '2026-01-01T00:00:00Z'
 	};
@@ -140,9 +150,34 @@ describe('scenario draft', () => {
 						schedule: { ...schedule, count: 12 }
 					},
 					{ chargeId: 'gym', name: 'Gym', kind: 'charge', amount: eur('2500'), schedule }
-				]
+				],
+				categories: [{ categoryId: 'food', amount: eur('45000') }]
 			}
 		});
+	});
+
+	it('checks category overrides: a category, a known currency, a non-negative amount, once each', () => {
+		const base = { name: 'n', removeChargeIds: [], lines: [] };
+		const cat = { key: 'k', categoryId: 'food', amount: '10', currency: 'EUR' };
+		const body = (categories: (typeof cat)[]) => draftToInput({ ...base, categories });
+		expect(body([{ ...cat, amount: '0' }])).toMatchObject({ ok: true });
+		expect(body([{ ...cat, categoryId: '' }])).toEqual({
+			ok: false,
+			error: { field: 'catCategory', line: 0 }
+		});
+		expect(body([{ ...cat, amount: '-1' }])).toEqual({
+			ok: false,
+			error: { field: 'catAmount', line: 0 }
+		});
+		expect(body([{ ...cat, currency: 'ZZZ' }])).toEqual({
+			ok: false,
+			error: { field: 'catCurrency', line: 0 }
+		});
+		expect(body([cat, { ...cat, key: 'k2' }])).toEqual({
+			ok: false,
+			error: { field: 'catDuplicate', line: 1 }
+		});
+		expect(body([cat, { ...cat, key: 'k2', currency: 'USD' }])).toMatchObject({ ok: true });
 	});
 
 	it('sends householdId when given and sends a fixed dayMode for days and weeks', () => {
@@ -154,7 +189,7 @@ describe('scenario draft', () => {
 			unit: 'week' as const
 		};
 		const res = draftToInput(
-			{ name: ' Plan ', removeChargeIds: [], lines: [line] },
+			{ name: ' Plan ', removeChargeIds: [], lines: [line], categories: [] },
 			{ householdId: 'h1', decimal: ',' }
 		);
 		expect(res.ok && res.body).toEqual({
@@ -175,8 +210,13 @@ describe('scenario draft', () => {
 	it('reports the first invalid field', () => {
 		const ok = { ...emptyLine('EUR', '2026-02-01'), name: 'x', amount: '1' };
 		const bad = (patch: object, removes: string[] = []) =>
-			draftToInput({ name: 'n', removeChargeIds: removes, lines: [{ ...ok, ...patch }] });
-		expect(draftToInput({ name: ' ', removeChargeIds: [], lines: [] })).toEqual({
+			draftToInput({
+				name: 'n',
+				removeChargeIds: removes,
+				lines: [{ ...ok, ...patch }],
+				categories: []
+			});
+		expect(draftToInput({ name: ' ', removeChargeIds: [], lines: [], categories: [] })).toEqual({
 			ok: false,
 			error: { field: 'name' }
 		});
@@ -296,6 +336,7 @@ describe('locale amounts and limits', () => {
 					schedule: { every: 1, unit: 'month', dayMode: 'fixed', start: '2026-01-01' }
 				}
 			],
+			categories: [],
 			createdAt: '',
 			updatedAt: ''
 		};
@@ -311,26 +352,32 @@ describe('locale amounts and limits', () => {
 			draftToInput({
 				name: 'n',
 				removeChargeIds: [],
-				lines: Array.from({ length: 201 }, () => line)
+				lines: Array.from({ length: 201 }, () => line),
+				categories: []
 			})
 		).toEqual({ ok: false, error: { field: 'tooManyLines' } });
 		expect(
 			draftToInput({
 				name: 'n',
 				removeChargeIds: [],
-				lines: [{ ...line, amount: '100000000000.01' }]
+				lines: [{ ...line, amount: '100000000000.01' }],
+				categories: []
 			})
 		).toEqual({ ok: false, error: { field: 'amount', line: 0 } });
 		expect(
-			draftToInput({ name: 'n', removeChargeIds: [], lines: [{ ...line, amount: '100000000000' }] })
-				.ok
+			draftToInput({
+				name: 'n',
+				removeChargeIds: [],
+				lines: [{ ...line, amount: '100000000000' }],
+				categories: []
+			}).ok
 		).toBe(true);
 	});
 
 	it('drops gone removals and flags a line replacing a gone charge', () => {
 		const known = new Set(['a']);
 		const line = { ...emptyLine('EUR', '2026-01-01'), name: 'x', amount: '1', chargeId: 'b' };
-		const draft = { name: 'n', removeChargeIds: ['a', 'z'], lines: [line] };
+		const draft = { name: 'n', removeChargeIds: ['a', 'z'], lines: [line], categories: [] };
 		expect(goneCharges(draft, known)).toEqual({ removals: ['z'], lines: [0] });
 		expect(draftToInput(draft, { known })).toEqual({
 			ok: false,
@@ -346,5 +393,101 @@ describe('locale amounts and limits', () => {
 			mostCommonCurrency([{ currency: 'USD' }, { currency: 'EUR' }, { currency: 'EUR' }])
 		).toBe('EUR');
 		expect(mostCommonCurrency([{ currency: 'USD' }, { currency: 'EUR' }])).toBe('USD');
+	});
+});
+
+describe('what-if comparison', () => {
+	const row = (
+		kind: 'income' | 'charge',
+		categoryId: string | undefined,
+		b: string,
+		s: string
+	) => ({
+		kind,
+		...(categoryId ? { categoryId } : {}),
+		baseline: eur(b),
+		scenario: eur(s),
+		delta: eur(String(BigInt(s) - BigInt(b)))
+	});
+
+	it('only a month after the current one needs a baseline choice', () => {
+		const now = new Date(2026, 10, 18);
+		expect(isFutureMonth('2026-12', now)).toBe(true);
+		expect(isFutureMonth('2026-11', now)).toBe(false);
+		expect(isFutureMonth('2025-12', now)).toBe(false);
+		const manual = { mode: 'manual' as const, months: 3, entries: [] };
+		expect(comparisonBody('2026-11', manual, now)).toEqual({ month: '2026-11' });
+		expect(comparisonBody('2027-01', manual, now)).toEqual({
+			month: '2027-01',
+			baseline: { mode: 'manual', entries: [] }
+		});
+		expect(comparisonBody('2027-01', { ...manual, mode: 'medians' }, now)).toEqual({
+			month: '2027-01',
+			baseline: { mode: 'medians', months: 3 }
+		});
+	});
+
+	it('reads entered numbers with the decimal separator, skips blanks and refuses bad ones', () => {
+		const res = manualEntries(
+			{ 'charge:food': '400,50', 'income:': '3 000', 'charge:rent': ' ' },
+			'EUR',
+			','
+		);
+		expect(res).toEqual({
+			ok: true,
+			entries: [
+				{ kind: 'charge', categoryId: 'food', amount: eur('40050') },
+				{ kind: 'income', amount: eur('300000') }
+			]
+		});
+		expect(manualEntries({ 'charge:food': '-1' }, 'EUR')).toEqual({
+			ok: false,
+			error: { key: 'charge:food' }
+		});
+		expect(manualEntries({ 'charge:food': 'abc' }, 'EUR')).toMatchObject({ ok: false });
+		expect(manualEntries({ 'charge:food': '1' }, 'ZZZ')).toMatchObject({ ok: false });
+	});
+
+	it('seeds the manual numbers from the medians shown', () => {
+		const rows = [
+			row('charge', 'food', '40050', '0'),
+			row('income', undefined, '300000', '300000')
+		];
+		expect(seedManual(rows, 'EUR', ',')).toEqual({ 'charge:food': '400,50', 'income:': '3000,00' });
+		expect(seedManual(rows, 'USD')).toEqual({});
+	});
+
+	it('checks the number of months of a median', () => {
+		expect(medianMonths('6')).toBe(6);
+		expect(medianMonths('24')).toBe(24);
+		expect(medianMonths('0')).toBeNull();
+		expect(medianMonths('25')).toBeNull();
+		expect(medianMonths('2.5')).toBeNull();
+	});
+
+	it('groups rows by currency and tells good news from bad', () => {
+		const usd = {
+			...row('charge', 'food', '100', '50'),
+			baseline: { minor: '100', currency: 'USD' }
+		};
+		const c = {
+			month: '2026-12',
+			basis: 'medians' as const,
+			monthsUsed: 6,
+			rows: [row('income', 'pay', '10', '10'), row('charge', 'food', '5', '6'), usd],
+			totals: [],
+			ignoredChargeIds: [],
+			ignoredCategoryIds: []
+		};
+		const groups = byCurrency(c);
+		expect(groups.map((g) => [g.currency, g.income.length, g.spending.length])).toEqual([
+			['EUR', 1, 1],
+			['USD', 0, 1]
+		]);
+		expect(tone('charge', -5n)).toBe('good');
+		expect(tone('charge', 5n)).toBe('bad');
+		expect(tone('income', 5n)).toBe('good');
+		expect(tone('leftOver', -5n)).toBe('bad');
+		expect(tone('income', 0n)).toBe('none');
 	});
 });

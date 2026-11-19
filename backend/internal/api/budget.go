@@ -109,6 +109,10 @@ func scenarioJSON(sc ledger.Scenario) Scenario {
 		out.Lines = append(out.Lines, ScenarioLine{Id: l.ID, ChargeId: ptr(l.ChargeID), Name: l.Name,
 			Kind: ScenarioLineKind(l.Kind), Amount: l.Amount, Schedule: scheduleJSON(l.Rule)})
 	}
+	out.Categories = []ScenarioCategoryOverride{}
+	for _, c := range sc.Categories {
+		out.Categories = append(out.Categories, ScenarioCategoryOverride{CategoryId: c.CategoryID, Amount: c.Amount})
+	}
 	return out
 }
 
@@ -121,6 +125,11 @@ func scenarioInput(b *ScenarioInput) ledger.ScenarioInput {
 		for _, l := range *b.Lines {
 			in.Lines = append(in.Lines, ledger.ScenarioLine{ChargeID: str(l.ChargeId), Name: l.Name,
 				Kind: ledger.LineKind(l.Kind), Amount: l.Amount, Rule: scheduleRule(l.Schedule)})
+		}
+	}
+	if b.Categories != nil {
+		for _, c := range *b.Categories {
+			in.Categories = append(in.Categories, ledger.CategoryOverride{CategoryID: c.CategoryId, Amount: c.Amount})
 		}
 	}
 	return in
@@ -221,6 +230,59 @@ func (s Server) GetCashflow(ctx context.Context, req GetCashflowRequestObject) (
 	}
 	for _, u := range c.Unconverted {
 		out.Unconverted = append(out.Unconverted, CashflowSkipped{Kind: CashflowSkippedKind(u.Kind), CategoryId: ptr(u.CategoryID), Amount: u.Amount})
+	}
+	return out, nil
+}
+
+func baselineInput(b *BaselineInput) ledger.BaselineInput {
+	var in ledger.BaselineInput
+	if b == nil {
+		return in
+	}
+	if b.Mode != nil {
+		in.Mode = ledger.BaselineMode(*b.Mode)
+	}
+	if b.Months != nil {
+		in.Months = *b.Months
+	}
+	if b.Entries != nil {
+		for _, e := range *b.Entries {
+			in.Entries = append(in.Entries, ledger.BaselineEntry{CategoryID: str(e.CategoryId), Kind: ledger.LineKind(e.Kind), Amount: e.Amount})
+		}
+	}
+	return in
+}
+
+func summaryJSON(s forecast.Summary) ComparisonSummary {
+	return ComparisonSummary{Income: s.Income, Spending: s.Spending, LeftOver: s.LeftOver}
+}
+
+// CompareScenario compares a Scenario with a baseline for a month, by category and income.
+func (s Server) CompareScenario(ctx context.Context, req CompareScenarioRequestObject) (CompareScenarioResponseObject, error) {
+	c, err := s.ledger.CompareScenario(ctx, actor(ctx), req.ScenarioId, ledger.Month(req.Body.Month), baselineInput(req.Body.Baseline))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return CompareScenariodefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := CompareScenario200JSONResponse{Month: req.Body.Month, Currency: ptr(c.Currency), Basis: ScenarioComparisonBasis(c.Basis), MonthsUsed: c.MonthsUsed,
+		Rows: []ComparisonRow{}, Totals: []ComparisonTotals{}, IgnoredChargeIds: c.Ignored, IgnoredCategoryIds: c.IgnoredCategories}
+	for _, r := range c.Rows {
+		kind := ScenarioLineKind(ledger.LineCharge)
+		if r.Key.Kind == forecast.Income {
+			kind = ScenarioLineKind(ledger.LineIncome)
+		}
+		out.Rows = append(out.Rows, ComparisonRow{Kind: kind, CategoryId: ptr(r.Key.Category), Baseline: r.Baseline,
+			Scenario: r.Scenario, Delta: r.Delta})
+	}
+	codes := make([]string, 0, len(c.Totals))
+	for code := range c.Totals {
+		codes = append(codes, code)
+	}
+	sort.Strings(codes)
+	for _, code := range codes {
+		t := c.Totals[code]
+		out.Totals = append(out.Totals, ComparisonTotals{Currency: code, Baseline: summaryJSON(t.Baseline),
+			Scenario: summaryJSON(t.Scenario), Delta: summaryJSON(t.Delta)})
 	}
 	return out, nil
 }

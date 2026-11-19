@@ -9,6 +9,9 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
 	import { loadScopeCharges } from '#lib/budget/data.js';
+	import { loadCategoryGroups } from '#lib/ledger/data.js';
+	import { mostCommonCurrency } from '#lib/budget/caps.js';
+	import type { CategoryOption } from '#lib/ledger/categories.js';
 	import { firstDay, monthFromParams } from '#lib/budget/month.js';
 	import type { RecurringCharge, ScenarioInput } from '#lib/budget/scenario.js';
 	import { households } from '#lib/ledger/household.svelte.js';
@@ -19,6 +22,7 @@
 	const household = $derived(households.selected);
 
 	let charges = $state<RecurringCharge[] | null>(null);
+	let categories = $state<CategoryOption[]>([]);
 	let error = $state('');
 
 	$effect(() => {
@@ -31,6 +35,13 @@
 			if (gone) return;
 			if (res.ok) charges = res.data;
 			else error = res.message;
+		});
+		void loadCategoryGroups(
+			scope.householdId
+				? [{ householdId: scope.householdId, label: '' }]
+				: [{ label: '' }, ...households.list.map((h) => ({ householdId: h.id, label: h.name }))]
+		).then((groups) => {
+			if (!gone) categories = groups.flatMap((g) => g.options);
 		});
 		return () => {
 			gone = true;
@@ -82,10 +93,13 @@
 		<Card.Root class="rounded-2xl border-none shadow-sm">
 			<Card.Content>
 				<ScenarioForm
-					initial={{ name: '', removeChargeIds: [], lines: [] }}
+					initial={{ name: '', removeChargeIds: [], lines: [], categories: [] }}
 					{charges}
+					{categories}
 					householdId={household?.id}
-					currency={household?.referenceCurrency ?? 'EUR'}
+					currency={household?.referenceCurrency ??
+						mostCommonCurrency((charges ?? []).map((c) => ({ currency: c.amount.currency }))) ??
+						'EUR'}
 					start={firstDay(month)}
 					submitLabel={t('budget.scenario.create')}
 					onsubmit={create}

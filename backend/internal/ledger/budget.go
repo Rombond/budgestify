@@ -61,6 +61,15 @@ func (t tree) ownsLine(owner, household string) bool {
 	return owner == t.owner
 }
 
+// ownsCategory: the category belongs to the tree. A personal tree also accepts any category the actor sees
+// (their own lines may use a Household's); callers check visibility.
+func (t tree) ownsCategory(c store.CategoryRow) bool {
+	if t.householdID != "" {
+		return c.HouseholdID == t.householdID
+	}
+	return c.HouseholdID == "" && c.OwnerUserID == t.owner
+}
+
 // Month is a calendar month, "YYYY-MM".
 type Month string
 
@@ -383,15 +392,28 @@ func (s *Service) CapStatus(ctx context.Context, actor, householdID string, mont
 // (a positive charge is a planned income, a negative one a charge) and the month's spending outside charges:
 // Spending without the Transactions that settle a Due item of an active charge through a match that counts
 // (see matchable). A payment of an archived charge is no longer planned, so it counts as spending.
-func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, error) {
-	var p forecast.Plan
+// planInfo is what plan knows of its Lines besides the forecast's: category and stored charge by Line id.
+type planInfo struct {
+	cats    map[string]string
+	charges map[string]store.RecurringChargeRow
+}
+
+// treeChargeFilter selects the charges and Due items of a tree.
+func treeChargeFilter(sc scope, t tree) store.ChargeFilter {
 	f := store.ChargeFilter{OwnerUserID: sc.actor}
 	if t.householdID != "" {
 		f.SharedHouseholdIDs, f.HouseholdID = []string{t.householdID}, t.householdID
 	}
+	return f
+}
+
+func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, planInfo, error) {
+	var p forecast.Plan
+	info := planInfo{cats: map[string]string{}, charges: map[string]store.RecurringChargeRow{}}
+	f := treeChargeFilter(sc, t)
 	rows, err := sc.l.RecurringCharges(ctx, f)
 	if err != nil {
-		return p, err
+		return p, info, err
 	}
 	charges := map[string]store.RecurringChargeRow{}
 	for _, c := range rows {
@@ -402,12 +424,14 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, error)
 			continue
 		}
 		charges[c.ID] = c
+		info.cats[c.ID] = c.CategoryID
+		info.charges[c.ID] = c
 		amt, _ := money.New(c.AmountMinor, c.Currency)
 		kind := forecast.Income
 		if c.AmountMinor < 0 {
 			kind = forecast.Charge
 			if amt, err = money.MulRatio(amt, -1, 1); err != nil {
-				return p, err
+				return p, info, err
 			}
 		}
 		p.Lines = append(p.Lines, forecast.Line{ID: c.ID, Kind: kind, Amount: amt, Rule: ruleOf(c), ProvisionFrom: provisionOf(c)})
@@ -415,7 +439,7 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, error)
 	from, to := m.bounds()
 	stored, err := sc.l.DueItemsSettledBetween(ctx, f, from, to)
 	if err != nil {
-		return p, err
+		return p, info, err
 	}
 	settled := map[string]bool{}
 	for i := range stored {
@@ -425,13 +449,13 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, error)
 	}
 	net, err := monthSpending(ctx, sc, t, m, settled)
 	if err != nil {
-		return p, err
+		return p, info, err
 	}
 	total := map[string]money.Amount{}
 	for k, a := range net {
 		if sum, ok := total[k.currency]; ok {
 			if a, err = sum.Add(a); err != nil {
-				return p, err
+				return p, info, err
 			}
 		}
 		total[k.currency] = a
@@ -439,7 +463,7 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, error)
 	for _, code := range sortedCodes(total) {
 		p.SpentOutsideCharges = append(p.SpentOutsideCharges, total[code])
 	}
-	return p, nil
+	return p, info, nil
 }
 
 func sortedCodes[V any](m map[string]V) []string {
@@ -464,7 +488,7 @@ func (s *Service) LeftToLive(ctx context.Context, actor, householdID string, mon
 		if err != nil {
 			return err
 		}
-		p, err := plan(ctx, sc, t, month)
+		p, _, err := plan(ctx, sc, t, month)
 		if err != nil {
 			return err
 		}
@@ -505,6 +529,7 @@ type Scenario struct {
 	Name            string
 	RemoveChargeIDs []string
 	Lines           []ScenarioLine
+	Categories      []CategoryOverride
 	CreatedBy       string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
@@ -518,6 +543,15 @@ type ScenarioInput struct {
 	Name            string
 	RemoveChargeIDs []string
 	Lines           []ScenarioLine // ID ignored
+	Categories      []CategoryOverride
+}
+
+// CategoryOverride sets what a category amounts to in the Scenario's what-if comparison, whatever the baseline
+// and the charge changes say. The category must belong to the Scenario's tree; Amount is non-negative, in any
+// currency (it replaces the category's row in that currency).
+type CategoryOverride struct {
+	CategoryID string
+	Amount     money.Amount
 }
 
 // overrides is the stored JSON of a Scenario (add fields, or bump V).
@@ -525,6 +559,13 @@ type overrides struct {
 	V      int            `json:"v"`
 	Remove []string       `json:"remove"`
 	Lines  []overrideLine `json:"lines"`
+	// Categories were added without a version bump: absent in older rows, which read as none.
+	Categories []overrideCategory `json:"categories,omitempty"`
+}
+
+type overrideCategory struct {
+	CategoryID string       `json:"categoryId"`
+	Amount     money.Amount `json:"amount"`
 }
 
 type overrideLine struct {
@@ -551,7 +592,7 @@ func scenarioOf(r store.ScenarioRow) (Scenario, error) {
 		return Scenario{}, fmt.Errorf("scenario %s: overrides version %d", r.ID, o.V)
 	}
 	sc := Scenario{ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name,
-		RemoveChargeIDs: o.Remove, Lines: []ScenarioLine{}, CreatedBy: r.CreatedBy,
+		RemoveChargeIDs: o.Remove, Lines: []ScenarioLine{}, Categories: []CategoryOverride{}, CreatedBy: r.CreatedBy,
 		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 	if sc.RemoveChargeIDs == nil {
 		sc.RemoveChargeIDs = []string{}
@@ -563,6 +604,9 @@ func scenarioOf(r store.ScenarioRow) (Scenario, error) {
 			rule.End = &end
 		}
 		sc.Lines = append(sc.Lines, ScenarioLine{ID: l.ID, ChargeID: l.ChargeID, Name: l.Name, Kind: l.Kind, Amount: l.Amount, Rule: rule})
+	}
+	for _, c := range o.Categories {
+		sc.Categories = append(sc.Categories, CategoryOverride(c))
 	}
 	return sc, nil
 }
@@ -649,6 +693,31 @@ func overridesOf(ctx context.Context, sc scope, t tree, in ScenarioInput) (strin
 		o.Lines = append(o.Lines, overrideLine{ID: id, ChargeID: l.ChargeID, Name: name, Kind: l.Kind, Amount: l.Amount,
 			Every: l.Rule.Every, Unit: unitNames[l.Rule.Unit], DayMode: dayModeNames[l.Rule.DayMode],
 			Start: l.Rule.Anchor.String(), End: ruleEnd(l.Rule), Count: l.Rule.Count})
+	}
+	if len(in.Categories) > MaxScenarioLines {
+		return "", invalid("categories: at most 200")
+	}
+	cats := map[string]bool{}
+	for i, c := range in.Categories {
+		code := ""
+		if c.Amount != (money.Amount{}) {
+			code = c.Amount.Currency().Code()
+		}
+		switch {
+		case c.Amount == (money.Amount{}) || c.Amount.Minor() < 0 || c.Amount.Minor() > MaxLineMinor:
+			return "", invalid("categories[%d].amount: at most %d minor units, not negative", i, int64(MaxLineMinor))
+		case cats[c.CategoryID+"/"+code]:
+			return "", invalid("categories[%d]: category %q appears twice in %s", i, c.CategoryID, code)
+		}
+		cats[c.CategoryID+"/"+code] = true
+		row, err := sc.category(ctx, c.CategoryID)
+		if err != nil {
+			return "", err
+		}
+		if t.householdID != "" && !t.ownsCategory(row) {
+			return "", invalid("categories[%d]: category is not of this scenario's household (or personal plan)", i)
+		}
+		o.Categories = append(o.Categories, overrideCategory(c))
 	}
 	b, err := json.Marshal(o)
 	return string(b), err
@@ -794,7 +863,7 @@ func (s *Service) EvaluateScenario(ctx context.Context, actor, id string, month 
 			return err
 		}
 		t := tree{householdID: row.HouseholdID, owner: row.OwnerUserID}
-		p, err := plan(ctx, sc, t, month)
+		p, _, err := plan(ctx, sc, t, month)
 		if err != nil {
 			return err
 		}

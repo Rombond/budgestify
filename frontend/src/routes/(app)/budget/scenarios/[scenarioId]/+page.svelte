@@ -7,6 +7,7 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import HistoryList from '#lib/components/app/history-list.svelte';
 	import MonthPicker from '#lib/components/app/month-picker.svelte';
+	import ScenarioComparison from '#lib/components/app/scenario-comparison.svelte';
 	import ScenarioEvaluation from '#lib/components/app/scenario-evaluation.svelte';
 	import ScenarioForm from '#lib/components/app/scenario-form.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -14,6 +15,9 @@
 	import { decimalSeparator, formatMoney } from '#lib/i18n/format.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
 	import { loadScopeCharges } from '#lib/budget/data.js';
+	import { optionPath, type CategoryOption } from '#lib/ledger/categories.js';
+	import { loadCategoryGroups } from '#lib/ledger/data.js';
+	import { mostCommonCurrency } from '#lib/budget/caps.js';
 	import { firstDay, monthFromParams } from '#lib/budget/month.js';
 	import {
 		draftFromScenario,
@@ -32,6 +36,7 @@
 
 	let scenario = $state<Scenario | null>(null);
 	let charges = $state<RecurringCharge[]>([]);
+	let categories = $state<CategoryOption[]>([]);
 	let history = $state<AuditEntry[] | null>(null);
 	let names = $state(new Map<string, string>());
 	let error = $state('');
@@ -40,9 +45,18 @@
 	let busy = $state(false);
 	let cash = $state(false);
 	let version = $state(0);
+	let serverCurrency = $state('');
 
 	const household = $derived(
 		scenario?.householdId ? households.list.find((h) => h.id === scenario?.householdId) : undefined
+	);
+	const categoryNames = $derived(new Map(categories.map((o) => [o.id, optionPath(o)])));
+	// the Household's, else what the server names for a personal plan, else its charges' most used
+	const currency = $derived(
+		household?.referenceCurrency ||
+			serverCurrency ||
+			mostCommonCurrency(charges.map((c) => ({ currency: c.amount.currency }))) ||
+			'EUR'
 	);
 	const chargeNames = $derived(new Map(charges.map((c) => [c.id, c.name])));
 
@@ -61,16 +75,23 @@
 		}
 		scenario = res.data;
 		const hh = res.data.householdId;
-		const [ch, hist, members] = await Promise.all([
+		const [ch, hist, members, cats] = await Promise.all([
 			loadScopeCharges({ householdId: hh, userId: res.data.ownerUserId ?? session.user?.id }),
 			request(
 				api.GET('/budget/scenarios/{scenarioId}/history', { params: { path: { scenarioId: id } } })
 			),
-			hh ? loadMembers(hh) : Promise.resolve(null)
+			hh ? loadMembers(hh) : Promise.resolve(null),
+			// a personal Scenario may use a Household's categories too
+			loadCategoryGroups(
+				hh
+					? [{ householdId: hh, label: '' }]
+					: [{ label: '' }, ...households.list.map((h) => ({ householdId: h.id, label: h.name }))]
+			)
 		]);
 		if (g !== generation) return;
 		if (ch.ok) charges = ch.data;
 		else error = ch.message;
+		categories = cats.flatMap((g) => g.options);
 		history = hist.ok ? hist.data : [];
 		names = new Map([
 			...(session.user ? [[session.user.id, session.user.displayName] as const] : []),
@@ -82,6 +103,7 @@
 		const id = scenarioId;
 		scenario = null;
 		charges = [];
+		categories = [];
 		history = null;
 		editing = false;
 		confirming = false;
@@ -158,6 +180,19 @@
 
 {#if scenario}
 	<div class="flex flex-col gap-8">
+		<section class="flex flex-col gap-3" aria-labelledby="whatif-heading">
+			<h2 id="whatif-heading" class="text-lg font-semibold">{t('budget.whatif.title')}</h2>
+			<p class="text-sm text-muted-foreground">{t('budget.whatif.hint')}</p>
+			<ScenarioComparison
+				scenarioId={scenario.id}
+				{month}
+				{categories}
+				{currency}
+				oncurrency={(c) => (serverCurrency = c)}
+				{version}
+			/>
+		</section>
+
 		<section class="flex flex-col gap-3" aria-labelledby="eval-heading">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h2 id="eval-heading" class="text-lg font-semibold">{t('budget.scenario.evaluation')}</h2>
@@ -209,7 +244,8 @@
 						<ScenarioForm
 							initial={draftFromScenario(scenario, decimalSeparator())}
 							{charges}
-							currency={household?.referenceCurrency ?? 'EUR'}
+							{categories}
+							{currency}
 							start={firstDay(month)}
 							submitLabel={t('common.save')}
 							onsubmit={save}
@@ -221,7 +257,7 @@
 				</Card.Root>
 			{:else}
 				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
-					{#if scenario.removeChargeIds.length === 0 && scenario.lines.length === 0}
+					{#if scenario.removeChargeIds.length === 0 && scenario.lines.length === 0 && scenario.categories.length === 0}
 						<p class="px-5 py-4 text-sm text-muted-foreground">{t('budget.scenario.noChanges')}</p>
 					{/if}
 					{#each scenario.removeChargeIds as id (id)}
@@ -257,6 +293,16 @@
 							>
 								{l.kind === 'income' ? '+' : '−'}{formatMoney(minorOf(l.amount), l.amount.currency)}
 							</span>
+						</div>
+					{/each}
+					{#each scenario.categories as c (c.categoryId + c.amount.currency)}
+						<div class="flex items-center gap-3 px-5 py-3 text-sm">
+							<span class="flex-1">
+								{t('budget.scenario.setsCategory', {
+									name: categoryNames.get(c.categoryId) ?? t('budget.whatif.unknownCategory')
+								})}
+							</span>
+							<span class="tabular-nums">{formatMoney(minorOf(c.amount), c.amount.currency)}</span>
 						</div>
 					{/each}
 				</Card.Root>
