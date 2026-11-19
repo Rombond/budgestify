@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/split"
 )
 
@@ -21,10 +22,28 @@ const (
 
 // workedExample is the four-Member example from the owner's notes.
 var workedExample = []split.SharedExpense{
-	{Payer: alice, Total: 120, Shares: map[split.MemberID]int64{alice: 40, bob: 40, charlie: 40}},
-	{Payer: bob, Total: 60, Shares: map[split.MemberID]int64{bob: 20, charlie: 20, david: 20}},
-	{Payer: charlie, Total: 90, Shares: map[split.MemberID]int64{alice: 30, charlie: 30, david: 30}},
-	{Payer: david, Total: 80, Shares: map[split.MemberID]int64{bob: 40, charlie: 40}},
+	{Payer: alice, Total: cadx(120), Shares: shares(map[split.MemberID]int64{alice: 40, bob: 40, charlie: 40})},
+	{Payer: bob, Total: cadx(60), Shares: shares(map[split.MemberID]int64{bob: 20, charlie: 20, david: 20})},
+	{Payer: charlie, Total: cadx(90), Shares: shares(map[split.MemberID]int64{alice: 30, charlie: 30, david: 30})},
+	{Payer: david, Total: cadx(80), Shares: shares(map[split.MemberID]int64{bob: 40, charlie: 40})},
+}
+
+// cadx is minor units of CAD.
+func cadx(minor int64) money.Amount {
+	a, err := money.New(minor, "CAD")
+	if err != nil {
+		panic(err)
+	}
+	return a
+}
+
+// shares turns minor units into CAD shares.
+func shares(m map[split.MemberID]int64) map[split.MemberID]money.Amount {
+	out := make(map[split.MemberID]money.Amount, len(m))
+	for id, minor := range m {
+		out[id] = cadx(minor)
+	}
+	return out
 }
 
 func mustSettle(t *testing.T, balances map[split.MemberID]int64) []split.Settlement {
@@ -81,7 +100,7 @@ func TestSettleAlreadySettled(t *testing.T) {
 
 func TestSettleTwoMembers(t *testing.T) {
 	balances, err := split.Balances([]split.SharedExpense{
-		{Payer: alice, Total: 1001, Shares: map[split.MemberID]int64{alice: 500, bob: 501}},
+		{Payer: alice, Total: cadx(1001), Shares: shares(map[split.MemberID]int64{alice: 500, bob: 501})},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +114,7 @@ func TestSettleTwoMembers(t *testing.T) {
 
 func TestBalancesCountsPaidSettlements(t *testing.T) {
 	balances, err := split.Balances(
-		[]split.SharedExpense{{Payer: alice, Total: 1001, Shares: map[split.MemberID]int64{alice: 500, bob: 501}}},
+		[]split.SharedExpense{{Payer: alice, Total: cadx(1001), Shares: shares(map[split.MemberID]int64{alice: 500, bob: 501})}},
 		[]split.Settlement{{From: bob, To: alice, Amount: 501}},
 	)
 	if err != nil {
@@ -163,9 +182,11 @@ func TestSettleClearsRandomBalances(t *testing.T) {
 
 func TestBalancesRejectsInvalidSharedExpense(t *testing.T) {
 	cases := map[string]split.SharedExpense{
-		"negative total": {Payer: alice, Total: -10, Shares: map[split.MemberID]int64{alice: -10}},
-		"negative share": {Payer: alice, Total: 10, Shares: map[split.MemberID]int64{alice: 20, bob: -10}},
-		"empty payer":    {Payer: "", Total: 10, Shares: map[split.MemberID]int64{alice: 10}},
+		"negative total":  {Payer: alice, Total: cadx(-10), Shares: shares(map[split.MemberID]int64{alice: -10})},
+		"negative share":  {Payer: alice, Total: cadx(10), Shares: shares(map[split.MemberID]int64{alice: 20, bob: -10})},
+		"empty payer":     {Payer: "", Total: cadx(10), Shares: shares(map[split.MemberID]int64{alice: 10})},
+		"empty share key": {Payer: alice, Total: cadx(10), Shares: shares(map[split.MemberID]int64{"": 10})},
+		"no currency":     {Payer: alice},
 	}
 	for name, e := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -180,10 +201,10 @@ func TestBalancesRejectsInvalidSharedExpense(t *testing.T) {
 func TestBalancesRejectsOverflow(t *testing.T) {
 	big := int64(math.MaxInt64)
 	cases := map[string][]split.SharedExpense{
-		"shares sum": {{Payer: alice, Total: big, Shares: map[split.MemberID]int64{alice: big, bob: 1}}},
+		"shares sum": {{Payer: alice, Total: cadx(big), Shares: shares(map[split.MemberID]int64{alice: big, bob: 1})}},
 		"balance": {
-			{Payer: alice, Total: big, Shares: map[split.MemberID]int64{bob: big}},
-			{Payer: alice, Total: big, Shares: map[split.MemberID]int64{bob: big}},
+			{Payer: alice, Total: cadx(big), Shares: shares(map[split.MemberID]int64{bob: big})},
+			{Payer: alice, Total: cadx(big), Shares: shares(map[split.MemberID]int64{bob: big})},
 		},
 	}
 	for name, es := range cases {
@@ -198,9 +219,30 @@ func TestBalancesRejectsOverflow(t *testing.T) {
 
 func TestBalancesRejectsSharesNotSummingToTotal(t *testing.T) {
 	_, err := split.Balances([]split.SharedExpense{
-		{Payer: alice, Total: 100, Shares: map[split.MemberID]int64{alice: 50, bob: 49}},
+		{Payer: alice, Total: cadx(100), Shares: shares(map[split.MemberID]int64{alice: 50, bob: 49})},
 	}, nil)
 	if !errors.Is(err, split.ErrSharesMismatch) {
 		t.Fatalf("got %v, want ErrSharesMismatch", err)
+	}
+}
+
+func TestBalancesRejectsMixedCurrencies(t *testing.T) {
+	usd, err := money.New(10, "USD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string][]split.SharedExpense{
+		"share": {{Payer: alice, Total: cadx(10), Shares: map[split.MemberID]money.Amount{alice: usd}}},
+		"expenses": {
+			{Payer: alice, Total: cadx(10), Shares: shares(map[split.MemberID]int64{bob: 10})},
+			{Payer: alice, Total: usd, Shares: map[split.MemberID]money.Amount{bob: usd}},
+		},
+	}
+	for name, es := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := split.Balances(es, nil); !errors.Is(err, money.ErrCurrencyMismatch) {
+				t.Fatalf("got %v, want ErrCurrencyMismatch", err)
+			}
+		})
 	}
 }

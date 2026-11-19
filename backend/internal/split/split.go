@@ -1,6 +1,13 @@
 // Package split turns Split rules into the Shares of a Shared expense and
 // computes Member balances from Shared expenses and the Settlements that clear
 // them. Pure: no DB, no HTTP. Balances and Settle work in one currency, int64 minor units.
+//
+// Totals and shares are never negative: Shares and Balances reject them. Money
+// a merchant gives back on a Shared expense is not a negative Shared expense;
+// the caller nets it into the Shared expense it reverses (total minus the
+// money given back) and computes its Shares again on the net total. When
+// nothing is left (ErrZeroTotal), the Shared expense is dropped from Balances.
+// A payment between Members is a Settlement, never a Shared expense.
 package split
 
 import (
@@ -9,12 +16,15 @@ import (
 	"fmt"
 	"math"
 	"slices"
+
+	"github.com/Rombond/budgestify/backend/internal/money"
 )
 
 // ErrSharesMismatch is returned when a SharedExpense's shares do not sum to its total.
 var ErrSharesMismatch = errors.New("split: shares do not sum to total")
 
-// ErrInvalidSharedExpense is returned for an empty Payer, a negative Total or a negative share.
+// ErrInvalidSharedExpense is returned for an empty Payer, a Total with no
+// currency, a negative Total, or a share with an empty Member or a negative amount.
 var ErrInvalidSharedExpense = errors.New("split: invalid shared expense")
 
 // ErrInvalidSettlement is returned for a paid Settlement with an empty Member or a negative Amount.
@@ -31,41 +41,31 @@ var ErrUnbalanced = errors.New("split: balances do not sum to 0")
 type MemberID string
 
 // SharedExpense is one Shared expense: who paid, the total, and each
-// beneficiary's share, already computed in minor units.
+// beneficiary's share (from Shares), all in the total's currency.
 type SharedExpense struct {
 	Payer  MemberID
-	Total  int64
-	Shares map[MemberID]int64
+	Total  money.Amount
+	Shares map[MemberID]money.Amount
 }
 
-// Balances returns each Member balance from the Shared expenses, reduced by
+// Balances returns each Member balance, in minor units of the expenses' one
+// currency (else money.ErrCurrencyMismatch), from the Shared expenses, reduced by
 // the Settlements already paid (From's balance rises, To's falls by Amount).
 // Positive means the Member is owed
 // money, negative means they owe. The balances always sum to 0.
 func Balances(expenses []SharedExpense, paid []Settlement) (map[MemberID]int64, error) {
 	balances := make(map[MemberID]int64)
+	var currency money.Currency
 	for i, e := range expenses {
-		if e.Payer == "" || e.Total < 0 {
-			return nil, fmt.Errorf("shared expense %d: %w", i, ErrInvalidSharedExpense)
+		if err := checkExpense(e, currency); err != nil {
+			return nil, fmt.Errorf("shared expense %d: %w", i, err)
 		}
-		var sum int64
-		for _, share := range e.Shares {
-			if share < 0 {
-				return nil, fmt.Errorf("shared expense %d: negative share: %w", i, ErrInvalidSharedExpense)
-			}
-			var ok bool
-			if sum, ok = add(sum, share); !ok {
-				return nil, fmt.Errorf("shared expense %d: %w", i, ErrOverflow)
-			}
-		}
-		if sum != e.Total {
-			return nil, fmt.Errorf("shared expense %d: shares sum to %d, total is %d: %w", i, sum, e.Total, ErrSharesMismatch)
-		}
-		if err := adjust(balances, e.Payer, e.Total); err != nil {
+		currency = e.Total.Currency()
+		if err := adjust(balances, e.Payer, e.Total.Minor()); err != nil {
 			return nil, fmt.Errorf("shared expense %d: %w", i, err)
 		}
 		for m, share := range e.Shares {
-			if err := adjust(balances, m, -share); err != nil {
+			if err := adjust(balances, m, -share.Minor()); err != nil {
 				return nil, fmt.Errorf("shared expense %d: %w", i, err)
 			}
 		}
@@ -143,6 +143,35 @@ func Settle(balances map[MemberID]int64) ([]Settlement, error) {
 		return cmp.Compare(a.To, b.To)
 	})
 	return out, nil
+}
+
+// checkExpense validates e, whose currency must be currency unless that is
+// still the zero Currency (first expense).
+func checkExpense(e SharedExpense, currency money.Currency) error {
+	if e.Payer == "" || e.Total.Currency().Code() == "" || e.Total.Minor() < 0 {
+		return ErrInvalidSharedExpense
+	}
+	if currency.Code() != "" && e.Total.Currency() != currency {
+		return fmt.Errorf("%s, not %s: %w", e.Total.Currency().Code(), currency.Code(), money.ErrCurrencyMismatch)
+	}
+	sum, err := money.New(0, e.Total.Currency().Code())
+	if err != nil {
+		return err
+	}
+	for m, share := range e.Shares {
+		if m == "" || share.Minor() < 0 {
+			return fmt.Errorf("empty Member or negative share: %w", ErrInvalidSharedExpense)
+		}
+		if sum, err = sum.Add(share); errors.Is(err, money.ErrOverflow) {
+			return fmt.Errorf("%w: %w", ErrOverflow, err)
+		} else if err != nil {
+			return err
+		}
+	}
+	if sum != e.Total {
+		return fmt.Errorf("shares sum to %v, total is %v: %w", sum, e.Total, ErrSharesMismatch)
+	}
+	return nil
 }
 
 // add returns a+b and false if it overflows int64.

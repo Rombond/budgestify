@@ -22,7 +22,8 @@ var ErrZeroIncomes = errors.New("split: all incomes are zero")
 var ErrPercentagesSum = errors.New("split: fixed shares do not sum to 10000 basis points")
 
 // ErrInvalidRule is returned by Shares for an unknown rule kind, a duplicate
-// participant, a missing or negative weight or amount, or a negative total.
+// or empty participant, a missing or negative weight or amount, an entry for
+// a Member who is not a participant, or a negative total.
 var ErrInvalidRule = errors.New("split: invalid split rule")
 
 // RuleKind is the kind of a Split rule.
@@ -65,6 +66,9 @@ func Shares(rule Rule, total money.Amount, participants []MemberID) (map[MemberI
 	ps := slices.Sorted(slices.Values(participants))
 	if len(slices.Compact(slices.Clone(ps))) != len(ps) {
 		return nil, fmt.Errorf("duplicate participant: %w", ErrInvalidRule)
+	}
+	if ps[0] == "" { // sorted: the empty MemberID comes first
+		return nil, fmt.Errorf("empty participant: %w", ErrInvalidRule)
 	}
 	switch {
 	case total.Minor() == 0:
@@ -115,6 +119,9 @@ func ruleWeights(rule Rule, ps []MemberID) ([]int64, error) {
 			weights[i] = income.Minor()
 			positive = positive || weights[i] > 0
 		}
+		if err := onlyParticipants(rule.Incomes, ps); err != nil {
+			return nil, err
+		}
 		if !positive {
 			return nil, ErrZeroIncomes
 		}
@@ -127,6 +134,9 @@ func ruleWeights(rule Rule, ps []MemberID) ([]int64, error) {
 			}
 			weights[i] = bp
 			sum += bp // each ≤ 10000, cannot overflow
+		}
+		if err := onlyParticipants(rule.BasisPoints, ps); err != nil {
+			return nil, err
 		}
 		if sum != 10000 {
 			return nil, fmt.Errorf("fixed shares sum to %d: %w", sum, ErrPercentagesSum)
@@ -154,8 +164,20 @@ func exactShares(amounts map[MemberID]money.Amount, total money.Amount, ps []Mem
 		}
 		out[m] = a
 	}
-	if len(amounts) != len(ps) || sum != total {
+	if err := onlyParticipants(amounts, ps); err != nil {
+		return nil, err
+	}
+	if sum != total {
 		return nil, fmt.Errorf("exact amounts sum to %v, total is %v: %w", sum, total, ErrSharesMismatch)
 	}
 	return out, nil
+}
+
+// onlyParticipants rejects a rule map with a key outside ps. Callers have
+// already found every participant in m, so equal lengths mean no extra key.
+func onlyParticipants[V any](m map[MemberID]V, ps []MemberID) error {
+	if len(m) != len(ps) {
+		return fmt.Errorf("%d entries for %d participants, some for non-participants: %w", len(m), len(ps), ErrInvalidRule)
+	}
+	return nil
 }
