@@ -1,7 +1,89 @@
-# Budgestify
+<p align="center">
+  <img src="frontend/static/icon.svg" alt="Budgestify logo" width="112" height="112">
+</p>
 
-Self-hostable, open-source household budget app: shared households, recurring charges and "left to live" projection, expense splitting between members, bank aggregation (Plaid), investments tracking, multi-currency.
+<h1 align="center">Budgestify</h1>
 
-Status: pre-alpha, scaffolding. See `GLOSSARY.md` for the domain language and `docs/adr/` for decisions.
+<p align="center">
+  A self-hosted budget app for households: shared and personal money in one place,<br>
+  what is left to live this month, who owes whom, and your investments.
+</p>
 
-Layout: `backend/` (Go) · `frontend/` (SvelteKit + shadcn-svelte) · `ios/` (Swift) · `android/` (Kotlin) · `api/` (OpenAPI spec, source of truth) · `locales/` (EN, FR) · `deployments/` (Docker).
+<p align="center">
+  <a href="https://github.com/Rombond/budgestify/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Rombond/budgestify/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="AGPL-3.0 license" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+  <img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-orange">
+</p>
+
+> [!WARNING]
+> **Pre-alpha.** Budgestify is under active development and not ready to hold your real finances yet. The data model
+> and API can still change without migration paths between pre-alpha builds.
+
+Budgestify is a single Go binary with the web app built in, plus native iOS and Android apps later. It is made for
+people who share part of their money: a couple, a flat share, or friends on a trip. Each person keeps private accounts,
+the household shares joint accounts and common expenses, and Budgestify tells everyone what is left to live this month
+once the recurring charges are counted.
+
+## Features
+
+Legend: ✅ done · 🚧 in progress · 📅 planned for 1.0
+
+- ✅ **Households and members**: one person can belong to several households (home, a trip with friends). Members join
+  by invitation and accept it.
+- ✅ **Accounts**: personal or joint, any currency, checking, savings, credit card, loan, investment.
+- ✅ **Transactions and transfers**: categories in an unlimited tree, tags, notes, transfers across currencies, and a
+  full change history. Personal lines stay private; every line on a joint account is visible to the household, with a
+  "personal charge" marker for what one member owes back.
+- ✅ **Sign-in**: local accounts and OpenID Connect (Authelia, Authentik, Keycloak…), closed registration with
+  invitations.
+- 🚧 **Web app**: installable PWA, English and French, light and dark.
+- 📅 **Recurring charges and "left to live"**: rent, salaries, subscriptions with real periodicities (monthly, yearly,
+  every two years, last business day…), a monthly-equivalent view, and scenarios ("what if one salary stops?").
+- 📅 **Caps** per category, at any depth of the tree, with alerts.
+- 📅 **Splitting**: equal, income-proportional, fixed shares or exact amounts; member balances and the smallest set of
+  settlements.
+- 📅 **Bank connections** through [Plaid](https://plaid.com) (bring your own keys), direct APIs, and CSV/OFX import.
+- 📅 **Investments**: positions, operations, prices, performance, TFSA/RRSP/FHSA contribution room, net worth.
+- 📅 **Reports**: spending by category, planned vs actual, savings per member, net worth over time.
+- 📅 **Native iOS and Android apps** with push notifications.
+
+## Run it
+
+Budgestify is not released yet. To try the current development build:
+
+```sh
+git clone https://github.com/Rombond/budgestify.git
+cd budgestify
+make dev        # backend on 127.0.0.1:8080, web on http://localhost:5173
+```
+
+Requires Go (see `backend/go.mod`) and Node 24. The first person to open the app creates the admin account.
+
+A Docker image and a compose file will be published with the first alpha.
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `BUDGESTIFY_ADDR` | `:8080` | Listen address |
+| `BUDGESTIFY_DATABASE_URL` | `sqlite:data/budgestify.db` | Database (SQLite now, PostgreSQL before 1.0) |
+| `BUDGESTIFY_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (client IP, secure cookies). The proxy must keep the public `Host` header. |
+| `BUDGESTIFY_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_REDIRECT_URL` | – | Enable OpenID Connect sign-in |
+| `BUDGESTIFY_OIDC_AUTO_CREATE` | `false` | Create a user on first OIDC sign-in |
+
+## Tech
+
+Go (chi, oapi-codegen, SQLite) · SvelteKit + shadcn-svelte · OpenAPI 3.1 as the single source of truth for the server
+and every client · money stored as integer minor units ([ADR 0001](docs/adr/0001-money-as-integer-minor-units.md)).
+
+Architecture decisions live in [`docs/adr/`](docs/adr), the domain vocabulary in [`GLOSSARY.md`](GLOSSARY.md).
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Please report vulnerabilities privately, as described in
+[SECURITY.md](SECURITY.md).
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE). If you run a modified Budgestify as a service for others, you must
+share your changes with them.
