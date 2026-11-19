@@ -1,0 +1,166 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/Rombond/budgestify/backend/internal/auth"
+)
+
+// SessionCookie holds the session token over plain HTTP (development). Over HTTPS the name gets the __Host-
+// prefix (Secure, Path=/, no Domain), so a sibling subdomain cannot plant it. The database only has its hash.
+const SessionCookie = "budgestify_session"
+
+const oidcStateCookie = "budgestify_oidc_state"
+
+// cookieName is name with the __Host- prefix on secure requests.
+func (s Server) cookieName(r *http.Request, name string) string {
+	if s.secure(r) {
+		return "__Host-" + name
+	}
+	return name
+}
+
+// publicOperations are the operations that work without a session. Every other one needs a session: a new
+// route is private unless added here.
+var publicOperations = map[string]bool{
+	"GetHealth": true, "Register": true, "Login": true, "Logout": true, "GetAuthProviders": true,
+	"OidcLogin": true, "OidcCallback": true, // OidcLink needs a session
+}
+
+type ctxKey int
+
+const (
+	userKey ctxKey = iota
+	httpKey
+)
+
+type httpCtx struct {
+	w http.ResponseWriter
+	r *http.Request
+}
+
+// checkOrigin is the CSRF defence (see the spec's description): a state-changing request whose Origin, or
+// failing that Referer, is not this server's scheme and host (default ports ignored) is refused. Requests
+// without either (non-browser clients) pass: browsers always send Origin on cross-origin POST/PUT/PATCH/DELETE,
+// and the SameSite=Lax session cookie is not sent cross-site anyway. The Host header must be the public one:
+// a reverse proxy must pass it through unchanged.
+func (s Server) checkOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			src := r.Header.Get("Origin")
+			if src == "" {
+				src = r.Header.Get("Referer")
+			}
+			if src != "" && !s.sameOrigin(r, src) {
+				writeError(w, http.StatusForbidden, "csrf", "cross-origin request refused")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s Server) sameOrigin(r *http.Request, src string) bool {
+	u, err := url.Parse(src)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	scheme := "http"
+	if s.secure(r) {
+		scheme = "https"
+	}
+	return strings.EqualFold(u.Scheme, scheme) && strings.EqualFold(normHost(u.Scheme, u.Host), normHost(scheme, r.Host))
+}
+
+// normHost drops the scheme's default port.
+func normHost(scheme, host string) string {
+	if h, port, err := net.SplitHostPort(host); err == nil &&
+		((strings.EqualFold(scheme, "http") && port == "80") || (strings.EqualFold(scheme, "https") && port == "443")) {
+		return h
+	}
+	return host
+}
+
+// loadUser puts the session's user, if any, in the request context.
+func (s Server) loadUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie(s.cookieName(r, SessionCookie)); err == nil {
+			u, err := s.auth.Authenticate(r.Context(), c.Value)
+			switch {
+			case err == nil:
+				r = r.WithContext(context.WithValue(r.Context(), userKey, u))
+			case !errors.Is(err, auth.ErrUnauthenticated):
+				internalError(w, r, err)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// requireSession answers 401 for private operations without a user, and gives handlers the raw request and
+// writer (cookies, client IP) through the context.
+func requireSession(f StrictHandlerFunc, op string) StrictHandlerFunc {
+	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
+		if _, ok := currentUser(ctx); !ok && !publicOperations[op] {
+			writeError(w, http.StatusUnauthorized, "unauthorized", "log in first")
+			return nil, nil
+		}
+		return f(context.WithValue(ctx, httpKey, httpCtx{w: w, r: r}), w, r, req)
+	}
+}
+
+func currentUser(ctx context.Context) (auth.User, bool) {
+	u, ok := ctx.Value(userKey).(auth.User)
+	return u, ok
+}
+
+func rawHTTP(ctx context.Context) (http.ResponseWriter, *http.Request) {
+	h := ctx.Value(httpKey).(httpCtx)
+	return h.w, h.r
+}
+
+func (s Server) secure(r *http.Request) bool {
+	return r.TLS != nil || (s.trustProxy && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"))
+}
+
+func (s Server) clientIP(r *http.Request) string {
+	if s.trustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			return strings.TrimSpace(parts[len(parts)-1])
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func (s Server) setSession(ctx context.Context, token string) {
+	w, r := rawHTTP(ctx)
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(r, SessionCookie), Value: token, Path: "/", HttpOnly: true, Secure: s.secure(r),
+		SameSite: http.SameSiteLaxMode, MaxAge: int(auth.AbsoluteTimeout.Seconds())})
+}
+
+func (s Server) clearCookie(ctx context.Context, name string) {
+	w, r := rawHTTP(ctx)
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(r, name), Path: "/", HttpOnly: true, Secure: s.secure(r),
+		SameSite: http.SameSiteLaxMode, MaxAge: -1})
+}
+
+func (s Server) cookieValue(ctx context.Context, name string) string {
+	_, r := rawHTTP(ctx)
+	if c, err := r.Cookie(s.cookieName(r, name)); err == nil {
+		return c.Value
+	}
+	return ""
+}

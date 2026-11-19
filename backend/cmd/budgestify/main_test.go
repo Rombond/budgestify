@@ -1,15 +1,25 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Rombond/budgestify/backend/internal/api"
+	"github.com/Rombond/budgestify/backend/internal/auth"
+	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
 // /api/* never falls through to the SPA: unknown routes and wrong methods are JSON errors.
 func TestAPIRoutesNeverServeTheSPA(t *testing.T) {
-	h := newRouter()
+	st, err := store.Open(context.Background(), "sqlite::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	h := newRouter(api.Options{Auth: auth.New(st, auth.Options{})})
 	for _, tc := range []struct {
 		method, path string
 		status       int

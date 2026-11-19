@@ -1,0 +1,354 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+)
+
+// Errors the auth methods return for expected conditions.
+var (
+	ErrNotFound           = errors.New("not found")
+	ErrLoginTaken         = errors.New("login taken")
+	ErrInvitationRequired = errors.New("invitation required")
+	ErrInvitationInvalid  = errors.New("invitation invalid")
+)
+
+// User is a row of users. PasswordHash is "" for an OIDC-only user.
+type User struct {
+	ID           string
+	Login        string
+	DisplayName  string
+	PasswordHash string
+	Locale       string
+	IsAdmin      bool
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
+// NewUser is what CreateUser needs. ID and timestamps are set by the caller.
+type NewUser struct {
+	User
+	// InvitationHash is the SHA-256 of an invitation token, "" for none.
+	InvitationHash string
+	// SkipInvitation lets a user in without an invitation (OIDC auto-create).
+	SkipInvitation bool
+	// Identity links an OIDC subject to the new user in the same transaction (zero: none).
+	Identity Identity
+}
+
+// Identity links an OIDC issuer and subject to a user.
+type Identity struct {
+	ID, Issuer, Subject string
+}
+
+// LoginKey is the case-insensitive form of a login, the one uniqueness applies to.
+func LoginKey(login string) string { return strings.ToLower(login) }
+
+const (
+	userCols  = `id, login, display_name, COALESCE(password_hash, ''), locale, is_admin, created_at, updated_at`
+	userColsU = `u.id, u.login, u.display_name, COALESCE(u.password_hash, ''), u.locale, u.is_admin, u.created_at, u.updated_at`
+)
+
+func scanUser(row interface{ Scan(...any) error }) (User, error) {
+	var u User
+	err := row.Scan(&u.ID, &u.Login, &u.DisplayName, &u.PasswordHash, &u.Locale, &u.IsAdmin, &u.CreatedAt, &u.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return u, ErrNotFound
+	}
+	return u, err
+}
+
+// CountUsers is the number of users.
+func (s *Store) CountUsers(ctx context.Context) (int, error) {
+	var n int
+	err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM users`).Scan(&n)
+	return n, err
+}
+
+// CreateUser inserts a user, atomically with the registration rule: on an empty server the user becomes admin
+// and needs no invitation; otherwise it needs a pending invitation (marked used here) unless SkipInvitation.
+// IsAdmin is set by this rule, never by the caller. Returns the stored user.
+func (s *Store) CreateUser(ctx context.Context, n NewUser) (User, error) {
+	u := n.User
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		var count int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users`).Scan(&count); err != nil {
+			return err
+		}
+		u.IsAdmin = count == 0
+		// the invitation first: without a valid one, nothing is learnt about which logins exist
+		if count > 0 && !n.SkipInvitation {
+			if n.InvitationHash == "" {
+				return ErrInvitationRequired
+			}
+			res, err := tx.ExecContext(ctx, `UPDATE invitations SET used_at = ?, used_by = NULL WHERE token_hash = ?
+				AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?`, u.CreatedAt, n.InvitationHash, u.CreatedAt)
+			if err != nil {
+				return err
+			}
+			if k, err := res.RowsAffected(); err != nil || k != 1 {
+				return errors.Join(ErrInvitationInvalid, err)
+			}
+		}
+		var taken int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE login_key = ?`, LoginKey(u.Login)).Scan(&taken); err != nil {
+			return err
+		}
+		if taken > 0 {
+			return ErrLoginTaken
+		}
+		var hash any
+		if u.PasswordHash != "" {
+			hash = u.PasswordHash
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO users (id, login, login_key, display_name, password_hash, locale,
+			is_admin, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, u.ID, u.Login, LoginKey(u.Login),
+			u.DisplayName, hash, u.Locale, u.IsAdmin, u.CreatedAt, u.UpdatedAt); err != nil {
+			return err
+		}
+		if count > 0 && !n.SkipInvitation {
+			if _, err := tx.ExecContext(ctx, `UPDATE invitations SET used_by = ? WHERE token_hash = ?`, u.ID, n.InvitationHash); err != nil {
+				return err
+			}
+		}
+		if n.Identity.Subject != "" {
+			return insertIdentity(ctx, tx, u.ID, n.Identity, u.CreatedAt)
+		}
+		return nil
+	})
+	return u, err
+}
+
+func insertIdentity(ctx context.Context, tx *sql.Tx, userID string, id Identity, now int64) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO identities (id, user_id, issuer, subject, created_at) VALUES (?, ?, ?, ?, ?)`,
+		id.ID, userID, id.Issuer, id.Subject, now)
+	return err
+}
+
+// InvitationCheck reports whether registering now needs an invitation and, if so, whether invitationHash is a
+// pending one. A cheap pre-check (no write) so callers can refuse before expensive work; CreateUser re-checks
+// atomically.
+func (s *Store) InvitationCheck(ctx context.Context, invitationHash string, now int64) error {
+	n, err := s.CountUsers(ctx)
+	if err != nil || n == 0 {
+		return err
+	}
+	if invitationHash == "" {
+		return ErrInvitationRequired
+	}
+	var k int
+	if err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM invitations WHERE token_hash = ? AND used_at IS NULL
+		AND revoked_at IS NULL AND expires_at > ?`, invitationHash, now).Scan(&k); err != nil {
+		return err
+	}
+	if k == 0 {
+		return ErrInvitationInvalid
+	}
+	return nil
+}
+
+// Purge deletes expired sessions (absolute, or idle since before idleBefore), expired OIDC flows, and
+// invitations that expired or were revoked before keepUntil (used ones are kept).
+func (s *Store) Purge(ctx context.Context, now, idleBefore, keepUntil int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{`DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?`, []any{now, idleBefore}},
+			{`DELETE FROM oidc_flows WHERE expires_at <= ?`, []any{now}},
+			{`DELETE FROM invitations WHERE used_at IS NULL AND (expires_at <= ? OR revoked_at <= ?)`, []any{keepUntil, keepUntil}},
+		} {
+			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// LinkIdentity links an OIDC subject to an existing user.
+func (s *Store) LinkIdentity(ctx context.Context, userID string, id Identity, now int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error { return insertIdentity(ctx, tx, userID, id, now) })
+}
+
+// UserByLogin finds a user by login, ignoring case.
+func (s *Store) UserByLogin(ctx context.Context, login string) (User, error) {
+	return scanUser(s.read.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE login_key = ?`, LoginKey(login)))
+}
+
+// UserByIdentity finds the user linked to an OIDC issuer and subject.
+func (s *Store) UserByIdentity(ctx context.Context, issuer, subject string) (User, error) {
+	return scanUser(s.read.QueryRowContext(ctx, `SELECT `+userColsU+` FROM users u JOIN identities i
+		ON i.user_id = u.id WHERE i.issuer = ? AND i.subject = ?`, issuer, subject))
+}
+
+// Session is a row of sessions.
+type Session struct {
+	TokenHash  string
+	UserID     string
+	CreatedAt  int64
+	LastSeenAt int64
+	ExpiresAt  int64
+}
+
+// CreateSession stores a session, deleting the session replacedHash (if any) in the same transaction.
+func (s *Store) CreateSession(ctx context.Context, sess Session, replacedHash string) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if replacedHash != "" {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, replacedHash); err != nil {
+				return err
+			}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at)
+			VALUES (?, ?, ?, ?, ?)`, sess.TokenHash, sess.UserID, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt)
+		return err
+	})
+}
+
+// SessionUser returns a session and its user.
+func (s *Store) SessionUser(ctx context.Context, tokenHash string) (Session, User, error) {
+	var sess Session
+	row := s.read.QueryRowContext(ctx, `SELECT s.token_hash, s.user_id, s.created_at, s.last_seen_at, s.expires_at, `+
+		userColsU+` FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, tokenHash)
+	var u User
+	err := row.Scan(&sess.TokenHash, &sess.UserID, &sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt,
+		&u.ID, &u.Login, &u.DisplayName, &u.PasswordHash, &u.Locale, &u.IsAdmin, &u.CreatedAt, &u.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return sess, u, err
+}
+
+// TouchSession records use of a session.
+func (s *Store) TouchSession(ctx context.Context, tokenHash string, now int64) error {
+	_, err := s.write.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?`, now, tokenHash)
+	return err
+}
+
+// DeleteSession ends a session (no error if it does not exist).
+func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
+	_, err := s.write.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash)
+	return err
+}
+
+// Invitation is a row of invitations. UsedAt and RevokedAt are 0 when unset.
+type Invitation struct {
+	ID        string
+	TokenHash string
+	CreatedBy string
+	CreatedAt int64
+	ExpiresAt int64
+	UsedAt    int64
+	RevokedAt int64
+}
+
+// CreateInvitation stores an invitation.
+func (s *Store) CreateInvitation(ctx context.Context, inv Invitation) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO invitations (id, token_hash, created_by, created_at, expires_at)
+			VALUES (?, ?, ?, ?, ?)`, inv.ID, inv.TokenHash, inv.CreatedBy, inv.CreatedAt, inv.ExpiresAt)
+		return err
+	})
+}
+
+// Invitations lists every invitation, newest first.
+func (s *Store) Invitations(ctx context.Context) ([]Invitation, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT id, token_hash, COALESCE(created_by, ''), created_at, expires_at,
+		COALESCE(used_at, 0), COALESCE(revoked_at, 0) FROM invitations ORDER BY created_at DESC, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Invitation
+	for rows.Next() {
+		var i Invitation
+		if err := rows.Scan(&i.ID, &i.TokenHash, &i.CreatedBy, &i.CreatedAt, &i.ExpiresAt, &i.UsedAt, &i.RevokedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, i)
+	}
+	return out, rows.Err()
+}
+
+// RevokeInvitation marks an unused invitation revoked. ErrNotFound if there is no such invitation.
+func (s *Store) RevokeInvitation(ctx context.Context, id string, now int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM invitations WHERE id = ?`, id).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrNotFound
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE invitations SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL
+			AND used_at IS NULL`, now, id)
+		return err
+	})
+}
+
+// OIDCFlow is an OIDC login in progress.
+type OIDCFlow struct {
+	StateHash  string
+	Nonce      string
+	Verifier   string
+	LinkUserID string
+	ExpiresAt  int64
+}
+
+// CreateOIDCFlow stores a flow and deletes expired ones.
+func (s *Store) CreateOIDCFlow(ctx context.Context, f OIDCFlow, now int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM oidc_flows WHERE expires_at <= ?`, now); err != nil {
+			return err
+		}
+		var link any
+		if f.LinkUserID != "" {
+			link = f.LinkUserID
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO oidc_flows (state_hash, nonce, verifier, link_user_id, expires_at)
+			VALUES (?, ?, ?, ?, ?)`, f.StateHash, f.Nonce, f.Verifier, link, f.ExpiresAt)
+		return err
+	})
+}
+
+// TakeOIDCFlow returns and deletes a flow (single use). ErrNotFound if missing or expired.
+func (s *Store) TakeOIDCFlow(ctx context.Context, stateHash string, now int64) (OIDCFlow, error) {
+	var f OIDCFlow
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `SELECT state_hash, nonce, verifier, COALESCE(link_user_id, ''), expires_at
+			FROM oidc_flows WHERE state_hash = ?`, stateHash).Scan(&f.StateHash, &f.Nonce, &f.Verifier, &f.LinkUserID, &f.ExpiresAt)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM oidc_flows WHERE state_hash = ?`, stateHash); err != nil {
+			return err
+		}
+		if f.ExpiresAt <= now {
+			return ErrNotFound
+		}
+		return nil
+	})
+	if errors.Is(err, ErrNotFound) {
+		return OIDCFlow{}, err
+	}
+	return f, err
+}
+
+// inTx runs fn in a write transaction, committed if fn returns nil.
+func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}

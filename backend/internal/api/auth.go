@@ -1,0 +1,230 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/Rombond/budgestify/backend/internal/auth"
+)
+
+func userJSON(u auth.User) User {
+	return User{Id: u.ID, Login: u.Login, DisplayName: u.DisplayName, Locale: u.Locale, IsAdmin: u.IsAdmin,
+		HasPassword: u.PasswordHash != ""}
+}
+
+// authError maps the auth module's errors to the spec's Error; unknown errors are returned as is (500).
+func authError(err error) (int, Error, error) {
+	var rl *auth.RateLimitedError
+	switch {
+	case errors.As(err, &rl):
+		return http.StatusTooManyRequests, Error{Code: "rate_limited", Message: "too many failed logins"}, nil
+	case errors.Is(err, auth.ErrInvalidCredentials):
+		return http.StatusUnauthorized, Error{Code: "invalid_credentials", Message: "wrong login or password"}, nil
+	case errors.Is(err, auth.ErrLoginTaken):
+		return http.StatusConflict, Error{Code: "login_taken", Message: "this login is taken"}, nil
+	case errors.Is(err, auth.ErrInvitationRequired):
+		return http.StatusForbidden, Error{Code: "invitation_required", Message: "registration needs an invitation"}, nil
+	case errors.Is(err, auth.ErrInvitationInvalid):
+		return http.StatusForbidden, Error{Code: "invitation_invalid", Message: "the invitation is unknown, used, expired or revoked"}, nil
+	case errors.Is(err, auth.ErrInvalidInput):
+		return http.StatusBadRequest, Error{Code: "bad_request", Message: err.Error()}, nil
+	case errors.Is(err, auth.ErrForbidden):
+		return http.StatusForbidden, Error{Code: "forbidden", Message: "admin only"}, nil
+	case errors.Is(err, auth.ErrNotFound), errors.Is(err, auth.ErrOIDCDisabled):
+		return http.StatusNotFound, Error{Code: "not_found", Message: "not found"}, nil
+	}
+	return 0, Error{}, err
+}
+
+// Register creates a local User and logs in.
+func (s Server) Register(ctx context.Context, req RegisterRequestObject) (RegisterResponseObject, error) {
+	b := req.Body
+	in := auth.RegisterInput{Login: b.Login, DisplayName: b.DisplayName, Password: b.Password}
+	if b.Locale != nil {
+		in.Locale = *b.Locale
+	}
+	if b.Invitation != nil {
+		in.Invitation = *b.Invitation
+	}
+	u, tok, err := s.auth.Register(ctx, in, s.cookieValue(ctx, SessionCookie))
+	if err != nil {
+		code, body, err := authError(err)
+		return RegisterdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	s.setSession(ctx, tok)
+	return Register201JSONResponse(userJSON(u)), nil
+}
+
+// Login checks a password and starts a session.
+func (s Server) Login(ctx context.Context, req LoginRequestObject) (LoginResponseObject, error) {
+	w, r := rawHTTP(ctx)
+	u, tok, err := s.auth.Login(ctx, s.clientIP(r), req.Body.Login, req.Body.Password, s.cookieValue(ctx, SessionCookie))
+	if err != nil {
+		var rl *auth.RateLimitedError
+		if errors.As(err, &rl) {
+			w.Header().Set("Retry-After", strconv.Itoa(int(rl.RetryAfter.Round(time.Second).Seconds())))
+		}
+		code, body, err := authError(err)
+		return LogindefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	s.setSession(ctx, tok)
+	return Login200JSONResponse(userJSON(u)), nil
+}
+
+// Logout ends the session.
+func (s Server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutResponseObject, error) {
+	if err := s.auth.Logout(ctx, s.cookieValue(ctx, SessionCookie)); err != nil {
+		return nil, err
+	}
+	s.clearCookie(ctx, SessionCookie)
+	return Logout204Response{}, nil
+}
+
+// GetAuthProviders says how Users can log in.
+func (s Server) GetAuthProviders(ctx context.Context, _ GetAuthProvidersRequestObject) (GetAuthProvidersResponseObject, error) {
+	setup, err := s.auth.SetupRequired(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return GetAuthProviders200JSONResponse{Password: true, Oidc: s.auth.OIDCEnabled(), SetupRequired: setup}, nil
+}
+
+// OidcLogin redirects to the identity provider. It never links an identity (see OidcLink).
+func (s Server) OidcLogin(ctx context.Context, _ OidcLoginRequestObject) (OidcLoginResponseObject, error) {
+	to, err := s.beginOIDC(ctx, nil)
+	if errors.Is(err, auth.ErrOIDCUnavailable) {
+		_, r := rawHTTP(ctx)
+		logInfo(r, "oidc provider unavailable", err)
+		to, err = "/login?error=oidc_unavailable", nil
+	}
+	if err != nil {
+		code, body, err := authError(err)
+		return OidcLogindefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return OidcLogin302Response{Headers: OidcLogin302ResponseHeaders{Location: &to}}, nil
+}
+
+// OidcLink starts linking an OIDC identity to the current User and returns the provider URL.
+func (s Server) OidcLink(ctx context.Context, _ OidcLinkRequestObject) (OidcLinkResponseObject, error) {
+	u, _ := currentUser(ctx)
+	to, err := s.beginOIDC(ctx, &u)
+	if errors.Is(err, auth.ErrOIDCUnavailable) {
+		_, r := rawHTTP(ctx)
+		logInfo(r, "oidc provider unavailable", err)
+		return OidcLinkdefaultJSONResponse{StatusCode: http.StatusServiceUnavailable,
+			Body: Error{Code: "oidc_unavailable", Message: "the identity provider cannot be reached"}}, nil
+	}
+	if err != nil {
+		code, body, err := authError(err)
+		return OidcLinkdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return OidcLink200JSONResponse{Url: to}, nil
+}
+
+// beginOIDC starts a flow and binds its state to the browser with a short-lived cookie.
+func (s Server) beginOIDC(ctx context.Context, link *auth.User) (string, error) {
+	to, state, err := s.auth.OIDCBegin(ctx, link)
+	if err != nil {
+		return "", err
+	}
+	w, r := rawHTTP(ctx)
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(r, oidcStateCookie), Value: state, Path: "/", HttpOnly: true,
+		Secure: s.secure(r), SameSite: http.SameSiteLaxMode, MaxAge: 600})
+	return to, nil
+}
+
+// OidcCallback finishes an OIDC login and redirects into the web app.
+func (s Server) OidcCallback(ctx context.Context, req OidcCallbackRequestObject) (OidcCallbackResponseObject, error) {
+	browserState := s.cookieValue(ctx, oidcStateCookie)
+	s.clearCookie(ctx, oidcStateCookie)
+	redirect := func(to string) OidcCallback302Response {
+		return OidcCallback302Response{Headers: OidcCallback302ResponseHeaders{Location: &to}}
+	}
+	if req.Params.Error != nil {
+		return redirect("/login?error=oidc_failed"), nil
+	}
+	_, tok, err := s.auth.OIDCFinish(ctx, browserState, deref(req.Params.State), deref(req.Params.Code), s.cookieValue(ctx, SessionCookie))
+	_, r := rawHTTP(ctx)
+	switch {
+	case errors.Is(err, auth.ErrOIDCNoAccount):
+		return redirect("/login?error=oidc_no_account"), nil
+	case errors.Is(err, auth.ErrOIDCUnavailable):
+		logInfo(r, "oidc provider unavailable", err)
+		return redirect("/login?error=oidc_unavailable"), nil
+	case errors.Is(err, auth.ErrOIDCFailed):
+		logInfo(r, "oidc login failed", err)
+		return redirect("/login?error=oidc_failed"), nil
+	case err != nil:
+		code, body, err := authError(err)
+		return OidcCallbackdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	s.setSession(ctx, tok)
+	return redirect("/"), nil
+}
+
+// GetMe is the logged-in User.
+func (s Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObject, error) {
+	u, _ := currentUser(ctx)
+	return GetMe200JSONResponse(userJSON(u)), nil
+}
+
+func invitationJSON(i auth.Invitation) Invitation {
+	return Invitation{Id: i.ID, CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt, Status: InvitationStatus(i.Status)}
+}
+
+// CreateInvitation makes an invitation (admin).
+func (s Server) CreateInvitation(ctx context.Context, req CreateInvitationRequestObject) (CreateInvitationResponseObject, error) {
+	u, _ := currentUser(ctx)
+	var ttl time.Duration
+	if req.Body != nil && req.Body.ExpiresInHours != nil {
+		h := *req.Body.ExpiresInHours
+		if h < 1 || h > int(auth.MaxInvitationTTL/time.Hour) { // also checked by the spec validator
+			return CreateInvitationdefaultJSONResponse{StatusCode: http.StatusBadRequest,
+				Body: Error{Code: "bad_request", Message: "expiresInHours must be 1 to 720"}}, nil
+		}
+		ttl = time.Duration(h) * time.Hour
+	}
+	inv, tok, err := s.auth.CreateInvitation(ctx, u, ttl)
+	if err != nil {
+		code, body, err := authError(err)
+		return CreateInvitationdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	j := invitationJSON(inv)
+	return CreateInvitation201JSONResponse{Id: j.Id, CreatedAt: j.CreatedAt, ExpiresAt: j.ExpiresAt,
+		Status: CreatedInvitationStatus(j.Status), Token: tok}, nil
+}
+
+// ListInvitations lists invitations (admin).
+func (s Server) ListInvitations(ctx context.Context, _ ListInvitationsRequestObject) (ListInvitationsResponseObject, error) {
+	u, _ := currentUser(ctx)
+	list, err := s.auth.Invitations(ctx, u)
+	if err != nil {
+		code, body, err := authError(err)
+		return ListInvitationsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := ListInvitations200JSONResponse{}
+	for _, i := range list {
+		out = append(out, invitationJSON(i))
+	}
+	return out, nil
+}
+
+// RevokeInvitation revokes an invitation (admin).
+func (s Server) RevokeInvitation(ctx context.Context, req RevokeInvitationRequestObject) (RevokeInvitationResponseObject, error) {
+	u, _ := currentUser(ctx)
+	if err := s.auth.RevokeInvitation(ctx, u, req.InvitationId); err != nil {
+		code, body, err := authError(err)
+		return RevokeInvitationdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return RevokeInvitation204Response{}, nil
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}

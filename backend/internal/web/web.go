@@ -3,11 +3,15 @@
 package web
 
 import (
+	"crypto/sha256"
 	"embed"
+	"encoding/base64"
 	"io/fs"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
+	"sync"
 )
 
 //go:embed all:dist
@@ -45,3 +49,20 @@ func handler(root fs.FS) http.Handler {
 		files.ServeHTTP(w, r)
 	})
 }
+
+var inlineScript = regexp.MustCompile(`(?s)<script>(.*?)</script>`)
+
+// ScriptHashes are the CSP sources ('sha256-…') of the inline scripts of the embedded index.html (SvelteKit's
+// start-up script), so the CSP allows them without 'unsafe-inline'. Empty when no SPA is built in.
+var ScriptHashes = sync.OnceValue(func() []string {
+	raw, err := dist.ReadFile("dist/index.html")
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, m := range inlineScript.FindAllSubmatch(raw, -1) {
+		sum := sha256.Sum256(m[1])
+		out = append(out, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
+	}
+	return out
+})

@@ -1,20 +1,30 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/Rombond/budgestify/backend/internal/auth"
+	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
-func serve(method, path string) *httptest.ResponseRecorder {
+func serve(t *testing.T, method, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	st, err := store.Open(context.Background(), "sqlite::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
 	rec := httptest.NewRecorder()
-	NewHandler().ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+	NewHandler(Options{Auth: auth.New(st, auth.Options{})}).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return rec
 }
 
 func TestHealth(t *testing.T) {
-	rec := serve(http.MethodGet, "/api/v1/health")
+	rec := serve(t, http.MethodGet, "/api/v1/health")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -40,7 +50,7 @@ func TestUnknownRouteAndMethodAreJSONErrors(t *testing.T) {
 		{http.MethodGet, "/api/health", http.StatusNotFound, "not_found"},
 		{http.MethodPost, "/api/v1/health", http.StatusMethodNotAllowed, "method_not_allowed"},
 	} {
-		rec := serve(tc.method, tc.path)
+		rec := serve(t, tc.method, tc.path)
 		var got Error
 		if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
 			t.Fatalf("%s %s: body is not JSON: %v", tc.method, tc.path, err)

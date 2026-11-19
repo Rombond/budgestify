@@ -5,6 +5,8 @@ Domain language for Budgestify. No implementation details here.
 | Term | Definition | Avoid |
 |---|---|---|
 | **User** | A person who logs in (local account or OIDC). Can belong to several Households. | account |
+| **Admin** | A User who manages the server: invites new Users. The first User is admin. | superuser, root |
+| **Invitation** | A single-use, expiring token an Admin gives someone so they can register. | invite code |
 | **Household** | A group of Members sharing a budget. A trip with friends is also a Household. | house, group |
 | **Member** | A User within a given Household. | participant |
 | **Owner** | Who a line belongs to: one Member, or the Household ("Shared"). Never partial. | — |

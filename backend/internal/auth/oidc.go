@@ -1,0 +1,230 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/google/uuid"
+	"golang.org/x/oauth2"
+	"golang.org/x/sync/singleflight"
+
+	"github.com/Rombond/budgestify/backend/internal/store"
+)
+
+// OIDCConfig configures OIDC login (env BUDGESTIFY_OIDC_*). Off when Issuer is "".
+type OIDCConfig struct {
+	Issuer, ClientID, ClientSecret, RedirectURL string
+	// AutoCreate creates a User on the first login of an unknown subject (no invitation needed).
+	AutoCreate bool
+}
+
+const (
+	oidcFlowTTL = 10 * time.Minute
+	// oidcTimeout bounds each call to the provider (discovery, token exchange, keys).
+	oidcTimeout = 10 * time.Second
+
+	maxDisplayName = 100
+	maxLocale      = 35
+)
+
+// ErrOIDCUnavailable means the provider could not be reached (discovery or token endpoint).
+var ErrOIDCUnavailable = errors.New("oidc provider unavailable")
+
+// oidcClient discovers the provider lazily (first use, retried until it works) so a provider that is down at
+// startup does not stop the server. Concurrent first uses share one discovery (singleflight); no lock is held
+// during network I/O.
+type oidcClient struct {
+	cfg      OIDCConfig
+	http     *http.Client
+	mu       sync.Mutex
+	provider *oidc.Provider
+	group    singleflight.Group
+}
+
+// withClient bounds ctx by oidcTimeout and makes go-oidc and oauth2 use the client with its own timeout.
+func (c *oidcClient) withClient(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(ctx, oidcTimeout)
+	return oidc.ClientContext(ctx, c.http), cancel
+}
+
+func (c *oidcClient) get(ctx context.Context) (*oidc.Provider, oauth2.Config, error) {
+	c.mu.Lock()
+	p := c.provider
+	c.mu.Unlock()
+	if p == nil {
+		v, err, _ := c.group.Do("discover", func() (any, error) {
+			// detached from the first caller's cancellation, bounded by the timeout
+			dctx, cancel := c.withClient(context.WithoutCancel(ctx))
+			defer cancel()
+			return oidc.NewProvider(dctx, c.cfg.Issuer)
+		})
+		if err != nil {
+			return nil, oauth2.Config{}, errors.Join(ErrOIDCUnavailable, err)
+		}
+		p = v.(*oidc.Provider)
+		c.mu.Lock()
+		c.provider = p
+		c.mu.Unlock()
+	}
+	return p, oauth2.Config{ClientID: c.cfg.ClientID, ClientSecret: c.cfg.ClientSecret,
+		RedirectURL: c.cfg.RedirectURL, Endpoint: p.Endpoint(),
+		Scopes: []string{oidc.ScopeOpenID, "profile", "email"}}, nil
+}
+
+// OIDCEnabled reports whether OIDC login is configured.
+func (s *Service) OIDCEnabled() bool { return s.oidc != nil }
+
+// OIDCBegin starts an OIDC login. linkTo, when not nil, is the logged-in user the identity will be linked to
+// (only for the explicit link request, never a plain login). Returns the provider URL to redirect to and the state, which the caller must bind to the browser (cookie)
+// and pass back to OIDCFinish.
+func (s *Service) OIDCBegin(ctx context.Context, linkTo *User) (redirect, state string, err error) {
+	if s.oidc == nil {
+		return "", "", ErrOIDCDisabled
+	}
+	_, oc, err := s.oidc.get(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	state, err = newToken()
+	if err != nil {
+		return "", "", err
+	}
+	nonce, err := newToken()
+	if err != nil {
+		return "", "", err
+	}
+	verifier := oauth2.GenerateVerifier()
+	now := s.now()
+	f := store.OIDCFlow{StateHash: hashToken(state), Nonce: nonce, Verifier: verifier, ExpiresAt: now.Add(oidcFlowTTL).Unix()}
+	if linkTo != nil {
+		f.LinkUserID = linkTo.ID
+	}
+	if err := s.st.CreateOIDCFlow(ctx, f, now.Unix()); err != nil {
+		return "", "", err
+	}
+	return oc.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), state, nil
+}
+
+// OIDCFinish completes a login: browserState is the state bound to the browser, state and code come from the
+// provider's redirect. Starts a session replacing oldToken's. Errors: ErrOIDCFailed, ErrOIDCNoAccount.
+func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, oldToken string) (User, string, error) {
+	if s.oidc == nil {
+		return User{}, "", ErrOIDCDisabled
+	}
+	if state == "" || code == "" || browserState != state {
+		return User{}, "", ErrOIDCFailed
+	}
+	now := s.now()
+	flow, err := s.st.TakeOIDCFlow(ctx, hashToken(state), now.Unix())
+	if errors.Is(err, store.ErrNotFound) {
+		return User{}, "", ErrOIDCFailed
+	}
+	if err != nil {
+		return User{}, "", err
+	}
+	p, oc, err := s.oidc.get(ctx)
+	if err != nil {
+		return User{}, "", err
+	}
+	cctx, cancel := s.oidc.withClient(ctx)
+	defer cancel()
+	tok, err := oc.Exchange(cctx, code, oauth2.VerifierOption(flow.Verifier))
+	if err != nil {
+		var re *oauth2.RetrieveError
+		if errors.As(err, &re) {
+			return User{}, "", errors.Join(ErrOIDCFailed, err) // the provider answered: refused
+		}
+		return User{}, "", errors.Join(ErrOIDCUnavailable, err)
+	}
+	raw, ok := tok.Extra("id_token").(string)
+	if !ok {
+		return User{}, "", ErrOIDCFailed
+	}
+	idt, err := p.Verifier(&oidc.Config{ClientID: s.oidc.cfg.ClientID, Now: s.now}).Verify(cctx, raw)
+	if err != nil || idt.Nonce != flow.Nonce {
+		return User{}, "", errors.Join(ErrOIDCFailed, err)
+	}
+	var claims struct {
+		PreferredUsername string `json:"preferred_username"`
+		Name              string `json:"name"`
+		Email             string `json:"email"`
+		Locale            string `json:"locale"`
+	}
+	if err := idt.Claims(&claims); err != nil {
+		return User{}, "", errors.Join(ErrOIDCFailed, err)
+	}
+	ident := store.Identity{ID: uuid.NewString(), Issuer: idt.Issuer, Subject: idt.Subject}
+	u, err := s.st.UserByIdentity(ctx, idt.Issuer, idt.Subject)
+	switch {
+	case err == nil:
+	case !errors.Is(err, store.ErrNotFound):
+		return User{}, "", err
+	case flow.LinkUserID != "":
+		if err := s.st.LinkIdentity(ctx, flow.LinkUserID, ident, now.Unix()); err != nil {
+			return User{}, "", err
+		}
+		if u, err = s.st.UserByIdentity(ctx, idt.Issuer, idt.Subject); err != nil {
+			return User{}, "", err
+		}
+	case s.oidc.cfg.AutoCreate:
+		if u, err = s.createOIDCUser(ctx, ident, claims.PreferredUsername, claims.Email, claims.Name, claims.Locale); err != nil {
+			return User{}, "", err
+		}
+	default:
+		return User{}, "", ErrOIDCNoAccount
+	}
+	session, err := s.startSession(ctx, u.ID, oldToken)
+	return u, session, err
+}
+
+var loginChars = regexp.MustCompile(`[^A-Za-z0-9._@-]+`)
+
+// createOIDCUser makes a passwordless user, its login derived from the claims (suffixed -2, -3… if taken).
+func (s *Service) createOIDCUser(ctx context.Context, ident store.Identity, username, email, name, locale string) (User, error) {
+	base := ""
+	for _, c := range []string{username, email} {
+		if base = strings.Trim(loginChars.ReplaceAllString(c, ""), "._@-"); len(base) >= 2 {
+			break
+		}
+	}
+	if len(base) < 2 {
+		base = "user"
+	}
+	base = base[:min(len(base), 60)]
+	name, locale = truncate(strings.TrimSpace(name), maxDisplayName), truncate(locale, maxLocale)
+	if name == "" {
+		name = base
+	}
+	if locale == "" {
+		locale = "en"
+	}
+	now := s.now().Unix()
+	for i := 1; i <= 50; i++ {
+		login := base
+		if i > 1 {
+			login = fmt.Sprintf("%s-%d", base, i)
+		}
+		u, err := s.st.CreateUser(ctx, store.NewUser{User: store.User{ID: uuid.NewString(), Login: login,
+			DisplayName: name, Locale: locale, CreatedAt: now, UpdatedAt: now}, SkipInvitation: true, Identity: ident})
+		if !errors.Is(err, store.ErrLoginTaken) {
+			return u, err
+		}
+	}
+	return User{}, store.ErrLoginTaken
+}
+
+// truncate cuts s to at most n runes.
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}

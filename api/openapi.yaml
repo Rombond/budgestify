@@ -5,14 +5,33 @@ info:
   license:
     name: AGPL-3.0-only
     identifier: AGPL-3.0-only
+  description: |
+    Sessions: every route marked with `session` needs the `budgestify_session` cookie (named
+    `__Host-budgestify_session` and Secure over HTTPS; HttpOnly, SameSite=Lax) set by register, login or the
+    OIDC callback; without a valid session it answers 401 `unauthorized`. Sessions expire after 14 days without use and 30 days after login, whichever comes first.
+
+    CSRF: state-changing requests (anything but GET, HEAD, OPTIONS) are refused with 403 `csrf` when they carry an
+    `Origin` (or, failing that, a `Referer`) whose scheme and host (default ports ignored) are not the request's. The session cookie is
+    SameSite=Lax, so a cross-site form or fetch never carries it; the Origin check covers same-site subdomains.
+
+    Requests: bodies are at most 64 KiB (413 `too_large`), JSON bodies need `Content-Type: application/json`, and
+    every request is validated against this spec (lengths, ranges, unknown properties) before it reaches a handler:
+    400 `bad_request` otherwise.
+
+    Money: an amount is `{minor, currency}` (schema `Money`): `minor` is the integer count of the currency's minor
+    unit (cents; yen; fils for BHD) sent as a decimal string, because JSON numbers lose precision past 2^53 in
+    JavaScript. Servers also accept a JSON integer on input. Never a float.
 servers:
   - url: /api/v1
+security:
+  - session: []
 paths:
   /health:
     get:
       operationId: getHealth
       summary: Liveness and server version
       tags: [system]
+      security: []
       responses:
         '200':
           description: The server is up.
@@ -22,7 +41,221 @@ paths:
                 $ref: '#/components/schemas/Health'
         default:
           $ref: '#/components/responses/Error'
+  /auth/register:
+    post:
+      operationId: register
+      summary: Create a local User and log in
+      description: |
+        Registration is closed: the first User of an empty server registers freely and becomes admin; every
+        later registration needs an unused, unexpired, unrevoked invitation token. Starts a session.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Registered and logged in; the session cookie is set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/login:
+    post:
+      operationId: login
+      summary: Log in with a login and password
+      description: |
+        Starts a new session (any session cookie sent along is ended). Failed attempts are limited per client IP
+        and per login: past the limit the answer is 429 `rate_limited` with `Retry-After`. Wrong login and wrong
+        password both answer 401 `invalid_credentials`.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Logged in; the session cookie is set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: End the current session
+      tags: [auth]
+      security: []
+      responses:
+        '204':
+          description: Session ended (or there was none); the cookie is cleared.
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/providers:
+    get:
+      operationId: getAuthProviders
+      summary: How Users can log in on this server
+      tags: [auth]
+      security: []
+      responses:
+        '200':
+          description: Login options.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthProviders'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/oidc/login:
+    get:
+      operationId: oidcLogin
+      summary: Start an OIDC login (browser navigation)
+      description: |
+        Redirects to the identity provider (authorization code flow with PKCE, state and nonce). Never links an
+        identity, even with a session (see /auth/oidc/link). 404 `not_found` when OIDC is not configured; a
+        redirect to `/login?error=oidc_unavailable` when the provider cannot be reached.
+      tags: [auth]
+      security: []
+      responses:
+        '302':
+          description: Redirect to the identity provider.
+          headers:
+            Location:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/oidc/link:
+    post:
+      operationId: oidcLink
+      summary: Start linking an OIDC identity to the current User
+      description: |
+        Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
+        provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached.
+      tags: [auth]
+      responses:
+        '200':
+          description: Navigate to `url`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OIDCRedirect'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/oidc/callback:
+    get:
+      operationId: oidcCallback
+      summary: OIDC redirect target (browser navigation)
+      description: |
+        Exchanges the code, verifies the ID token, and logs in the User linked to its subject. An unknown subject
+        is linked to the User who started /auth/oidc/link, else gets a new User when auto-create is on.
+        Redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`, `oidc_no_account`,
+        `oidc_unavailable`).
+      tags: [auth]
+      security: []
+      parameters:
+        - name: code
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: error
+          in: query
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect into the web app.
+          headers:
+            Location:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /me:
+    get:
+      operationId: getMe
+      summary: The logged-in User
+      tags: [auth]
+      responses:
+        '200':
+          description: The current User.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+  /invitations:
+    get:
+      operationId: listInvitations
+      summary: List invitations (admin)
+      tags: [auth]
+      responses:
+        '200':
+          description: Every invitation, newest first. Tokens are never shown again after creation.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Invitation'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createInvitation
+      summary: Create a single-use invitation (admin)
+      tags: [auth]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvitationRequest'
+      responses:
+        '201':
+          description: The invitation, with its token (shown only here).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedInvitation'
+        default:
+          $ref: '#/components/responses/Error'
+  /invitations/{invitationId}:
+    delete:
+      operationId: revokeInvitation
+      summary: Revoke an unused invitation (admin)
+      tags: [auth]
+      parameters:
+        - name: invitationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Revoked (revoking twice is fine).
+        default:
+          $ref: '#/components/responses/Error'
 components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: budgestify_session
   responses:
     Error:
       description: Any error. Clients branch on `code`; `message` is for logs and is never localised.
@@ -49,6 +282,133 @@ components:
       properties:
         code:
           type: string
-          description: Stable machine-readable code, e.g. not_found, method_not_allowed, bad_request, internal.
+          description: |
+            Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
+            forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
+            invitation_invalid, oidc_unavailable.
         message:
           type: string
+    Money:
+      type: object
+      additionalProperties: false
+      required: [minor, currency]
+      description: An amount in integer minor units of an ISO 4217 currency (ADR 0001). Not used by any route yet.
+      properties:
+        minor:
+          description: Integer minor units as a base-10 string ("-1050"); a JSON integer is accepted on input.
+          oneOf:
+            - type: string
+              pattern: '^(0|-?[1-9][0-9]{0,18})$'
+            - type: integer
+              format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, login, displayName, locale, isAdmin, hasPassword]
+      properties:
+        id:
+          type: string
+        login:
+          type: string
+        displayName:
+          type: string
+        locale:
+          type: string
+        isAdmin:
+          type: boolean
+        hasPassword:
+          type: boolean
+          description: False for a User who only logs in through OIDC.
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [login, displayName, password]
+      properties:
+        login:
+          type: string
+          description: Unique ignoring case. Letters, digits and . _ @ - only.
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._@-]{1,63}$'
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 8
+          maxLength: 1024
+        locale:
+          type: string
+          maxLength: 35
+          description: BCP 47 tag; defaults to "en".
+        invitation:
+          type: string
+          description: Invitation token; required unless the server has no User yet.
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [login, password]
+      properties:
+        login:
+          type: string
+          maxLength: 191
+        password:
+          type: string
+          maxLength: 1024
+    AuthProviders:
+      type: object
+      additionalProperties: false
+      required: [password, oidc, setupRequired]
+      properties:
+        password:
+          type: boolean
+          description: Local login and password is available (always true for now).
+        oidc:
+          type: boolean
+          description: OIDC login is configured (start it at /auth/oidc/login).
+        setupRequired:
+          type: boolean
+          description: No User exists yet; the first registration becomes admin.
+    OIDCRedirect:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: string
+    CreateInvitationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expiresInHours:
+          type: integer
+          minimum: 1
+          maximum: 720
+          description: Defaults to 168 (7 days).
+    Invitation:
+      type: object
+      additionalProperties: false
+      required: [id, createdAt, expiresAt, status]
+      properties:
+        id:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [pending, used, expired, revoked]
+    CreatedInvitation:
+      allOf:
+        - $ref: '#/components/schemas/Invitation'
+        - type: object
+          required: [token]
+          properties:
+            token:
+              type: string
+              description: Give it to the invitee; it is stored hashed and never shown again.

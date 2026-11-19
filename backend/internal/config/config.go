@@ -17,6 +17,18 @@ type Config struct {
 	Addr string
 	// DatabaseURL is "sqlite:<path>" for now, from BUDGESTIFY_DATABASE_URL (default "sqlite:data/budgestify.db").
 	DatabaseURL string
+	// TrustProxy, from BUDGESTIFY_TRUST_PROXY ("true"), believes X-Forwarded-For and X-Forwarded-Proto. Set it
+	// only behind a reverse proxy that overwrites them.
+	TrustProxy bool
+	// OIDC login, off unless BUDGESTIFY_OIDC_ISSUER is set: BUDGESTIFY_OIDC_ISSUER, _CLIENT_ID, _CLIENT_SECRET,
+	// _REDIRECT_URL (https://<host>/api/v1/auth/oidc/callback), _AUTO_CREATE ("true" creates unknown Users).
+	OIDC OIDC
+}
+
+// OIDC is the OpenID Connect provider settings.
+type OIDC struct {
+	Issuer, ClientID, ClientSecret, RedirectURL string
+	AutoCreate                                  bool
 }
 
 // Load reads the .env file named by BUDGESTIFY_ENV_FILE (default ".env", missing is fine) without overriding
@@ -25,10 +37,22 @@ func Load() (Config, error) {
 	if err := loadEnvFile(getenv("BUDGESTIFY_ENV_FILE", ".env")); err != nil {
 		return Config{}, err
 	}
-	return Config{
+	c := Config{
 		Addr:        getenv("BUDGESTIFY_ADDR", ":8080"),
 		DatabaseURL: getenv("BUDGESTIFY_DATABASE_URL", "sqlite:data/budgestify.db"),
-	}, nil
+		TrustProxy:  getenv("BUDGESTIFY_TRUST_PROXY", "") == "true",
+		OIDC: OIDC{
+			Issuer:       getenv("BUDGESTIFY_OIDC_ISSUER", ""),
+			ClientID:     getenv("BUDGESTIFY_OIDC_CLIENT_ID", ""),
+			ClientSecret: getenv("BUDGESTIFY_OIDC_CLIENT_SECRET", ""),
+			RedirectURL:  getenv("BUDGESTIFY_OIDC_REDIRECT_URL", ""),
+			AutoCreate:   getenv("BUDGESTIFY_OIDC_AUTO_CREATE", "") == "true",
+		},
+	}
+	if c.OIDC.Issuer != "" && (c.OIDC.ClientID == "" || c.OIDC.RedirectURL == "") {
+		return Config{}, errors.New("BUDGESTIFY_OIDC_ISSUER needs BUDGESTIFY_OIDC_CLIENT_ID and BUDGESTIFY_OIDC_REDIRECT_URL")
+	}
+	return c, nil
 }
 
 // loadEnvFile loads path into the environment. Its errors never quote the file: godotenv's parse errors include

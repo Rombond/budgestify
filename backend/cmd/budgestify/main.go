@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/Rombond/budgestify/backend/internal/api"
+	"github.com/Rombond/budgestify/backend/internal/auth"
 	"github.com/Rombond/budgestify/backend/internal/config"
 	"github.com/Rombond/budgestify/backend/internal/store"
 	"github.com/Rombond/budgestify/backend/internal/web"
@@ -37,13 +39,32 @@ func main() {
 }
 
 // newRouter is the whole HTTP surface: /api/* goes to the API (JSON errors only), everything else to the SPA.
-func newRouter() http.Handler {
+func newRouter(o api.Options) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.Recoverer)
-	r.Handle("/api", api.NewHandler())
-	r.Handle("/api/*", api.NewHandler())
+	r.Use(middleware.Recoverer, securityHeaders)
+	apiHandler := api.NewHandler(o)
+	r.Handle("/api", apiHandler)
+	r.Handle("/api/*", apiHandler)
 	r.Handle("/*", web.Handler())
 	return r
+}
+
+// securityHeaders hardens every response. Scripts: same origin plus the hashes of the inline scripts of the
+// built index.html (no 'unsafe-inline'). Styles keep 'unsafe-inline': SvelteKit's body wrapper, Svelte
+// transitions and bits-ui set style attributes at run time. HSTS is left to the TLS-terminating proxy.
+func securityHeaders(next http.Handler) http.Handler {
+	script := strings.Join(append([]string{"'self'"}, web.ScriptHashes()...), " ")
+	csp := "default-src 'self'; script-src " + script + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+		"font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; " +
+		"base-uri 'self'; form-action 'self'; object-src 'none'"
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", csp)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func serve() error {
@@ -65,9 +86,14 @@ func serve() error {
 	}
 	slog.Info("database ready", "schema_version", v)
 
+	authSvc := auth.New(st, auth.Options{OIDC: auth.OIDCConfig{
+		Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
+		RedirectURL: cfg.OIDC.RedirectURL, AutoCreate: cfg.OIDC.AutoCreate}})
+	go purgeLoop(ctx, authSvc)
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           newRouter(),
+		Handler:           newRouter(api.Options{TrustProxy: cfg.TrustProxy, Auth: authSvc}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -88,6 +114,22 @@ func serve() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)
+	}
+}
+
+// purgeLoop deletes expired sessions, OIDC flows and old invitations at startup and then hourly.
+func purgeLoop(ctx context.Context, a *auth.Service) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if err := a.Purge(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("purge expired auth rows", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
 	}
 }
 
