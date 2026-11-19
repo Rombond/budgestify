@@ -200,3 +200,27 @@ func (s Server) EvaluateScenario(ctx context.Context, req EvaluateScenarioReques
 	return EvaluateScenario200JSONResponse{Month: req.Params.Month, Totals: totalsJSON(ev.Totals),
 		Delta: totalsJSON(ev.Delta), IgnoredChargeIds: ev.Ignored}, nil
 }
+
+// GetCashflow is a month's Sankey nodes and links.
+func (s Server) GetCashflow(ctx context.Context, req GetCashflowRequestObject) (GetCashflowResponseObject, error) {
+	c, err := s.ledger.Cashflow(ctx, actor(ctx), householdParam(req.Params.HouseholdId), ledger.Month(req.Params.Month))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return GetCashflowdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := GetCashflow200JSONResponse{Month: req.Params.Month, Nodes: []CashflowNode{}, Links: []CashflowLink{},
+		Unconverted: []CashflowSkipped{}}
+	if c.Currency != "" {
+		out.Currency, out.Income, out.Expenses = &c.Currency, &c.Income, &c.Expenses
+	}
+	for _, n := range c.Nodes {
+		out.Nodes = append(out.Nodes, CashflowNode{Id: n.ID, Kind: CashflowNodeKind(n.Kind), CategoryId: ptr(n.CategoryID)})
+	}
+	for _, l := range c.Links {
+		out.Links = append(out.Links, CashflowLink{Source: l.Source, Target: l.Target, Amount: l.Amount})
+	}
+	for _, u := range c.Unconverted {
+		out.Unconverted = append(out.Unconverted, CashflowSkipped{Kind: CashflowSkippedKind(u.Kind), CategoryId: ptr(u.CategoryID), Amount: u.Amount})
+	}
+	return out, nil
+}

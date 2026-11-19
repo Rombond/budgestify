@@ -1,0 +1,176 @@
+package ledger_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/Rombond/budgestify/backend/internal/ledger"
+	"github.com/Rombond/budgestify/backend/internal/money"
+	"github.com/Rombond/budgestify/backend/internal/store"
+)
+
+func line(cat, kind string, minor int64, ccy string) store.SpendingRow {
+	return store.SpendingRow{TransactionRow: store.TransactionRow{CategoryID: cat, AmountMinor: minor, Currency: ccy}, CategoryKind: kind}
+}
+
+type flow struct {
+	src, dst string
+	minor    int64
+}
+
+func flows(c ledger.Cashflow) []flow {
+	var out []flow
+	for _, l := range c.Links {
+		out = append(out, flow{l.Source, l.Target, l.Amount.Minor()})
+	}
+	return out
+}
+
+func sameFlows(t *testing.T, got []flow, want ...flow) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("links = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("links = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestCashflowRollsCategoriesUpToTheirRootAndSavesTheRest(t *testing.T) {
+	parents := map[string]string{"groceries": "food", "dining": "food", "salary": "", "food": "", "rent": ""}
+	rows := []store.SpendingRow{
+		line("salary", "income", 300000, "EUR"),
+		line("groceries", "expense", -40000, "EUR"),
+		line("dining", "expense", -10000, "EUR"),
+		line("rent", "expense", -90000, "EUR"),
+		{TransactionRow: store.TransactionRow{CategoryID: "rent", AmountMinor: -500000, Currency: "EUR", TransferID: "tr"}, CategoryKind: "expense"},
+	}
+	c, err := ledger.BuildCashflow(rows, parents, "EUR", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Income.Minor() != 300000 || c.Expenses.Minor() != 140000 || c.Currency != "EUR" {
+		t.Fatalf("totals = %v %v %s", c.Income, c.Expenses, c.Currency)
+	}
+	sameFlows(t, flows(c),
+		flow{"income:salary", "budget", 300000},
+		flow{"budget", "expense:rent", 90000},
+		flow{"budget", "expense:food", 50000},
+		flow{"budget", "savings", 160000})
+	if len(c.Nodes) != 5 || c.Nodes[0].Kind != ledger.NodeIncome || c.Nodes[1].Kind != ledger.NodeBudget || c.Nodes[4].Kind != ledger.NodeSavings {
+		t.Fatalf("nodes = %+v", c.Nodes)
+	}
+}
+
+func TestCashflowGroupsTheSmallestExpensesAsOtherAndShowsADeficit(t *testing.T) {
+	rows := []store.SpendingRow{
+		line("job", "income", 1000, "EUR"),
+		line("a", "expense", -900, "EUR"), line("b", "expense", -500, "EUR"),
+		line("c", "expense", -300, "EUR"), line("d", "expense", -200, "EUR"),
+	}
+	c, err := ledger.BuildCashflow(rows, nil, "EUR", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameFlows(t, flows(c),
+		flow{"income:job", "budget", 1000},
+		flow{"deficit", "budget", 900},
+		flow{"budget", "expense:a", 900},
+		flow{"budget", "expense:b", 500},
+		flow{"budget", "expense:other", 500})
+	if c.Expenses.Minor() != 1900 {
+		t.Fatalf("expenses = %v", c.Expenses)
+	}
+}
+
+func TestCashflowFollowsTheSpendingRule(t *testing.T) {
+	rows := []store.SpendingRow{
+		line("food", "expense", -1000, "EUR"),
+		line("food", "expense", 400, "EUR"),   // a refund nets inside its category
+		line("fun", "expense", 700, "EUR"),    // a category netting to a refund counts for nothing
+		line("", "", -250, "EUR"),             // uncategorised outflow
+		line("", "", 600, "EUR"),              // uncategorised inflow is income
+		line("job", "income", -100, "EUR"),    // an income category netting negative counts for nothing
+		line("food", "expense", -5000, "USD"), // another currency is reported, not counted
+		line("bonus", "income", 900, "USD"),
+	}
+	c, err := ledger.BuildCashflow(rows, nil, "EUR", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameFlows(t, flows(c),
+		flow{"income:uncategorised", "budget", 600},
+		flow{"deficit", "budget", 250},
+		flow{"budget", "expense:food", 600},
+		flow{"budget", "expense:uncategorised", 250})
+	if len(c.Unconverted) != 2 || c.Unconverted[0].Kind != ledger.NodeExpense || c.Unconverted[0].Amount.Minor() != 5000 ||
+		c.Unconverted[1].Kind != ledger.NodeIncome || c.Unconverted[1].CategoryID != "bonus" {
+		t.Fatalf("unconverted = %+v", c.Unconverted)
+	}
+}
+
+func TestCashflowWithoutCurrencyUsesTheMostUsedOne(t *testing.T) {
+	rows := []store.SpendingRow{line("a", "expense", -10, "USD"), line("b", "expense", -20, "EUR"), line("c", "expense", -30, "EUR")}
+	c, err := ledger.BuildCashflow(rows, nil, "", 8)
+	if err != nil || c.Currency != "EUR" || c.Expenses.Minor() != 50 || len(c.Unconverted) != 1 {
+		t.Fatalf("cashflow = %+v, %v", c, err)
+	}
+	empty, err := ledger.BuildCashflow(nil, nil, "", 8)
+	if err != nil || len(empty.Nodes) != 0 || len(empty.Links) != 0 {
+		t.Fatalf("empty = %+v, %v", empty, err)
+	}
+}
+
+func TestCashflowOfAHouseholdIsTheSameForEveryMemberAndRefusesOutsiders(t *testing.T) {
+	f := newFixture(t)
+	h := f.household() // EUR
+	cats := must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", h.ID))
+	salary, groceries := seeded(cats, "salary"), seeded(cats, "groceries")
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, 250000), Date: "2026-11-02", CategoryID: salary})
+	f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -42000), Date: "2026-11-03", CategoryID: groceries})
+	f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -9000), Date: "2026-10-30", CategoryID: groceries})
+	// a personal line of ann outside the Household never shows in it
+	own := f.account("ann", "", "Mine", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: own.ID, Amount: eur(t, -777), Date: "2026-11-04"})
+
+	for _, user := range []string{"ann", "bob"} {
+		c := must[ledger.Cashflow](t)(f.l.Cashflow(ctx, user, h.ID, "2026-11"))
+		if c.Income.Minor() != 250000 || c.Expenses.Minor() != 42000 {
+			t.Errorf("%s sees %v / %v", user, c.Income, c.Expenses)
+		}
+	}
+	if _, err := f.l.Cashflow(ctx, "cid", h.ID, "2026-11"); !errors.Is(err, ledger.ErrNotFound) {
+		t.Fatalf("outsider: %v", err)
+	}
+	if _, err := f.l.Cashflow(ctx, "ann", h.ID, "2026-13"); !errors.Is(err, ledger.ErrInvalid) {
+		t.Fatalf("bad month: %v", err)
+	}
+	personal := must[ledger.Cashflow](t)(f.l.Cashflow(ctx, "ann", "", "2026-11"))
+	if personal.Expenses.Minor() != 777 {
+		t.Fatalf("personal = %+v", personal)
+	}
+}
+
+func TestCashflowRefusesASumOutOfRange(t *testing.T) {
+	rows := []store.SpendingRow{line("a", "expense", -(1 << 62), "EUR"), line("b", "expense", -(1 << 62), "EUR"),
+		line("c", "expense", -(1 << 62), "EUR")}
+	if _, err := ledger.BuildCashflow(rows, nil, "EUR", 8); !errors.Is(err, money.ErrOverflow) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestPersonalCashflowRollsHouseholdCategoriesUpToTheirRoot(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	cats := must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", h.ID))
+	groceries, food := seeded(cats, "groceries"), seeded(cats, "food")
+	own := f.account("ann", "", "Mine", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: own.ID, Amount: eur(t, -3000), Date: "2026-11-04", HouseholdID: h.ID, Shared: no, CategoryID: groceries})
+	c := must[ledger.Cashflow](t)(f.l.Cashflow(ctx, "ann", "", "2026-11"))
+	if len(c.Nodes) < 3 || c.Nodes[2].CategoryID != food {
+		t.Fatalf("nodes = %+v, want the household root %s", c.Nodes, food)
+	}
+}

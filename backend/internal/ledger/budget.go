@@ -88,9 +88,8 @@ func (s *Service) readTx(ctx context.Context, actor string, fn func(scope) error
 	})
 }
 
-// monthSpending is the tree's Spending of the month per category and currency (netByCategory), leaving out
-// the Transactions in skip.
-func monthSpending(ctx context.Context, sc scope, t tree, m Month, skip map[string]bool) (map[spendKey]money.Amount, error) {
+// monthLines is the tree's Transactions of the month, with their category's kind.
+func monthLines(ctx context.Context, sc scope, t tree, m Month) ([]store.SpendingRow, error) {
 	from, to := m.bounds()
 	f := store.TransactionFilter{OwnerUserID: sc.actor, From: from, To: to}
 	if t.householdID != "" {
@@ -102,7 +101,23 @@ func monthSpending(ctx context.Context, sc scope, t tree, m Month, skip map[stri
 	}
 	kept := rows[:0]
 	for _, r := range rows {
-		if t.ownsLine(r.OwnerUserID, r.HouseholdID) && !skip[r.ID] {
+		if t.ownsLine(r.OwnerUserID, r.HouseholdID) {
+			kept = append(kept, r)
+		}
+	}
+	return kept, nil
+}
+
+// monthSpending is the tree's Spending of the month per category and currency (netByCategory), leaving out
+// the Transactions in skip.
+func monthSpending(ctx context.Context, sc scope, t tree, m Month, skip map[string]bool) (map[spendKey]money.Amount, error) {
+	rows, err := monthLines(ctx, sc, t, m)
+	if err != nil {
+		return nil, err
+	}
+	kept := rows[:0]
+	for _, r := range rows {
+		if !skip[r.ID] {
 			kept = append(kept, r)
 		}
 	}

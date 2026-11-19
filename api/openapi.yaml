@@ -1197,6 +1197,31 @@ paths:
                 $ref: '#/components/schemas/LeftToLive'
         default:
           $ref: '#/components/responses/Error'
+  /budget/cashflow:
+    get:
+      operationId: getCashflow
+      summary: Where a month's income went, as Sankey nodes and links
+      description: |
+        Income sources → the budget → expense categories, in one currency. Income and spending are rolled up to
+        their top-level category; at most 8 income sources and 8 expense categories are named, the rest of each
+        side is grouped as "other". Income above spending flows to `savings`, spending above income is drawn
+        from `deficit`. Same scope and Spending rule as Left to live (Transfers excluded, expense categories
+        netted per category); uncategorised inflows count as income. A Household uses its Shared lines and its
+        Reference currency; without `householdId`, the User's own lines in the currency most of them use. No
+        conversion: lines in another currency are listed in `unconverted` and counted nowhere.
+      tags: [budget]
+      parameters:
+        - $ref: '#/components/parameters/BudgetHouseholdId'
+        - $ref: '#/components/parameters/BudgetMonth'
+      responses:
+        '200':
+          description: The month.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cashflow'
+        default:
+          $ref: '#/components/responses/Error'
   /budget/scenarios:
     get:
       operationId: listScenarios
@@ -2714,6 +2739,74 @@ components:
           $ref: '#/components/schemas/Money'
         cashLeftToLive:
           $ref: '#/components/schemas/Money'
+    CashflowNodeKind:
+      type: string
+      enum: [income, income_other, budget, expense, expense_other, savings, deficit]
+    CashflowNode:
+      type: object
+      additionalProperties: false
+      required: [id, kind]
+      properties:
+        id:
+          type: string
+          description: Unique within the response, the endpoint of links.
+        kind:
+          $ref: '#/components/schemas/CashflowNodeKind'
+        categoryId:
+          type: string
+          description: The top-level category of an `income` or `expense` node; absent when uncategorised.
+    CashflowLink:
+      type: object
+      additionalProperties: false
+      required: [source, target, amount]
+      properties:
+        source:
+          type: string
+        target:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+    CashflowSkipped:
+      type: object
+      additionalProperties: false
+      required: [kind, amount]
+      properties:
+        kind:
+          type: string
+          enum: [income, expense]
+        categoryId:
+          type: string
+          description: Absent when uncategorised.
+        amount:
+          $ref: '#/components/schemas/Money'
+    Cashflow:
+      type: object
+      additionalProperties: false
+      required: [month, nodes, links, unconverted]
+      properties:
+        month:
+          type: string
+        currency:
+          type: string
+          description: Absent, with `income` and `expenses`, for a personal tree with no line that month.
+        income:
+          $ref: '#/components/schemas/Money'
+        expenses:
+          $ref: '#/components/schemas/Money'
+        nodes:
+          type: array
+          description: Ordered by column (sources, deficit, budget, expenses, savings), biggest first.
+          items:
+            $ref: '#/components/schemas/CashflowNode'
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashflowLink'
+        unconverted:
+          type: array
+          description: Income and spending in another currency, counted nowhere.
+          items:
+            $ref: '#/components/schemas/CashflowSkipped'
     LeftToLive:
       type: object
       additionalProperties: false

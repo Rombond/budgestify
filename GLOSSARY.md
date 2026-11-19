@@ -26,6 +26,7 @@ Domain language for Budgestify. No implementation details here.
 | **Provision start** | An optional date on a finite Recurring charge: its first Due item is provisioned evenly from that date's month to its own, to save up ahead of a one-off. Does not change the cash view. | — |
 | **Left to live** | Monthly planned income − monthly-equivalent charges − real spending outside charges. Per Member and per Household. | remainder |
 | **Cash view** | Left to live counting only the Due items that actually fall in the month, instead of Monthly-equivalent amounts. | — |
+| **Cashflow** | A month's income, where it goes (spending by top-level category) and what is left over or missing, drawn as a Sankey diagram. Same scope and Spending rule as Left to live; Transfers excluded; income is the positive net of each income category plus uncategorised inflows. | — |
 | **Scenario** | A copy of the plan with changed assumptions. Never touches real data. Exactly one is active. | simulation |
 | **Reference currency** | The currency a Household aggregates in. | base currency |
 | **Account** | A bank account, card, savings, loan or investment account, with its own currency. Owned by a User or a Household (joint). | — |

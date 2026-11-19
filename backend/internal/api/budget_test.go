@@ -113,3 +113,45 @@ func TestEquityLeftToLiveCapsAndScenarioOverHTTP(t *testing.T) {
 		t.Fatalf("scenario history = %v", r.list)
 	}
 }
+
+func TestCashflowOverHTTP(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	v1 := "/api/v1"
+	r := e.do(ann, "POST", v1+"/households", map[string]any{"name": "Flow", "referenceCurrency": "CAD"})
+	hh := r.body["id"].(string)
+	r = e.do(ann, "POST", v1+"/accounts", map[string]any{"householdId": hh, "name": "Joint", "type": "checking",
+		"currency": "CAD", "openingBalance": cadJSON("0")})
+	joint := r.body["id"].(string)
+	cats := map[string]string{}
+	for _, c := range e.do(ann, "GET", v1+"/categories?householdId="+hh, nil).list {
+		c := c.(map[string]any)
+		if k, ok := c["key"].(string); ok {
+			cats[k] = c["id"].(string)
+		}
+	}
+	for _, l := range []struct{ minor, cat string }{{"300000", "salary"}, {"-50000", "groceries"}, {"-20000", "groceries"}} {
+		e.expect(e.do(ann, "POST", v1+"/transactions", map[string]any{"accountId": joint, "amount": cadJSON(l.minor),
+			"date": "2026-11-05", "categoryId": cats[l.cat]}), 201, "")
+	}
+	r = e.do(bob, "GET", v1+"/budget/cashflow?householdId="+hh+"&month=2026-11", nil)
+	e.expect(r, 404, "not_found")
+	r = e.do(ann, "GET", v1+"/budget/cashflow?householdId="+hh+"&month=2026-11", nil)
+	e.expect(r, 200, "")
+	if r.body["currency"] != "CAD" || minorOf(r.body["income"]) != "300000" || minorOf(r.body["expenses"]) != "70000" {
+		t.Fatalf("cashflow = %v", r.body)
+	}
+	nodes, links := r.body["nodes"].([]any), r.body["links"].([]any)
+	if len(nodes) != 4 || len(links) != 3 {
+		t.Fatalf("nodes = %v, links = %v", nodes, links)
+	}
+	last := links[2].(map[string]any)
+	if last["source"] != "budget" || last["target"] != "savings" || minorOf(last["amount"]) != "230000" {
+		t.Fatalf("savings link = %v", last)
+	}
+	e.expect(e.do(ann, "GET", v1+"/budget/cashflow?householdId="+hh+"&month=2026-13", nil), 400, "bad_request")
+	r = e.do(ann, "GET", v1+"/budget/cashflow?householdId="+hh+"&month=2025-01", nil)
+	e.expect(r, 200, "")
+	if r.body["currency"] != "CAD" || minorOf(r.body["income"]) != "0" || len(r.body["nodes"].([]any)) != 0 {
+		t.Fatalf("empty month = %v", r.body)
+	}
+}

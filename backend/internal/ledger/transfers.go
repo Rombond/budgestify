@@ -172,3 +172,34 @@ func netByCategory(rows []store.SpendingRow) (map[spendKey]money.Amount, error) 
 	}
 	return out, nil
 }
+
+// netIncomeByCategory is the income counterpart of netByCategory, per category and currency: the positive net
+// of each income category, plus uncategorised inflows (Spending ignores them because they may be income, a
+// Cashflow counts them). Transfer legs are excluded; a category netting to zero or less is left out. Used by the
+// Cashflow; any view of a month's income should use it too.
+func netIncomeByCategory(rows []store.SpendingRow) (map[spendKey]money.Amount, error) {
+	out := map[spendKey]money.Amount{}
+	for _, r := range rows {
+		isIncome := r.CategoryKind == string(KindIncome) || (r.CategoryID == "" && r.AmountMinor > 0)
+		if r.TransferID != "" || !isIncome {
+			continue
+		}
+		k := spendKey{r.CategoryID, r.Currency}
+		amt, err := money.New(r.AmountMinor, r.Currency)
+		if err != nil {
+			return nil, err
+		}
+		if sum, ok := out[k]; ok {
+			if amt, err = sum.Add(amt); err != nil {
+				return nil, err
+			}
+		}
+		out[k] = amt
+	}
+	for k, a := range out {
+		if a.Minor() <= 0 {
+			delete(out, k)
+		}
+	}
+	return out, nil
+}

@@ -47,6 +47,14 @@ and its matchability rule.
   Evaluation is `forecast.EvaluateScenario` against the same base plan as Left to live; overrides naming a charge
   no longer in the plan (deleted, archived or moved since) are left out and listed in `ignoredChargeIds`.
 - **Months** are `YYYY-MM` in 1900–2200.
+- **Cashflow** (`GET /budget/cashflow`, `ledger/cashflow.go`): same tree, Spending rule and no conversion as
+  above. Spending per category is `netByCategory`; income per category is its counterpart `netIncomeByCategory`
+  (positive net of each income category, floored at zero, plus uncategorised inflows, which Spending ignores
+  because they may be income: the Cashflow counts them and the UI says so). Any other view of a month's income
+  must reuse that helper. Lines roll up to their root category (a personal tree reads the categories of its
+  Households too), the top 8 of each side are named, the rest is "other"; income above spending flows to savings,
+  spending above income is drawn from a deficit. Sums use `money`; an overflow is a 400. A personal tree uses
+  the currency most of its lines are in. Foreign-currency lines are listed in `unconverted`.
 
 ## Consequences
 - "Exactly one Scenario is active" (glossary) is not modelled yet: the base plan is the real plan, and a

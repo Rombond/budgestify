@@ -894,6 +894,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/budget/cashflow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a month's income went, as Sankey nodes and links
+         * @description Income sources → the budget → expense categories, in one currency. Income and spending are rolled up to
+         *     their top-level category; at most 8 income sources and 8 expense categories are named, the rest of each
+         *     side is grouped as "other". Income above spending flows to `savings`, spending above income is drawn
+         *     from `deficit`. Same scope and Spending rule as Left to live (Transfers excluded, expense categories
+         *     netted per category); uncategorised inflows count as income. A Household uses its Shared lines and its
+         *     Reference currency; without `householdId`, the User's own lines in the currency most of them use. No
+         *     conversion: lines in another currency are listed in `unconverted` and counted nowhere.
+         */
+        get: operations["getCashflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/budget/scenarios": {
         parameters: {
             query?: never;
@@ -1761,6 +1787,39 @@ export interface components {
             cashIncome: components["schemas"]["Money"];
             cashCharges: components["schemas"]["Money"];
             cashLeftToLive: components["schemas"]["Money"];
+        };
+        /** @enum {string} */
+        CashflowNodeKind: "income" | "income_other" | "budget" | "expense" | "expense_other" | "savings" | "deficit";
+        CashflowNode: {
+            /** @description Unique within the response, the endpoint of links. */
+            id: string;
+            kind: components["schemas"]["CashflowNodeKind"];
+            /** @description The top-level category of an `income` or `expense` node; absent when uncategorised. */
+            categoryId?: string;
+        };
+        CashflowLink: {
+            source: string;
+            target: string;
+            amount: components["schemas"]["Money"];
+        };
+        CashflowSkipped: {
+            /** @enum {string} */
+            kind: "income" | "expense";
+            /** @description Absent when uncategorised. */
+            categoryId?: string;
+            amount: components["schemas"]["Money"];
+        };
+        Cashflow: {
+            month: string;
+            /** @description Absent, with `income` and `expenses`, for a personal tree with no line that month. */
+            currency?: string;
+            income?: components["schemas"]["Money"];
+            expenses?: components["schemas"]["Money"];
+            /** @description Ordered by column (sources, deficit, budget, expenses, savings), biggest first. */
+            nodes: components["schemas"]["CashflowNode"][];
+            links: components["schemas"]["CashflowLink"][];
+            /** @description Income and spending in another currency, counted nowhere. */
+            unconverted: components["schemas"]["CashflowSkipped"][];
         };
         LeftToLive: {
             month: string;
@@ -3244,6 +3303,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeftToLive"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCashflow: {
+        parameters: {
+            query: {
+                /** @description A Household the User is a Member of; omitted for the User's personal tree. */
+                householdId?: components["parameters"]["BudgetHouseholdId"];
+                /** @description The month, YYYY-MM (1900 to 2200). */
+                month: components["parameters"]["BudgetMonth"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cashflow"];
                 };
             };
             default: components["responses"]["Error"];
