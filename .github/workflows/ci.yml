@@ -1,9 +1,13 @@
 name: CI
 
+# Private repo: Actions minutes are limited. PRs are the gate; a merge into develop does not re-run CI.
+# Docs-only changes skip CI, and the Docker build only runs for master.
 on:
   push:
-    branches: [master, develop]
+    branches: [master]
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
@@ -59,7 +63,8 @@ jobs:
       - run: make generate-check
 
   docker:
-    # Checks the image builds; never pushes.
+    # Checks the image builds; never pushes. Only for master (release PRs and pushes) to save minutes.
+    if: github.ref == 'refs/heads/master' || github.base_ref == 'master' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
