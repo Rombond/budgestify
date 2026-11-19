@@ -47,7 +47,10 @@ type Transaction struct {
 //     joint Account's lines always belong to its Household.
 //   - Shared: the Household owns the line. nil = false on create, unchanged on update. On a joint Account it is
 //     always true (false is ErrInvalid).
-//   - PersonalChargeUserID: marks a joint line as a Personal charge of that Member.
+//   - PersonalChargeUserID: marks a joint line as a Personal charge of that Member. nil = none on create,
+//     unchanged on update; "" clears it. The line's recorder may set it while the line has none; changing or
+//     clearing an existing one is for a Household admin only (ErrForbidden otherwise). It is validated only
+//     when it changes, so a kept charge of a Member who left stays.
 //
 // Only the line's owner (its User, or the User of the personal Account it is on) may change Shared, the
 // Household or the Account (ErrForbidden for other Members).
@@ -58,7 +61,7 @@ type TransactionInput struct {
 	Description          string
 	HouseholdID          string
 	Shared               *bool
-	PersonalChargeUserID string
+	PersonalChargeUserID *string
 	CategoryID           string
 	Note                 string
 	Tags                 []string
@@ -192,13 +195,9 @@ func (s *Service) row(ctx context.Context, sc scope, in TransactionInput, before
 			owner = before.OwnerUserID
 		}
 	}
-	if in.PersonalChargeUserID != "" {
-		if acc.HouseholdID == "" {
-			return r, invalid("personalChargeUserId: only on a joint account")
-		}
-		if _, err := sc.l.Member(ctx, acc.HouseholdID, in.PersonalChargeUserID); err != nil {
-			return r, invalid("personalChargeUserId: not a member of the household")
-		}
+	charge, err := personalCharge(ctx, sc, in, before, acc)
+	if err != nil {
+		return r, err
 	}
 	if before != nil && (shared != (before.OwnerUserID == "") || household != before.HouseholdID || acc.ID != before.AccountID) {
 		owns, err := ownsLine(ctx, sc, *before)
@@ -220,7 +219,34 @@ func (s *Service) row(ctx context.Context, sc scope, in TransactionInput, before
 	}
 	return store.TransactionRow{AccountID: acc.ID, AmountMinor: in.Amount.Minor(), Currency: acc.Currency,
 		Date: string(in.Date), Description: in.Description, HouseholdID: household, OwnerUserID: owner,
-		ChargedUserID: in.PersonalChargeUserID, CategoryID: in.CategoryID, Note: in.Note, Tags: tags}, nil
+		ChargedUserID: charge, CategoryID: in.CategoryID, Note: in.Note, Tags: tags}, nil
+}
+
+// personalCharge is the line's Personal charge after in (see TransactionInput), checked only when it changes.
+func personalCharge(ctx context.Context, sc scope, in TransactionInput, before *store.TransactionRow, acc store.AccountRow) (string, error) {
+	prev := ""
+	if before != nil {
+		prev = before.ChargedUserID
+	}
+	if in.PersonalChargeUserID == nil || *in.PersonalChargeUserID == prev {
+		return prev, nil
+	}
+	charge := *in.PersonalChargeUserID
+	admin := acc.HouseholdID != "" && sc.roles[acc.HouseholdID] == RoleAdmin
+	switch {
+	case charge == "" && !admin:
+		return "", ErrForbidden
+	case charge == "":
+		return "", nil
+	case acc.HouseholdID == "":
+		return "", invalid("personalChargeUserId: only on a joint account")
+	case !admin && (prev != "" || before != nil && before.CreatedBy != sc.actor):
+		return "", ErrForbidden
+	}
+	if _, err := sc.l.Member(ctx, acc.HouseholdID, charge); err != nil {
+		return "", invalid("personalChargeUserId: not a member of the household")
+	}
+	return charge, nil
 }
 
 // Record records a Transaction on an Account actor can see. Its amount must be in the Account's currency

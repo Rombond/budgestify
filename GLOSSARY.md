@@ -14,6 +14,7 @@ Domain language for Budgestify. No implementation details here.
 | **Owner** | Who a line belongs to: one Member, or the Household ("Shared"). Never partial. | — |
 | **Shared** | Owned by the Household rather than a Member. | common |
 | **Split rule** | How a Shared expense is divided between Members: equal, income-proportional, fixed shares, exact amounts. One default per Household, overridable. | ratio |
+| **Category kind** | Whether a category holds spending (expense) or income. A subcategory has its parent's kind; income never counts as spending. | type |
 | **Personal charge** | A line on a joint Account marked as one Member's personal expense: they owe it back to the Shared side. | — |
 | **Shared expense** | A Transaction owned by the Household, split between Members by a Split rule. | — |
 | **Recurring charge** | A planned movement that repeats (rent, salary, subscription) with a real periodicity. Can be income. Amount fixed or estimated. | recurrence |

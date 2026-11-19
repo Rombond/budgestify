@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,6 +37,8 @@ var (
 	ErrConflict = errors.New("conflict")
 	// ErrCurrencyMismatch: an amount's currency differs from its Account's.
 	ErrCurrencyMismatch = errors.New("currency mismatch")
+	// ErrRateLimited: too many attempts recently (Household invitations).
+	ErrRateLimited = errors.New("rate limited")
 )
 
 func invalid(format string, a ...any) error {
@@ -60,8 +63,9 @@ type Options struct {
 
 // Service is the ledger.
 type Service struct {
-	st  *store.Store
-	now func() time.Time
+	st      *store.Store
+	now     func() time.Time
+	invites *window
 }
 
 // New is a ledger on st.
@@ -69,7 +73,7 @@ func New(st *store.Store, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Service{st: st, now: o.Now}
+	return &Service{st: st, now: o.Now, invites: newWindow(invitesPerWindow, invitesWindow)}
 }
 
 // newID is time-ordered (UUIDv7), so audit rows sort by creation.
@@ -188,4 +192,45 @@ func (sc scope) category(ctx context.Context, id string) (store.CategoryRow, err
 // filter is the list predicate: the actor's own lines and the Shared lines of their Households.
 func (sc scope) filter() store.TransactionFilter {
 	return store.TransactionFilter{OwnerUserID: sc.actor, SharedHouseholdIDs: sc.householdIDs()}
+}
+
+// window allows max events per key in a sliding window, in memory (a restart forgets everything).
+type window struct {
+	mu     sync.Mutex
+	max    int
+	period time.Duration
+	events map[string][]time.Time
+}
+
+func newWindow(max int, period time.Duration) *window {
+	return &window{max: max, period: period, events: map[string][]time.Time{}}
+}
+
+// reserve records an event for key at now unless key already has max events in the window. release takes the
+// event back (for an attempt that failed).
+func (w *window) reserve(key string, now time.Time) (release func(), ok bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	kept := w.events[key][:0]
+	for _, t := range w.events[key] {
+		if now.Sub(t) < w.period {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= w.max {
+		w.events[key] = kept
+		return nil, false
+	}
+	w.events[key] = append(kept, now)
+	return func() {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		ev := w.events[key]
+		for i := len(ev) - 1; i >= 0; i-- {
+			if ev[i].Equal(now) {
+				w.events[key] = append(ev[:i], ev[i+1:]...)
+				return
+			}
+		}
+	}, true
 }

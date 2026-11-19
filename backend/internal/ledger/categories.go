@@ -17,21 +17,36 @@ type Category struct {
 	ParentID    string // "" at the top level
 	SeedKey     string // stable key of a seeded default ("groceries"), "" for one a User made
 	Name        string
+	Kind        CategoryKind
 	Children    []Category // filled by Categories only
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
 
-// CategoryInput creates or updates a Category. HouseholdID ("" = personal) is only read on create.
+// CategoryKind says whether a Category holds spending or income. A subcategory always has its parent's kind.
+type CategoryKind string
+
+// Category kinds.
+const (
+	KindExpense CategoryKind = "expense"
+	KindIncome  CategoryKind = "income"
+)
+
+func (k CategoryKind) valid() bool { return k == KindExpense || k == KindIncome }
+
+// CategoryInput creates or updates a Category. HouseholdID ("" = personal) is only read on create. Kind ""
+// means expense on create and unchanged on update; under a parent it must be "" or the parent's kind (a
+// subcategory takes its parent's kind, and moving a Category gives its whole subtree the new parent's kind).
 type CategoryInput struct {
 	HouseholdID string
 	ParentID    string
 	Name        string
+	Kind        CategoryKind
 }
 
 func categoryOf(r store.CategoryRow) Category {
 	return Category{ID: r.ID, HouseholdID: r.HouseholdID, ParentID: r.ParentID, SeedKey: r.SeedKey, Name: r.Name,
-		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
+		Kind: CategoryKind(r.Kind), CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
 
 type seed struct {
@@ -80,17 +95,25 @@ func seedCategories(ctx context.Context, l store.Ledger, locale, householdID, ow
 			name = d.fr
 		}
 		ids[d.key] = newID()
+		kind := KindExpense
+		if d.key == "income" || d.parent == "income" {
+			kind = KindIncome
+		}
 		if err := l.InsertCategory(ctx, store.CategoryRow{ID: ids[d.key], HouseholdID: householdID,
-			OwnerUserID: ownerUserID, ParentID: ids[d.parent], SeedKey: d.key, Name: name, CreatedAt: now, UpdatedAt: now}); err != nil {
+			OwnerUserID: ownerUserID, ParentID: ids[d.parent], SeedKey: d.key, Name: name, Kind: string(kind),
+			CreatedAt: now, UpdatedAt: now}); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (in CategoryInput) validName() error {
+func (in CategoryInput) validate() error {
 	if n := utf8.RuneCountInString(strings.TrimSpace(in.Name)); n < 1 || n > 100 {
 		return invalid("name")
+	}
+	if in.Kind != "" && !in.Kind.valid() {
+		return invalid("kind")
 	}
 	return nil
 }
@@ -131,12 +154,15 @@ func (s *Service) Categories(ctx context.Context, actor, householdID string) ([]
 
 // CreateCategory adds a Category to a Household (any Member) or to actor's personal ones.
 func (s *Service) CreateCategory(ctx context.Context, actor string, in CategoryInput) (Category, error) {
-	if err := in.validName(); err != nil {
+	if err := in.validate(); err != nil {
 		return Category{}, err
 	}
 	now := s.now().Unix()
 	row := store.CategoryRow{ID: newID(), HouseholdID: in.HouseholdID, ParentID: in.ParentID,
-		Name: strings.TrimSpace(in.Name), CreatedAt: now, UpdatedAt: now}
+		Name: strings.TrimSpace(in.Name), Kind: string(KindExpense), CreatedAt: now, UpdatedAt: now}
+	if in.Kind != "" {
+		row.Kind = string(in.Kind)
+	}
 	if in.HouseholdID == "" {
 		row.OwnerUserID = actor
 	}
@@ -146,7 +172,7 @@ func (s *Service) CreateCategory(ctx context.Context, actor string, in CategoryI
 				return err
 			}
 		}
-		if err := checkParent(ctx, sc, row); err != nil {
+		if err := checkParent(ctx, sc, &row, in.Kind); err != nil {
 			return err
 		}
 		return sc.l.InsertCategory(ctx, row)
@@ -155,8 +181,19 @@ func (s *Service) CreateCategory(ctx context.Context, actor string, in CategoryI
 }
 
 // checkParent: a parent the actor cannot see is ErrNotFound; one of another Household (or personal set) is
-// ErrInvalid; c itself or one of its descendants is ErrConflict.
-func checkParent(ctx context.Context, sc scope, c store.CategoryRow) error {
+// ErrInvalid; c itself or one of its descendants is ErrConflict. Under a parent, c takes the parent's kind
+// (a different asked kind is ErrInvalid).
+func checkParent(ctx context.Context, sc scope, c *store.CategoryRow, asked CategoryKind) error {
+	if c.ParentID != "" {
+		p, err := sc.category(ctx, c.ParentID)
+		if err != nil {
+			return err
+		}
+		if asked != "" && string(asked) != p.Kind {
+			return invalid("kind: a subcategory has its parent's kind")
+		}
+		c.Kind = p.Kind
+	}
 	for id := c.ParentID; id != ""; {
 		p, err := sc.category(ctx, id)
 		if err != nil {
@@ -176,7 +213,7 @@ func checkParent(ctx context.Context, sc scope, c store.CategoryRow) error {
 // UpdateCategory renames a Category or moves it under another parent ("" = top level). A move under itself or
 // one of its descendants is ErrConflict.
 func (s *Service) UpdateCategory(ctx context.Context, actor, id string, in CategoryInput) (Category, error) {
-	if err := in.validName(); err != nil {
+	if err := in.validate(); err != nil {
 		return Category{}, err
 	}
 	var row store.CategoryRow
@@ -186,16 +223,48 @@ func (s *Service) UpdateCategory(ctx context.Context, actor, id string, in Categ
 			return err
 		}
 		row.Name, row.ParentID, row.UpdatedAt = strings.TrimSpace(in.Name), in.ParentID, s.now().Unix()
-		if err := checkParent(ctx, sc, row); err != nil {
+		if in.Kind != "" {
+			row.Kind = string(in.Kind)
+		}
+		if err := checkParent(ctx, sc, &row, in.Kind); err != nil {
 			return err
 		}
-		return notFound(sc.l.UpdateCategory(ctx, row))
+		if err := notFound(sc.l.UpdateCategory(ctx, row)); err != nil {
+			return err
+		}
+		return setSubtreeKind(ctx, sc, row)
 	})
 	return categoryOf(row), err
 }
 
-// DeleteCategory deletes a Category with no subcategory (ErrConflict otherwise). Its Transactions become
-// uncategorised, each with an updated stamp and an audit row by the actor.
+// setSubtreeKind gives every descendant of c the kind of c.
+func setSubtreeKind(ctx context.Context, sc scope, c store.CategoryRow) error {
+	all, err := sc.l.Categories(ctx, c.HouseholdID, c.OwnerUserID)
+	if err != nil {
+		return err
+	}
+	children := map[string][]store.CategoryRow{}
+	for _, r := range all {
+		children[r.ParentID] = append(children[r.ParentID], r)
+	}
+	queue := children[c.ID]
+	for len(queue) > 0 {
+		r := queue[0]
+		queue = append(queue[1:], children[r.ID]...)
+		if r.Kind == c.Kind {
+			continue
+		}
+		r.Kind = c.Kind
+		if err := sc.l.UpdateCategory(ctx, r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DeleteCategory deletes a Category with no subcategory (ErrConflict otherwise). Its non-deleted Transactions
+// become uncategorised, each with an updated stamp and an audit row by the actor; soft-deleted lines are
+// skipped (their category is cleared by the database, their History keeps the category they had).
 func (s *Service) DeleteCategory(ctx context.Context, actor, id string) error {
 	return s.write(ctx, actor, func(sc scope) error {
 		if _, err := sc.category(ctx, id); err != nil {

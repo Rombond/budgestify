@@ -20,6 +20,9 @@ each keeps private finances.
 - Transactions:
   - Every line on a joint Account is Shared and visible to every Member. It may be marked as a **Personal
     charge** of one Member (they owe it back to the Shared side; settlement comes with Member balances, M4).
+    The line's recorder may set it while the line has none; changing or clearing an existing one needs the
+    Household admin role (403 otherwise). Omitted on update keeps it, `""` clears it, and it is validated only when it changes, so a
+    charge of a Member who has since left stays.
   - On a personal Account a line is the User's own (private, even inside a Household) or Shared with a
     Household they belong to (visible to its Members). Lines outside any Household are private.
   - Any Member may edit a Shared line; only its owner (the User of the line, or of the personal Account it is
@@ -27,7 +30,16 @@ each keeps private finances.
   - A Member who leaves loses every line of the Household; the Shared lines they recorded on their personal
     Account stay with the Household.
 - Members join with consent: a Household admin invites by login (the answer never says whether the login
-  exists), the invitee accepts or declines from their own list. Server registration invitations are a separate
+  exists), the invitee accepts or declines from their own list. An invitation is live while pending, younger
+  than 14 days and its inviter is still a Household admin (re-checked at accept); only live ones are listed,
+  accepted, declined or revoked (404 otherwise). Admins list and revoke their Household's live invitations.
+  Inviting always answers 202 and runs the same lookups whatever the login, and stores a row with the typed
+  login whether or not it exists, so the admins' list is no login oracle. A row for an unknown login, or for a
+  User who already declined this Household twice, has no invitee and can never be accepted. A login that is
+  already a Member stores nothing (admins see Members anyway). Each admin has 20 invitations per sliding hour
+  (429 `rate_limited`, in memory, unknown logins counted; a failed attempt gives its slot back). Demoting or
+  removing an admin revokes their pending invitations in the same transaction, so re-promoting them never
+  revives one. Server registration invitations are a separate
   thing; a shareable Household link is left for later.
 - A Transaction is non-zero and in its Account's currency; archived Accounts take no new line. A Transfer is two
   legs sharing `transfer_id`, each in its Account's currency; between currencies the exact rate is required, the
@@ -37,8 +49,15 @@ each keeps private finances.
   versioned JSON snapshots (`"v": 1`, not the Go structs). Transaction history shows each snapshot only to an
   actor who would see a line with that owner and Household today, so a line moved between Households never
   leaks one Household's version to the other. Accounts have their own history route.
-- Spending nets lines per category (refunds lower their category; a category with a positive net counts zero)
-  and excludes Transfers.
+- Categories have a kind, expense or income; a subcategory always has its parent's kind (moving a category
+  gives its subtree the new parent's kind, and so does changing a top-level category's kind). The seeded
+  top-level Income category and its subtree are income (migration 004 back-fills that subtree recursively).
+- Spending excludes income categories (outflows included), nets lines per expense category (refunds lower their
+  category, floored at zero), counts uncategorised outflows gross (an uncategorised inflow may be income) and
+  excludes Transfers.
+- Deleting a category uncategorises its non-deleted lines, each with an audit row. Soft-deleted lines are
+  skipped: the database clears their category (`ON DELETE SET NULL`) without an audit row, and their History
+  keeps the category they had when deleted.
 - Default categories are seeded in a new Household, and in the transaction that creates a User (personal),
   named in the creator's locale with a stable `key`.
 

@@ -347,12 +347,32 @@ paths:
   /households/{householdId}/invitations:
     parameters:
       - $ref: '#/components/parameters/HouseholdId'
+    get:
+      operationId: listHouseholdInvitations
+      summary: The Household's live invitations (Household admins)
+      description: Live means pending, not expired, and its inviter still a Household admin.
+      tags: [ledger]
+      responses:
+        '200':
+          description: Live invitations, oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SentHouseholdInvitation'
+        default:
+          $ref: '#/components/responses/Error'
     post:
       operationId: inviteMember
       summary: Invite a User by login to join the Household (Household admins)
       description: |
-        Always 202 with no body, whether the login exists, is already a Member or already invited, so nothing
-        about Users leaks. The invitee joins only by accepting (/me/household-invitations).
+        Always 202 with no body, whether the login exists, is already a Member, already invited or has declined
+        this Household's invitations twice, so nothing about Users leaks: the admins' list shows the typed login
+        in every case (but a Member), and only an existing User who has not declined twice can accept it. An invitation
+        expires after 14 days, and is void once its inviter is no longer a Household admin. Each admin may
+        invite 20 times per hour, unknown logins included: past that, 429 `rate_limited`. The invitee joins
+        only by accepting (/me/household-invitations).
       tags: [ledger]
       requestBody:
         required: true
@@ -363,6 +383,19 @@ paths:
       responses:
         '202':
           description: Invitation sent if the login can be invited.
+        default:
+          $ref: '#/components/responses/Error'
+  /households/{householdId}/invitations/{invitationId}:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+      - $ref: '#/components/parameters/HouseholdInvitationId'
+    delete:
+      operationId: revokeHouseholdInvitation
+      summary: Revoke a live invitation of the Household (Household admins; 404 if it is not live)
+      tags: [ledger]
+      responses:
+        '204':
+          description: Revoked.
         default:
           $ref: '#/components/responses/Error'
   /households/{householdId}/members/{userId}:
@@ -407,7 +440,7 @@ paths:
   /me/household-invitations:
     get:
       operationId: listMyHouseholdInvitations
-      summary: The current User's pending Household invitations
+      summary: The current User's live Household invitations (pending, not expired, inviter still an admin)
       tags: [ledger]
       responses:
         '200':
@@ -425,7 +458,7 @@ paths:
       - $ref: '#/components/parameters/HouseholdInvitationId'
     post:
       operationId: acceptHouseholdInvitation
-      summary: Join the Household of a pending invitation addressed to the current User (404 otherwise)
+      summary: Join the Household of a live invitation addressed to the current User (404 otherwise)
       tags: [ledger]
       responses:
         '200':
@@ -441,7 +474,7 @@ paths:
       - $ref: '#/components/parameters/HouseholdInvitationId'
     post:
       operationId: declineHouseholdInvitation
-      summary: Decline a pending invitation addressed to the current User (404 otherwise)
+      summary: Decline a live invitation addressed to the current User (404 otherwise)
       tags: [ledger]
       responses:
         '204':
@@ -1066,7 +1099,7 @@ components:
     HouseholdInvitation:
       type: object
       additionalProperties: false
-      required: [id, householdId, householdName, invitedByName, role, createdAt]
+      required: [id, householdId, householdName, invitedByName, role, createdAt, expiresAt]
       properties:
         id:
           type: string
@@ -1076,10 +1109,34 @@ components:
           type: string
         invitedByName:
           type: string
-          description: Display name of the inviting admin ("" once that User is gone).
+          description: Display name of the inviting admin.
         role:
           $ref: '#/components/schemas/Role'
         createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+    SentHouseholdInvitation:
+      type: object
+      additionalProperties: false
+      required: [id, inviteeLogin, invitedByName, role, createdAt, expiresAt]
+      description: |
+        A live invitation as the Household's admins see it: the login as typed, whether or not it exists.
+      properties:
+        id:
+          type: string
+        inviteeLogin:
+          type: string
+        invitedByName:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
           type: string
           format: date-time
     MemberRoleRequest:
@@ -1158,7 +1215,7 @@ components:
     Category:
       type: object
       additionalProperties: false
-      required: [id, name, children]
+      required: [id, name, kind, children]
       properties:
         id:
           type: string
@@ -1173,10 +1230,18 @@ components:
           description: Stable key of a seeded default category (clients may translate it); absent for one a User made.
         name:
           type: string
+        kind:
+          $ref: '#/components/schemas/CategoryKind'
         children:
           type: array
           items:
             $ref: '#/components/schemas/Category'
+    CategoryKind:
+      type: string
+      enum: [expense, income]
+      description: |
+        Income categories never count as spending. A subcategory always has its parent's kind; moving a
+        category gives its whole subtree the new parent's kind.
     CategoryInput:
       type: object
       additionalProperties: false
@@ -1194,6 +1259,11 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+        kind:
+          $ref: '#/components/schemas/CategoryKind'
+          description: |
+            Omitted is expense on create and keeps the current kind on update. Under a parent it must be the
+            parent's kind (400 otherwise).
     Transaction:
       type: object
       additionalProperties: false
@@ -1269,7 +1339,10 @@ components:
         personalChargeUserId:
           type: string
           maxLength: 191
-          description: Joint Accounts only; a Member of the Household.
+          description: |
+            Joint Accounts only; a Member of the Household. Omitted is none on create and keeps the current value
+            on update; "" clears it. Setting it is for the line's recorder or a Household admin, clearing it for a
+            Household admin only (403 otherwise). It is validated only when it changes.
         categoryId:
           type: string
           maxLength: 191

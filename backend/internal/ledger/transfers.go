@@ -100,9 +100,10 @@ func (s *Service) Transfer(ctx context.Context, actor string, in TransferInput) 
 }
 
 // Spending is what was spent per currency (positive minor units) in the Transactions actor can see that match
-// f (Cursor and Limit ignored), read in one query. Lines are netted per category, so a refund lowers its
-// category's spending; a category whose net is positive (income) counts zero. Uncategorised lines form one
-// category. Transfer legs are excluded: a Transfer is neither income nor spending.
+// f (Cursor and Limit ignored). Lines in income categories are excluded, outflows included. Lines in expense
+// categories are netted per category, so a refund lowers its category's spending, floored at zero.
+// Uncategorised outflows count gross (an uncategorised inflow may be income, so it nets nothing). Transfer
+// legs are excluded: a Transfer is neither income nor spending.
 func (s *Service) Spending(ctx context.Context, actor string, f Filter) (map[string]money.Amount, error) {
 	out := map[string]money.Amount{}
 	err := s.read(ctx, actor, func(sc scope) error {
@@ -110,14 +111,15 @@ func (s *Service) Spending(ctx context.Context, actor string, f Filter) (map[str
 		if err != nil {
 			return err
 		}
-		rows, err := sc.l.Transactions(ctx, q)
+		rows, err := sc.l.SpendingRows(ctx, q)
 		if err != nil {
 			return err
 		}
 		type key struct{ category, currency string }
 		net := map[key]money.Amount{}
 		for _, r := range rows {
-			if r.TransferID != "" {
+			switch {
+			case r.TransferID != "", r.CategoryKind == string(KindIncome), r.CategoryID == "" && r.AmountMinor > 0:
 				continue
 			}
 			k := key{r.CategoryID, r.Currency}

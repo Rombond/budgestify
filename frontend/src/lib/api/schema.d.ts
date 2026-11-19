@@ -286,15 +286,43 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The Household's live invitations (Household admins)
+         * @description Live means pending, not expired, and its inviter still a Household admin.
+         */
+        get: operations["listHouseholdInvitations"];
         put?: never;
         /**
          * Invite a User by login to join the Household (Household admins)
-         * @description Always 202 with no body, whether the login exists, is already a Member or already invited, so nothing
-         *     about Users leaks. The invitee joins only by accepting (/me/household-invitations).
+         * @description Always 202 with no body, whether the login exists, is already a Member, already invited or has declined
+         *     this Household's invitations twice, so nothing about Users leaks: the admins' list shows the typed login
+         *     in every case (but a Member), and only an existing User who has not declined twice can accept it. An invitation
+         *     expires after 14 days, and is void once its inviter is no longer a Household admin. Each admin may
+         *     invite 20 times per hour, unknown logins included: past that, 429 `rate_limited`. The invitee joins
+         *     only by accepting (/me/household-invitations).
          */
         post: operations["inviteMember"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+                invitationId: components["parameters"]["HouseholdInvitationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a live invitation of the Household (Household admins; 404 if it is not live) */
+        delete: operations["revokeHouseholdInvitation"];
         options?: never;
         head?: never;
         patch?: never;
@@ -334,7 +362,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The current User's pending Household invitations */
+        /** The current User's live Household invitations (pending, not expired, inviter still an admin) */
         get: operations["listMyHouseholdInvitations"];
         put?: never;
         post?: never;
@@ -355,7 +383,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Join the Household of a pending invitation addressed to the current User (404 otherwise) */
+        /** Join the Household of a live invitation addressed to the current User (404 otherwise) */
         post: operations["acceptHouseholdInvitation"];
         delete?: never;
         options?: never;
@@ -374,7 +402,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Decline a pending invitation addressed to the current User (404 otherwise) */
+        /** Decline a live invitation addressed to the current User (404 otherwise) */
         post: operations["declineHouseholdInvitation"];
         delete?: never;
         options?: never;
@@ -707,11 +735,24 @@ export interface components {
             id: string;
             householdId: string;
             householdName: string;
-            /** @description Display name of the inviting admin ("" once that User is gone). */
+            /** @description Display name of the inviting admin. */
             invitedByName: string;
             role: components["schemas"]["Role"];
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        /** @description A live invitation as the Household's admins see it: the login as typed, whether or not it exists. */
+        SentHouseholdInvitation: {
+            id: string;
+            inviteeLogin: string;
+            invitedByName: string;
+            role: components["schemas"]["Role"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
         MemberRoleRequest: {
             role: components["schemas"]["Role"];
@@ -761,14 +802,26 @@ export interface components {
             /** @description Stable key of a seeded default category (clients may translate it); absent for one a User made. */
             key?: string;
             name: string;
+            kind: components["schemas"]["CategoryKind"];
             children: components["schemas"]["Category"][];
         };
+        /**
+         * @description Income categories never count as spending. A subcategory always has its parent's kind; moving a
+         *     category gives its whole subtree the new parent's kind.
+         * @enum {string}
+         */
+        CategoryKind: "expense" | "income";
         CategoryInput: {
             /** @description Omit for a personal category; read only on create. */
             householdId?: string;
             /** @description Omit for the top level. */
             parentId?: string;
             name: string;
+            /**
+             * @description Omitted is expense on create and keeps the current kind on update. Under a parent it must be the
+             *     parent's kind (400 otherwise).
+             */
+            kind?: components["schemas"]["CategoryKind"];
         };
         Transaction: {
             id: string;
@@ -810,7 +863,11 @@ export interface components {
              *     Always true on a joint Account (false is 400).
              */
             shared?: boolean;
-            /** @description Joint Accounts only; a Member of the Household. */
+            /**
+             * @description Joint Accounts only; a Member of the Household. Omitted is none on create and keeps the current value
+             *     on update; "" clears it. Setting it is for the line's recorder or a Household admin, clearing it for a
+             *     Household admin only (403 otherwise). It is validated only when it changes.
+             */
             personalChargeUserId?: string;
             categoryId?: string;
             note?: string;
@@ -1261,6 +1318,29 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listHouseholdInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live invitations, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentHouseholdInvitation"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     inviteMember: {
         parameters: {
             query?: never;
@@ -1278,6 +1358,28 @@ export interface operations {
         responses: {
             /** @description Invitation sent if the login can be invited. */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    revokeHouseholdInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+                invitationId: components["parameters"]["HouseholdInvitationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

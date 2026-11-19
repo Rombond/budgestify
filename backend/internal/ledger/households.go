@@ -48,14 +48,16 @@ type Member struct {
 	JoinedAt    time.Time
 }
 
-// HouseholdInvitation is a pending offer to join a Household, as its invitee sees it.
+// HouseholdInvitation is a live offer to join a Household (pending, unexpired, its inviter still an admin).
 type HouseholdInvitation struct {
 	ID            string
 	HouseholdID   string
 	HouseholdName string
 	InvitedByName string
+	InviteeLogin  string // as the admin typed it, for the Household's admins
 	Role          Role
 	CreatedAt     time.Time
+	ExpiresAt     time.Time
 }
 
 func householdOf(r store.HouseholdRow) Household {
@@ -163,60 +165,132 @@ func (s *Service) Members(ctx context.Context, actor, householdID string) ([]Mem
 	return out, err
 }
 
+// Household invitation limits.
+const (
+	invitationTTL = 14 * 24 * time.Hour
+	// invitesPerWindow invitations per admin per invitesWindow, whatever the login (unknown ones included).
+	invitesPerWindow = 20
+	invitesWindow    = time.Hour
+	// maxDeclines: once a User declined this many invitations of a Household, its admins can no longer reach
+	// them (the answer stays the same).
+	maxDeclines = 2
+)
+
 // InviteMember invites the User with this login (case ignored) to a Household (Household admins). The answer
-// is the same whether the login exists, is already a Member or already invited: nothing about Users leaks.
-// The User joins only by accepting.
+// is the same whether the login exists, is already invited or declined too often, and so is the admins' list:
+// a row with the typed login is stored in every case, but only a known User who has not declined this
+// Household maxDeclines times can accept it. A login that is already a Member stores nothing (admins see the
+// Members anyway). An admin may invite invitesPerWindow times per hour (ErrRateLimited); a failed attempt gives
+// its slot back. The invitation expires after 14 days; the User joins only by accepting.
 func (s *Service) InviteMember(ctx context.Context, actor, householdID, login string, role Role) error {
 	if !role.valid() {
 		return invalid("role")
 	}
-	return s.write(ctx, actor, func(sc scope) error {
+	var release func()
+	err := s.write(ctx, actor, func(sc scope) error {
 		if err := sc.admin(householdID); err != nil {
 			return err
 		}
-		uid, err := sc.l.UserIDByLogin(ctx, login)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil
-		} else if err != nil {
-			return err
+		now := s.now()
+		var ok bool
+		if release, ok = s.invites.reserve(actor, now); !ok {
+			return ErrRateLimited
 		}
-		if _, err := sc.l.Member(ctx, householdID, uid); err == nil {
-			return nil
-		} else if !errors.Is(err, store.ErrNotFound) {
-			return err
-		}
-		pending, err := sc.l.HouseholdInvitations(ctx, uid, "", "pending")
+		live, err := sc.l.LiveInvitationsOfLogin(ctx, householdID, login, now.Unix())
 		if err != nil {
 			return err
 		}
-		for _, p := range pending {
-			if p.HouseholdID == householdID {
-				return nil
-			}
+		uid, err := sc.l.UserIDByLogin(ctx, login)
+		known := err == nil
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
 		}
-		return sc.l.InsertHouseholdInvitation(ctx, store.HouseholdInvitationRow{ID: newID(), HouseholdID: householdID,
-			InviteeUserID: uid, Role: string(role), InvitedBy: actor, Status: "pending", CreatedAt: s.now().Unix()})
+		_, err = sc.l.Member(ctx, householdID, uid)
+		member := known && err == nil
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		declined, err := sc.l.DeclinedHouseholdInvitations(ctx, householdID, uid)
+		if err != nil {
+			return err
+		}
+		if member || len(live) > 0 {
+			return nil
+		}
+		row := store.HouseholdInvitationRow{ID: newID(), HouseholdID: householdID, InviteeLogin: login,
+			Role: string(role), InvitedBy: actor, Status: "pending", CreatedAt: now.Unix(),
+			ExpiresAt: now.Add(invitationTTL).Unix()}
+		if known && declined < maxDeclines {
+			row.InviteeUserID = uid
+		}
+		return sc.l.InsertHouseholdInvitation(ctx, row)
 	})
+	if err != nil && release != nil {
+		release()
+	}
+	return err
 }
 
-// HouseholdInvitations lists actor's pending Household invitations, oldest first.
+func invitationOf(r store.HouseholdInvitationRow) HouseholdInvitation {
+	return HouseholdInvitation{ID: r.ID, HouseholdID: r.HouseholdID, HouseholdName: r.HouseholdName,
+		InvitedByName: r.InviterName, InviteeLogin: r.InviteeLogin, Role: Role(r.Role),
+		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), ExpiresAt: time.Unix(r.ExpiresAt, 0).UTC()}
+}
+
+// HouseholdInvitations lists actor's live Household invitations (pending, unexpired, inviter still an admin),
+// oldest first.
 func (s *Service) HouseholdInvitations(ctx context.Context, actor string) ([]HouseholdInvitation, error) {
-	rows, err := s.st.LedgerRead().HouseholdInvitations(ctx, actor, "", "pending")
+	rows, err := s.st.LedgerRead().LiveInvitationsOfUser(ctx, actor, s.now().Unix())
 	out := make([]HouseholdInvitation, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, HouseholdInvitation{ID: r.ID, HouseholdID: r.HouseholdID, HouseholdName: r.HouseholdName,
-			InvitedByName: r.InviterName, Role: Role(r.Role), CreatedAt: time.Unix(r.CreatedAt, 0).UTC()})
+		out = append(out, invitationOf(r))
 	}
 	return out, err
 }
 
-// pendingFor reads a pending invitation addressed to actor (ErrNotFound otherwise).
-func pendingFor(ctx context.Context, sc scope, id string) (store.HouseholdInvitationRow, error) {
-	inv, err := sc.l.HouseholdInvitation(ctx, id)
+// SentInvitations lists a Household's live invitations, oldest first (Household admins).
+func (s *Service) SentInvitations(ctx context.Context, actor, householdID string) ([]HouseholdInvitation, error) {
+	out := []HouseholdInvitation{}
+	err := s.read(ctx, actor, func(sc scope) error {
+		if err := sc.admin(householdID); err != nil {
+			return err
+		}
+		rows, err := sc.l.LiveInvitationsOfHousehold(ctx, householdID, s.now().Unix())
+		for _, r := range rows {
+			out = append(out, invitationOf(r))
+		}
+		return err
+	})
+	return out, err
+}
+
+// RevokeHouseholdInvitation withdraws a live invitation of a Household (Household admins). An invitation of
+// another Household, or no longer live, is ErrNotFound.
+func (s *Service) RevokeHouseholdInvitation(ctx context.Context, actor, householdID, id string) error {
+	return s.write(ctx, actor, func(sc scope) error {
+		if err := sc.admin(householdID); err != nil {
+			return err
+		}
+		now := s.now().Unix()
+		inv, err := sc.l.LiveHouseholdInvitation(ctx, id, now)
+		if err != nil {
+			return notFound(err)
+		}
+		if inv.HouseholdID != householdID {
+			return ErrNotFound
+		}
+		return sc.l.RespondHouseholdInvitation(ctx, id, "revoked", now)
+	})
+}
+
+// liveFor reads a live invitation addressed to actor (ErrNotFound otherwise): pending, unexpired, and its
+// inviter is still an admin of the Household.
+func (s *Service) liveFor(ctx context.Context, sc scope, id string) (store.HouseholdInvitationRow, error) {
+	inv, err := sc.l.LiveHouseholdInvitation(ctx, id, s.now().Unix())
 	if err != nil {
 		return inv, notFound(err)
 	}
-	if inv.InviteeUserID != sc.actor || inv.Status != "pending" {
+	if inv.InviteeUserID != sc.actor {
 		return inv, ErrNotFound
 	}
 	return inv, nil
@@ -226,7 +300,7 @@ func pendingFor(ctx context.Context, sc scope, id string) (store.HouseholdInvita
 func (s *Service) AcceptHouseholdInvitation(ctx context.Context, actor, id string) (Household, error) {
 	var h store.HouseholdRow
 	err := s.write(ctx, actor, func(sc scope) error {
-		inv, err := pendingFor(ctx, sc, id)
+		inv, err := s.liveFor(ctx, sc, id)
 		if err != nil {
 			return err
 		}
@@ -248,7 +322,7 @@ func (s *Service) AcceptHouseholdInvitation(ctx context.Context, actor, id strin
 // DeclineHouseholdInvitation refuses an invitation.
 func (s *Service) DeclineHouseholdInvitation(ctx context.Context, actor, id string) error {
 	return s.write(ctx, actor, func(sc scope) error {
-		if _, err := pendingFor(ctx, sc, id); err != nil {
+		if _, err := s.liveFor(ctx, sc, id); err != nil {
 			return err
 		}
 		return sc.l.RespondHouseholdInvitation(ctx, id, "declined", s.now().Unix())
@@ -270,6 +344,11 @@ func (s *Service) SetMemberRole(ctx context.Context, actor, householdID, userID 
 		}
 		if err := sc.l.UpdateMemberRole(ctx, householdID, userID, string(role)); err != nil {
 			return notFound(err)
+		}
+		if role != RoleAdmin { // a demoted admin's invitations die with the role, for good
+			if err := sc.l.RevokeInvitationsBy(ctx, householdID, userID, s.now().Unix()); err != nil {
+				return err
+			}
 		}
 		var err error
 		m, err = sc.l.Member(ctx, householdID, userID)
@@ -293,7 +372,10 @@ func (s *Service) RemoveMember(ctx context.Context, actor, householdID, userID s
 		if err := keepsAnAdmin(ctx, sc.l, householdID, userID, ""); err != nil {
 			return err
 		}
-		return notFound(sc.l.DeleteMember(ctx, householdID, userID))
+		if err := notFound(sc.l.DeleteMember(ctx, householdID, userID)); err != nil {
+			return err
+		}
+		return sc.l.RevokeInvitationsBy(ctx, householdID, userID, s.now().Unix())
 	})
 }
 

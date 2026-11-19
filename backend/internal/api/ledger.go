@@ -30,6 +30,8 @@ func ledgerError(err error) (int, Error, error) {
 		return http.StatusBadRequest, Error{Code: "bad_request", Message: err.Error()}, nil
 	case errors.Is(err, ledger.ErrConflict):
 		return http.StatusConflict, Error{Code: "conflict", Message: err.Error()}, nil
+	case errors.Is(err, ledger.ErrRateLimited):
+		return http.StatusTooManyRequests, Error{Code: "rate_limited", Message: "too many invitations, try again later"}, nil
 	}
 	return 0, Error{}, err
 }
@@ -80,11 +82,19 @@ func accountInput(b *AccountInput) ledger.AccountInput {
 
 func categoryJSON(c ledger.Category) Category {
 	out := Category{Id: c.ID, HouseholdId: ptr(c.HouseholdID), ParentId: ptr(c.ParentID), Key: ptr(c.SeedKey),
-		Name: c.Name, Children: make([]Category, 0, len(c.Children))}
+		Name: c.Name, Kind: CategoryKind(c.Kind), Children: make([]Category, 0, len(c.Children))}
 	for _, k := range c.Children {
 		out.Children = append(out.Children, categoryJSON(k))
 	}
 	return out
+}
+
+func categoryInput(b *CategoryInput) ledger.CategoryInput {
+	in := ledger.CategoryInput{HouseholdID: str(b.HouseholdId), ParentID: str(b.ParentId), Name: b.Name}
+	if b.Kind != nil {
+		in.Kind = ledger.CategoryKind(*b.Kind)
+	}
+	return in
 }
 
 func transactionJSON(t ledger.Transaction) Transaction {
@@ -97,7 +107,7 @@ func transactionJSON(t ledger.Transaction) Transaction {
 func transactionInput(b *TransactionInput) ledger.TransactionInput {
 	in := ledger.TransactionInput{AccountID: b.AccountId, Amount: b.Amount, Date: ledger.Date(b.Date),
 		Description: str(b.Description), HouseholdID: str(b.HouseholdId), Shared: b.Shared,
-		PersonalChargeUserID: str(b.PersonalChargeUserId),
+		PersonalChargeUserID: b.PersonalChargeUserId,
 		CategoryID:           str(b.CategoryId), Note: str(b.Note)}
 	if b.Tags != nil {
 		in.Tags = *b.Tags
@@ -179,6 +189,30 @@ func (s Server) InviteMember(ctx context.Context, req InviteMemberRequestObject)
 	return InviteMember202Response{}, nil
 }
 
+// ListHouseholdInvitations lists a Household's live invitations (admins).
+func (s Server) ListHouseholdInvitations(ctx context.Context, req ListHouseholdInvitationsRequestObject) (ListHouseholdInvitationsResponseObject, error) {
+	invs, err := s.ledger.SentInvitations(ctx, actor(ctx), req.HouseholdId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListHouseholdInvitationsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := ListHouseholdInvitations200JSONResponse{}
+	for _, i := range invs {
+		out = append(out, SentHouseholdInvitation{Id: i.ID, InviteeLogin: i.InviteeLogin,
+			InvitedByName: i.InvitedByName, Role: Role(i.Role), CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt})
+	}
+	return out, nil
+}
+
+// RevokeHouseholdInvitation withdraws a live invitation (admins).
+func (s Server) RevokeHouseholdInvitation(ctx context.Context, req RevokeHouseholdInvitationRequestObject) (RevokeHouseholdInvitationResponseObject, error) {
+	if err := s.ledger.RevokeHouseholdInvitation(ctx, actor(ctx), req.HouseholdId, req.InvitationId); err != nil {
+		code, body, err := ledgerError(err)
+		return RevokeHouseholdInvitationdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return RevokeHouseholdInvitation204Response{}, nil
+}
+
 // ListMyHouseholdInvitations lists the current User's pending Household invitations.
 func (s Server) ListMyHouseholdInvitations(ctx context.Context, _ ListMyHouseholdInvitationsRequestObject) (ListMyHouseholdInvitationsResponseObject, error) {
 	invs, err := s.ledger.HouseholdInvitations(ctx, actor(ctx))
@@ -189,7 +223,7 @@ func (s Server) ListMyHouseholdInvitations(ctx context.Context, _ ListMyHousehol
 	out := ListMyHouseholdInvitations200JSONResponse{}
 	for _, i := range invs {
 		out = append(out, HouseholdInvitation{Id: i.ID, HouseholdId: i.HouseholdID, HouseholdName: i.HouseholdName,
-			InvitedByName: i.InvitedByName, Role: Role(i.Role), CreatedAt: i.CreatedAt})
+			InvitedByName: i.InvitedByName, Role: Role(i.Role), CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt})
 	}
 	return out, nil
 }
@@ -305,8 +339,7 @@ func (s Server) ListCategories(ctx context.Context, req ListCategoriesRequestObj
 
 // CreateCategory adds a category.
 func (s Server) CreateCategory(ctx context.Context, req CreateCategoryRequestObject) (CreateCategoryResponseObject, error) {
-	c, err := s.ledger.CreateCategory(ctx, actor(ctx), ledger.CategoryInput{HouseholdID: str(req.Body.HouseholdId),
-		ParentID: str(req.Body.ParentId), Name: req.Body.Name})
+	c, err := s.ledger.CreateCategory(ctx, actor(ctx), categoryInput(req.Body))
 	if err != nil {
 		code, body, err := ledgerError(err)
 		return CreateCategorydefaultJSONResponse{StatusCode: code, Body: body}, err
@@ -316,7 +349,7 @@ func (s Server) CreateCategory(ctx context.Context, req CreateCategoryRequestObj
 
 // UpdateCategory renames or moves a category.
 func (s Server) UpdateCategory(ctx context.Context, req UpdateCategoryRequestObject) (UpdateCategoryResponseObject, error) {
-	c, err := s.ledger.UpdateCategory(ctx, actor(ctx), req.CategoryId, ledger.CategoryInput{ParentID: str(req.Body.ParentId), Name: req.Body.Name})
+	c, err := s.ledger.UpdateCategory(ctx, actor(ctx), req.CategoryId, categoryInput(req.Body))
 	if err != nil {
 		code, body, err := ledgerError(err)
 		return UpdateCategorydefaultJSONResponse{StatusCode: code, Body: body}, err

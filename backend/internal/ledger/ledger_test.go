@@ -592,14 +592,14 @@ func TestAJointLineCanBeAPersonalChargeOfAMember(t *testing.T) {
 	h := f.household()
 	joint := f.account("ann", h.ID, "Joint", "EUR")
 	mine := f.account("ann", "", "Ann checking", "EUR")
-	tx := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -1500), Date: "2026-11-01", Description: "bob's shoes", PersonalChargeUserID: "bob"})
+	tx := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -1500), Date: "2026-11-01", Description: "bob's shoes", PersonalChargeUserID: ptrTo("bob")})
 	if got := must[ledger.Transaction](t)(f.l.Transaction(ctx, "bob", tx.ID)); got.PersonalChargeUserID != "bob" || got.OwnerUserID != "" {
 		t.Errorf("charge %q owner %q", got.PersonalChargeUserID, got.OwnerUserID)
 	}
-	if _, err := f.l.Record(ctx, "ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -1), Date: "2026-11-01", PersonalChargeUserID: "cid"}); !errors.Is(err, ledger.ErrInvalid) {
+	if _, err := f.l.Record(ctx, "ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -1), Date: "2026-11-01", PersonalChargeUserID: ptrTo("cid")}); !errors.Is(err, ledger.ErrInvalid) {
 		t.Errorf("charge to a non-member: %v, want ErrInvalid", err)
 	}
-	if _, err := f.l.Record(ctx, "ann", ledger.TransactionInput{AccountID: mine.ID, Amount: eur(t, -1), Date: "2026-11-01", HouseholdID: h.ID, PersonalChargeUserID: "bob"}); !errors.Is(err, ledger.ErrInvalid) {
+	if _, err := f.l.Record(ctx, "ann", ledger.TransactionInput{AccountID: mine.ID, Amount: eur(t, -1), Date: "2026-11-01", HouseholdID: h.ID, PersonalChargeUserID: ptrTo("bob")}); !errors.Is(err, ledger.ErrInvalid) {
 		t.Errorf("charge on a personal account: %v, want ErrInvalid", err)
 	}
 	if _, err := f.l.Record(ctx, "ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -1), Date: "2026-11-01", Shared: no}); !errors.Is(err, ledger.ErrInvalid) {
