@@ -20,8 +20,9 @@ Domain language for Budgestify. No implementation details here.
 | **Recurring charge** | A planned movement that repeats (rent, salary, subscription) with a real periodicity. Can be income. Amount fixed or estimated. | recurrence |
 | **Due item** | One expected occurrence of a Recurring charge on a date. "Unmet" when no Transaction settles it within its grace period. | — |
 | **Transaction** | A real movement on an Account. May settle a Due item. | expense |
-| **Monthly-equivalent amount** | A Recurring charge expressed per month (29.95/year → 2.50/month). | — |
+| **Monthly-equivalent amount** | A Recurring charge expressed per month (29.95/year → 2.50/month). A charge that ends provisions each Due item evenly over the period leading up to it, never before its start and never after its last Due item, so over its life it adds up exactly to what is paid. | — |
 | **Left to live** | Monthly planned income − monthly-equivalent charges − real spending outside charges. Per Member and per Household. | remainder |
+| **Cash view** | Left to live counting only the Due items that actually fall in the month, instead of Monthly-equivalent amounts. | — |
 | **Scenario** | A copy of the plan with changed assumptions. Never touches real data. Exactly one is active. | simulation |
 | **Reference currency** | The currency a Household aggregates in. | base currency |
 | **Account** | A bank account, card, savings, loan or investment account, with its own currency. Owned by a User or a Household (joint). | — |
@@ -33,6 +34,7 @@ Domain language for Budgestify. No implementation details here.
 | **Settlement** | A payment that clears a Member balance. Marked paid by the debtor, confirmed by the creditor. | refund |
 | **Categorisation rule** | A condition on a Transaction that sets its category and may confirm a match. | — |
 | **Cap** | An optional monthly limit on a category, covering its whole subtree. No rollover. | envelope, budget |
+| **Coherence alert** | A warning that the Caps of a category's nearest capped subcategories (no capped category in between) add up to more than its own Cap. Uncapped subcategories are looked through, not counted. | — |
 | **Connector** | An automatic source of Transactions: aggregator (Plaid), direct API or file import. | sync, integration |
 | **Position** | A holding of one security in an investment Account (quantity, cost basis). | — |
 | **Net worth** | Assets + investments − liabilities, tracked over time. | — |
