@@ -1,5 +1,6 @@
-// Package split computes Member balances from Shared expenses and the
-// Settlements that clear them. Pure: no DB, no HTTP, one currency, int64 minor units.
+// Package split turns Split rules into the Shares of a Shared expense and
+// computes Member balances from Shared expenses and the Settlements that clear
+// them. Pure: no DB, no HTTP. Balances and Settle work in one currency, int64 minor units.
 package split
 
 import (
@@ -9,10 +10,6 @@ import (
 	"math"
 	"slices"
 )
-
-// TODO(#7): Split rules (equal, income-proportional, fixed shares, exact
-// amounts) will compute SharedExpense.Shares with money.Split; for now callers
-// pass the shares already computed.
 
 // ErrSharesMismatch is returned when a SharedExpense's shares do not sum to its total.
 var ErrSharesMismatch = errors.New("split: shares do not sum to total")
