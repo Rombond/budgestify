@@ -1,0 +1,274 @@
+// Package plaid is the Plaid adapter of connector.Connector, over net/http (ADR 0008). It speaks only the five
+// endpoints Budgestify needs. Credentials and access tokens travel in request bodies and are never logged;
+// Plaid's error messages are dropped (only error codes surface).
+package plaid
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/shopspring/decimal"
+
+	"github.com/Rombond/budgestify/backend/internal/connector"
+	"github.com/Rombond/budgestify/backend/internal/money"
+)
+
+// Base URLs of Plaid's environments.
+var envURLs = map[string]string{
+	"sandbox":    "https://sandbox.plaid.com",
+	"production": "https://production.plaid.com",
+}
+
+// Config is the Plaid client's settings.
+type Config struct {
+	ClientID, Secret string
+	Env              string // sandbox | production
+	// BaseURL overrides Env's URL (tests).
+	BaseURL string
+	// CountryCodes for Link (default CA, US); Language of Link (default en).
+	CountryCodes []string
+	Language     string
+	// HTTPClient defaults to one with a 30 s timeout.
+	HTTPClient *http.Client
+}
+
+// Client is the adapter.
+type Client struct {
+	cfg  Config
+	base string
+	http *http.Client
+}
+
+// New is a Plaid client (error for an unknown Env).
+func New(cfg Config) (*Client, error) {
+	base := cfg.BaseURL
+	if base == "" {
+		var ok bool
+		if base, ok = envURLs[cfg.Env]; !ok {
+			return nil, fmt.Errorf("plaid: unknown environment %q", cfg.Env)
+		}
+	}
+	if len(cfg.CountryCodes) == 0 {
+		cfg.CountryCodes = []string{"CA", "US"}
+	}
+	if cfg.Language == "" {
+		cfg.Language = "en"
+	}
+	h := cfg.HTTPClient
+	if h == nil {
+		h = &http.Client{Timeout: 30 * time.Second}
+	}
+	// never follow a redirect: the body carries the credentials
+	hc := *h
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	h = &hc
+	return &Client{cfg: cfg, base: base, http: h}, nil
+}
+
+var _ connector.Connector = (*Client)(nil)
+
+// apiError is Plaid's error body.
+type apiError struct {
+	ErrorType string `json:"error_type"`
+	ErrorCode string `json:"error_code"`
+}
+
+// call POSTs body (plus credentials) to path and decodes the answer into out.
+func (c *Client) call(ctx context.Context, path string, body map[string]any, out any) error {
+	body["client_id"], body["secret"] = c.cfg.ClientID, c.cfg.Secret
+	b, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Plaid-Version", "2020-09-14")
+	res, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("plaid %s: %w", path, err) // *url.Error quotes the URL only: no body, no secret
+	}
+	defer func() { _ = res.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+	if err != nil {
+		return fmt.Errorf("plaid %s: %w", path, err)
+	}
+	if res.StatusCode != http.StatusOK {
+		var e apiError
+		_ = json.Unmarshal(raw, &e)
+		return mapError(res.StatusCode, e)
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("plaid %s: decode: %w", path, err)
+	}
+	return nil
+}
+
+func mapError(status int, e apiError) error {
+	switch {
+	case e.ErrorCode == "ITEM_LOGIN_REQUIRED" || e.ErrorCode == "PENDING_EXPIRATION" || e.ErrorCode == "ACCESS_NOT_GRANTED":
+		return connector.ErrLoginRequired
+	case status == http.StatusTooManyRequests || e.ErrorType == "RATE_LIMIT_EXCEEDED":
+		return connector.ErrRateLimited
+	case e.ErrorCode == "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION":
+		return connector.ErrCursorReset
+	case e.ErrorCode == "ITEM_NOT_FOUND" || e.ErrorCode == "INVALID_ACCESS_TOKEN":
+		return connector.ErrItemGone
+	case e.ErrorCode == "INVALID_PUBLIC_TOKEN":
+		return connector.ErrBadPublicToken
+	case e.ErrorCode == "":
+		return &connector.Error{Code: fmt.Sprintf("HTTP_%d", status)}
+	}
+	return &connector.Error{Code: e.ErrorCode}
+}
+
+// LinkToken implements connector.Connector (/link/token/create).
+func (c *Client) LinkToken(ctx context.Context, userID, accessToken string) (string, error) {
+	body := map[string]any{"client_name": "Budgestify", "language": c.cfg.Language,
+		"country_codes": c.cfg.CountryCodes, "user": map[string]any{"client_user_id": userID}}
+	if accessToken != "" {
+		body["access_token"] = accessToken // update mode: no products
+	} else {
+		body["products"] = []string{"transactions"}
+		body["transactions"] = map[string]any{"days_requested": 730}
+	}
+	var out struct {
+		LinkToken string `json:"link_token"`
+	}
+	err := c.call(ctx, "/link/token/create", body, &out)
+	return out.LinkToken, err
+}
+
+// Exchange implements connector.Connector (/item/public_token/exchange).
+func (c *Client) Exchange(ctx context.Context, publicToken string) (connector.Item, error) {
+	var out struct {
+		AccessToken string `json:"access_token"`
+		ItemID      string `json:"item_id"`
+	}
+	if err := c.call(ctx, "/item/public_token/exchange", map[string]any{"public_token": publicToken}, &out); err != nil {
+		return connector.Item{}, err
+	}
+	if out.AccessToken == "" || out.ItemID == "" {
+		return connector.Item{}, &connector.Error{Code: "EMPTY_EXCHANGE"}
+	}
+	return connector.Item{ID: out.ItemID, AccessToken: out.AccessToken}, nil
+}
+
+type account struct {
+	AccountID string  `json:"account_id"`
+	Name      string  `json:"name"`
+	Official  *string `json:"official_name"`
+	Mask      *string `json:"mask"`
+	Type      string  `json:"type"`
+	Subtype   *string `json:"subtype"`
+	Balances  struct {
+		ISOCurrencyCode *string `json:"iso_currency_code"`
+	} `json:"balances"`
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// Accounts implements connector.Connector (/accounts/get).
+func (c *Client) Accounts(ctx context.Context, accessToken string) (connector.Accounts, error) {
+	var out struct {
+		Accounts []account `json:"accounts"`
+		Item     struct {
+			InstitutionName *string `json:"institution_name"`
+			InstitutionID   *string `json:"institution_id"`
+		} `json:"item"`
+	}
+	if err := c.call(ctx, "/accounts/get", map[string]any{"access_token": accessToken}, &out); err != nil {
+		return connector.Accounts{}, err
+	}
+	res := connector.Accounts{InstitutionName: deref(out.Item.InstitutionName)}
+	if res.InstitutionName == "" {
+		res.InstitutionName = deref(out.Item.InstitutionID)
+	}
+	for _, a := range out.Accounts {
+		res.List = append(res.List, connector.Account{ID: a.AccountID, Name: a.Name, Mask: deref(a.Mask),
+			Type: a.Type, Subtype: deref(a.Subtype), Currency: deref(a.Balances.ISOCurrencyCode)})
+	}
+	return res, nil
+}
+
+type transaction struct {
+	TransactionID string          `json:"transaction_id"`
+	AccountID     string          `json:"account_id"`
+	Amount        decimal.Decimal `json:"amount"` // exact: decoded from the JSON number's text, never a float
+	ISOCurrency   *string         `json:"iso_currency_code"`
+	Date          string          `json:"date"`
+	Name          string          `json:"name"`
+	MerchantName  *string         `json:"merchant_name"`
+	Pending       bool            `json:"pending"`
+}
+
+// Sync implements connector.Connector (/transactions/sync, 500 per page). Plaid's positive amount (money out)
+// becomes a negative ledger amount. A transaction with no ISO currency (crypto, unofficial codes) or an amount
+// its currency cannot hold is passed on as Unsupported, so it is counted as skipped.
+func (c *Client) Sync(ctx context.Context, accessToken, cursor string) (connector.SyncPage, error) {
+	body := map[string]any{"access_token": accessToken, "count": 500}
+	if cursor != "" {
+		body["cursor"] = cursor
+	}
+	var out struct {
+		Added    []transaction `json:"added"`
+		Modified []transaction `json:"modified"`
+		Removed  []struct {
+			TransactionID string `json:"transaction_id"`
+		} `json:"removed"`
+		NextCursor string `json:"next_cursor"`
+		HasMore    bool   `json:"has_more"`
+	}
+	if err := c.call(ctx, "/transactions/sync", body, &out); err != nil {
+		return connector.SyncPage{}, err
+	}
+	p := connector.SyncPage{Added: convert(out.Added), Modified: convert(out.Modified), NextCursor: out.NextCursor,
+		HasMore: out.HasMore}
+	for _, r := range out.Removed {
+		p.Removed = append(p.Removed, r.TransactionID)
+	}
+	return p, nil
+}
+
+func convert(in []transaction) []connector.Transaction {
+	var out []connector.Transaction
+	for _, t := range in {
+		desc := t.Name
+		if desc == "" {
+			desc = deref(t.MerchantName)
+		}
+		tx := connector.Transaction{ID: t.TransactionID, AccountID: t.AccountID, Date: t.Date, Description: desc,
+			Pending: t.Pending}
+		code := deref(t.ISOCurrency)
+		amt, err := money.FromDecimal(t.Amount.Neg(), code)
+		switch {
+		case code == "" || errors.Is(err, money.ErrUnknownCurrency):
+			tx.Unsupported = connector.SkipNoCurrency
+		case err != nil:
+			tx.Unsupported = connector.SkipInexact
+		default:
+			tx.Amount = amt
+		}
+		out = append(out, tx)
+	}
+	return out
+}
+
+// Remove implements connector.Connector (/item/remove).
+func (c *Client) Remove(ctx context.Context, accessToken string) error {
+	var out struct{}
+	return c.call(ctx, "/item/remove", map[string]any{"access_token": accessToken}, &out)
+}

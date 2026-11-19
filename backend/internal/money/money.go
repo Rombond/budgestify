@@ -99,6 +99,37 @@ func (a Amount) Convert(rate decimal.Decimal, to string) (Amount, error) {
 	return Amount{minor: r.Int64(), currency: c}, nil
 }
 
+// ErrInexact is returned by FromDecimal for a value with more decimals than the currency's minor unit (beyond
+// the float noise FromDecimal absorbs), or with an absurd exponent.
+var ErrInexact = errors.New("amount has more decimals than its currency allows")
+
+// noise is how far from a whole minor unit a decimal may be and still be taken as that unit: providers that
+// compute in binary floats send 12.340000000001.
+var noise = decimal.New(1, -9)
+
+// FromDecimal is the decimal amount d (in major units: 12.5 EUR) of the currency with this code. A value within
+// 1e-9 minor units of a whole one is rounded to it, half to even; any other value with more decimals than the
+// currency allows is ErrInexact. Exponents beyond ±30 are refused (ErrInexact) before any arithmetic.
+func FromDecimal(d decimal.Decimal, code string) (Amount, error) {
+	c, err := ParseCurrency(code)
+	if err != nil {
+		return Amount{}, err
+	}
+	if e := d.Exponent(); e > 30 || e < -30 {
+		return Amount{}, ErrInexact
+	}
+	m := d.Shift(int32(c.Digits()))
+	r := m.RoundBank(0)
+	if r.Sub(m).Abs().GreaterThan(noise) {
+		return Amount{}, ErrInexact
+	}
+	b := r.BigInt()
+	if !b.IsInt64() {
+		return Amount{}, ErrOverflow
+	}
+	return Amount{minor: b.Int64(), currency: c}, nil
+}
+
 // MulRatio is a × num / den, computed exactly and rounded once, half to even, to the minor unit (29.95 EUR a
 // year × 1/12 = 2.50 EUR a month). den must not be 0.
 func MulRatio(a Amount, num, den int64) (Amount, error) {

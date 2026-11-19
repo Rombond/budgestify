@@ -193,3 +193,24 @@ func TestMulRatioRoundsHalfEvenOnce(t *testing.T) {
 		t.Errorf("overflow err = %v", err)
 	}
 }
+
+func TestFromDecimalIsExact(t *testing.T) {
+	for _, c := range []struct {
+		in, code string
+		minor    int64
+		err      error
+	}{
+		{"12.5", "CAD", 1250, nil}, {"-0.01", "EUR", -1, nil}, {"1234", "JPY", 1234, nil}, {"1.234", "BHD", 1234, nil},
+		{"0.001", "EUR", 0, money.ErrInexact}, {"1.5", "JPY", 0, money.ErrInexact}, {"99999999999999999999", "EUR", 0, money.ErrOverflow},
+		{"12.340000000001", "CAD", 1234, nil}, {"-0.0049999999999", "EUR", 0, money.ErrInexact}, {"0.005000000000", "EUR", 0, money.ErrInexact},
+		{"1e40", "EUR", 0, money.ErrInexact}, {"1e-40", "EUR", 0, money.ErrInexact},
+	} {
+		a, err := money.FromDecimal(decimal.RequireFromString(c.in), c.code)
+		if !errors.Is(err, c.err) || (err == nil && a.Minor() != c.minor) {
+			t.Errorf("FromDecimal(%s %s) = %v, %v", c.in, c.code, a, err)
+		}
+	}
+	if _, err := money.FromDecimal(decimal.NewFromInt(1), "XXX"); err == nil {
+		t.Error("unknown currency accepted")
+	}
+}

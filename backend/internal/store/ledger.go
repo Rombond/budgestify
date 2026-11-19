@@ -69,6 +69,8 @@ type TransactionRow struct {
 	CreatedBy            string
 	CreatedAt, UpdatedAt int64
 	DeletedAt            int64
+	ExternalID           string // provider id of an imported line ("" for typed ones); written on insert only
+	ConnectionID         string // the connection that imported it; written on insert only
 }
 
 // AuditRow is a row of audit_log. Before/After are JSON, "" for none.
@@ -487,9 +489,9 @@ func tagsJSON(tags []string) string {
 func (l Ledger) InsertTransaction(ctx context.Context, t TransactionRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO transactions (id, account_id, amount_minor, currency, date,
 		description, household_id, owner_user_id, charged_user_id, category_id, note, tags, transfer_id, rate, created_by,
-		created_at, updated_at) VALUES (`+placeholders(17)+`)`, t.ID, t.AccountID, t.AmountMinor, t.Currency, t.Date,
+		created_at, updated_at, external_id, connection_id) VALUES (`+placeholders(19)+`)`, t.ID, t.AccountID, t.AmountMinor, t.Currency, t.Date,
 		t.Description, nullable(t.HouseholdID), nullable(t.OwnerUserID), nullable(t.ChargedUserID), nullable(t.CategoryID), t.Note, tagsJSON(t.Tags),
-		nullable(t.TransferID), nullable(t.Rate), nullable(t.CreatedBy), t.CreatedAt, t.UpdatedAt)
+		nullable(t.TransferID), nullable(t.Rate), nullable(t.CreatedBy), t.CreatedAt, t.UpdatedAt, nullable(t.ExternalID), nullable(t.ConnectionID))
 	return err
 }
 
@@ -512,6 +514,13 @@ func nullableInt(v int64) any {
 // Transaction reads a Transaction, deleted or not.
 func (l Ledger) Transaction(ctx context.Context, id string) (TransactionRow, error) {
 	return scanTx(l.q.QueryRowContext(ctx, `SELECT `+txCols+` FROM transactions WHERE id = ?`, id))
+}
+
+// TransactionByExternalID reads an imported Transaction, deleted or not, by its provider id.
+func (l Ledger) TransactionByExternalID(ctx context.Context, externalID string) (TransactionRow, error) {
+	t, err := scanTx(l.q.QueryRowContext(ctx, `SELECT `+txCols+` FROM transactions WHERE external_id = ?`, externalID))
+	t.ExternalID = externalID
+	return t, err
 }
 
 // TransactionsInCategory are the non-deleted Transactions in a category.

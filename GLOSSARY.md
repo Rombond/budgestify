@@ -38,5 +38,6 @@ Domain language for Budgestify. No implementation details here.
 | **Cap** | An optional monthly limit on a category, covering its whole subtree. No rollover. | envelope, budget |
 | **Coherence alert** | A warning that the Caps of a category's nearest capped subcategories (no capped category in between) add up to more than its own Cap. Uncapped subcategories are looked through, not counted. | — |
 | **Connector** | An automatic source of Transactions: aggregator (Plaid), direct API or file import. | sync, integration |
+| **Bank connection** | A User's link to one bank login through an aggregator Connector. Each of its bank accounts is mapped to an Account, or ignored; its Transactions are imported from then on. | item, link |
 | **Position** | A holding of one security in an investment Account (quantity, cost basis). | — |
 | **Net worth** | Assets + investments − liabilities, tracked over time. | — |

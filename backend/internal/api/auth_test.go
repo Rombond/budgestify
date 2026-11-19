@@ -24,8 +24,11 @@ import (
 
 	"github.com/Rombond/budgestify/backend/internal/api"
 	"github.com/Rombond/budgestify/backend/internal/auth"
+	"github.com/Rombond/budgestify/backend/internal/connections"
+	"github.com/Rombond/budgestify/backend/internal/connector"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/notify"
+	"github.com/Rombond/budgestify/backend/internal/secretbox"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
@@ -50,11 +53,15 @@ type env struct {
 	// push records Web Push sends; notify is the service behind the API (for Sweep)
 	push   *fakeSender
 	notify *notify.Service
+	// bank is the fake aggregator behind Bank connections; conns the service (for SyncAll)
+	bank  *connector.Fake
+	conns *connections.Service
 }
 
 // newEnv runs the real API router on a temp SQLite store. With oidc, a fake identity provider is configured.
 type envCfg struct {
 	oidc, autoCreate, trustProxy bool
+	noConnections                bool   // the server has no Plaid configuration
 	issuer                       string // overrides the fake provider's URL (an unreachable provider)
 }
 
@@ -93,7 +100,17 @@ func newEnvWith(t *testing.T, cfg envCfg) *env {
 	if err2 != nil {
 		t.Fatal(err2)
 	}
-	h = api.NewHandler(api.Options{Auth: auth.New(st, opts), Ledger: led, Notify: e.notify, TrustProxy: cfg.trustProxy})
+	e.bank = connector.NewFake()
+	box, err2 := secretbox.New(bytes.Repeat([]byte{42}, 32))
+	if err2 != nil {
+		t.Fatal(err2)
+	}
+	e.conns = connections.New(st, led, e.bank, box, connections.Options{Now: e.clock.now})
+	if cfg.noConnections {
+		e.conns = nil
+	}
+	h = api.NewHandler(api.Options{Auth: auth.New(st, opts), Ledger: led, Notify: e.notify, Connections: e.conns,
+		TrustProxy: cfg.trustProxy})
 	return e
 }
 

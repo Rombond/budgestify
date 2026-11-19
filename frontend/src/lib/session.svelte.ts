@@ -138,7 +138,14 @@ const KNOWN = new Set([
 	'not_found',
 	'conflict',
 	'currency_mismatch',
-	'too_many_items'
+	'too_many_items',
+	'login_required',
+	'connector_unavailable',
+	'connector_failed',
+	'sync_in_progress',
+	'relink_required',
+	'account_already_linked',
+	'sync_timeout'
 ]);
 
 /** A translated message for an API error code (or a redirect ?error= code). */

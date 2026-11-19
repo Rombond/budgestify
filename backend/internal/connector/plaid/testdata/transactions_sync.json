@@ -1,0 +1,23 @@
+{
+  "accounts": [],
+  "added": [
+    {"account_id": "acc-chq", "account_owner": null, "amount": 12.34, "authorized_date": "2026-10-01", "category": ["Food and Drink"],
+     "date": "2026-10-02", "iso_currency_code": "CAD", "merchant_name": "Corner Bakery", "name": "CORNER BAKERY #12", "pending": false,
+     "pending_transaction_id": null, "personal_finance_category": {"primary": "FOOD_AND_DRINK", "detailed": "FOOD_AND_DRINK_BAKERY", "confidence_level": "HIGH"},
+     "payment_channel": "in store", "transaction_id": "tx-1", "unofficial_currency_code": null},
+    {"account_id": "acc-chq", "account_owner": null, "amount": -2500, "date": "2026-10-03", "iso_currency_code": "CAD",
+     "merchant_name": null, "name": "PAYROLL ACME", "pending": false, "pending_transaction_id": null, "transaction_id": "tx-2", "unofficial_currency_code": null},
+    {"account_id": "acc-chq", "account_owner": null, "amount": 5.1, "date": "2026-10-04", "iso_currency_code": "CAD",
+     "merchant_name": "Cafe", "name": "CAFE", "pending": true, "pending_transaction_id": null, "transaction_id": "tx-3p", "unofficial_currency_code": null},
+    {"account_id": "acc-btc", "account_owner": null, "amount": 0.0001, "date": "2026-10-04", "iso_currency_code": null,
+     "merchant_name": null, "name": "COIN BUY", "pending": false, "pending_transaction_id": null, "transaction_id": "tx-4", "unofficial_currency_code": "BTC"}
+  ],
+  "modified": [
+    {"account_id": "acc-eur", "account_owner": null, "amount": 0.1, "date": "2026-09-30", "iso_currency_code": "EUR",
+     "merchant_name": "Shop", "name": "", "pending": false, "pending_transaction_id": null, "transaction_id": "tx-0", "unofficial_currency_code": null}
+  ],
+  "removed": [{"account_id": "acc-chq", "transaction_id": "tx-old"}],
+  "next_cursor": "cursor-2",
+  "has_more": true,
+  "request_id": "req-2"
+}

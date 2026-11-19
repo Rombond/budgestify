@@ -46,3 +46,28 @@ func TestVAPIDKeysGoTogether(t *testing.T) {
 		t.Fatalf("config = %v, %v", c.VAPIDSubject, err)
 	}
 }
+
+func TestSecretKeyAndPlaidEnv(t *testing.T) {
+	t.Setenv("BUDGESTIFY_ENV_FILE", filepath.Join(t.TempDir(), "none"))
+	const bad = "bm90LTMyLWJ5dGVz"
+	t.Setenv("BUDGESTIFY_SECRET_KEY", bad)
+	_, err := Load()
+	if err == nil || strings.Contains(err.Error(), bad) {
+		t.Fatalf("short key: %v (must fail without quoting it)", err)
+	}
+	t.Setenv("BUDGESTIFY_SECRET_KEY", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
+	t.Setenv("PLAID_ENV", "development")
+	if _, err := Load(); err == nil {
+		t.Fatal("want an error for an unknown PLAID_ENV")
+	}
+	t.Setenv("PLAID_ENV", "")
+	t.Setenv("BUDGESTIFY_SECRET_KEY_PREVIOUS", "nope")
+	if _, err := Load(); err == nil || strings.Contains(err.Error(), "nope") {
+		t.Fatalf("bad previous key: %v", err)
+	}
+	t.Setenv("BUDGESTIFY_SECRET_KEY_PREVIOUS", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=, AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
+	c, err := Load()
+	if err != nil || c.Secret.Key == "" || len(c.Secret.Previous) != 2 || c.Plaid.Env != "sandbox" {
+		t.Fatalf("config: %v env=%q previous=%d", err, c.Plaid.Env, len(c.Secret.Previous))
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Rombond/budgestify/backend/internal/auth"
+	"github.com/Rombond/budgestify/backend/internal/connections"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/notify"
 )
@@ -26,6 +27,7 @@ type Server struct {
 	auth       *auth.Service
 	ledger     *ledger.Service
 	notify     *notify.Service
+	conns      *connections.Service
 	trustProxy bool
 }
 
@@ -38,6 +40,9 @@ type Options struct {
 	Ledger *ledger.Service
 	// Notify serves Web Push subscriptions, preferences and test notifications.
 	Notify *notify.Service
+	// Connections serves Bank connections; nil when the server has no Plaid configuration or secret key
+	// (503 connector_unavailable).
+	Connections *connections.Service
 	// TrustProxy makes the server believe X-Forwarded-For (client IP, rightmost entry) and X-Forwarded-Proto
 	// (Secure cookies): set it only behind a reverse proxy that overwrites them.
 	TrustProxy bool
@@ -45,7 +50,7 @@ type Options struct {
 
 // GetHealth reports that the server is up, with its version.
 func (Server) GetHealth(context.Context, GetHealthRequestObject) (GetHealthResponseObject, error) {
-	return GetHealth200JSONResponse{Status: Ok, Version: Version}, nil
+	return GetHealth200JSONResponse{Status: HealthStatusOk, Version: Version}, nil
 }
 
 // NewHandler is the whole /api tree: the generated routes under /api/v1, and JSON errors for anything else
@@ -53,7 +58,7 @@ func (Server) GetHealth(context.Context, GetHealthRequestObject) (GetHealthRespo
 // Every request goes through the CSRF check and session lookup; operations not listed in publicOperations
 // answer 401 without a session.
 func NewHandler(o Options) http.Handler {
-	srv := Server{auth: o.Auth, ledger: o.Ledger, notify: o.Notify, trustProxy: o.TrustProxy}
+	srv := Server{auth: o.Auth, ledger: o.Ledger, notify: o.Notify, conns: o.Connections, trustProxy: o.TrustProxy}
 	validate, err := newValidator()
 	if err != nil {
 		panic(err) // the embedded spec is generated with the code: broken only by a bad build

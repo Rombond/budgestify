@@ -1,0 +1,14 @@
+{
+  "accounts": [
+    {"account_id": "acc-chq", "balances": {"available": 120.5, "current": 120.5, "iso_currency_code": "CAD", "limit": null, "unofficial_currency_code": null},
+     "mask": "0001", "name": "Synthetic Chequing", "official_name": "Synthetic Everyday Chequing", "subtype": "checking", "type": "depository"},
+    {"account_id": "acc-eur", "balances": {"available": 10, "current": 10, "iso_currency_code": "EUR", "limit": null, "unofficial_currency_code": null},
+     "mask": null, "name": "Synthetic EUR balance", "official_name": null, "subtype": null, "type": "depository"},
+    {"account_id": "acc-btc", "balances": {"available": null, "current": 0.5, "iso_currency_code": null, "limit": null, "unofficial_currency_code": "BTC"},
+     "mask": null, "name": "Synthetic Coins", "official_name": null, "subtype": "crypto exchange", "type": "investment"}
+  ],
+  "item": {"available_products": [], "billed_products": ["transactions"], "consent_expiration_time": null, "error": null,
+    "institution_id": "ins_000", "institution_name": "Example Credit Union", "item_id": "item-1", "products": ["transactions"],
+    "update_type": "background", "webhook": ""},
+  "request_id": "req-1"
+}

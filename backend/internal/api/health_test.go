@@ -35,7 +35,7 @@ func TestHealth(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Status != Ok || got.Version != Version {
+	if got.Status != HealthStatusOk || got.Version != Version {
 		t.Fatalf("body = %+v, want status ok and version %q", got, Version)
 	}
 }

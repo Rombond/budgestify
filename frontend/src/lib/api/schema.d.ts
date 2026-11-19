@@ -1064,10 +1064,231 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The current User's Bank connections */
+        get: operations["listConnections"];
+        put?: never;
+        /**
+         * Finish a link flow (ADR 0008)
+         * @description Exchanges the public token Plaid Link returned and stores the Bank connection with its accounts, none
+         *     mapped yet: map them with `PUT /connections/{connectionId}/accounts` before the first sync. 400
+         *     `bad_request` for an invalid or expired public token, 409 `conflict` past 20 connections, 503
+         *     `connector_unavailable` when the server has no Plaid configuration, 502 `connector_failed`
+         *     when the provider fails.
+         */
+        post: operations["createConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connections/link-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a link flow (a Plaid Link token)
+         * @description At most 10 link tokens per User in 10 minutes (429 `rate_limited`).
+         */
+        post: operations["createLinkToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connections/{connectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        /** One of the current User's Bank connections */
+        get: operations["getConnection"];
+        put?: never;
+        post?: never;
+        /**
+         * Unlink a bank
+         * @description Removes the login at the provider, then the connection; imported Transactions stay. When the provider
+         *     fails, the connection is deleted here anyway (its login stays at the provider, logged).
+         */
+        delete: operations["deleteConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connections/{connectionId}/link-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an update-mode link flow (log in to the bank again)
+         * @description For a connection in status `login_required`; sync it afterwards.
+         */
+        post: operations["createUpdateLinkToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connections/{connectionId}/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Decide where the transactions of the connection's accounts go
+         * @description Each mapping names one of the connection's accounts and exactly one of `accountId` (an existing
+         *     Account, same currency, that the User may manage: 400 `currency_mismatch`, 403 `forbidden`),
+         *     `newAccount` (created through the ledger's rules, opening balance 0) or `ignore`. An Account that already
+         *     receives another connection's lines is refused (409 `account_already_linked`). Accounts not listed
+         *     keep their mapping. A change affects later syncs only.
+         */
+        put: operations["mapConnectionAccounts"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connections/{connectionId}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import the connection's new, changed and removed transactions now
+         * @description The server also syncs every connection every 6 hours. 409 `conflict` while an account is not mapped
+         *     (new accounts at the bank appear unmapped; a target Account the User may no longer write to, deleted or
+         *     archived becomes unmapped), 409 `sync_in_progress`, 409 `login_required` when the bank needs a new login
+         *     (use an update-mode link token), 429 `rate_limited` when the provider asks to wait or past 6 syncs in 10
+         *     minutes, 409 `relink_required` when the server can no longer decrypt the connection (unlink and link
+         *     again), 502 `connector_failed`, 503 `sync_timeout` after 50 s (nothing applied; the periodic sync takes
+         *     it up within 15 minutes). Pending transactions are imported once posted.
+         */
+        post: operations["syncConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        LinkToken: {
+            linkToken: string;
+        };
+        CreateConnectionRequest: {
+            publicToken: string;
+        };
+        /**
+         * @description `login_required`: log in to the bank again (update-mode link); `error`: the last sync failed (`errorCode`).
+         * @enum {string}
+         */
+        BankConnectionStatus: "ok" | "login_required" | "error";
+        BankConnection: {
+            id: string;
+            institutionName: string;
+            status: components["schemas"]["BankConnectionStatus"];
+            /** @description The provider's code of the last failure. */
+            errorCode?: string;
+            /**
+             * Format: date-time
+             * @description Absent before the first successful sync.
+             */
+            lastSyncAt?: string;
+            /** @description Lines the last successful sync left out. */
+            skipped: number;
+            /**
+             * @description Their most common reason: currency_mismatch, deleted_by_user, zero_amount, bad_date, unmapped_account,
+             *     adopted_deleted.
+             */
+            skipReason?: string;
+            /** Format: date-time */
+            createdAt: string;
+            accounts: components["schemas"]["BankConnectionAccount"][];
+        };
+        /** @description An account at the bank. Neither `accountId` nor `ignored` means not mapped yet. */
+        BankConnectionAccount: {
+            externalId: string;
+            name: string;
+            /** @description Last digits of the account number. */
+            mask?: string;
+            /** @description The provider's type (depository, credit, loan, investment…). */
+            type: string;
+            subtype?: string;
+            /** @description Absent when the provider gives none (such an account can only be ignored). */
+            currency?: string;
+            /** @description The Budgestify Account its transactions go to. */
+            accountId?: string;
+            ignored: boolean;
+        };
+        MapAccountsRequest: {
+            mappings: components["schemas"]["AccountMapping"][];
+        };
+        AccountMapping: {
+            externalId: string;
+            accountId?: string;
+            newAccount?: {
+                /** @description Set for a joint Account (Household admins). */
+                householdId?: string;
+                /** @description Default the bank's name and mask. */
+                name?: string;
+                type?: components["schemas"]["AccountType"];
+            };
+            ignore?: boolean;
+        };
+        SyncResult: {
+            connection: components["schemas"]["BankConnection"];
+            added: number;
+            updated: number;
+            removed: number;
+            /**
+             * @description Lines already in the ledger (from an unlinked connection of the same bank, or typed by hand) recognised
+             *     and linked instead of imported again.
+             */
+            adopted: number;
+            /** @description Lines left out (another currency than the Account's, a deleted Account, a line deleted by a User…). */
+            skipped: number;
+        };
         VapidPublicKey: {
             publicKey: string;
         };
@@ -1108,7 +1329,9 @@ export interface components {
             /**
              * @description Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
              *     forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
-             *     invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items.
+             *     invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items, login_required,
+             *     connector_unavailable, connector_failed, sync_in_progress, relink_required,
+             *     account_already_linked, sync_timeout.
              */
             code: string;
             message: string;
@@ -1596,6 +1819,7 @@ export interface components {
         BudgetMonth: string;
         ScenarioId: string;
         CategoryId: string;
+        ConnectionId: string;
     };
     requestBodies: never;
     headers: never;
@@ -3303,6 +3527,190 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestNotificationResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bank connections, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConnection"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The new Bank connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConnection"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createLinkToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link token to open Plaid Link with. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkToken"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Bank connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConnection"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createUpdateLinkToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link token to open Plaid Link with. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkToken"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    mapConnectionAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapAccountsRequest"];
+            };
+        };
+        responses: {
+            /** @description The Bank connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConnection"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    syncConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the sync changed, and the connection after it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncResult"];
                 };
             };
             default: components["responses"]["Error"];

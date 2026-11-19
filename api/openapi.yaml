@@ -1422,6 +1422,159 @@ paths:
                 $ref: '#/components/schemas/TestNotificationResult'
         default:
           $ref: '#/components/responses/Error'
+  /connections:
+    get:
+      operationId: listConnections
+      summary: The current User's Bank connections
+      tags: [connections]
+      responses:
+        '200':
+          description: Bank connections, oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BankConnection'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createConnection
+      summary: Finish a link flow (ADR 0008)
+      description: |
+        Exchanges the public token Plaid Link returned and stores the Bank connection with its accounts, none
+        mapped yet: map them with `PUT /connections/{connectionId}/accounts` before the first sync. 400
+        `bad_request` for an invalid or expired public token, 409 `conflict` past 20 connections, 503
+        `connector_unavailable` when the server has no Plaid configuration, 502 `connector_failed`
+        when the provider fails.
+      tags: [connections]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateConnectionRequest'
+      responses:
+        '201':
+          description: The new Bank connection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankConnection'
+        default:
+          $ref: '#/components/responses/Error'
+  /connections/link-token:
+    post:
+      operationId: createLinkToken
+      summary: Start a link flow (a Plaid Link token)
+      description: At most 10 link tokens per User in 10 minutes (429 `rate_limited`).
+      tags: [connections]
+      responses:
+        '200':
+          description: The link token to open Plaid Link with.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkToken'
+        default:
+          $ref: '#/components/responses/Error'
+  /connections/{connectionId}:
+    parameters:
+      - $ref: '#/components/parameters/ConnectionId'
+    get:
+      operationId: getConnection
+      summary: One of the current User's Bank connections
+      tags: [connections]
+      responses:
+        '200':
+          description: The Bank connection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankConnection'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteConnection
+      summary: Unlink a bank
+      description: |
+        Removes the login at the provider, then the connection; imported Transactions stay. When the provider
+        fails, the connection is deleted here anyway (its login stays at the provider, logged).
+      tags: [connections]
+      responses:
+        '204':
+          description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
+  /connections/{connectionId}/link-token:
+    parameters:
+      - $ref: '#/components/parameters/ConnectionId'
+    post:
+      operationId: createUpdateLinkToken
+      summary: Start an update-mode link flow (log in to the bank again)
+      description: For a connection in status `login_required`; sync it afterwards.
+      tags: [connections]
+      responses:
+        '200':
+          description: The link token to open Plaid Link with.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkToken'
+        default:
+          $ref: '#/components/responses/Error'
+  /connections/{connectionId}/accounts:
+    parameters:
+      - $ref: '#/components/parameters/ConnectionId'
+    put:
+      operationId: mapConnectionAccounts
+      summary: Decide where the transactions of the connection's accounts go
+      description: |
+        Each mapping names one of the connection's accounts and exactly one of `accountId` (an existing
+        Account, same currency, that the User may manage: 400 `currency_mismatch`, 403 `forbidden`),
+        `newAccount` (created through the ledger's rules, opening balance 0) or `ignore`. An Account that already
+        receives another connection's lines is refused (409 `account_already_linked`). Accounts not listed
+        keep their mapping. A change affects later syncs only.
+      tags: [connections]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MapAccountsRequest'
+      responses:
+        '200':
+          description: The Bank connection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BankConnection'
+        default:
+          $ref: '#/components/responses/Error'
+  /connections/{connectionId}/sync:
+    parameters:
+      - $ref: '#/components/parameters/ConnectionId'
+    post:
+      operationId: syncConnection
+      summary: Import the connection's new, changed and removed transactions now
+      description: |
+        The server also syncs every connection every 6 hours. 409 `conflict` while an account is not mapped
+        (new accounts at the bank appear unmapped; a target Account the User may no longer write to, deleted or
+        archived becomes unmapped), 409 `sync_in_progress`, 409 `login_required` when the bank needs a new login
+        (use an update-mode link token), 429 `rate_limited` when the provider asks to wait or past 6 syncs in 10
+        minutes, 409 `relink_required` when the server can no longer decrypt the connection (unlink and link
+        again), 502 `connector_failed`, 503 `sync_timeout` after 50 s (nothing applied; the periodic sync takes
+        it up within 15 minutes). Pending transactions are imported once posted.
+      tags: [connections]
+      responses:
+        '200':
+          description: What the sync changed, and the connection after it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncResult'
+        default:
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     session:
@@ -1500,6 +1653,13 @@ components:
       schema:
         type: string
         maxLength: 191
+    ConnectionId:
+      name: connectionId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
   responses:
     Error:
       description: Any error. Clients branch on `code`; `message` is for logs and is never localised.
@@ -1508,6 +1668,144 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
+    LinkToken:
+      type: object
+      additionalProperties: false
+      required: [linkToken]
+      properties:
+        linkToken:
+          type: string
+    CreateConnectionRequest:
+      type: object
+      additionalProperties: false
+      required: [publicToken]
+      properties:
+        publicToken:
+          type: string
+          minLength: 1
+          maxLength: 512
+    BankConnectionStatus:
+      type: string
+      enum: [ok, login_required, error]
+      description: '`login_required`: log in to the bank again (update-mode link); `error`: the last sync failed (`errorCode`).'
+    BankConnection:
+      type: object
+      additionalProperties: false
+      required: [id, institutionName, status, createdAt, accounts, skipped]
+      properties:
+        id:
+          type: string
+        institutionName:
+          type: string
+        status:
+          $ref: '#/components/schemas/BankConnectionStatus'
+        errorCode:
+          type: string
+          description: The provider's code of the last failure.
+        lastSyncAt:
+          type: string
+          format: date-time
+          description: Absent before the first successful sync.
+        skipped:
+          type: integer
+          description: Lines the last successful sync left out.
+        skipReason:
+          type: string
+          description: |
+            Their most common reason: currency_mismatch, deleted_by_user, zero_amount, bad_date, unmapped_account,
+            adopted_deleted.
+        createdAt:
+          type: string
+          format: date-time
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/BankConnectionAccount'
+    BankConnectionAccount:
+      type: object
+      additionalProperties: false
+      required: [externalId, name, type, ignored]
+      description: An account at the bank. Neither `accountId` nor `ignored` means not mapped yet.
+      properties:
+        externalId:
+          type: string
+        name:
+          type: string
+        mask:
+          type: string
+          description: Last digits of the account number.
+        type:
+          type: string
+          description: The provider's type (depository, credit, loan, investment…).
+        subtype:
+          type: string
+        currency:
+          type: string
+          description: Absent when the provider gives none (such an account can only be ignored).
+        accountId:
+          type: string
+          description: The Budgestify Account its transactions go to.
+        ignored:
+          type: boolean
+    MapAccountsRequest:
+      type: object
+      additionalProperties: false
+      required: [mappings]
+      properties:
+        mappings:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AccountMapping'
+    AccountMapping:
+      type: object
+      additionalProperties: false
+      required: [externalId]
+      properties:
+        externalId:
+          type: string
+          maxLength: 191
+        accountId:
+          type: string
+          maxLength: 191
+        newAccount:
+          type: object
+          additionalProperties: false
+          properties:
+            householdId:
+              type: string
+              maxLength: 191
+              description: Set for a joint Account (Household admins).
+            name:
+              type: string
+              maxLength: 100
+              description: Default the bank's name and mask.
+            type:
+              $ref: '#/components/schemas/AccountType'
+        ignore:
+          type: boolean
+    SyncResult:
+      type: object
+      additionalProperties: false
+      required: [connection, added, updated, removed, adopted, skipped]
+      properties:
+        connection:
+          $ref: '#/components/schemas/BankConnection'
+        added:
+          type: integer
+        updated:
+          type: integer
+        removed:
+          type: integer
+        adopted:
+          type: integer
+          description: |
+            Lines already in the ledger (from an unlinked connection of the same bank, or typed by hand) recognised
+            and linked instead of imported again.
+        skipped:
+          type: integer
+          description: Lines left out (another currency than the Account's, a deleted Account, a line deleted by a User…).
     VapidPublicKey:
       type: object
       additionalProperties: false
@@ -1601,7 +1899,9 @@ components:
           description: |
             Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
             forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
-            invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items.
+            invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items, login_required,
+            connector_unavailable, connector_failed, sync_in_progress, relink_required,
+            account_already_linked, sync_timeout.
         message:
           type: string
     Money:

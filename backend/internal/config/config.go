@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/joho/godotenv"
+
+	"github.com/Rombond/budgestify/backend/internal/secretbox"
 )
 
 // Config holds the server settings. Secrets read from .env (PLAID_*) stay in the environment and are never logged.
@@ -29,7 +31,29 @@ type Config struct {
 	// PushHosts, from BUDGESTIFY_PUSH_HOSTS (comma-separated), extends the allowlist of push service hosts
 	// ("*" allows any named host).
 	PushHosts []string
+	// Secret is where the key that seals bank connection access tokens comes from (ADR 0008).
+	Secret Secret
+	// Plaid, from PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV (sandbox | production, default sandbox). Bank
+	// connections are disabled without a client id and secret.
+	Plaid Plaid
 }
+
+// Secret is the key sources: at most one of KeyFile (BUDGESTIFY_SECRET_KEY_FILE), Key (BUDGESTIFY_SECRET_KEY,
+// base64) and Passphrase (BUDGESTIFY_SECRET_PASSPHRASE); none = a key file generated next to the database.
+// Previous keys (BUDGESTIFY_SECRET_KEY_PREVIOUS, comma-separated base64, and BUDGESTIFY_SECRET_KEY_PREVIOUS_FILE)
+// only open values sealed before a rotation. Never logged.
+type Secret struct {
+	KeyFile, Key, Passphrase string
+	Previous                 [][]byte
+}
+
+// Plaid is the Plaid API credentials and environment.
+type Plaid struct {
+	ClientID, Secret, Env string
+}
+
+// Enabled reports whether Plaid credentials are configured.
+func (p Plaid) Enabled() bool { return p.ClientID != "" && p.Secret != "" }
 
 // OIDC is the OpenID Connect provider settings.
 type OIDC struct {
@@ -57,6 +81,34 @@ func Load() (Config, error) {
 		VAPIDPublic:  getenv("BUDGESTIFY_VAPID_PUBLIC", ""),
 		VAPIDPrivate: getenv("BUDGESTIFY_VAPID_PRIVATE", ""),
 		VAPIDSubject: getenv("BUDGESTIFY_VAPID_SUBJECT", ""),
+		Plaid: Plaid{ClientID: getenv("PLAID_CLIENT_ID", ""), Secret: getenv("PLAID_SECRET", ""),
+			Env: getenv("PLAID_ENV", "sandbox")},
+	}
+	c.Secret = Secret{KeyFile: getenv("BUDGESTIFY_SECRET_KEY_FILE", ""), Key: getenv("BUDGESTIFY_SECRET_KEY", ""),
+		Passphrase: getenv("BUDGESTIFY_SECRET_PASSPHRASE", "")}
+	if c.Secret.Key != "" {
+		if _, err := secretbox.ParseKey(c.Secret.Key); err != nil {
+			return Config{}, errors.New("BUDGESTIFY_SECRET_KEY must be 32 bytes, base64-encoded (openssl rand -base64 32)")
+		}
+	}
+	for _, p := range strings.Split(getenv("BUDGESTIFY_SECRET_KEY_PREVIOUS", ""), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			k, err := secretbox.ParseKey(p)
+			if err != nil {
+				return Config{}, errors.New("BUDGESTIFY_SECRET_KEY_PREVIOUS must be comma-separated 32-byte base64 keys")
+			}
+			c.Secret.Previous = append(c.Secret.Previous, k)
+		}
+	}
+	if f := getenv("BUDGESTIFY_SECRET_KEY_PREVIOUS_FILE", ""); f != "" {
+		k, err := secretbox.ReadKeyFile(f)
+		if err != nil {
+			return Config{}, err
+		}
+		c.Secret.Previous = append(c.Secret.Previous, k)
+	}
+	if c.Plaid.Env != "sandbox" && c.Plaid.Env != "production" {
+		return Config{}, errors.New("PLAID_ENV must be sandbox or production")
 	}
 	for _, h := range strings.Split(getenv("BUDGESTIFY_PUSH_HOSTS", ""), ",") {
 		if h = strings.TrimSpace(h); h != "" {

@@ -1,0 +1,273 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+)
+
+// BankConnectionRow is a row of bank_connections. AccessToken is sealed (never the plain token).
+type BankConnectionRow struct {
+	ID, UserID, Provider, ItemID, AccessToken, InstitutionName string
+	Status, ErrorCode, Cursor                                  string
+	LastSyncAt, LastAttemptAt                                  int64
+	Skipped                                                    int
+	SkipReason                                                 string
+	CreatedAt, UpdatedAt                                       int64
+	Accounts                                                   []BankAccountRow
+}
+
+// BankAccountRow is a provider account of a connection. AccountID "" and !Ignored: not decided yet.
+type BankAccountRow struct {
+	ExternalID, Name, Mask, Type, Subtype, Currency string
+	AccountID                                       string
+	Ignored                                         bool
+}
+
+// KDFSalt reads the passphrase salt, or stores n random bytes when none is stored yet.
+func (s *Store) KDFSalt(ctx context.Context, n int, now int64) ([]byte, error) {
+	var h string
+	err := s.inWrite(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, `SELECT kdf_salt FROM server_secrets WHERE id = 1`).Scan(&h)
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		b := make([]byte, n)
+		_, _ = rand.Read(b)
+		h = hex.EncodeToString(b)
+		_, err = tx.ExecContext(ctx, `INSERT INTO server_secrets (id, kdf_salt, created_at) VALUES (1, ?, ?)`, h, now)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return hex.DecodeString(h)
+}
+
+// InsertBankConnection stores a connection with its accounts. ErrConflict: this provider Item is already
+// connected; ErrTooMany: the User already has max connections (counted in the same transaction).
+func (s *Store) InsertBankConnection(ctx context.Context, c BankConnectionRow, max int) error {
+	return s.LedgerWrite(ctx, func(l Ledger) error {
+		var same, mine int
+		if err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM bank_connections WHERE provider = ? AND item_id = ?`,
+			c.Provider, c.ItemID).Scan(&same); err != nil {
+			return err
+		}
+		if err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM bank_connections WHERE user_id = ?`, c.UserID).Scan(&mine); err != nil {
+			return err
+		}
+		switch {
+		case same > 0:
+			return ErrConflict
+		case mine >= max:
+			return ErrTooMany
+		}
+		if _, err := l.q.ExecContext(ctx, `INSERT INTO bank_connections (id, user_id, provider, item_id, access_token,
+			institution_name, status, error_code, cursor, last_sync_at, last_attempt_at, skipped, skip_reason, created_at,
+			updated_at) VALUES (`+placeholders(15)+`)`, c.ID, c.UserID, c.Provider, c.ItemID, c.AccessToken, c.InstitutionName,
+			c.Status, c.ErrorCode, c.Cursor, c.LastSyncAt, c.LastAttemptAt, c.Skipped, c.SkipReason, c.CreatedAt, c.UpdatedAt); err != nil {
+			return err
+		}
+		return l.PutBankAccounts(ctx, c.ID, c.Accounts)
+	})
+}
+
+// PutBankAccounts inserts the provider accounts not stored yet and refreshes the others' name and mask (and a
+// currency the provider did not give before); mappings are kept.
+func (l Ledger) PutBankAccounts(ctx context.Context, connID string, accs []BankAccountRow) error {
+	for _, a := range accs {
+		if _, err := l.q.ExecContext(ctx, `INSERT INTO bank_connection_accounts (connection_id, external_id, name, mask,
+			type, subtype, currency, ignored) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (connection_id, external_id) DO UPDATE SET name = excluded.name, mask = excluded.mask,
+			currency = CASE WHEN bank_connection_accounts.currency = '' THEN excluded.currency
+				ELSE bank_connection_accounts.currency END`,
+			connID, a.ExternalID, a.Name, a.Mask, a.Type, a.Subtype, a.Currency, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PutBankAccounts is Ledger.PutBankAccounts in its own transaction.
+func (s *Store) PutBankAccounts(ctx context.Context, connID string, accs []BankAccountRow) error {
+	return s.LedgerWrite(ctx, func(l Ledger) error { return l.PutBankAccounts(ctx, connID, accs) })
+}
+
+// MapBankAccounts records where each listed provider account's transactions go.
+func (l Ledger) MapBankAccounts(ctx context.Context, connID string, accs []BankAccountRow, now int64) error {
+	for _, a := range accs {
+		if err := affected(l.q.ExecContext(ctx, `UPDATE bank_connection_accounts SET account_id = ?, ignored = ?
+			WHERE connection_id = ? AND external_id = ?`, nullable(a.AccountID), a.Ignored, connID, a.ExternalID)); err != nil {
+			return err
+		}
+	}
+	return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET updated_at = ? WHERE id = ?`, now, connID))
+}
+
+// UnmapBankAccounts makes the connection's accounts that go to accountIDs undecided again.
+func (l Ledger) UnmapBankAccounts(ctx context.Context, connID string, accountIDs []string) error {
+	if len(accountIDs) == 0 {
+		return nil
+	}
+	args := append([]any{connID}, anys(accountIDs)...)
+	_, err := l.q.ExecContext(ctx, `UPDATE bank_connection_accounts SET account_id = NULL, ignored = ?
+		WHERE connection_id = ? AND account_id IN (`+placeholders(len(accountIDs))+`)`, append([]any{false}, args...)...)
+	return err
+}
+
+// UnmapBankAccounts is Ledger.UnmapBankAccounts in its own transaction.
+func (s *Store) UnmapBankAccounts(ctx context.Context, connID string, accountIDs []string) error {
+	return s.LedgerWrite(ctx, func(l Ledger) error { return l.UnmapBankAccounts(ctx, connID, accountIDs) })
+}
+
+func anys(ss []string) []any {
+	out := make([]any, len(ss))
+	for i, s := range ss {
+		out[i] = s
+	}
+	return out
+}
+
+const connCols = `id, user_id, provider, item_id, access_token, institution_name, status, error_code, cursor,
+	last_sync_at, last_attempt_at, skipped, skip_reason, created_at, updated_at`
+
+func (s *Store) bankConnections(ctx context.Context, where string, args ...any) ([]BankConnectionRow, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT `+connCols+` FROM bank_connections `+where+` ORDER BY created_at, id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	var out []BankConnectionRow
+	for rows.Next() {
+		var c BankConnectionRow
+		if err := rows.Scan(&c.ID, &c.UserID, &c.Provider, &c.ItemID, &c.AccessToken, &c.InstitutionName, &c.Status,
+			&c.ErrorCode, &c.Cursor, &c.LastSyncAt, &c.LastAttemptAt, &c.Skipped, &c.SkipReason, &c.CreatedAt, &c.UpdatedAt); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].Accounts, err = s.bankAccounts(ctx, out[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) bankAccounts(ctx context.Context, connID string) ([]BankAccountRow, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT external_id, name, mask, type, subtype, currency,
+		COALESCE(account_id, ''), ignored FROM bank_connection_accounts WHERE connection_id = ? ORDER BY name, external_id`, connID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []BankAccountRow
+	for rows.Next() {
+		var a BankAccountRow
+		if err := rows.Scan(&a.ExternalID, &a.Name, &a.Mask, &a.Type, &a.Subtype, &a.Currency, &a.AccountID, &a.Ignored); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// BankConnection reads one connection with its accounts.
+func (s *Store) BankConnection(ctx context.Context, id string) (BankConnectionRow, error) {
+	cs, err := s.bankConnections(ctx, `WHERE id = ?`, id)
+	if err != nil {
+		return BankConnectionRow{}, err
+	}
+	if len(cs) == 0 {
+		return BankConnectionRow{}, ErrNotFound
+	}
+	return cs[0], nil
+}
+
+// BankConnectionsOf lists a User's connections, oldest first.
+func (s *Store) BankConnectionsOf(ctx context.Context, userID string) ([]BankConnectionRow, error) {
+	return s.bankConnections(ctx, `WHERE user_id = ?`, userID)
+}
+
+// AllBankConnections lists every connection (the periodic sync).
+func (s *Store) AllBankConnections(ctx context.Context) ([]BankConnectionRow, error) {
+	return s.bankConnections(ctx, ``)
+}
+
+// SetBankConnectionStatus records a failed attempt: status and error code.
+func (s *Store) SetBankConnectionStatus(ctx context.Context, id, status, errorCode string, now int64) error {
+	return s.LedgerWrite(ctx, func(l Ledger) error {
+		return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET status = ?, error_code = ?, last_attempt_at = ?,
+			updated_at = ? WHERE id = ?`, status, errorCode, now, now, id))
+	})
+}
+
+// TouchBankConnection records an attempt that changed nothing (a transient failure).
+func (s *Store) TouchBankConnection(ctx context.Context, id string, now int64) error {
+	return s.LedgerWrite(ctx, func(l Ledger) error {
+		return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET last_attempt_at = ? WHERE id = ?`, now, id))
+	})
+}
+
+// SetBankConnectionToken stores a re-sealed access token (key rotation).
+func (s *Store) SetBankConnectionToken(ctx context.Context, id, sealed string) error {
+	return s.LedgerWrite(ctx, func(l Ledger) error {
+		return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET access_token = ? WHERE id = ?`, sealed, id))
+	})
+}
+
+// SetBankConnectionSynced records a successful sync inside the import's transaction: its new cursor, status ok,
+// what was skipped.
+func (l Ledger) SetBankConnectionSynced(ctx context.Context, id, cursor, institution string, skipped int, reason string, now int64) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET cursor = ?, institution_name = ?, status = 'ok',
+		error_code = '', last_sync_at = ?, last_attempt_at = ?, skipped = ?, skip_reason = ?, updated_at = ? WHERE id = ?`,
+		cursor, institution, now, now, skipped, reason, now, id))
+}
+
+// DeleteBankConnection deletes a connection and its account mappings (imported Transactions stay; their
+// connection_id no longer names a live connection).
+func (s *Store) DeleteBankConnection(ctx context.Context, id string) error {
+	return s.LedgerWrite(ctx, func(l Ledger) error {
+		if _, err := l.q.ExecContext(ctx, `DELETE FROM bank_connection_accounts WHERE connection_id = ?`, id); err != nil {
+			return err
+		}
+		return affected(l.q.ExecContext(ctx, `DELETE FROM bank_connections WHERE id = ?`, id))
+	})
+}
+
+// AdoptionCandidates are the Transactions on an Account, deleted or not, with this amount and a date in
+// [from, to], not a Transfer leg, and with no live link to a connection (typed by a User, or imported by a
+// connection since deleted), ordered by date then id.
+func (l Ledger) AdoptionCandidates(ctx context.Context, accountID string, amountMinor int64, from, to string) ([]TransactionRow, error) {
+	return l.queryTx(ctx, `SELECT `+txCols+` FROM transactions WHERE account_id = ? AND amount_minor = ?
+		AND date >= ? AND date <= ? AND transfer_id IS NULL
+		AND (connection_id IS NULL OR connection_id NOT IN (SELECT id FROM bank_connections))
+		ORDER BY date, id`, accountID, amountMinor, from, to)
+}
+
+// LinkTransaction gives a Transaction its provider id and connection (adoption by a re-linked bank).
+func (l Ledger) LinkTransaction(ctx context.Context, id, externalID, connectionID string) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE transactions SET external_id = ?, connection_id = ? WHERE id = ?`,
+		externalID, connectionID, id))
+}
+
+// AccountLinkedElsewhere reports whether accountID is the target of another connection than connID.
+func (l Ledger) AccountLinkedElsewhere(ctx context.Context, accountID, connID string) (bool, error) {
+	var n int
+	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM bank_connection_accounts WHERE account_id = ? AND connection_id <> ?`,
+		accountID, connID).Scan(&n)
+	return n > 0, err
+}
+
+// HasBankConnections reports whether any bank connection exists (its token needs the key that sealed it).
+func (s *Store) HasBankConnections(ctx context.Context) (bool, error) {
+	var n int
+	err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM bank_connections`).Scan(&n)
+	return n > 0, err
+}

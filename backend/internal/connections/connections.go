@@ -1,0 +1,732 @@
+// Package connections manages Bank connections (ADR 0008): a User links a bank through a Connector, maps each
+// of its accounts to a Budgestify Account (or ignores it), and Transactions are imported by cursor sync, by
+// hand or every SyncInterval. Access tokens are sealed at rest (secretbox) and never logged. Imports go through
+// ledger.Import, so the ledger stays the one writer of Transactions and their History.
+package connections
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Rombond/budgestify/backend/internal/connector"
+	"github.com/Rombond/budgestify/backend/internal/ledger"
+	"github.com/Rombond/budgestify/backend/internal/money"
+	"github.com/Rombond/budgestify/backend/internal/secretbox"
+	"github.com/Rombond/budgestify/backend/internal/store"
+)
+
+// Settings.
+const (
+	// SyncInterval is how often every connection is synced.
+	SyncInterval = 6 * time.Hour
+	// SyncTick is how often the periodic sync looks for connections due (last attempt older than SyncInterval).
+	SyncTick = 15 * time.Minute
+	// SyncTimeout bounds one connection's periodic sync; ManualSyncTimeout a manual one (under the HTTP
+	// server's 60 s write timeout).
+	SyncTimeout       = 2 * time.Minute
+	ManualSyncTimeout = 50 * time.Second
+	// unreadableRetry: a connection whose token no key opened is tried again this often (a key may come back).
+	unreadableRetry = 24 * time.Hour
+	// Per User and RateWindow: at most SyncsPerWindow manual syncs and LinksPerWindow link tokens.
+	RateWindow     = 10 * time.Minute
+	SyncsPerWindow = 6
+	LinksPerWindow = 10
+	// TokenUnreadable is the error code of a connection whose access token no key opens (key lost or rotated
+	// without BUDGESTIFY_SECRET_KEY_PREVIOUS): the periodic sync skips it; unlinking still works.
+	TokenUnreadable = "TOKEN_UNREADABLE"
+	// maxPages bounds one sync (500 changes a page at Plaid).
+	maxPages = 200
+	// maxRestarts bounds restarts after the data changed during pagination.
+	maxRestarts = 3
+	// MaxConnections caps one User's connections.
+	MaxConnections = 20
+)
+
+// Statuses of a connection.
+const (
+	StatusOK            = "ok"
+	StatusLoginRequired = "login_required"
+	StatusError         = "error"
+)
+
+// Errors beyond the ledger's (ErrNotFound, ErrInvalid, ErrConflict, ErrForbidden, ErrCurrencyMismatch are
+// reused).
+var (
+	// ErrLoginRequired: the User must log in to their bank again (update-mode link token).
+	ErrLoginRequired = errors.New("bank login required")
+	// ErrRateLimited: the provider refuses for now; the periodic sync retries later.
+	ErrRateLimited = errors.New("provider rate limited")
+	// ErrProvider: the provider failed (the code is logged).
+	ErrProvider = errors.New("provider failed")
+	// ErrBusy: this connection is syncing already.
+	ErrBusy = errors.New("sync in progress")
+	// ErrRelinkRequired: the connection's access token cannot be decrypted (key lost): unlink and link again.
+	ErrRelinkRequired = errors.New("bank connection must be linked again")
+	// ErrAlreadyLinked: the target Account already receives another live connection's lines (every line would
+	// be imported twice).
+	ErrAlreadyLinked = errors.New("account already linked to another bank connection")
+	// ErrSyncTimeout: the sync ran out of time; nothing was applied.
+	ErrSyncTimeout = errors.New("sync timed out")
+	// ErrThrottled: the User asked too often (RateWindow).
+	ErrThrottled = errors.New("too many requests")
+)
+
+// Connection is a Bank connection as its User sees it (never its access token).
+type Connection struct {
+	ID, InstitutionName, Status string
+	ErrorCode                   string
+	LastSyncAt                  time.Time // zero: never
+	// Skipped lines of the last successful sync and their most common reason (ledger.Skip*).
+	Skipped    int
+	SkipReason string
+	CreatedAt  time.Time
+	Accounts   []BankAccount
+}
+
+// BankAccount is one provider account of a connection: mapped (AccountID), ignored, or not decided yet.
+type BankAccount struct {
+	ExternalID, Name, Mask, Type, Subtype, Currency string
+	AccountID                                       string
+	Ignored                                         bool
+}
+
+// Mapping decides where one provider account's transactions go: exactly one of AccountID (an existing
+// Account in the same currency the User may manage), New (create one) or Ignore.
+type Mapping struct {
+	ExternalID string
+	AccountID  string
+	New        *NewAccount
+	Ignore     bool
+}
+
+// NewAccount creates the target Account: personal, or joint (HouseholdID; Household admins). Name defaults to
+// the provider's, Type to one derived from the provider's type.
+type NewAccount struct {
+	HouseholdID, Name string
+	Type              ledger.AccountType
+}
+
+// SyncResult is what a sync changed.
+type SyncResult struct {
+	Connection
+	ledger.ImportResult
+}
+
+// Options configure the Service.
+type Options struct {
+	Provider string // "plaid"
+	Now      func() time.Time
+}
+
+// Service is the Bank connections service.
+type Service struct {
+	st       *store.Store
+	led      *ledger.Service
+	conn     connector.Connector
+	box      *secretbox.Box
+	provider string
+	now      func() time.Time
+	mu       sync.Mutex
+	busy     map[string]bool // connections syncing: a manual and the periodic sync never interleave cursors
+	syncs    *window
+	links    *window
+}
+
+// New is the service; box seals access tokens.
+func New(st *store.Store, led *ledger.Service, conn connector.Connector, box *secretbox.Box, o Options) *Service {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Provider == "" {
+		o.Provider = "plaid"
+	}
+	return &Service{st: st, led: led, conn: conn, box: box, provider: o.Provider, now: o.Now, busy: map[string]bool{},
+		syncs: newWindow(SyncsPerWindow, RateWindow), links: newWindow(LinksPerWindow, RateWindow)}
+}
+
+// window allows max events per key in a sliding period (in memory).
+type window struct {
+	mu     sync.Mutex
+	max    int
+	period time.Duration
+	events map[string][]time.Time
+}
+
+func newWindow(max int, period time.Duration) *window {
+	return &window{max: max, period: period, events: map[string][]time.Time{}}
+}
+
+func (w *window) allow(key string, now time.Time) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	kept := w.events[key][:0]
+	for _, t := range w.events[key] {
+		if now.Sub(t) < w.period {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= w.max {
+		w.events[key] = kept
+		return false
+	}
+	w.events[key] = append(kept, now)
+	return true
+}
+
+// lock marks a connection busy (false: it already is).
+func (s *Service) lock(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.busy[id] {
+		return false
+	}
+	s.busy[id] = true
+	return true
+}
+
+func (s *Service) unlock(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.busy, id)
+}
+
+func connectionOf(r store.BankConnectionRow) Connection {
+	c := Connection{ID: r.ID, InstitutionName: r.InstitutionName, Status: r.Status, ErrorCode: r.ErrorCode,
+		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), Accounts: []BankAccount{}, Skipped: r.Skipped, SkipReason: r.SkipReason}
+	if r.LastSyncAt != 0 {
+		c.LastSyncAt = time.Unix(r.LastSyncAt, 0).UTC()
+	}
+	for _, a := range r.Accounts {
+		c.Accounts = append(c.Accounts, BankAccount(a))
+	}
+	return c
+}
+
+// providerError turns a connector error into the service's, logging only codes.
+func providerError(op string, err error) error {
+	switch {
+	case errors.Is(err, connector.ErrLoginRequired):
+		return ErrLoginRequired
+	case errors.Is(err, connector.ErrRateLimited):
+		return ErrRateLimited
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return err
+	}
+	slog.Warn("bank connection provider error", "op", op, "code", errorCode(err))
+	return fmt.Errorf("%w: %s", ErrProvider, op)
+}
+
+// errorCode is the provider code of err, or a generic one (transport errors are not stored: they may quote URLs).
+func errorCode(err error) string {
+	var ce *connector.Error
+	switch {
+	case errors.As(err, &ce):
+		return sanitize(ce.Code)
+	case errors.Is(err, connector.ErrLoginRequired):
+		return "ITEM_LOGIN_REQUIRED"
+	case errors.Is(err, connector.ErrItemGone):
+		return "ITEM_NOT_FOUND"
+	case errors.Is(err, connector.ErrCursorReset):
+		return "SYNC_RESTARTED_TOO_OFTEN"
+	}
+	return "PROVIDER_UNREACHABLE"
+}
+
+// sanitize keeps a provider code storable and harmless: [A-Z0-9_] only, at most 64 characters.
+func sanitize(code string) string {
+	var b strings.Builder
+	for _, r := range strings.ToUpper(code) {
+		if b.Len() == 64 {
+			break
+		}
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "UNKNOWN"
+	}
+	return b.String()
+}
+
+// own reads a connection of actor (ErrNotFound for anyone else's).
+func (s *Service) own(ctx context.Context, actor, id string) (store.BankConnectionRow, error) {
+	r, err := s.st.BankConnection(ctx, id)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && r.UserID != actor) {
+		return r, ledger.ErrNotFound
+	}
+	return r, err
+}
+
+// token opens a connection's access token, re-sealing it under the current key when a previous one sealed it.
+func (s *Service) token(ctx context.Context, r store.BankConnectionRow) (string, error) {
+	tok, stale, err := s.box.Open(r.AccessToken, r.ID)
+	if err != nil {
+		return "", err
+	}
+	if stale {
+		if err := s.st.SetBankConnectionToken(ctx, r.ID, s.box.Seal(tok, r.ID)); err != nil {
+			return "", err
+		}
+	}
+	return tok, nil
+}
+
+// LinkToken starts a link flow for a new connection.
+func (s *Service) LinkToken(ctx context.Context, actor string) (string, error) {
+	if !s.links.allow(actor, s.now()) {
+		return "", ErrThrottled
+	}
+	t, err := s.conn.LinkToken(ctx, actor, "")
+	if err != nil {
+		return "", providerError("link_token", err)
+	}
+	return t, nil
+}
+
+// UpdateLinkToken starts an update-mode link flow (log in to the bank again) for one of actor's connections.
+func (s *Service) UpdateLinkToken(ctx context.Context, actor, id string) (string, error) {
+	r, err := s.own(ctx, actor, id)
+	if err != nil {
+		return "", err
+	}
+	if !s.links.allow(actor, s.now()) {
+		return "", ErrThrottled
+	}
+	tok, err := s.token(ctx, r)
+	if errors.Is(err, secretbox.ErrOpen) {
+		return "", ErrRelinkRequired
+	}
+	if err != nil {
+		return "", err
+	}
+	t, err := s.conn.LinkToken(ctx, actor, tok)
+	if err != nil {
+		return "", providerError("link_token_update", err)
+	}
+	return t, nil
+}
+
+// Create exchanges the link flow's public token and stores the connection with its accounts, all not decided
+// yet. ErrConflict: the User has MaxConnections already (checked before the exchange, so no Item is spent, and
+// again when storing: the new Item is then removed), or this Item is already connected (kept: it is that one).
+func (s *Service) Create(ctx context.Context, actor, publicToken string) (Connection, error) {
+	existing, err := s.st.BankConnectionsOf(ctx, actor)
+	if err != nil {
+		return Connection{}, err
+	}
+	if len(existing) >= MaxConnections {
+		return Connection{}, fmt.Errorf("%w: at most %d bank connections", ledger.ErrConflict, MaxConnections)
+	}
+	item, err := s.conn.Exchange(ctx, publicToken)
+	if errors.Is(err, connector.ErrBadPublicToken) {
+		return Connection{}, fmt.Errorf("%w: publicToken", ledger.ErrInvalid)
+	}
+	if err != nil {
+		return Connection{}, providerError("exchange", err)
+	}
+	accs, err := s.conn.Accounts(ctx, item.AccessToken)
+	if err != nil {
+		s.removeQuietly(item.AccessToken)
+		return Connection{}, providerError("accounts", err)
+	}
+	now := s.now().Unix()
+	id := uuid.Must(uuid.NewV7()).String()
+	row := store.BankConnectionRow{ID: id, UserID: actor, Provider: s.provider, ItemID: item.ID,
+		AccessToken: s.box.Seal(item.AccessToken, id), InstitutionName: clip(accs.InstitutionName, 191), Status: StatusOK,
+		CreatedAt: now, UpdatedAt: now, Accounts: accountRows(accs.List)}
+	if err := s.st.InsertBankConnection(ctx, row, MaxConnections); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			return Connection{}, fmt.Errorf("%w: this bank login is already connected", ledger.ErrConflict)
+		}
+		if errors.Is(err, store.ErrTooMany) {
+			s.removeQuietly(item.AccessToken)
+			return Connection{}, fmt.Errorf("%w: at most %d bank connections", ledger.ErrConflict, MaxConnections)
+		}
+		s.removeQuietly(item.AccessToken)
+		return Connection{}, err
+	}
+	return s.Connection(ctx, actor, id)
+}
+
+func (s *Service) removeQuietly(accessToken string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := s.conn.Remove(ctx, accessToken); err != nil {
+		slog.Warn("remove unused bank login", "code", errorCode(err))
+	}
+}
+
+func clip(s string, n int) string {
+	r := []rune(s)
+	if len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}
+
+func accountRows(list []connector.Account) []store.BankAccountRow {
+	out := make([]store.BankAccountRow, 0, len(list))
+	for _, a := range list {
+		out = append(out, store.BankAccountRow{ExternalID: a.ID, Name: clip(a.Name, 191), Mask: clip(a.Mask, 32),
+			Type: clip(a.Type, 32), Subtype: clip(a.Subtype, 64), Currency: clip(a.Currency, 3)})
+	}
+	return out
+}
+
+// Connections lists actor's connections.
+func (s *Service) Connections(ctx context.Context, actor string) ([]Connection, error) {
+	rows, err := s.st.BankConnectionsOf(ctx, actor)
+	out := make([]Connection, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, connectionOf(r))
+	}
+	return out, err
+}
+
+// Connection is one of actor's connections.
+func (s *Service) Connection(ctx context.Context, actor, id string) (Connection, error) {
+	r, err := s.own(ctx, actor, id)
+	if err != nil {
+		return Connection{}, err
+	}
+	return connectionOf(r), nil
+}
+
+// accountType derives an Account type from the provider's type and subtype (Plaid's vocabulary).
+func accountType(typ, subtype string) (ledger.AccountType, ledger.InvestmentSubtype) {
+	switch typ {
+	case "depository":
+		if subtype == "savings" || subtype == "cd" || subtype == "money market" || subtype == "hsa" {
+			return ledger.Savings, ""
+		}
+		return ledger.Checking, ""
+	case "credit":
+		return ledger.CreditCard, ""
+	case "loan":
+		if subtype == "line of credit" {
+			return ledger.LineOfCredit, ""
+		}
+		return ledger.Loan, ""
+	case "investment":
+		switch subtype {
+		case "tfsa":
+			return ledger.Investment, ledger.TFSA
+		case "rrsp":
+			return ledger.Investment, ledger.RRSP
+		case "fhsa":
+			return ledger.Investment, ledger.FHSA
+		case "crypto exchange":
+			return ledger.Investment, ledger.Crypto
+		}
+		return ledger.Investment, ""
+	}
+	return ledger.OtherAccount, ""
+}
+
+// MapAccounts decides where provider accounts' transactions go (see Mapping). New Accounts are created first,
+// through the ledger (its rules: a joint Account needs a Household admin); then every mapping is stored at once.
+// Changing a mapping affects later syncs only.
+func (s *Service) MapAccounts(ctx context.Context, actor, id string, ms []Mapping) (Connection, error) {
+	r, err := s.own(ctx, actor, id)
+	if err != nil {
+		return Connection{}, err
+	}
+	byID := map[string]store.BankAccountRow{}
+	for _, a := range r.Accounts {
+		byID[a.ExternalID] = a
+	}
+	seen := map[string]bool{}
+	for _, m := range ms {
+		a, ok := byID[m.ExternalID]
+		n := 0
+		for _, set := range []bool{m.AccountID != "", m.New != nil, m.Ignore} {
+			if set {
+				n++
+			}
+		}
+		switch {
+		case !ok:
+			return Connection{}, fmt.Errorf("%w: externalId %q is not an account of this connection", ledger.ErrInvalid, m.ExternalID)
+		case seen[m.ExternalID]:
+			return Connection{}, fmt.Errorf("%w: externalId %q mapped twice", ledger.ErrInvalid, m.ExternalID)
+		case n != 1:
+			return Connection{}, fmt.Errorf("%w: give exactly one of accountId, newAccount, ignore", ledger.ErrInvalid)
+		case !m.Ignore && a.Currency == "":
+			return Connection{}, fmt.Errorf("%w: account %q has no currency: ignore it", ledger.ErrInvalid, m.ExternalID)
+		}
+		seen[m.ExternalID] = true
+	}
+	ts := make([]ledger.Target, 0, len(ms))
+	for _, m := range ms {
+		a := byID[m.ExternalID]
+		if m.Ignore {
+			continue
+		}
+		t := ledger.Target{ID: m.AccountID, Currency: a.Currency}
+		if m.New != nil {
+			typ, sub := accountType(a.Type, a.Subtype)
+			if m.New.Type != "" {
+				typ, sub = m.New.Type, ""
+			}
+			name := strings.TrimSpace(m.New.Name)
+			if name == "" {
+				name = clip(a.Name, 100)
+				if a.Mask != "" {
+					name = clip(a.Name, 90) + " ··" + a.Mask
+				}
+			}
+			zero, err := money.New(0, a.Currency)
+			if err != nil {
+				return Connection{}, fmt.Errorf("%w: currency", ledger.ErrInvalid)
+			}
+			t.New = &ledger.AccountInput{HouseholdID: m.New.HouseholdID, Name: name, Type: typ, InvestmentSubtype: sub,
+				Currency: a.Currency, OpeningBalance: zero}
+		}
+		ts = append(ts, t)
+	}
+	// checks, new Accounts and mappings in one transaction: all or nothing
+	err = s.led.PrepareTargets(ctx, actor, ts, func(l store.Ledger, ids []string) error {
+		for _, aid := range ids {
+			linked, err := l.AccountLinkedElsewhere(ctx, aid, id)
+			if err != nil {
+				return err
+			}
+			if linked {
+				return ErrAlreadyLinked
+			}
+		}
+		out := make([]store.BankAccountRow, 0, len(ms))
+		i := 0
+		for _, m := range ms {
+			a := byID[m.ExternalID]
+			a.AccountID, a.Ignored = "", m.Ignore
+			if !m.Ignore {
+				a.AccountID, i = ids[i], i+1
+			}
+			out = append(out, a)
+		}
+		return l.MapBankAccounts(ctx, id, out, s.now().Unix())
+	})
+	if err != nil {
+		return Connection{}, err
+	}
+	return s.Connection(ctx, actor, id)
+}
+
+// Delete removes the connection at the provider, then here; imported Transactions stay. A provider that no
+// longer knows the login is not an error; when the provider fails (or no key opens the token) the connection is
+// deleted here anyway and that is logged: the Item stays at the provider until removed from its dashboard.
+func (s *Service) Delete(ctx context.Context, actor, id string) error {
+	r, err := s.own(ctx, actor, id)
+	if err != nil {
+		return err
+	}
+	tok, err := s.token(ctx, r)
+	switch {
+	case errors.Is(err, secretbox.ErrOpen):
+		slog.Warn("bank connection deleted without revoking its provider login: access token unreadable", "connection", id)
+	case err != nil:
+		return err
+	default:
+		if err := s.conn.Remove(ctx, tok); err != nil && !errors.Is(err, connector.ErrItemGone) {
+			// deleted here anyway, so its Accounts are free again; the login stays at the provider
+			slog.Warn("bank connection deleted without revoking its provider login", "connection", id, "code", errorCode(err))
+		}
+	}
+	return s.st.DeleteBankConnection(ctx, id)
+}
+
+// Sync imports the changes of one of actor's connections, within SyncTimeout. ErrConflict while an account is not
+// decided (new accounts at the bank are added undecided; a target Account the User may no longer write to, or
+// deleted or archived, becomes undecided); ErrBusy while it syncs already; ErrThrottled past SyncsPerWindow;
+// ErrLoginRequired marks the connection login_required.
+func (s *Service) Sync(ctx context.Context, actor, id string) (SyncResult, error) {
+	r, err := s.own(ctx, actor, id)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	if !s.syncs.allow(actor, s.now()) {
+		return SyncResult{}, ErrThrottled
+	}
+	if !s.lock(id) {
+		return SyncResult{}, ErrBusy
+	}
+	defer s.unlock(id)
+	sctx, cancel := context.WithTimeout(ctx, ManualSyncTimeout)
+	defer cancel()
+	res, err := s.sync(sctx, r)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	c, err := s.Connection(ctx, actor, id)
+	return SyncResult{Connection: c, ImportResult: res}, err
+}
+
+// SyncAll syncs every connection due (last attempt older than SyncInterval) that is not waiting for its User
+// (login required, accounts not decided, unreadable token) nor syncing already; failures are recorded on the
+// connection and logged, never returned.
+func (s *Service) SyncAll(ctx context.Context) error {
+	rows, err := s.st.AllBankConnections(ctx)
+	if err != nil {
+		return err
+	}
+	due := s.now().Add(-SyncInterval).Unix()
+	for _, r := range rows {
+		if ctx.Err() != nil {
+			return nil
+		}
+		unreadableWait := r.ErrorCode == TokenUnreadable && r.LastAttemptAt > s.now().Add(-unreadableRetry).Unix()
+		if r.LastAttemptAt > due || r.Status == StatusLoginRequired || unreadableWait || undecided(r.Accounts) {
+			continue
+		}
+		if !s.lock(r.ID) {
+			continue
+		}
+		cctx, cancel := context.WithTimeout(ctx, SyncTimeout)
+		_, err := s.sync(cctx, r)
+		cancel()
+		s.unlock(r.ID)
+		if err != nil && ctx.Err() == nil && !errors.Is(err, ledger.ErrConflict) {
+			slog.Info("bank connection sync failed", "connection", r.ID, "err", err)
+		}
+	}
+	return nil
+}
+
+func undecided(accs []store.BankAccountRow) bool {
+	for _, a := range accs {
+		if a.AccountID == "" && !a.Ignored {
+			return true
+		}
+	}
+	return false
+}
+
+// fromProvider marks an error returned by the Connector (as opposed to the store's).
+type fromProvider struct{ error }
+
+func (e fromProvider) Unwrap() error { return e.error }
+
+// sync runs one sync of a locked connection and records its outcome.
+func (s *Service) sync(ctx context.Context, r store.BankConnectionRow) (ledger.ImportResult, error) {
+	res, err := s.syncLocked(ctx, r)
+	now := s.now().Unix()
+	var pe fromProvider
+	var te *ledger.TargetsError
+	switch {
+	case err == nil:
+		return res, nil
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return res, ErrSyncTimeout // nothing recorded: the next periodic tick takes it up
+	case errors.Is(err, secretbox.ErrOpen):
+		slog.Warn("bank connection access token unreadable: set BUDGESTIFY_SECRET_KEY_PREVIOUS or re-link", "connection", r.ID)
+		if serr := s.st.SetBankConnectionStatus(context.WithoutCancel(ctx), r.ID, StatusError, TokenUnreadable, now); serr != nil {
+			return res, serr
+		}
+		return res, ErrRelinkRequired
+	case errors.As(err, &te):
+		if serr := s.st.UnmapBankAccounts(context.WithoutCancel(ctx), r.ID, te.AccountIDs); serr != nil {
+			return res, serr
+		}
+		return res, fmt.Errorf("%w: a target account is no longer writable: map it again", ledger.ErrConflict)
+	case !errors.As(err, &pe):
+		return res, err
+	}
+	bg := context.WithoutCancel(ctx)
+	status := StatusError
+	switch {
+	case errors.Is(err, connector.ErrLoginRequired):
+		status = StatusLoginRequired
+	case errors.Is(err, connector.ErrRateLimited), ctx.Err() != nil:
+		if serr := s.st.TouchBankConnection(bg, r.ID, now); serr != nil {
+			return res, serr
+		}
+		return res, providerError("sync", err) // transient: status unchanged
+	}
+	if serr := s.st.SetBankConnectionStatus(bg, r.ID, status, errorCode(err), now); serr != nil {
+		return res, serr
+	}
+	return res, providerError("sync", err)
+}
+
+func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow) (ledger.ImportResult, error) {
+	tok, err := s.token(ctx, r)
+	if err != nil {
+		return ledger.ImportResult{}, err
+	}
+	accs, err := s.conn.Accounts(ctx, tok)
+	if err != nil {
+		return ledger.ImportResult{}, fromProvider{err}
+	}
+	if err := s.st.PutBankAccounts(ctx, r.ID, accountRows(accs.List)); err != nil {
+		return ledger.ImportResult{}, err
+	}
+	if r, err = s.st.BankConnection(ctx, r.ID); err != nil {
+		return ledger.ImportResult{}, err
+	}
+	if undecided(r.Accounts) {
+		return ledger.ImportResult{}, fmt.Errorf("%w: decide where every account of the connection goes first", ledger.ErrConflict)
+	}
+	target, seen := map[string]string{}, map[string]bool{}
+	var targets []string
+	for _, a := range r.Accounts {
+		if a.AccountID != "" {
+			target[a.ExternalID] = a.AccountID
+			if !seen[a.AccountID] {
+				seen[a.AccountID] = true
+				targets = append(targets, a.AccountID)
+			}
+		}
+	}
+	var lines []ledger.ImportedLine
+	var removed []string
+	pre := map[string]int{}
+	cursor, restarts := r.Cursor, 0
+	for pages := 0; ; pages++ {
+		if pages == maxPages {
+			return ledger.ImportResult{}, fromProvider{&connector.Error{Code: "TOO_MANY_PAGES"}}
+		}
+		page, err := s.conn.Sync(ctx, tok, cursor)
+		if errors.Is(err, connector.ErrCursorReset) && restarts < maxRestarts {
+			restarts++
+			cursor, lines, removed, pages, pre = r.Cursor, nil, nil, -1, map[string]int{}
+			continue
+		}
+		if err != nil {
+			return ledger.ImportResult{}, fromProvider{err}
+		}
+		for _, t := range append(page.Added, page.Modified...) {
+			acc, ok := target[t.AccountID]
+			if !ok || t.Pending {
+				continue // ignored account, or pending: imported once posted (under its posted id)
+			}
+			if t.Unsupported != "" {
+				pre[t.Unsupported]++
+				continue
+			}
+			lines = append(lines, ledger.ImportedLine{ExternalID: s.provider + ":" + t.ID, AccountID: acc,
+				Amount: t.Amount, Date: ledger.Date(t.Date), Description: t.Description})
+		}
+		for _, id := range page.Removed {
+			removed = append(removed, s.provider+":"+id)
+		}
+		cursor = page.NextCursor
+		if !page.HasMore {
+			break
+		}
+	}
+	institution := clip(accs.InstitutionName, 191)
+	return s.led.Import(ctx, ledger.ImportBatch{Owner: r.UserID, ConnectionID: r.ID, Targets: targets, Lines: lines,
+		Removed: removed, PreSkipped: pre, Commit: func(l store.Ledger, res ledger.ImportResult) error {
+			n, reason := res.SkippedTotal()
+			return l.SetBankConnectionSynced(ctx, r.ID, cursor, institution, n, reason, s.now().Unix())
+		}})
+}

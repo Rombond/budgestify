@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -24,8 +25,11 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/api"
 	"github.com/Rombond/budgestify/backend/internal/auth"
 	"github.com/Rombond/budgestify/backend/internal/config"
+	"github.com/Rombond/budgestify/backend/internal/connections"
+	"github.com/Rombond/budgestify/backend/internal/connector/plaid"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/notify"
+	"github.com/Rombond/budgestify/backend/internal/secretbox"
 	"github.com/Rombond/budgestify/backend/internal/store"
 	"github.com/Rombond/budgestify/backend/internal/web"
 )
@@ -110,10 +114,18 @@ func serve() error {
 	defer loops.Wait()
 	defer cancelLoops()
 	loops.Go(func() { alertLoop(loopCtx, notifySvc) })
+	conns, err := bankConnections(ctx, cfg, st, led)
+	if err != nil {
+		return err
+	}
+	if conns != nil {
+		loops.Go(func() { syncLoop(loopCtx, conns) })
+	}
 
 	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           newRouter(api.Options{TrustProxy: cfg.TrustProxy, Auth: authSvc, Ledger: led, Notify: notifySvc}),
+		Addr: cfg.Addr,
+		Handler: newRouter(api.Options{TrustProxy: cfg.TrustProxy, Auth: authSvc, Ledger: led, Notify: notifySvc,
+			Connections: conns}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
@@ -176,6 +188,67 @@ func sweep(ctx context.Context, n *notify.Service) {
 	}()
 	if err := n.Sweep(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("send alerts", "err", err)
+	}
+}
+
+// bankConnections is the Bank connections service, or nil (feature off, logged) without Plaid credentials. The
+// sealing key comes from the configured source, or a key file generated next to the database (ADR 0008); its
+// origin is logged, never the key or credentials.
+func bankConnections(ctx context.Context, cfg config.Config, st *store.Store, led *ledger.Service) (*connections.Service, error) {
+	if !cfg.Plaid.Enabled() {
+		slog.Info("bank connections off: PLAID_CLIENT_ID and PLAID_SECRET are not set")
+		return nil, nil
+	}
+	auto := ""
+	if path, ok := strings.CutPrefix(cfg.DatabaseURL, "sqlite:"); ok && path != ":memory:" {
+		auto = filepath.Join(filepath.Dir(path), "budgestify.key")
+	}
+	keep, err := st.HasBankConnections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	key, origin, err := secretbox.Resolve(ctx, secretbox.Sources{File: cfg.Secret.KeyFile, Base64: cfg.Secret.Key,
+		Passphrase: cfg.Secret.Passphrase, AutoPath: auto, KeepAuto: keep}, func(ctx context.Context) ([]byte, error) {
+		return st.KDFSalt(ctx, secretbox.SaltSize, time.Now().Unix())
+	})
+	if err != nil {
+		return nil, err
+	}
+	box, err := secretbox.New(key, cfg.Secret.Previous...)
+	if err != nil {
+		return nil, err
+	}
+	pc, err := plaid.New(plaid.Config{ClientID: cfg.Plaid.ClientID, Secret: cfg.Plaid.Secret, Env: cfg.Plaid.Env})
+	if err != nil {
+		return nil, err
+	}
+	slog.Info("bank connections on", "provider", "plaid", "env", cfg.Plaid.Env, "secret_key", origin)
+	return connections.New(st, led, pc, box, connections.Options{Provider: "plaid"}), nil
+}
+
+// syncLoop syncs the Bank connections that are due a minute after start, then every connections.SyncTick.
+func syncLoop(ctx context.Context, c *connections.Service) {
+	wait := time.Minute
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = connections.SyncTick
+		syncAll(ctx, c)
+	}
+}
+
+// syncAll runs one periodic sync; a panic is logged, never fatal to the server.
+func syncAll(ctx context.Context, c *connections.Service) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("bank sync panicked", "panic", r)
+		}
+	}()
+	if err := c.SyncAll(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("sync bank connections", "err", err)
 	}
 }
 

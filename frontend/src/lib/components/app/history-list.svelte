@@ -122,7 +122,10 @@
 					</Badge>
 					<span class="text-muted-foreground">
 						{t('history.by', {
-							name: (e.actorId && names.get(e.actorId)) || t('history.unknown'),
+							name:
+								e.actorId === 'system:connector'
+									? t('history.connector')
+									: (e.actorId && names.get(e.actorId)) || t('history.unknown'),
 							date: formatDate(e.at, { dateStyle: 'medium', timeStyle: 'short' })
 						})}
 					</span>
