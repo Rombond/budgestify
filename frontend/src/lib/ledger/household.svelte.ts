@@ -1,0 +1,53 @@
+// The Households of the current User and the one picked in the header. The pick is kept per tab
+// (sessionStorage), so two tabs can look at two Households.
+import { api } from '#lib/api/client.js';
+import type { components } from '#lib/api/schema.js';
+
+export type Household = components['schemas']['Household'];
+
+const STORAGE_KEY = 'budgestify-household';
+/** The picker value for "no Household": the User's personal view. */
+export const PERSONAL = 'personal';
+
+class Households {
+	list = $state<Household[]>([]);
+	loaded = $state(false);
+	selectedId = $state<string>(PERSONAL);
+
+	/** The picked Household, or null for the personal view. */
+	get selected(): Household | null {
+		return this.list.find((h) => h.id === this.selectedId) ?? null;
+	}
+
+	/** Fetches the Households and restores this tab's pick (falling back to personal if it is gone). */
+	async load(): Promise<void> {
+		// nothing of a previous load (or of another User) survives a failed one
+		let list: Household[] = [];
+		try {
+			const { data } = await api.GET('/households');
+			if (data) list = data;
+		} catch {
+			/* offline: the personal view only */
+		}
+		this.list = list;
+		this.loaded = true;
+		let saved: string | null = null;
+		try {
+			saved = sessionStorage.getItem(STORAGE_KEY);
+		} catch {
+			/* storage blocked */
+		}
+		this.select(saved && this.list.some((h) => h.id === saved) ? saved : PERSONAL);
+	}
+
+	select(id: string) {
+		this.selectedId = id === PERSONAL || this.list.some((h) => h.id === id) ? id : PERSONAL;
+		try {
+			sessionStorage.setItem(STORAGE_KEY, this.selectedId);
+		} catch {
+			/* storage blocked */
+		}
+	}
+}
+
+export const households = new Households();

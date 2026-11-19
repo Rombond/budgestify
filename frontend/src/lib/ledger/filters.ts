@@ -1,0 +1,71 @@
+// Filter state of a Transaction list: what the User picked, kept in the URL so a list survives a reload.
+import type { operations } from '#lib/api/schema.js';
+
+export type TransactionQuery = NonNullable<operations['listTransactions']['parameters']['query']>;
+
+export type TransactionFilters = {
+	/** First date included, YYYY-MM-DD, or empty. */
+	from: string;
+	/** Last date included, YYYY-MM-DD, or empty. */
+	to: string;
+	/** A category id, or empty for every category. */
+	categoryId: string;
+};
+
+export const EMPTY_FILTERS: TransactionFilters = { from: '', to: '', categoryId: '' };
+
+const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/** Reads the filters from URL search params, dropping malformed values. */
+export function filtersFromParams(params: Pick<URLSearchParams, 'get'>): TransactionFilters {
+	const date = (k: string) => {
+		const v = params.get(k) ?? '';
+		return DATE.test(v) ? v : '';
+	};
+	return { from: date('from'), to: date('to'), categoryId: params.get('category') ?? '' };
+}
+
+/** Writes the filters into a copy of params; cleared filters are removed, other params kept. */
+export function filtersToParams(
+	filters: TransactionFilters,
+	params: { toString(): string } = ''
+): URLSearchParams {
+	const out = new URLSearchParams(params.toString());
+	const set = (k: string, v: string) => (v ? out.set(k, v) : out.delete(k));
+	set('from', filters.from);
+	set('to', filters.to);
+	set('category', filters.categoryId);
+	return out;
+}
+
+/** Whether the date range is usable: both dates well formed (or empty) and from not after to. */
+export function validRange(filters: TransactionFilters): boolean {
+	if (filters.from && !DATE.test(filters.from)) return false;
+	if (filters.to && !DATE.test(filters.to)) return false;
+	return !(filters.from && filters.to && filters.from > filters.to);
+}
+
+/** Whether any filter is set. */
+export function isFiltered(filters: TransactionFilters): boolean {
+	return Boolean(filters.from || filters.to || filters.categoryId);
+}
+
+/**
+ * The query of GET /transactions for one page: the scope (one Account, or one Household), the filters and the
+ * cursor of the previous page. Empty values are left out.
+ */
+export function transactionQuery(
+	scope: { accountId?: string; householdId?: string },
+	filters: TransactionFilters,
+	cursor?: string,
+	limit = 50
+): TransactionQuery {
+	const q: TransactionQuery = { limit };
+	if (scope.accountId) q.accountId = scope.accountId;
+	else if (scope.householdId) q.householdId = scope.householdId;
+	if (filters.from) q.from = filters.from;
+	if (filters.to) q.to = filters.to;
+	if (filters.categoryId) q.categoryId = filters.categoryId;
+	if (cursor) q.cursor = cursor;
+	return q;
+}

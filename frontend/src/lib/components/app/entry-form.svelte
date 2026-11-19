@@ -1,0 +1,305 @@
+<script lang="ts">
+	import { api } from '#lib/api/client.js';
+	import type { components } from '#lib/api/schema.js';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { decimalSeparator } from '#lib/i18n/format.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import type { CategoryOption } from '#lib/ledger/categories.js';
+	import {
+		loadCategories,
+		loadMembers,
+		SELECT_CLASS,
+		today,
+		type Account,
+		type Member,
+		type Transaction
+	} from '#lib/ledger/data.js';
+	import { households } from '#lib/ledger/household.svelte.js';
+	import {
+		amountInput,
+		amountPlaceholder,
+		minorOf,
+		parseAmount,
+		toMoney
+	} from '#lib/ledger/money.js';
+	import { request } from '#lib/ledger/request.js';
+
+	type TransactionInput = components['schemas']['TransactionInput'];
+
+	let {
+		accounts,
+		transaction,
+		accountId: initialAccountId = '',
+		onsaved
+	}: {
+		/** Accounts that can take a line (not archived). */
+		accounts: Account[];
+		/** The line to edit; absent to record a new one. */
+		transaction?: Transaction;
+		/** Preselected Account of a new line. */
+		accountId?: string;
+		onsaved: (tx: Transaction) => void;
+	} = $props();
+
+	// the form starts from the props once; it does not follow later changes of them
+	const start = (() => {
+		const tx = transaction;
+		const minor = tx ? minorOf(tx.amount) : 0n;
+		return {
+			accountId: tx?.accountId ?? (initialAccountId || accounts[0]?.id || ''),
+			kind: minor > 0n ? 'income' : 'spending',
+			amount: tx ? amountInput(minor < 0n ? -minor : minor, tx.amount.currency) : '',
+			date: tx?.date ?? today(),
+			description: tx?.description ?? '',
+			categoryId: tx?.categoryId ?? '',
+			shared: tx?.shared ?? false,
+			sharedHouseholdId: tx?.householdId ?? households.selected?.id ?? '',
+			personalChargeUserId: tx?.personalChargeUserId ?? '',
+			note: tx?.note ?? ''
+		};
+	})();
+	let form = $state(start);
+
+	let categories = $state<CategoryOption[]>([]);
+	let members = $state<Member[]>([]);
+	let error = $state('');
+	let busy = $state(false);
+
+	const account = $derived(accounts.find((a) => a.id === form.accountId));
+	// a Shared line on another Member's personal Account: that Account is not in the User's list, and only the
+	// line's owner may change its Account, `shared` or Household (ADR 0004), so those are left out of the update
+	const foreign = $derived(
+		Boolean(transaction && !accounts.some((a) => a.id === transaction.accountId))
+	);
+	const currency = $derived(foreign ? transaction?.amount.currency : account?.currency);
+	const joint = $derived(Boolean(account?.householdId));
+	// a personal line of the User may be Shared with one of their Households
+	const canShare = $derived(!foreign && !joint && households.list.length > 0);
+	// the line's Household as the server sees it: the joint Account's, the one it is Shared with, or its current one
+	const lineHousehold = $derived(
+		foreign
+			? transaction?.householdId
+			: (account?.householdId ??
+					(form.shared ? form.sharedHouseholdId || undefined : transaction?.householdId))
+	);
+	// a category of another tree (after a change of Household) is kept and flagged, never cleared silently
+	const categoryElsewhere = $derived(
+		Boolean(
+			form.categoryId && categories.length && !categories.some((c) => c.id === form.categoryId)
+		)
+	);
+
+	// the category tree follows the line's Household (personal tree otherwise)
+	$effect(() => {
+		const hh = lineHousehold;
+		let stale = false;
+		void loadCategories(hh).then((res) => {
+			if (!stale) categories = res.ok ? res.data : [];
+		});
+		return () => {
+			stale = true;
+		};
+	});
+
+	// a joint Account's Members, for the Personal charge marker
+	$effect(() => {
+		const hh = joint ? account?.householdId : undefined;
+		members = [];
+		if (!hh) return;
+		let stale = false;
+		void loadMembers(hh).then((res) => {
+			if (!stale && res.ok) members = res.data;
+		});
+		return () => {
+			stale = true;
+		};
+	});
+
+	async function submit(e: SubmitEvent) {
+		e.preventDefault();
+		error = '';
+		const accountId = foreign ? transaction?.accountId : account?.id;
+		if (!accountId || !currency) {
+			error = t('tx.error.account');
+			return;
+		}
+		const parsed = parseAmount(form.amount, currency, decimalSeparator());
+		if (parsed === null || parsed <= 0n) {
+			error = t('tx.error.amount');
+			return;
+		}
+		if (categoryElsewhere) {
+			error = t('tx.error.category');
+			return;
+		}
+		const body: TransactionInput = {
+			accountId,
+			amount: toMoney(form.kind === 'spending' ? -parsed : parsed, currency),
+			date: form.date,
+			description: form.description.trim(),
+			note: form.note.trim(),
+			tags: transaction?.tags ?? []
+		};
+		if (form.categoryId) body.categoryId = form.categoryId;
+		if (joint) {
+			if (form.personalChargeUserId) body.personalChargeUserId = form.personalChargeUserId;
+		} else if (canShare) {
+			body.shared = form.shared;
+			if (form.shared) {
+				if (!form.sharedHouseholdId) {
+					error = t('tx.error.household');
+					return;
+				}
+				body.householdId = form.sharedHouseholdId;
+			}
+		}
+		busy = true;
+		const res = transaction
+			? await request(
+					api.PUT('/transactions/{transactionId}', {
+						params: { path: { transactionId: transaction.id } },
+						body
+					})
+				)
+			: await request(api.POST('/transactions', { body }));
+		busy = false;
+		if (res.ok) onsaved(res.data);
+		else error = res.message;
+	}
+</script>
+
+<form class="flex flex-col gap-4" onsubmit={submit}>
+	<FormError message={error} />
+
+	<div class="grid gap-2">
+		<Label for="tx-account">{t('tx.field.account')}</Label>
+		<select
+			id="tx-account"
+			class={SELECT_CLASS}
+			bind:value={form.accountId}
+			disabled={foreign || Boolean(transaction?.transferId)}
+			required
+		>
+			{#if foreign}
+				<option value={form.accountId}>{t('tx.otherMemberAccount')}</option>
+			{/if}
+			{#each accounts as a (a.id)}
+				<option value={a.id}>{a.name} ({a.currency})</option>
+			{/each}
+		</select>
+	</div>
+
+	<fieldset class="grid gap-2">
+		<legend class="mb-2 text-sm font-medium">{t('tx.field.kind')}</legend>
+		<div class="flex gap-4 text-sm">
+			<label class="flex items-center gap-2">
+				<input type="radio" name="kind" value="spending" bind:group={form.kind} />
+				{t('tx.kind.spending')}
+			</label>
+			<label class="flex items-center gap-2">
+				<input type="radio" name="kind" value="income" bind:group={form.kind} />
+				{t('tx.kind.income')}
+			</label>
+		</div>
+	</fieldset>
+
+	<div class="grid gap-4 sm:grid-cols-2">
+		<div class="grid gap-2">
+			<Label for="tx-amount">
+				{t('tx.field.amount')}{#if currency}&nbsp;({currency}){/if}
+			</Label>
+			<Input
+				id="tx-amount"
+				inputmode="decimal"
+				autocomplete="off"
+				required
+				placeholder={currency ? amountPlaceholder(currency) : ''}
+				bind:value={form.amount}
+			/>
+		</div>
+		<div class="grid gap-2">
+			<Label for="tx-date">{t('tx.field.date')}</Label>
+			<Input id="tx-date" type="date" required bind:value={form.date} />
+		</div>
+	</div>
+
+	<div class="grid gap-2">
+		<Label for="tx-description">{t('tx.field.description')}</Label>
+		<Input id="tx-description" maxlength={500} bind:value={form.description} />
+	</div>
+
+	<div class="grid gap-2">
+		<Label for="tx-category">{t('tx.field.category')}</Label>
+		<select
+			id="tx-category"
+			class={SELECT_CLASS}
+			bind:value={form.categoryId}
+			aria-describedby={categoryElsewhere ? 'tx-category-hint' : undefined}
+		>
+			<option value="">{t('tx.noCategory')}</option>
+			{#if categoryElsewhere}
+				<option value={form.categoryId}>{t('tx.categoryElsewhere')}</option>
+			{/if}
+			{#each categories as c (c.id)}
+				<option value={c.id}>{'  '.repeat(c.depth)}{c.name}</option>
+			{/each}
+		</select>
+		{#if categoryElsewhere}
+			<p id="tx-category-hint" class="text-xs text-destructive">{t('tx.error.category')}</p>
+		{/if}
+	</div>
+
+	{#if joint}
+		<div class="grid gap-2">
+			<Label for="tx-charge">{t('tx.field.personalCharge')}</Label>
+			<select
+				id="tx-charge"
+				class={SELECT_CLASS}
+				bind:value={form.personalChargeUserId}
+				aria-describedby="tx-charge-hint"
+			>
+				<option value="">{t('tx.personalCharge.none')}</option>
+				{#each members as m (m.userId)}
+					<option value={m.userId}>{m.displayName}</option>
+				{/each}
+			</select>
+			<p id="tx-charge-hint" class="text-xs text-muted-foreground">
+				{t('tx.personalCharge.hint')}
+			</p>
+		</div>
+	{:else if canShare}
+		<div class="grid gap-2">
+			<label class="flex items-center gap-2 text-sm font-medium">
+				<input type="checkbox" bind:checked={form.shared} />
+				{t('tx.field.shared')}
+			</label>
+			{#if form.shared}
+				<select
+					class={SELECT_CLASS}
+					bind:value={form.sharedHouseholdId}
+					aria-label={t('shell.household')}
+					required
+				>
+					<option value="" disabled>{t('shell.household')}</option>
+					{#each households.list as h (h.id)}
+						<option value={h.id}>{h.name}</option>
+					{/each}
+				</select>
+			{/if}
+		</div>
+	{/if}
+
+	<div class="grid gap-2">
+		<Label for="tx-note">{t('tx.field.note')}</Label>
+		<textarea
+			id="tx-note"
+			class="min-h-20 rounded-md border border-input bg-transparent px-2.5 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+			maxlength={2000}
+			bind:value={form.note}></textarea>
+	</div>
+
+	<Button type="submit" disabled={busy}>{transaction ? t('common.save') : t('tx.create')}</Button>
+</form>

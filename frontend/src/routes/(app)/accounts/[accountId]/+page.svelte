@@ -1,0 +1,156 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { api } from '#lib/api/client.js';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import HistoryList from '#lib/components/app/history-list.svelte';
+	import TransactionList from '#lib/components/app/transaction-list.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { formatMoney } from '#lib/i18n/format.js';
+	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import {
+		loadAccounts,
+		loadCategoryGroups,
+		loadMembers,
+		type Account,
+		type AuditEntry,
+		type CategoryGroup
+	} from '#lib/ledger/data.js';
+	import { households } from '#lib/ledger/household.svelte.js';
+	import { minorOf } from '#lib/ledger/money.js';
+	import { request } from '#lib/ledger/request.js';
+	import { session } from '#lib/session.svelte.js';
+	import type { PageProps } from './$types';
+
+	let { params }: PageProps = $props();
+
+	let accounts = $state<Account[]>([]);
+	let account = $state<Account | null>(null);
+	let categories = $state<CategoryGroup[]>([]);
+	let error = $state('');
+	let history = $state<AuditEntry[] | null>(null);
+	let historyError = $state('');
+	let names = $state(new Map<string, string>());
+
+	$effect(() => {
+		const id = params.accountId;
+		// the Households name the category trees; wait for them
+		if (!households.loaded) return;
+		const known = households.list;
+		let stale = false;
+		account = null;
+		history = null;
+		historyError = '';
+		error = '';
+		void (async () => {
+			const res = await request(
+				api.GET('/accounts/{accountId}', { params: { path: { accountId: id } } })
+			);
+			if (stale) return;
+			if (!res.ok) {
+				error = res.message;
+				return;
+			}
+			account = res.data;
+			// a joint Account's lines use its Household's tree; a personal Account's lines the personal tree, or the
+			// tree of a Household they are Shared with
+			const hh = res.data.householdId;
+			const trees = hh
+				? [{ householdId: hh, label: known.find((h) => h.id === hh)?.name ?? '' }]
+				: [
+						{ label: t('shell.personal') },
+						...known.map((h) => ({ householdId: h.id, label: h.name }))
+					];
+			const [groups, all] = await Promise.all([loadCategoryGroups(trees), loadAccounts()]);
+			if (stale) return;
+			categories = groups;
+			if (all.ok) accounts = all.data;
+		})();
+		return () => {
+			stale = true;
+		};
+	});
+
+	async function showHistory() {
+		const current = account;
+		if (!current) return;
+		const stale = () => account?.id !== current.id;
+		historyError = '';
+		const res = await request(
+			api.GET('/accounts/{accountId}/history', { params: { path: { accountId: current.id } } })
+		);
+		if (stale()) return;
+		if (!res.ok) {
+			historyError = res.message;
+			return;
+		}
+		// built here, then assigned whole (not mutated afterwards)
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const map = new Map<string, string>();
+		if (session.user) map.set(session.user.id, session.user.displayName);
+		for (const h of households.list) map.set(h.id, h.name);
+		if (current.householdId) {
+			const members = await loadMembers(current.householdId);
+			if (stale()) return;
+			if (members.ok) for (const m of members.data) map.set(m.userId, m.displayName);
+		}
+		names = map;
+		history = res.data;
+	}
+</script>
+
+<svelte:head>
+	<title>{pageTitle(account?.name ?? t('nav.accounts'))}</title>
+</svelte:head>
+
+<a href={resolve('/(app)/accounts')} class="mb-4 inline-block text-sm text-muted-foreground">
+	← {t('nav.accounts')}
+</a>
+
+<FormError message={error} />
+
+{#if account}
+	<header class="mb-6 flex flex-wrap items-start justify-between gap-3">
+		<div class="space-y-1">
+			<h1 class="text-3xl font-semibold tracking-tight">{account.name}</h1>
+			<p class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+				<Badge variant="secondary">{t(`accounts.type.${account.type}`)}</Badge>
+				<Badge variant="outline">
+					{account.householdId ? t('accounts.joint') : t('accounts.personal')}
+				</Badge>
+				{t('accounts.opening', {
+					amount: formatMoney(minorOf(account.openingBalance), account.currency)
+				})}
+			</p>
+		</div>
+		{#if !account.archived}
+			<div class="flex gap-2">
+				<Button
+					variant="outline"
+					href={`${resolve('/(app)/transactions/transfer')}?from=${encodeURIComponent(account.id)}`}
+				>
+					{t('transfer.title')}
+				</Button>
+				<Button
+					href={`${resolve('/(app)/transactions/new')}?account=${encodeURIComponent(account.id)}`}
+				>
+					{t('tx.new')}
+				</Button>
+			</div>
+		{/if}
+	</header>
+
+	<TransactionList accountId={account.id} {accounts} {categories} />
+
+	<section class="mt-8 space-y-3">
+		<h2 class="text-lg font-semibold">{t('history.title')}</h2>
+		<FormError message={historyError} />
+		{#if history}
+			<HistoryList entries={history} {names} />
+		{:else}
+			<Button variant="outline" onclick={showHistory}>{t('history.show')}</Button>
+		{/if}
+	</section>
+{:else if !error}
+	<p class="text-sm text-muted-foreground" aria-live="polite">{t('common.loading')}</p>
+{/if}

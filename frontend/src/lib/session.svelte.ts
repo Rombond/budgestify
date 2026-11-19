@@ -129,7 +129,10 @@ const KNOWN = new Set([
 	'unauthorized',
 	'oidc_failed',
 	'oidc_unavailable',
-	'oidc_no_account'
+	'oidc_no_account',
+	'not_found',
+	'conflict',
+	'currency_mismatch'
 ]);
 
 /** A translated message for an API error code (or a redirect ?error= code). */

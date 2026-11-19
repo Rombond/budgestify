@@ -29,7 +29,7 @@ test-backend:
 	cd backend && go test -race -count=1 ./...
 
 test-frontend:
-	cd frontend && npm run check && npm run check:i18n
+	cd frontend && npm run check && npm run check:i18n && npm test
 
 lint: lint-backend lint-frontend
 

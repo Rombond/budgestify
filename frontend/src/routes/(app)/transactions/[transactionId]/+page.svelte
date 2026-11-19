@@ -1,0 +1,172 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { toast } from 'svelte-sonner';
+	import { api } from '#lib/api/client.js';
+	import EntryForm from '#lib/components/app/entry-form.svelte';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import HistoryList from '#lib/components/app/history-list.svelte';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { formatMoney } from '#lib/i18n/format.js';
+	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import {
+		loadAccounts,
+		loadCategories,
+		loadMembers,
+		type Account,
+		type AuditEntry,
+		type Transaction
+	} from '#lib/ledger/data.js';
+	import { households } from '#lib/ledger/household.svelte.js';
+	import { minorOf } from '#lib/ledger/money.js';
+	import { request } from '#lib/ledger/request.js';
+	import { session } from '#lib/session.svelte.js';
+	import type { PageProps } from './$types';
+
+	let { params }: PageProps = $props();
+
+	let tx = $state<Transaction | null>(null);
+	let accounts = $state<Account[]>([]);
+	let history = $state<AuditEntry[]>([]);
+	let names = $state(new Map<string, string>());
+	let error = $state('');
+	let actionError = $state('');
+	let confirming = $state(false);
+	let busy = $state(false);
+
+	async function load(id: string, isStale: () => boolean) {
+		const [one, all, hist] = await Promise.all([
+			request(
+				api.GET('/transactions/{transactionId}', { params: { path: { transactionId: id } } })
+			),
+			loadAccounts(),
+			request(
+				api.GET('/transactions/{transactionId}/history', {
+					params: { path: { transactionId: id } }
+				})
+			)
+		]);
+		if (isStale()) return;
+		if (!one.ok) {
+			error = one.message;
+			return;
+		}
+		if (all.ok) accounts = all.data;
+		if (hist.ok) history = hist.data;
+		// names for the history: the User, the Household's Members, the categories
+		// built here, then assigned whole (not mutated afterwards)
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const map = new Map<string, string>();
+		if (session.user) map.set(session.user.id, session.user.displayName);
+		if (all.ok) for (const a of all.data) map.set(a.id, a.name);
+		for (const h of households.list) map.set(h.id, h.name);
+		const hh = one.data.householdId;
+		const [members, cats] = await Promise.all([
+			hh ? loadMembers(hh) : Promise.resolve(null),
+			loadCategories(hh)
+		]);
+		if (isStale()) return;
+		if (members?.ok) for (const m of members.data) map.set(m.userId, m.displayName);
+		if (cats.ok) for (const c of cats.data) map.set(c.id, c.path);
+		names = map;
+		tx = one.data;
+	}
+
+	$effect(() => {
+		const id = params.transactionId;
+		let stale = false;
+		tx = null;
+		error = '';
+		void load(id, () => stale);
+		return () => {
+			stale = true;
+		};
+	});
+
+	const editable = $derived(accounts.filter((a) => !a.archived || a.id === tx?.accountId));
+
+	/** Back to the line's Account, or to the Transactions when that Account is another Member's (not visible). */
+	function back(accountId: string) {
+		if (accounts.some((a) => a.id === accountId)) {
+			void goto(resolve('/(app)/accounts/[accountId]', { accountId }));
+		} else {
+			void goto(resolve('/(app)/transactions'));
+		}
+	}
+
+	function saved(updated: Transaction) {
+		toast.success(t('tx.saved'));
+		back(updated.accountId);
+	}
+
+	async function remove() {
+		if (!tx) return;
+		busy = true;
+		actionError = '';
+		const res = await request(
+			api.DELETE('/transactions/{transactionId}', {
+				params: { path: { transactionId: tx.id } }
+			})
+		);
+		busy = false;
+		if (!res.ok) {
+			actionError = res.message;
+			confirming = false;
+			return;
+		}
+		toast.success(t('tx.deleted'));
+		back(tx.accountId);
+	}
+</script>
+
+<svelte:head>
+	<title>{pageTitle(t('tx.title'))}</title>
+</svelte:head>
+
+<h1 class="mb-6 text-3xl font-semibold tracking-tight">{t('tx.title')}</h1>
+<FormError message={error} />
+
+{#if tx}
+	<div class="flex flex-col gap-6">
+		<Card.Root class="rounded-2xl border-none shadow-sm">
+			<Card.Content class="flex flex-col gap-4">
+				{#if tx.transferId}
+					<p class="text-sm text-muted-foreground">
+						{t('tx.transferReadOnly', {
+							amount: formatMoney(minorOf(tx.amount), tx.amount.currency)
+						})}
+					</p>
+				{:else}
+					{#key tx.id}
+						<EntryForm accounts={editable} transaction={tx} onsaved={saved} />
+					{/key}
+				{/if}
+
+				<FormError message={actionError} />
+				<div class="flex flex-wrap items-center gap-2 border-t pt-4">
+					{#if confirming}
+						<span class="text-sm">
+							{tx.transferId ? t('tx.confirmDeleteTransfer') : t('tx.confirmDelete')}
+						</span>
+						<Button variant="destructive" disabled={busy} onclick={remove}>
+							{t('tx.delete')}
+						</Button>
+						<Button variant="ghost" onclick={() => (confirming = false)}>
+							{t('common.cancel')}
+						</Button>
+					{:else}
+						<Button variant="outline" onclick={() => (confirming = true)}>{t('tx.delete')}</Button>
+					{/if}
+				</div>
+			</Card.Content>
+		</Card.Root>
+
+		<section class="space-y-3">
+			<h2 class="text-lg font-semibold">{t('history.title')}</h2>
+			<HistoryList entries={history} {names} />
+		</section>
+	</div>
+{:else if !error}
+	<p class="text-sm text-muted-foreground">{t('common.loading')}</p>
+{/if}

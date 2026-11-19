@@ -7,6 +7,7 @@
 	import UserIcon from '@lucide/svelte/icons/user';
 	import ShieldIcon from '@lucide/svelte/icons/shield';
 	import TicketIcon from '@lucide/svelte/icons/ticket';
+	import UsersIcon from '@lucide/svelte/icons/users';
 </script>
 
 <svelte:head>
@@ -29,6 +30,7 @@
 	<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
 		{@render row(resolve('/(app)/profile'), UserIcon, t('shell.profile'))}
 		{@render row(resolve('/(app)/settings/security'), ShieldIcon, t('shell.security'))}
+		{@render row(resolve('/(app)/more/households'), UsersIcon, t('households.title'))}
 	</Card.Root>
 </section>
 

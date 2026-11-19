@@ -52,3 +52,12 @@ var digits = func() map[string]int8 {
 	}
 	return m
 }()
+
+// AllDigits returns every supported currency code with its minor-unit digits (a copy).
+func AllDigits() map[string]int {
+	out := make(map[string]int, len(digits))
+	for c, d := range digits {
+		out[c] = int(d)
+	}
+	return out
+}

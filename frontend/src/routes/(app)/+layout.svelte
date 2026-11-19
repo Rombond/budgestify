@@ -5,6 +5,7 @@
 	import UserMenu from '#lib/components/app/user-menu.svelte';
 	import { isActive, NAV } from '#lib/components/app/nav.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { households, PERSONAL } from '#lib/ledger/household.svelte.js';
 	import { session } from '#lib/session.svelte.js';
 	import type { LayoutProps } from './$types';
 
@@ -12,8 +13,10 @@
 
 	// the guard put the User in session; data.user covers the first render
 	const user = $derived(session.user ?? data.user);
-	// fed by /households later; for now only the personal view exists
-	let household = $state('personal');
+	// the Households are the logged-in User's: reload them whenever that User changes
+	$effect(() => {
+		if (user?.id) void households.load();
+	});
 </script>
 
 <div class="min-h-svh bg-muted/40 md:flex">
@@ -48,12 +51,18 @@
 		<header
 			class="sticky top-0 z-30 flex items-center justify-between gap-3 border-b bg-background/85 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur"
 		>
-			<Select.Root type="single" bind:value={household}>
+			<Select.Root
+				type="single"
+				bind:value={() => households.selectedId, (id) => households.select(id)}
+			>
 				<Select.Trigger class="min-w-36" aria-label={t('shell.household')}>
-					{t('shell.personal')}
+					{households.selected?.name ?? t('shell.personal')}
 				</Select.Trigger>
 				<Select.Content>
-					<Select.Item value="personal" label={t('shell.personal')} />
+					<Select.Item value={PERSONAL} label={t('shell.personal')} />
+					{#each households.list as h (h.id)}
+						<Select.Item value={h.id} label={h.name} />
+					{/each}
 				</Select.Content>
 			</Select.Root>
 			{#if user}
