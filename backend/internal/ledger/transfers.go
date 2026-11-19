@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Rombond/budgestify/backend/internal/money"
+	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
 // Transfer is a movement between two Accounts: an outgoing leg on From and an incoming leg on To, linked by
@@ -115,34 +116,16 @@ func (s *Service) Spending(ctx context.Context, actor string, f Filter) (map[str
 		if err != nil {
 			return err
 		}
-		type key struct{ category, currency string }
-		net := map[key]money.Amount{}
-		for _, r := range rows {
-			switch {
-			case r.TransferID != "", r.CategoryKind == string(KindIncome), r.CategoryID == "" && r.AmountMinor > 0:
-				continue
-			}
-			k := key{r.CategoryID, r.Currency}
-			amt, err := money.New(r.AmountMinor, r.Currency)
-			if err != nil {
-				return err
-			}
-			if sum, ok := net[k]; ok {
-				if amt, err = sum.Add(amt); err != nil {
-					return err
-				}
-			}
-			net[k] = amt
+		net, err := netByCategory(rows)
+		if err != nil {
+			return err
 		}
 		for k, n := range net {
-			if n.Minor() >= 0 {
-				continue
-			}
 			sum, ok := out[k.currency]
 			if !ok {
 				sum, _ = money.New(0, k.currency)
 			}
-			if sum, err = sum.Sub(n); err != nil {
+			if sum, err = sum.Add(n); err != nil {
 				return err
 			}
 			out[k.currency] = sum
@@ -150,4 +133,42 @@ func (s *Service) Spending(ctx context.Context, actor string, f Filter) (map[str
 		return nil
 	})
 	return out, err
+}
+
+// spendKey is one category ("" when uncategorised) in one currency.
+type spendKey struct{ category, currency string }
+
+// netByCategory is the Spending rule per category and currency: positive amounts only (a category netting to a
+// refund or zero is left out), income categories and Transfer legs excluded, uncategorised inflows ignored.
+func netByCategory(rows []store.SpendingRow) (map[spendKey]money.Amount, error) {
+	net := map[spendKey]money.Amount{}
+	for _, r := range rows {
+		switch {
+		case r.TransferID != "", r.CategoryKind == string(KindIncome), r.CategoryID == "" && r.AmountMinor > 0:
+			continue
+		}
+		k := spendKey{r.CategoryID, r.Currency}
+		amt, err := money.New(r.AmountMinor, r.Currency)
+		if err != nil {
+			return nil, err
+		}
+		if sum, ok := net[k]; ok {
+			if amt, err = sum.Add(amt); err != nil {
+				return nil, err
+			}
+		}
+		net[k] = amt
+	}
+	out := map[spendKey]money.Amount{}
+	for k, n := range net {
+		if n.Minor() >= 0 {
+			continue
+		}
+		pos, err := money.MulRatio(n, -1, 1)
+		if err != nil {
+			return nil, err
+		}
+		out[k] = pos
+	}
+	return out, nil
 }

@@ -1,0 +1,52 @@
+# 0006 — Caps, Left to live and Scenarios
+
+**Status:** accepted (2026-11-19)
+
+## Context
+Release 1.0, M2 part B: expose the pure `internal/caps` and `internal/forecast` through the API, with Caps and
+Scenarios stored. Both need the ledger's scope (who sees which categories, charges and lines), its Spending rule
+and its matchability rule.
+
+## Decision
+- **The service lives in `internal/ledger` (`budget.go`)**, not in a new package. A separate `internal/budget`
+  would need the ledger to export its scope, `matchable` and the Spending netting, i.e. leak the visibility rules
+  ADR 0004 keeps in one place. The ledger stays the only package deciding visibility; `caps` and `forecast` stay
+  pure and do the arithmetic. The SQL is in `store/budget.go` (migration 006).
+- **One tree per request:** a Household (its categories, its Shared charges and its Shared lines, so every
+  Member reads the same numbers), or, without `householdId`, the actor's personal tree (personal categories,
+  their own charges and their own lines, whatever their Household). A Member's own line in a Household never
+  counts for that Household.
+- **Caps:** one per category (addressed by the category id, `PUT/DELETE /budget/caps/{categoryId}`), covering
+  its subtree, amount ≥ 0. Household Caps are set by Household admins (403 for Members, 404 outside) in the
+  Reference currency; personal Caps by their owner, all in one currency (the first Cap's; there is no User
+  currency yet). Income categories take no Cap (400). Every Member reads. Audited as `entity_type = cap`
+  (entity id = category id). The Reference currency cannot change while the Household has Caps (409
+  `caps_exist`). Deleting a capped Household category, or changing the kind of one whose subtree holds a Cap,
+  needs the Household admin role (403); the Cap goes with the category, audited.
+- **Cap status:** `caps.Check` over the tree with the month's Spending per category (same rule as Spending:
+  netted per category, income and Transfers excluded). Lines in a category outside the tree are dropped first; only spending in the tree's currency rolls in;
+  uncategorised spending never does; spending in any other currency is returned in `unconverted` and counts
+  nowhere until conversion (M3).
+- **Left to live:** `forecast.Evaluate` with the tree's active (non-archived, non-deleted) Recurring charges, a
+  positive amount being a planned income and a negative one a charge, and SpentOutsideCharges = the month's
+  Spending without the Transactions that settle a Due item of an **active** charge through a match that counts
+  (`matchable`): a payment of an archived charge is no longer planned, so it counts as spending. The settled
+  Transactions are read by their own date in the month (one query joining due_items, charges and
+  transactions), so a Due item settled in another month counts in the month of its payment. Per currency,
+  smoothed and cash; forecast refusals (an overflowing sum) are 400. No conversion.
+- **Scenarios:** named, per Household (any Member creates, edits and deletes) or personal (owner only). Overrides
+  are stored as versioned JSON: charge ids removed and lines set (a line with `chargeId` replaces that charge and
+  keeps its id; a new line gets a generated id). Referenced charges must be visible (404) and of the Scenario's
+  tree (400), each once; a line amount is positive and at most 10^13 minor units. The tree never changes
+  (another `householdId` on update is 400). Soft delete, audited as `entity_type = scenario`. At most 100 live
+  per tree and 1000 including deleted ones (409), 200 lines. Stored overrides of an unknown version are a
+  server error, never silently read.
+  Evaluation is `forecast.EvaluateScenario` against the same base plan as Left to live; overrides naming a charge
+  no longer in the plan (deleted, archived or moved since) are left out and listed in `ignoredChargeIds`.
+- **Months** are `YYYY-MM` in 1900–2200.
+
+## Consequences
+- "Exactly one Scenario is active" (glossary) is not modelled yet: the base plan is the real plan, and a
+  Scenario is only evaluated against it.
+- When conversion arrives, `unconverted` empties and Left to live can add a Reference-currency total without
+  changing the per-currency results.

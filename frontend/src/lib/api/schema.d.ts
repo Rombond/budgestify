@@ -249,7 +249,10 @@ export interface paths {
         };
         /** One Household (Members only; 404 otherwise) */
         get: operations["getHousehold"];
-        /** Rename a Household or change its Reference currency (admins; 403 for other Members) */
+        /**
+         * Rename a Household or change its Reference currency (admins; 403 for other Members)
+         * @description The Reference currency cannot change while the Household has Caps (409 `caps_exist`).
+         */
         put: operations["updateHousehold"];
         post?: never;
         delete?: never;
@@ -799,6 +802,183 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/budget/caps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The month's spending against the Caps of a Household, or of the current User's personal categories
+         * @description Without `householdId`, the User's personal tree. Any Member reads a Household's Caps (404 for a Household
+         *     the User is not a Member of). Spending follows the Spending rule; a Household counts its Shared lines, a
+         *     personal tree the User's own lines. Only spending in the tree's currency (the Household's Reference
+         *     currency, or the personal Caps' one) rolls into the Caps; spending in another currency is listed in
+         *     `unconverted` and counts nowhere (conversion comes later).
+         */
+        get: operations["getCapStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budget/caps/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the monthly Cap of a category (its whole subtree)
+         * @description A Household's Caps are set by its Household admins (403 for other Members) in its Reference currency; a
+         *     personal category's by its owner, every personal Cap in one currency. An income category takes no Cap
+         *     (400).
+         */
+        put: operations["putCap"];
+        post?: never;
+        /** Remove the Cap of a category (404 when it has none) */
+        delete: operations["deleteCap"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budget/caps/{categoryId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        /** Every change of a category's Cap, newest first */
+        get: operations["getCapHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budget/left-to-live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Left to live of a month, per currency, smoothed and cash
+         * @description Planned incomes (Recurring charges with a positive amount) − Monthly-equivalent charges − real spending
+         *     outside charges (the month's Spending without the Transactions that settle a Due item). The Cash view
+         *     counts the Due items that fall in the month instead. Active charges only (not archived). A Household uses
+         *     its Shared charges and lines; without `householdId`, the User's own. No conversion: one entry per currency.
+         */
+        get: operations["getLeftToLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budget/scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scenarios of a Household (any Member), or the current User's personal ones, by name */
+        get: operations["listScenarios"];
+        put?: never;
+        /**
+         * Create a Scenario
+         * @description Any Member creates a Household's Scenario; without `householdId` it is personal. Every referenced charge
+         *     must be visible (404) and of the Scenario's Household, or the User's own for a personal one (400), and
+         *     appear once across `removeChargeIds` and `lines`. At most 100 Scenarios per Household or User (409).
+         */
+        post: operations["createScenario"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budget/scenarios/{scenarioId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenarioId: components["parameters"]["ScenarioId"];
+            };
+            cookie?: never;
+        };
+        /** One Scenario the current User can see */
+        get: operations["getScenario"];
+        /** Replace a Scenario's name and overrides (its Household stays; `householdId` is ignored) */
+        put: operations["updateScenario"];
+        post?: never;
+        /** Delete a Scenario (its history stays) */
+        delete: operations["deleteScenario"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budget/scenarios/{scenarioId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenarioId: components["parameters"]["ScenarioId"];
+            };
+            cookie?: never;
+        };
+        /** Every change of a Scenario, newest first */
+        get: operations["getScenarioHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budget/scenarios/{scenarioId}/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenarioId: components["parameters"]["ScenarioId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A Scenario's Left to live for a month, and its difference from the base plan
+         * @description The base plan is the Left to live of the Scenario's Household (or owner). Overrides naming a charge no
+         *     longer in the plan (deleted, archived or moved since) are left out and listed in `ignoredChargeIds`.
+         */
+        get: operations["evaluateScenario"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1073,7 +1253,7 @@ export interface components {
         AuditEntry: {
             id: string;
             /** @enum {string} */
-            entityType: "account" | "transaction" | "recurring_charge";
+            entityType: "account" | "transaction" | "recurring_charge" | "cap" | "scenario";
             entityId: string;
             /**
              * @description match, unmatch, skip and unskip concern a Due item of a Recurring charge.
@@ -1172,6 +1352,109 @@ export interface components {
             transaction: components["schemas"]["Transaction"];
             score: number;
         };
+        CapInput: {
+            amount: components["schemas"]["Money"];
+        };
+        Cap: {
+            categoryId: string;
+            /** @description Absent for a personal Cap. */
+            householdId?: string;
+            amount: components["schemas"]["Money"];
+            updatedBy?: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        CapStatus: {
+            categoryId: string;
+            cap: components["schemas"]["Money"];
+            spent: components["schemas"]["Money"];
+            remaining: components["schemas"]["Money"];
+            over: boolean;
+        };
+        /** @description The Caps of a category's nearest capped subcategories add up to more than its own Cap. */
+        CoherenceAlert: {
+            categoryId: string;
+            cap: components["schemas"]["Money"];
+            childrenCaps: components["schemas"]["Money"];
+            childrenIds: string[];
+        };
+        CategorySpending: {
+            /** @description Absent when uncategorised. */
+            categoryId?: string;
+            amount: components["schemas"]["Money"];
+        };
+        CapReport: {
+            month: string;
+            /** @description The tree's currency; absent for a personal tree with no Cap. */
+            currency?: string;
+            caps: components["schemas"]["Cap"][];
+            statuses: components["schemas"]["CapStatus"][];
+            alerts: components["schemas"]["CoherenceAlert"][];
+            /** @description Spending in another currency than the tree's, not counted in any Cap. */
+            unconverted: components["schemas"]["CategorySpending"][];
+        };
+        /** @description One currency's month. The first four use Monthly-equivalent amounts; the cash ones the Due items in the month. */
+        ForecastTotals: {
+            currency: string;
+            income: components["schemas"]["Money"];
+            charges: components["schemas"]["Money"];
+            spentOutsideCharges: components["schemas"]["Money"];
+            leftToLive: components["schemas"]["Money"];
+            cashIncome: components["schemas"]["Money"];
+            cashCharges: components["schemas"]["Money"];
+            cashLeftToLive: components["schemas"]["Money"];
+        };
+        LeftToLive: {
+            month: string;
+            /** @description By currency code. */
+            totals: components["schemas"]["ForecastTotals"][];
+        };
+        /** @enum {string} */
+        ScenarioLineKind: "income" | "charge";
+        ScenarioLineInput: {
+            /** @description The Recurring charge this line replaces; omitted for a new line. */
+            chargeId?: string;
+            name: string;
+            kind: components["schemas"]["ScenarioLineKind"];
+            /** @description Positive; `kind` gives the direction. */
+            amount: components["schemas"]["Money"];
+            schedule: components["schemas"]["Schedule"];
+        };
+        ScenarioLine: {
+            /** @description The replaced charge's id, or a generated one for a new line. */
+            id: string;
+            chargeId?: string;
+            name: string;
+            kind: components["schemas"]["ScenarioLineKind"];
+            amount: components["schemas"]["Money"];
+            schedule: components["schemas"]["Schedule"];
+        };
+        ScenarioInput: {
+            /** @description Read on create only; omitted for a personal Scenario. */
+            householdId?: string;
+            name: string;
+            removeChargeIds?: string[];
+            lines?: components["schemas"]["ScenarioLineInput"][];
+        };
+        Scenario: {
+            id: string;
+            householdId?: string;
+            ownerUserId?: string;
+            name: string;
+            removeChargeIds: string[];
+            lines: components["schemas"]["ScenarioLine"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ScenarioEvaluation: {
+            month: string;
+            totals: components["schemas"]["ForecastTotals"][];
+            /** @description Scenario − base, for every currency in either. */
+            delta: components["schemas"]["ForecastTotals"][];
+            ignoredChargeIds: string[];
+        };
     };
     responses: {
         /** @description Any error. Clients branch on `code`; `message` is for logs and is never localised. */
@@ -1192,6 +1475,12 @@ export interface components {
         ChargeId: string;
         /** @description The Due item's date, an occurrence of the charge. */
         DueDate: components["schemas"]["ScheduleDate"];
+        /** @description A Household the User is a Member of; omitted for the User's personal tree. */
+        BudgetHouseholdId: string;
+        /** @description The month, YYYY-MM (1900 to 2200). */
+        BudgetMonth: string;
+        ScenarioId: string;
+        CategoryId: string;
     };
     requestBodies: never;
     headers: never;
@@ -2473,6 +2762,298 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MatchSuggestion"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCapStatus: {
+        parameters: {
+            query: {
+                /** @description A Household the User is a Member of; omitted for the User's personal tree. */
+                householdId?: components["parameters"]["BudgetHouseholdId"];
+                /** @description The month, YYYY-MM (1900 to 2200). */
+                month: components["parameters"]["BudgetMonth"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapReport"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    putCap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapInput"];
+            };
+        };
+        responses: {
+            /** @description The Cap. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cap"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteCap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCapHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntry"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getLeftToLive: {
+        parameters: {
+            query: {
+                /** @description A Household the User is a Member of; omitted for the User's personal tree. */
+                householdId?: components["parameters"]["BudgetHouseholdId"];
+                /** @description The month, YYYY-MM (1900 to 2200). */
+                month: components["parameters"]["BudgetMonth"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeftToLive"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listScenarios: {
+        parameters: {
+            query?: {
+                /** @description A Household the User is a Member of; omitted for the User's personal tree. */
+                householdId?: components["parameters"]["BudgetHouseholdId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Scenarios. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scenario"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createScenario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioInput"];
+            };
+        };
+        responses: {
+            /** @description The new Scenario. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scenario"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getScenario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenarioId: components["parameters"]["ScenarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Scenario. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scenario"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateScenario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenarioId: components["parameters"]["ScenarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioInput"];
+            };
+        };
+        responses: {
+            /** @description The Scenario. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scenario"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteScenario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenarioId: components["parameters"]["ScenarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getScenarioHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenarioId: components["parameters"]["ScenarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntry"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    evaluateScenario: {
+        parameters: {
+            query: {
+                /** @description The month, YYYY-MM (1900 to 2200). */
+                month: components["parameters"]["BudgetMonth"];
+            };
+            header?: never;
+            path: {
+                scenarioId: components["parameters"]["ScenarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evaluation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioEvaluation"];
                 };
             };
             default: components["responses"]["Error"];

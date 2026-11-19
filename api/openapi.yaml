@@ -310,6 +310,7 @@ paths:
     put:
       operationId: updateHousehold
       summary: Rename a Household or change its Reference currency (admins; 403 for other Members)
+      description: The Reference currency cannot change while the Household has Caps (409 `caps_exist`).
       tags: [ledger]
       requestBody:
         required: true
@@ -1097,6 +1098,228 @@ paths:
                   $ref: '#/components/schemas/MatchSuggestion'
         default:
           $ref: '#/components/responses/Error'
+  /budget/caps:
+    get:
+      operationId: getCapStatus
+      summary: The month's spending against the Caps of a Household, or of the current User's personal categories
+      description: |
+        Without `householdId`, the User's personal tree. Any Member reads a Household's Caps (404 for a Household
+        the User is not a Member of). Spending follows the Spending rule; a Household counts its Shared lines, a
+        personal tree the User's own lines. Only spending in the tree's currency (the Household's Reference
+        currency, or the personal Caps' one) rolls into the Caps; spending in another currency is listed in
+        `unconverted` and counts nowhere (conversion comes later).
+      tags: [budget]
+      parameters:
+        - $ref: '#/components/parameters/BudgetHouseholdId'
+        - $ref: '#/components/parameters/BudgetMonth'
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapReport'
+        default:
+          $ref: '#/components/responses/Error'
+  /budget/caps/{categoryId}:
+    parameters:
+      - $ref: '#/components/parameters/CategoryId'
+    put:
+      operationId: putCap
+      summary: Set the monthly Cap of a category (its whole subtree)
+      description: |
+        A Household's Caps are set by its Household admins (403 for other Members) in its Reference currency; a
+        personal category's by its owner, every personal Cap in one currency. An income category takes no Cap
+        (400).
+      tags: [budget]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CapInput'
+      responses:
+        '200':
+          description: The Cap.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cap'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteCap
+      summary: Remove the Cap of a category (404 when it has none)
+      tags: [budget]
+      responses:
+        '204':
+          description: Removed.
+        default:
+          $ref: '#/components/responses/Error'
+  /budget/caps/{categoryId}/history:
+    parameters:
+      - $ref: '#/components/parameters/CategoryId'
+    get:
+      operationId: getCapHistory
+      summary: Every change of a category's Cap, newest first
+      tags: [budget]
+      responses:
+        '200':
+          description: Audit entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEntry'
+        default:
+          $ref: '#/components/responses/Error'
+  /budget/left-to-live:
+    get:
+      operationId: getLeftToLive
+      summary: Left to live of a month, per currency, smoothed and cash
+      description: |
+        Planned incomes (Recurring charges with a positive amount) − Monthly-equivalent charges − real spending
+        outside charges (the month's Spending without the Transactions that settle a Due item). The Cash view
+        counts the Due items that fall in the month instead. Active charges only (not archived). A Household uses
+        its Shared charges and lines; without `householdId`, the User's own. No conversion: one entry per currency.
+      tags: [budget]
+      parameters:
+        - $ref: '#/components/parameters/BudgetHouseholdId'
+        - $ref: '#/components/parameters/BudgetMonth'
+      responses:
+        '200':
+          description: The month.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeftToLive'
+        default:
+          $ref: '#/components/responses/Error'
+  /budget/scenarios:
+    get:
+      operationId: listScenarios
+      summary: Scenarios of a Household (any Member), or the current User's personal ones, by name
+      tags: [budget]
+      parameters:
+        - $ref: '#/components/parameters/BudgetHouseholdId'
+      responses:
+        '200':
+          description: The Scenarios.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Scenario'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createScenario
+      summary: Create a Scenario
+      description: |
+        Any Member creates a Household's Scenario; without `householdId` it is personal. Every referenced charge
+        must be visible (404) and of the Scenario's Household, or the User's own for a personal one (400), and
+        appear once across `removeChargeIds` and `lines`. At most 100 Scenarios per Household or User (409).
+      tags: [budget]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioInput'
+      responses:
+        '201':
+          description: The new Scenario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        default:
+          $ref: '#/components/responses/Error'
+  /budget/scenarios/{scenarioId}:
+    parameters:
+      - $ref: '#/components/parameters/ScenarioId'
+    get:
+      operationId: getScenario
+      summary: One Scenario the current User can see
+      tags: [budget]
+      responses:
+        '200':
+          description: The Scenario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: updateScenario
+      summary: Replace a Scenario's name and overrides (its Household stays; `householdId` is ignored)
+      tags: [budget]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScenarioInput'
+      responses:
+        '200':
+          description: The Scenario.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scenario'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteScenario
+      summary: Delete a Scenario (its history stays)
+      tags: [budget]
+      responses:
+        '204':
+          description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
+  /budget/scenarios/{scenarioId}/history:
+    parameters:
+      - $ref: '#/components/parameters/ScenarioId'
+    get:
+      operationId: getScenarioHistory
+      summary: Every change of a Scenario, newest first
+      tags: [budget]
+      responses:
+        '200':
+          description: Audit entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEntry'
+        default:
+          $ref: '#/components/responses/Error'
+  /budget/scenarios/{scenarioId}/evaluate:
+    parameters:
+      - $ref: '#/components/parameters/ScenarioId'
+    get:
+      operationId: evaluateScenario
+      summary: A Scenario's Left to live for a month, and its difference from the base plan
+      description: |
+        The base plan is the Left to live of the Scenario's Household (or owner). Overrides naming a charge no
+        longer in the plan (deleted, archived or moved since) are left out and listed in `ignoredChargeIds`.
+      tags: [budget]
+      parameters:
+        - $ref: '#/components/parameters/BudgetMonth'
+      responses:
+        '200':
+          description: The evaluation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenarioEvaluation'
+        default:
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     session:
@@ -1146,6 +1369,35 @@ components:
       description: The Due item's date, an occurrence of the charge.
       schema:
         $ref: '#/components/schemas/ScheduleDate'
+    BudgetHouseholdId:
+      name: householdId
+      in: query
+      description: A Household the User is a Member of; omitted for the User's personal tree.
+      schema:
+        type: string
+        maxLength: 191
+    BudgetMonth:
+      name: month
+      in: query
+      required: true
+      description: The month, YYYY-MM (1900 to 2200).
+      schema:
+        type: string
+        pattern: '^(19[0-9]{2}|2[01][0-9]{2}|2200)-(0[1-9]|1[0-2])$'
+    ScenarioId:
+      name: scenarioId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
   responses:
     Error:
       description: Any error. Clients branch on `code`; `message` is for logs and is never localised.
@@ -1689,7 +1941,7 @@ components:
           type: string
         entityType:
           type: string
-          enum: [account, transaction, recurring_charge]
+          enum: [account, transaction, recurring_charge, cap, scenario]
         entityId:
           type: string
         action:
@@ -1854,3 +2106,241 @@ components:
           type: integer
           minimum: 1
           maximum: 100
+    CapInput:
+      type: object
+      additionalProperties: false
+      required: [amount]
+      properties:
+        amount:
+          $ref: '#/components/schemas/Money'
+    Cap:
+      type: object
+      additionalProperties: false
+      required: [categoryId, amount, updatedAt]
+      properties:
+        categoryId:
+          type: string
+        householdId:
+          type: string
+          description: Absent for a personal Cap.
+        amount:
+          $ref: '#/components/schemas/Money'
+        updatedBy:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+    CapStatus:
+      type: object
+      additionalProperties: false
+      required: [categoryId, cap, spent, remaining, over]
+      properties:
+        categoryId:
+          type: string
+        cap:
+          $ref: '#/components/schemas/Money'
+        spent:
+          $ref: '#/components/schemas/Money'
+        remaining:
+          $ref: '#/components/schemas/Money'
+        over:
+          type: boolean
+    CoherenceAlert:
+      type: object
+      additionalProperties: false
+      required: [categoryId, cap, childrenCaps, childrenIds]
+      description: The Caps of a category's nearest capped subcategories add up to more than its own Cap.
+      properties:
+        categoryId:
+          type: string
+        cap:
+          $ref: '#/components/schemas/Money'
+        childrenCaps:
+          $ref: '#/components/schemas/Money'
+        childrenIds:
+          type: array
+          items:
+            type: string
+    CategorySpending:
+      type: object
+      additionalProperties: false
+      required: [amount]
+      properties:
+        categoryId:
+          type: string
+          description: Absent when uncategorised.
+        amount:
+          $ref: '#/components/schemas/Money'
+    CapReport:
+      type: object
+      additionalProperties: false
+      required: [month, caps, statuses, alerts, unconverted]
+      properties:
+        month:
+          type: string
+        currency:
+          type: string
+          description: The tree's currency; absent for a personal tree with no Cap.
+        caps:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cap'
+        statuses:
+          type: array
+          items:
+            $ref: '#/components/schemas/CapStatus'
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoherenceAlert'
+        unconverted:
+          type: array
+          description: Spending in another currency than the tree's, not counted in any Cap.
+          items:
+            $ref: '#/components/schemas/CategorySpending'
+    ForecastTotals:
+      type: object
+      additionalProperties: false
+      required: [currency, income, charges, spentOutsideCharges, leftToLive, cashIncome, cashCharges, cashLeftToLive]
+      description: One currency's month. The first four use Monthly-equivalent amounts; the cash ones the Due items in the month.
+      properties:
+        currency:
+          type: string
+        income:
+          $ref: '#/components/schemas/Money'
+        charges:
+          $ref: '#/components/schemas/Money'
+        spentOutsideCharges:
+          $ref: '#/components/schemas/Money'
+        leftToLive:
+          $ref: '#/components/schemas/Money'
+        cashIncome:
+          $ref: '#/components/schemas/Money'
+        cashCharges:
+          $ref: '#/components/schemas/Money'
+        cashLeftToLive:
+          $ref: '#/components/schemas/Money'
+    LeftToLive:
+      type: object
+      additionalProperties: false
+      required: [month, totals]
+      properties:
+        month:
+          type: string
+        totals:
+          type: array
+          description: By currency code.
+          items:
+            $ref: '#/components/schemas/ForecastTotals'
+    ScenarioLineKind:
+      type: string
+      enum: [income, charge]
+    ScenarioLineInput:
+      type: object
+      additionalProperties: false
+      required: [name, kind, amount, schedule]
+      properties:
+        chargeId:
+          type: string
+          maxLength: 191
+          description: The Recurring charge this line replaces; omitted for a new line.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 191
+        kind:
+          $ref: '#/components/schemas/ScenarioLineKind'
+        amount:
+          $ref: '#/components/schemas/Money'
+          description: Positive; `kind` gives the direction.
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+    ScenarioLine:
+      type: object
+      additionalProperties: false
+      required: [id, name, kind, amount, schedule]
+      properties:
+        id:
+          type: string
+          description: The replaced charge's id, or a generated one for a new line.
+        chargeId:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/ScenarioLineKind'
+        amount:
+          $ref: '#/components/schemas/Money'
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+    ScenarioInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        householdId:
+          type: string
+          maxLength: 191
+          description: Read on create only; omitted for a personal Scenario.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        removeChargeIds:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            maxLength: 191
+        lines:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/ScenarioLineInput'
+    Scenario:
+      type: object
+      additionalProperties: false
+      required: [id, name, removeChargeIds, lines, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        householdId:
+          type: string
+        ownerUserId:
+          type: string
+        name:
+          type: string
+        removeChargeIds:
+          type: array
+          items:
+            type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScenarioLine'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ScenarioEvaluation:
+      type: object
+      additionalProperties: false
+      required: [month, totals, delta, ignoredChargeIds]
+      properties:
+        month:
+          type: string
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForecastTotals'
+        delta:
+          type: array
+          description: Scenario − base, for every currency in either.
+          items:
+            $ref: '#/components/schemas/ForecastTotals'
+        ignoredChargeIds:
+          type: array
+          items:
+            type: string

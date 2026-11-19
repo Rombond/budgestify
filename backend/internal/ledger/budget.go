@@ -1,0 +1,826 @@
+package ledger
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Rombond/budgestify/backend/internal/caps"
+	"github.com/Rombond/budgestify/backend/internal/forecast"
+	"github.com/Rombond/budgestify/backend/internal/money"
+	"github.com/Rombond/budgestify/backend/internal/schedule"
+	"github.com/Rombond/budgestify/backend/internal/store"
+)
+
+// Budget: Caps, Left to live and Scenarios (ADR 0006). Each works on one tree: a Household (its categories,
+// its Shared charges and its Shared lines; every Member reads the same numbers) or the actor's personal one
+// (their personal categories, their own charges and their own lines, whatever their Household). The pure
+// internal/caps and internal/forecast do the arithmetic; nothing here converts currencies (M3).
+
+// Limits.
+const (
+	MaxScenarios     = 100 // per Household or per User (personal)
+	MaxScenarioLines = 200
+	maxRemoved       = MaxCharges
+	// MaxScenariosTotal caps a tree's Scenarios, deleted ones included (they keep their History).
+	MaxScenariosTotal = 1000
+	// MaxLineMinor caps a Scenario line's amount (minor units), far from int64 overflow in a month's sums.
+	MaxLineMinor = 10_000_000_000_000
+)
+
+// tree is the budget scope of one request: a Household (householdID) or the actor's personal tree.
+type tree struct {
+	householdID string
+	owner       string // the actor for a personal tree, "" for a Household
+	currency    string // the Household's Reference currency ("" for a personal tree: see personalCurrency)
+}
+
+func (sc scope) tree(ctx context.Context, householdID string) (tree, error) {
+	if householdID == "" {
+		return tree{owner: sc.actor}, nil
+	}
+	if err := sc.member(householdID); err != nil {
+		return tree{}, err
+	}
+	h, err := sc.l.Household(ctx, householdID)
+	if err != nil {
+		return tree{}, notFound(err)
+	}
+	return tree{householdID: householdID, currency: h.ReferenceCurrency}, nil
+}
+
+// ownsLine: the line (or charge) with this owner and Household belongs to the tree.
+func (t tree) ownsLine(owner, household string) bool {
+	if t.householdID != "" {
+		return owner == "" && household == t.householdID
+	}
+	return owner == t.owner
+}
+
+// Month is a calendar month, "YYYY-MM".
+type Month string
+
+func (m Month) parse() (int, time.Month, error) {
+	t, err := time.Parse("2006-01", string(m))
+	if err != nil || t.Year() < 1900 || t.Year() > 2200 {
+		return 0, 0, invalid("month")
+	}
+	return t.Year(), t.Month(), nil
+}
+
+func (m Month) bounds() (string, string) {
+	y, mo, _ := m.parse()
+	return schedule.NewDate(y, int(mo), 1).String(), time.Date(y, mo+1, 0, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
+}
+
+// readTx runs fn with the actor's scope in one read transaction, so every read sees one snapshot.
+func (s *Service) readTx(ctx context.Context, actor string, fn func(scope) error) error {
+	return s.st.LedgerReadTx(ctx, func(l store.Ledger) error {
+		sc, err := s.scopeOf(ctx, l, actor)
+		if err != nil {
+			return err
+		}
+		return fn(sc)
+	})
+}
+
+// monthSpending is the tree's Spending of the month per category and currency (netByCategory), leaving out
+// the Transactions in skip.
+func monthSpending(ctx context.Context, sc scope, t tree, m Month, skip map[string]bool) (map[spendKey]money.Amount, error) {
+	from, to := m.bounds()
+	f := store.TransactionFilter{OwnerUserID: sc.actor, From: from, To: to}
+	if t.householdID != "" {
+		f.SharedHouseholdIDs, f.HouseholdID = []string{t.householdID}, t.householdID
+	}
+	rows, err := sc.l.SpendingRows(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	kept := rows[:0]
+	for _, r := range rows {
+		if t.ownsLine(r.OwnerUserID, r.HouseholdID) && !skip[r.ID] {
+			kept = append(kept, r)
+		}
+	}
+	return netByCategory(kept)
+}
+
+// --- Caps
+
+// Cap is the monthly limit of a category and its subtree. HouseholdID "" means a personal Cap.
+type Cap struct {
+	CategoryID  string
+	HouseholdID string
+	Amount      money.Amount
+	UpdatedBy   string
+	UpdatedAt   time.Time
+}
+
+func capOf(r store.CapRow) Cap {
+	amt, _ := money.New(r.AmountMinor, r.Currency)
+	return Cap{CategoryID: r.CategoryID, HouseholdID: r.HouseholdID, Amount: amt, UpdatedBy: r.UpdatedBy,
+		UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
+}
+
+type capSnapshot struct {
+	V           int          `json:"v"`
+	HouseholdID string       `json:"householdId,omitempty"`
+	OwnerUserID string       `json:"ownerUserId,omitempty"`
+	CategoryID  string       `json:"categoryId"`
+	Amount      money.Amount `json:"amount"`
+}
+
+func capSnap(r store.CapRow) capSnapshot {
+	amt, _ := money.New(r.AmountMinor, r.Currency)
+	return capSnapshot{V: 1, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, CategoryID: r.CategoryID, Amount: amt}
+}
+
+// capCategory reads a category whose Cap the actor may change: visible (ErrNotFound), and for a Household's,
+// the actor is its Household admin (ErrForbidden).
+func capCategory(ctx context.Context, sc scope, id string) (store.CategoryRow, error) {
+	c, err := sc.category(ctx, id)
+	if err != nil {
+		return c, err
+	}
+	if c.HouseholdID != "" {
+		if err := sc.admin(c.HouseholdID); err != nil {
+			return c, err
+		}
+	}
+	return c, nil
+}
+
+// personalCurrency is the currency of a User's personal Caps, "" when they have none (except is left out).
+func personalCurrency(ctx context.Context, sc scope, owner, except string) (string, error) {
+	rows, err := sc.l.Caps(ctx, "", owner)
+	for _, r := range rows {
+		if r.CategoryID != except {
+			return r.Currency, err
+		}
+	}
+	return "", err
+}
+
+// PutCap sets the monthly Cap of a category (creating or replacing it). A Household's Caps are set by its
+// Household admins and are in its Reference currency; personal Caps by their owner, all in one currency (the
+// first Cap's). An income category takes no Cap.
+func (s *Service) PutCap(ctx context.Context, actor, categoryID string, amount money.Amount) (Cap, error) {
+	var row store.CapRow
+	err := s.write(ctx, actor, func(sc scope) error {
+		c, err := capCategory(ctx, sc, categoryID)
+		if err != nil {
+			return err
+		}
+		switch {
+		case c.Kind == string(KindIncome):
+			return invalid("categoryId: an income category takes no cap")
+		case amount == (money.Amount{}) || amount.Minor() < 0:
+			return invalid("amount: must not be negative")
+		}
+		want := ""
+		if c.HouseholdID != "" {
+			h, err := sc.l.Household(ctx, c.HouseholdID)
+			if err != nil {
+				return err
+			}
+			want = h.ReferenceCurrency
+		} else if want, err = personalCurrency(ctx, sc, c.OwnerUserID, c.ID); err != nil {
+			return err
+		}
+		if want != "" && amount.Currency().Code() != want {
+			return invalid("amount: caps of this tree are in %s", want)
+		}
+		before, err := sc.l.Cap(ctx, categoryID)
+		var b any
+		action, now := "create", s.now().Unix()
+		switch {
+		case err == nil:
+			b, action = capSnap(before), "update"
+		case !errors.Is(err, store.ErrNotFound):
+			return err
+		default:
+			before.CreatedAt = now
+		}
+		row = store.CapRow{CategoryID: c.ID, HouseholdID: c.HouseholdID, OwnerUserID: c.OwnerUserID,
+			AmountMinor: amount.Minor(), Currency: amount.Currency().Code(), UpdatedBy: actor, CreatedAt: before.CreatedAt, UpdatedAt: now}
+		if err := sc.l.PutCap(ctx, row); err != nil {
+			return err
+		}
+		return s.audit(ctx, sc, "cap", c.ID, action, b, capSnap(row))
+	})
+	return capOf(row), err
+}
+
+// DeleteCap removes the Cap of a category (ErrNotFound when it has none), with the same rights as PutCap.
+func (s *Service) DeleteCap(ctx context.Context, actor, categoryID string) error {
+	return s.write(ctx, actor, func(sc scope) error {
+		if _, err := capCategory(ctx, sc, categoryID); err != nil {
+			return err
+		}
+		return s.dropCap(ctx, sc, categoryID, true)
+	})
+}
+
+// dropCap deletes a category's Cap with an audit row; a missing Cap is ErrNotFound when required.
+func (s *Service) dropCap(ctx context.Context, sc scope, categoryID string, required bool) error {
+	before, err := sc.l.Cap(ctx, categoryID)
+	switch {
+	case errors.Is(err, store.ErrNotFound) && !required:
+		return nil
+	case err != nil:
+		return notFound(err)
+	}
+	if err := sc.l.DeleteCap(ctx, categoryID); err != nil {
+		return notFound(err)
+	}
+	return s.audit(ctx, sc, "cap", categoryID, "delete", capSnap(before), nil)
+}
+
+// CapHistory is the audit trail of a category's Cap, newest first, filtered like a Transaction's.
+func (s *Service) CapHistory(ctx context.Context, actor, categoryID string) ([]AuditEntry, error) {
+	return s.ownedHistory(ctx, actor, "cap", categoryID)
+}
+
+// ownedHistory is the audit trail of an entity whose snapshots carry ownerUserId and householdId; each is shown
+// only to an actor who sees a line owned that way today. With none left, ErrNotFound.
+func (s *Service) ownedHistory(ctx context.Context, actor, entityType, id string) ([]AuditEntry, error) {
+	var out []AuditEntry
+	err := s.read(ctx, actor, func(sc scope) error {
+		rows, err := sc.l.Audit(ctx, entityType, id)
+		if err != nil {
+			return err
+		}
+		visible := func(raw json.RawMessage) json.RawMessage {
+			var v struct {
+				OwnerUserID string `json:"ownerUserId"`
+				HouseholdID string `json:"householdId"`
+			}
+			if raw == nil || json.Unmarshal(raw, &v) != nil || !sc.seesLine(v.OwnerUserID, v.HouseholdID) {
+				return nil
+			}
+			return raw
+		}
+		for _, r := range rows {
+			e := entryOf(r)
+			e.Before, e.After = visible(e.Before), visible(e.After)
+			if e.Before != nil || e.After != nil {
+				out = append(out, e)
+			}
+		}
+		if len(out) == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+	return out, err
+}
+
+// CategorySpending is a category's Spending of a month in one currency (CategoryID "" when uncategorised).
+type CategorySpending struct {
+	CategoryID string
+	Amount     money.Amount
+}
+
+// CapReport is caps.Check over one tree for one month. Currency is the tree's (a Household's Reference
+// currency, or the personal Caps' one; "" with no personal Cap). Only spending in Currency rolls into the Caps:
+// spending in another currency is listed in Unconverted, by category then currency, and counts nowhere until
+// conversion comes (M3). Uncategorised spending never rolls into a Cap.
+type CapReport struct {
+	Currency    string
+	Caps        []Cap
+	Statuses    []caps.Status
+	Alerts      []caps.Alert
+	Unconverted []CategorySpending
+}
+
+// CapStatus checks a month's Spending against the Caps of a Household (any Member) or of the actor's personal
+// tree (householdID "").
+func (s *Service) CapStatus(ctx context.Context, actor, householdID string, month Month) (CapReport, error) {
+	var rep CapReport
+	if _, _, err := month.parse(); err != nil {
+		return rep, err
+	}
+	err := s.readTx(ctx, actor, func(sc scope) error {
+		t, err := sc.tree(ctx, householdID)
+		if err != nil {
+			return err
+		}
+		cats, err := sc.l.Categories(ctx, t.householdID, t.owner)
+		if err != nil {
+			return err
+		}
+		capRows, err := sc.l.Caps(ctx, t.householdID, t.owner)
+		if err != nil {
+			return err
+		}
+		rep.Currency = t.currency
+		if t.householdID == "" && len(capRows) > 0 {
+			rep.Currency = capRows[0].Currency
+		}
+		nodes := make([]caps.Category, 0, len(cats))
+		inTree := map[string]bool{}
+		for _, c := range cats {
+			nodes = append(nodes, caps.Category{ID: c.ID, Parent: c.ParentID})
+			inTree[c.ID] = true
+		}
+		limits := map[string]money.Amount{}
+		for _, r := range capRows {
+			c := capOf(r)
+			rep.Caps = append(rep.Caps, c)
+			limits[r.CategoryID] = c.Amount
+		}
+		net, err := monthSpending(ctx, sc, t, month, nil)
+		if err != nil {
+			return err
+		}
+		spent := map[string]money.Amount{}
+		for k, a := range net {
+			switch {
+			case k.category != "" && !inTree[k.category]:
+				// a line of the tree in a category of another tree rolls into none of its Caps
+			case k.currency != rep.Currency:
+				rep.Unconverted = append(rep.Unconverted, CategorySpending{CategoryID: k.category, Amount: a})
+			case k.category != "":
+				spent[k.category] = a
+			}
+		}
+		sort.Slice(rep.Unconverted, func(i, j int) bool {
+			a, b := rep.Unconverted[i], rep.Unconverted[j]
+			if a.CategoryID != b.CategoryID {
+				return a.CategoryID < b.CategoryID
+			}
+			return a.Amount.Currency().Code() < b.Amount.Currency().Code()
+		})
+		r, err := caps.Check(nodes, limits, spent)
+		rep.Statuses, rep.Alerts = r.Statuses, r.Alerts
+		return err
+	})
+	return rep, err
+}
+
+// --- Left to live
+
+// plan is the base plan of a tree for a month: its active (not archived) Recurring charges as forecast Lines
+// (a positive charge is a planned income, a negative one a charge) and the month's spending outside charges:
+// Spending without the Transactions that settle a Due item of an active charge through a match that counts
+// (see matchable). A payment of an archived charge is no longer planned, so it counts as spending.
+func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, error) {
+	var p forecast.Plan
+	f := store.ChargeFilter{OwnerUserID: sc.actor}
+	if t.householdID != "" {
+		f.SharedHouseholdIDs, f.HouseholdID = []string{t.householdID}, t.householdID
+	}
+	rows, err := sc.l.RecurringCharges(ctx, f)
+	if err != nil {
+		return p, err
+	}
+	charges := map[string]store.RecurringChargeRow{}
+	for _, c := range rows {
+		if !t.ownsLine(c.OwnerUserID, c.HouseholdID) {
+			continue
+		}
+		if c.Archived {
+			continue
+		}
+		charges[c.ID] = c
+		amt, _ := money.New(c.AmountMinor, c.Currency)
+		kind := forecast.Income
+		if c.AmountMinor < 0 {
+			kind = forecast.Charge
+			if amt, err = money.MulRatio(amt, -1, 1); err != nil {
+				return p, err
+			}
+		}
+		p.Lines = append(p.Lines, forecast.Line{ID: c.ID, Kind: kind, Amount: amt, Rule: ruleOf(c)})
+	}
+	from, to := m.bounds()
+	stored, err := sc.l.DueItemsSettledBetween(ctx, f, from, to)
+	if err != nil {
+		return p, err
+	}
+	settled := map[string]bool{}
+	for i := range stored {
+		if c, ok := charges[stored[i].ChargeID]; ok && matched(&stored[i], c) {
+			settled[stored[i].TransactionID] = true
+		}
+	}
+	net, err := monthSpending(ctx, sc, t, m, settled)
+	if err != nil {
+		return p, err
+	}
+	total := map[string]money.Amount{}
+	for k, a := range net {
+		if sum, ok := total[k.currency]; ok {
+			if a, err = sum.Add(a); err != nil {
+				return p, err
+			}
+		}
+		total[k.currency] = a
+	}
+	for _, code := range sortedCodes(total) {
+		p.SpentOutsideCharges = append(p.SpentOutsideCharges, total[code])
+	}
+	return p, nil
+}
+
+func sortedCodes[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// LeftToLive is the Left to live of a month for a Household (any Member) or the actor's personal tree
+// (householdID ""), per currency, smoothed and cash (forecast.Evaluate).
+func (s *Service) LeftToLive(ctx context.Context, actor, householdID string, month Month) (forecast.Result, error) {
+	y, m, err := month.parse()
+	if err != nil {
+		return nil, err
+	}
+	var out forecast.Result
+	err = s.readTx(ctx, actor, func(sc scope) error {
+		t, err := sc.tree(ctx, householdID)
+		if err != nil {
+			return err
+		}
+		p, err := plan(ctx, sc, t, month)
+		if err != nil {
+			return err
+		}
+		out, err = forecast.Evaluate(p, y, m)
+		return forecastError(err)
+	})
+	return out, err
+}
+
+// --- Scenarios
+
+// LineKind says whether a Scenario line brings money in or takes it out.
+type LineKind string
+
+// Scenario line kinds.
+const (
+	LineIncome LineKind = "income"
+	LineCharge LineKind = "charge"
+)
+
+// ScenarioLine is a line a Scenario sets: replacing the Recurring charge ChargeID, or new (ChargeID "", ID
+// generated). Amount is positive; Kind gives its direction.
+type ScenarioLine struct {
+	ID       string
+	ChargeID string
+	Name     string
+	Kind     LineKind
+	Amount   money.Amount
+	Rule     schedule.Rule
+}
+
+// Scenario is a named copy of a tree's plan with changed assumptions: Recurring charges removed and lines set.
+// HouseholdID "" means a personal Scenario of OwnerUserID. It never touches real data.
+type Scenario struct {
+	ID              string
+	HouseholdID     string
+	OwnerUserID     string
+	Name            string
+	RemoveChargeIDs []string
+	Lines           []ScenarioLine
+	CreatedBy       string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// ScenarioInput creates or replaces a Scenario. HouseholdID is only read on create. Every referenced charge
+// must be visible (ErrNotFound) and of the Scenario's tree (ErrInvalid), and appear once across
+// RemoveChargeIDs and Lines.
+type ScenarioInput struct {
+	HouseholdID     string
+	Name            string
+	RemoveChargeIDs []string
+	Lines           []ScenarioLine // ID ignored
+}
+
+// overrides is the stored JSON of a Scenario (add fields, or bump V).
+type overrides struct {
+	V      int            `json:"v"`
+	Remove []string       `json:"remove"`
+	Lines  []overrideLine `json:"lines"`
+}
+
+type overrideLine struct {
+	ID       string       `json:"id"`
+	ChargeID string       `json:"chargeId,omitempty"`
+	Name     string       `json:"name"`
+	Kind     LineKind     `json:"kind"`
+	Amount   money.Amount `json:"amount"`
+	Every    int          `json:"every"`
+	Unit     string       `json:"unit"`
+	DayMode  string       `json:"dayMode"`
+	Start    string       `json:"start"`
+	End      string       `json:"end,omitempty"`
+	Count    int          `json:"count,omitempty"`
+}
+
+// scenarioOf decodes a stored Scenario; overrides of an unknown version or unreadable are an error (500).
+func scenarioOf(r store.ScenarioRow) (Scenario, error) {
+	var o overrides
+	if err := json.Unmarshal([]byte(r.Overrides), &o); err != nil {
+		return Scenario{}, fmt.Errorf("scenario %s: overrides: %w", r.ID, err)
+	}
+	if o.V != 1 {
+		return Scenario{}, fmt.Errorf("scenario %s: overrides version %d", r.ID, o.V)
+	}
+	sc := Scenario{ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name,
+		RemoveChargeIDs: o.Remove, Lines: []ScenarioLine{}, CreatedBy: r.CreatedBy,
+		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
+	if sc.RemoveChargeIDs == nil {
+		sc.RemoveChargeIDs = []string{}
+	}
+	for _, l := range o.Lines {
+		start, _ := schedule.ParseDate(l.Start)
+		rule := schedule.Rule{Every: l.Every, Unit: UnitByName(l.Unit), Anchor: start, DayMode: DayModeByName(l.DayMode), Count: l.Count}
+		if end, ok := schedule.ParseDate(l.End); ok {
+			rule.End = &end
+		}
+		sc.Lines = append(sc.Lines, ScenarioLine{ID: l.ID, ChargeID: l.ChargeID, Name: l.Name, Kind: l.Kind, Amount: l.Amount, Rule: rule})
+	}
+	return sc, nil
+}
+
+type scenarioSnapshot struct {
+	V           int             `json:"v"`
+	HouseholdID string          `json:"householdId,omitempty"`
+	OwnerUserID string          `json:"ownerUserId,omitempty"`
+	Name        string          `json:"name"`
+	Overrides   json.RawMessage `json:"overrides"`
+	DeletedAt   int64           `json:"deletedAt,omitempty"`
+}
+
+func scenarioSnap(r store.ScenarioRow) scenarioSnapshot {
+	return scenarioSnapshot{V: 1, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name,
+		Overrides: json.RawMessage(r.Overrides), DeletedAt: r.DeletedAt}
+}
+
+// scenario reads a Scenario the actor can see (its Household's Members, or its owner), not deleted.
+func (sc scope) scenario(ctx context.Context, id string) (store.ScenarioRow, error) {
+	r, err := sc.l.Scenario(ctx, id)
+	switch {
+	case err != nil:
+		return r, notFound(err)
+	case r.DeletedAt != 0, !sc.seesLine(r.OwnerUserID, r.HouseholdID):
+		return r, ErrNotFound
+	}
+	return r, nil
+}
+
+// overridesOf checks in against tree t and encodes it. A new line gets a fresh id; a line replacing a charge
+// takes the charge's id.
+func overridesOf(ctx context.Context, sc scope, t tree, in ScenarioInput) (string, error) {
+	switch {
+	case !validText(strings.TrimSpace(in.Name), 100) || strings.TrimSpace(in.Name) == "":
+		return "", invalid("name")
+	case len(in.Lines) > MaxScenarioLines:
+		return "", invalid("lines: at most 200")
+	case len(in.RemoveChargeIDs) > maxRemoved:
+		return "", invalid("removeChargeIds: at most 1000")
+	}
+	seen := map[string]bool{}
+	ref := func(id string) error {
+		if seen[id] {
+			return invalid("charge %q appears twice", id)
+		}
+		seen[id] = true
+		c, err := sc.charge(ctx, id, false)
+		if err != nil {
+			return err
+		}
+		if !t.ownsLine(c.OwnerUserID, c.HouseholdID) {
+			return invalid("charge %q is not of this scenario's household (or personal plan)", id)
+		}
+		return nil
+	}
+	o := overrides{V: 1, Remove: []string{}, Lines: []overrideLine{}}
+	for _, id := range in.RemoveChargeIDs {
+		if err := ref(id); err != nil {
+			return "", err
+		}
+		o.Remove = append(o.Remove, id)
+	}
+	for i, l := range in.Lines {
+		name := strings.TrimSpace(l.Name)
+		switch {
+		case name == "" || !validText(name, 191):
+			return "", invalid("lines[%d].name", i)
+		case l.Kind != LineIncome && l.Kind != LineCharge:
+			return "", invalid("lines[%d].kind", i)
+		case l.Amount == (money.Amount{}) || l.Amount.Minor() <= 0 || l.Amount.Minor() > MaxLineMinor:
+			return "", invalid("lines[%d].amount: positive, at most %d minor units", i, int64(MaxLineMinor))
+		}
+		if err := schedule.Validate(l.Rule); err != nil {
+			return "", invalid("lines[%d].schedule: %s", i, strings.TrimPrefix(err.Error(), "schedule: "))
+		}
+		id := newID()
+		if l.ChargeID != "" {
+			if err := ref(l.ChargeID); err != nil {
+				return "", err
+			}
+			id = l.ChargeID
+		}
+		o.Lines = append(o.Lines, overrideLine{ID: id, ChargeID: l.ChargeID, Name: name, Kind: l.Kind, Amount: l.Amount,
+			Every: l.Rule.Every, Unit: unitNames[l.Rule.Unit], DayMode: dayModeNames[l.Rule.DayMode],
+			Start: l.Rule.Anchor.String(), End: ruleEnd(l.Rule), Count: l.Rule.Count})
+	}
+	b, err := json.Marshal(o)
+	return string(b), err
+}
+
+// CreateScenario creates a Scenario of a Household (any Member) or a personal one (householdID "").
+func (s *Service) CreateScenario(ctx context.Context, actor string, in ScenarioInput) (Scenario, error) {
+	var row store.ScenarioRow
+	err := s.write(ctx, actor, func(sc scope) error {
+		t, err := sc.tree(ctx, in.HouseholdID)
+		if err != nil {
+			return err
+		}
+		ov, err := overridesOf(ctx, sc, t, in)
+		if err != nil {
+			return err
+		}
+		live, total, err := sc.l.CountScenarios(ctx, t.householdID, t.owner)
+		if err != nil {
+			return err
+		}
+		if live >= MaxScenarios || total >= MaxScenariosTotal {
+			return conflict("too many scenarios (at most 100, and 1000 including deleted ones)")
+		}
+		now := s.now().Unix()
+		row = store.ScenarioRow{ID: newID(), HouseholdID: t.householdID, OwnerUserID: t.owner, Name: strings.TrimSpace(in.Name),
+			Overrides: ov, CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
+		if err := sc.l.InsertScenario(ctx, row); err != nil {
+			return err
+		}
+		return s.audit(ctx, sc, "scenario", row.ID, "create", nil, scenarioSnap(row))
+	})
+	if err != nil {
+		return Scenario{}, err
+	}
+	return scenarioOf(row)
+}
+
+// GetScenario is one Scenario the actor can see.
+func (s *Service) GetScenario(ctx context.Context, actor, id string) (Scenario, error) {
+	var row store.ScenarioRow
+	err := s.read(ctx, actor, func(sc scope) error {
+		var err error
+		row, err = sc.scenario(ctx, id)
+		return err
+	})
+	if err != nil {
+		return Scenario{}, err
+	}
+	return scenarioOf(row)
+}
+
+// Scenarios lists the Scenarios of a Household (any Member) or the actor's personal ones, by name.
+func (s *Service) Scenarios(ctx context.Context, actor, householdID string) ([]Scenario, error) {
+	out := []Scenario{}
+	err := s.read(ctx, actor, func(sc scope) error {
+		t, err := sc.tree(ctx, householdID)
+		if err != nil {
+			return err
+		}
+		rows, err := sc.l.Scenarios(ctx, t.householdID, t.owner)
+		for _, r := range rows {
+			x, err := scenarioOf(r)
+			if err != nil {
+				return err
+			}
+			out = append(out, x)
+		}
+		return err
+	})
+	return out, err
+}
+
+// UpdateScenario replaces a Scenario's name and overrides (any Member for a Household's); its tree stays (a
+// different HouseholdID is ErrInvalid).
+func (s *Service) UpdateScenario(ctx context.Context, actor, id string, in ScenarioInput) (Scenario, error) {
+	var row store.ScenarioRow
+	err := s.write(ctx, actor, func(sc scope) error {
+		before, err := sc.scenario(ctx, id)
+		if err != nil {
+			return err
+		}
+		if in.HouseholdID != "" && in.HouseholdID != before.HouseholdID {
+			return invalid("householdId: a scenario stays in its household (or personal plan)")
+		}
+		t := tree{householdID: before.HouseholdID, owner: before.OwnerUserID}
+		ov, err := overridesOf(ctx, sc, t, in)
+		if err != nil {
+			return err
+		}
+		row = before
+		row.Name, row.Overrides, row.UpdatedAt = strings.TrimSpace(in.Name), ov, s.now().Unix()
+		if err := sc.l.UpdateScenario(ctx, row); err != nil {
+			return err
+		}
+		return s.audit(ctx, sc, "scenario", id, "update", scenarioSnap(before), scenarioSnap(row))
+	})
+	if err != nil {
+		return Scenario{}, err
+	}
+	return scenarioOf(row)
+}
+
+// DeleteScenario soft-deletes a Scenario; its History stays.
+func (s *Service) DeleteScenario(ctx context.Context, actor, id string) error {
+	return s.write(ctx, actor, func(sc scope) error {
+		before, err := sc.scenario(ctx, id)
+		if err != nil {
+			return err
+		}
+		after := before
+		after.DeletedAt, after.UpdatedAt = s.now().Unix(), s.now().Unix()
+		if err := sc.l.UpdateScenario(ctx, after); err != nil {
+			return err
+		}
+		return s.audit(ctx, sc, "scenario", id, "delete", scenarioSnap(before), scenarioSnap(after))
+	})
+}
+
+// ScenarioHistory is the audit trail of a Scenario (deleted ones included), newest first.
+func (s *Service) ScenarioHistory(ctx context.Context, actor, id string) ([]AuditEntry, error) {
+	return s.ownedHistory(ctx, actor, "scenario", id)
+}
+
+// ScenarioEvaluation is a Scenario against its tree's base plan for a month. Ignored lists the charge ids the
+// Scenario refers to that are no longer in the plan (deleted, archived or moved since): their overrides are
+// left out.
+type ScenarioEvaluation struct {
+	forecast.ScenarioResult
+	Ignored []string
+}
+
+// EvaluateScenario evaluates a Scenario for a month (forecast.EvaluateScenario).
+func (s *Service) EvaluateScenario(ctx context.Context, actor, id string, month Month) (ScenarioEvaluation, error) {
+	out := ScenarioEvaluation{Ignored: []string{}}
+	y, m, err := month.parse()
+	if err != nil {
+		return out, err
+	}
+	err = s.readTx(ctx, actor, func(sc scope) error {
+		row, err := sc.scenario(ctx, id)
+		if err != nil {
+			return err
+		}
+		t := tree{householdID: row.HouseholdID, owner: row.OwnerUserID}
+		p, err := plan(ctx, sc, t, month)
+		if err != nil {
+			return err
+		}
+		inPlan := map[string]bool{}
+		for _, l := range p.Lines {
+			inPlan[l.ID] = true
+		}
+		scen, err := scenarioOf(row)
+		if err != nil {
+			return err
+		}
+		var fs forecast.Scenario
+		for _, id := range scen.RemoveChargeIDs {
+			if !inPlan[id] {
+				out.Ignored = append(out.Ignored, id)
+				continue
+			}
+			fs.Remove = append(fs.Remove, id)
+		}
+		for _, l := range scen.Lines {
+			if l.ChargeID != "" && !inPlan[l.ChargeID] {
+				out.Ignored = append(out.Ignored, l.ChargeID)
+				continue
+			}
+			kind := forecast.Income
+			if l.Kind == LineCharge {
+				kind = forecast.Charge
+			}
+			fs.Set = append(fs.Set, forecast.Line{ID: l.ID, Kind: kind, Amount: l.Amount, Rule: l.Rule})
+		}
+		out.ScenarioResult, err = forecast.EvaluateScenario(p, fs, y, m)
+		return forecastError(err)
+	})
+	return out, err
+}
+
+// forecastError: the plan's inputs are checked when written, so what forecast still refuses (a month's sum
+// overflowing int64) is the request's numbers: ErrInvalid.
+func forecastError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return invalid("%v", err)
+}

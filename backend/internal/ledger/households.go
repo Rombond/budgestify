@@ -143,6 +143,15 @@ func (s *Service) UpdateHousehold(ctx context.Context, actor, id string, in Hous
 		if row, err = sc.l.Household(ctx, id); err != nil {
 			return notFound(err)
 		}
+		if row.ReferenceCurrency != in.ReferenceCurrency {
+			cs, err := sc.l.Caps(ctx, id, "")
+			if err != nil {
+				return err
+			}
+			if len(cs) > 0 {
+				return ErrCapsExist
+			}
+		}
 		row.Name, row.ReferenceCurrency, row.UpdatedAt = strings.TrimSpace(in.Name), in.ReferenceCurrency, s.now().Unix()
 		return sc.l.UpdateHousehold(ctx, row)
 	})

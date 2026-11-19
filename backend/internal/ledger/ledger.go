@@ -41,6 +41,8 @@ var (
 	ErrRateLimited = errors.New("rate limited")
 	// ErrTooManyItems: a listing would exceed its cap (Due items: MaxDueItems); narrow the request.
 	ErrTooManyItems = errors.New("too many items")
+	// ErrCapsExist: a Household's Reference currency cannot change while it has Caps.
+	ErrCapsExist = errors.New("caps exist")
 )
 
 func invalid(format string, a ...any) error {

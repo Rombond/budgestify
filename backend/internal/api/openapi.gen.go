@@ -96,7 +96,9 @@ func (e AuditEntryAction) Valid() bool {
 // Defines values for AuditEntryEntityType.
 const (
 	AuditEntryEntityTypeAccount         AuditEntryEntityType = "account"
+	AuditEntryEntityTypeCap             AuditEntryEntityType = "cap"
 	AuditEntryEntityTypeRecurringCharge AuditEntryEntityType = "recurring_charge"
+	AuditEntryEntityTypeScenario        AuditEntryEntityType = "scenario"
 	AuditEntryEntityTypeTransaction     AuditEntryEntityType = "transaction"
 )
 
@@ -105,7 +107,11 @@ func (e AuditEntryEntityType) Valid() bool {
 	switch e {
 	case AuditEntryEntityTypeAccount:
 		return true
+	case AuditEntryEntityTypeCap:
+		return true
 	case AuditEntryEntityTypeRecurringCharge:
+		return true
+	case AuditEntryEntityTypeScenario:
 		return true
 	case AuditEntryEntityTypeTransaction:
 		return true
@@ -116,16 +122,16 @@ func (e AuditEntryEntityType) Valid() bool {
 
 // Defines values for CategoryKind.
 const (
-	Expense CategoryKind = "expense"
-	Income  CategoryKind = "income"
+	CategoryKindExpense CategoryKind = "expense"
+	CategoryKindIncome  CategoryKind = "income"
 )
 
 // Valid indicates whether the value is a known member of the CategoryKind enum.
 func (e CategoryKind) Valid() bool {
 	switch e {
-	case Expense:
+	case CategoryKindExpense:
 		return true
-	case Income:
+	case CategoryKindIncome:
 		return true
 	default:
 		return false
@@ -270,6 +276,24 @@ func (e Role) Valid() bool {
 	}
 }
 
+// Defines values for ScenarioLineKind.
+const (
+	ScenarioLineKindCharge ScenarioLineKind = "charge"
+	ScenarioLineKindIncome ScenarioLineKind = "income"
+)
+
+// Valid indicates whether the value is a known member of the ScenarioLineKind enum.
+func (e ScenarioLineKind) Valid() bool {
+	switch e {
+	case ScenarioLineKindCharge:
+		return true
+	case ScenarioLineKindIncome:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ScheduleDayMode.
 const (
 	Fixed           ScheduleDayMode = "fixed"
@@ -396,6 +420,52 @@ type AuthProviders struct {
 	SetupRequired bool `json:"setupRequired"`
 }
 
+// Cap defines model for Cap.
+type Cap struct {
+	// Amount An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Amount     Money  `json:"amount"`
+	CategoryId string `json:"categoryId"`
+
+	// HouseholdId Absent for a personal Cap.
+	HouseholdId *string   `json:"householdId,omitempty"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	UpdatedBy   *string   `json:"updatedBy,omitempty"`
+}
+
+// CapInput defines model for CapInput.
+type CapInput struct {
+	// Amount An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Amount Money `json:"amount"`
+}
+
+// CapReport defines model for CapReport.
+type CapReport struct {
+	Alerts []CoherenceAlert `json:"alerts"`
+	Caps   []Cap            `json:"caps"`
+
+	// Currency The tree's currency; absent for a personal tree with no Cap.
+	Currency *string     `json:"currency,omitempty"`
+	Month    string      `json:"month"`
+	Statuses []CapStatus `json:"statuses"`
+
+	// Unconverted Spending in another currency than the tree's, not counted in any Cap.
+	Unconverted []CategorySpending `json:"unconverted"`
+}
+
+// CapStatus defines model for CapStatus.
+type CapStatus struct {
+	// Cap An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Cap        Money  `json:"cap"`
+	CategoryId string `json:"categoryId"`
+	Over       bool   `json:"over"`
+
+	// Remaining An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Remaining Money `json:"remaining"`
+
+	// Spent An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Spent Money `json:"spent"`
+}
+
 // Category defines model for Category.
 type Category struct {
 	Children []Category `json:"children"`
@@ -433,6 +503,26 @@ type CategoryInput struct {
 // CategoryKind Income categories never count as spending. A subcategory always has its parent's kind; moving a
 // category gives its whole subtree the new parent's kind.
 type CategoryKind string
+
+// CategorySpending defines model for CategorySpending.
+type CategorySpending struct {
+	// Amount An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Amount Money `json:"amount"`
+
+	// CategoryId Absent when uncategorised.
+	CategoryId *string `json:"categoryId,omitempty"`
+}
+
+// CoherenceAlert The Caps of a category's nearest capped subcategories add up to more than its own Cap.
+type CoherenceAlert struct {
+	// Cap An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Cap        Money  `json:"cap"`
+	CategoryId string `json:"categoryId"`
+
+	// ChildrenCaps An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	ChildrenCaps Money    `json:"childrenCaps"`
+	ChildrenIds  []string `json:"childrenIds"`
+}
 
 // CreateInvitationRequest defines model for CreateInvitationRequest.
 type CreateInvitationRequest struct {
@@ -489,6 +579,31 @@ type Error struct {
 	// invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items.
 	Code    string `json:"code"`
 	Message string `json:"message"`
+}
+
+// ForecastTotals One currency's month. The first four use Monthly-equivalent amounts; the cash ones the Due items in the month.
+type ForecastTotals struct {
+	// CashCharges An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	CashCharges Money `json:"cashCharges"`
+
+	// CashIncome An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	CashIncome Money `json:"cashIncome"`
+
+	// CashLeftToLive An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	CashLeftToLive Money `json:"cashLeftToLive"`
+
+	// Charges An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Charges  Money  `json:"charges"`
+	Currency string `json:"currency"`
+
+	// Income An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Income Money `json:"income"`
+
+	// LeftToLive An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	LeftToLive Money `json:"leftToLive"`
+
+	// SpentOutsideCharges An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	SpentOutsideCharges Money `json:"spentOutsideCharges"`
 }
 
 // Health defines model for Health.
@@ -552,6 +667,14 @@ type InviteMemberRequest struct {
 
 	// Role Admins manage the Household (Members, joint Accounts, name); every Member records lines.
 	Role *Role `json:"role,omitempty"`
+}
+
+// LeftToLive defines model for LeftToLive.
+type LeftToLive struct {
+	Month string `json:"month"`
+
+	// Totals By currency code.
+	Totals []ForecastTotals `json:"totals"`
 }
 
 // LoginRequest defines model for LoginRequest.
@@ -669,6 +792,72 @@ type RegisterRequest struct {
 
 // Role Admins manage the Household (Members, joint Accounts, name); every Member records lines.
 type Role string
+
+// Scenario defines model for Scenario.
+type Scenario struct {
+	CreatedAt       time.Time      `json:"createdAt"`
+	HouseholdId     *string        `json:"householdId,omitempty"`
+	Id              string         `json:"id"`
+	Lines           []ScenarioLine `json:"lines"`
+	Name            string         `json:"name"`
+	OwnerUserId     *string        `json:"ownerUserId,omitempty"`
+	RemoveChargeIds []string       `json:"removeChargeIds"`
+	UpdatedAt       time.Time      `json:"updatedAt"`
+}
+
+// ScenarioEvaluation defines model for ScenarioEvaluation.
+type ScenarioEvaluation struct {
+	// Delta Scenario − base, for every currency in either.
+	Delta            []ForecastTotals `json:"delta"`
+	IgnoredChargeIds []string         `json:"ignoredChargeIds"`
+	Month            string           `json:"month"`
+	Totals           []ForecastTotals `json:"totals"`
+}
+
+// ScenarioInput defines model for ScenarioInput.
+type ScenarioInput struct {
+	// HouseholdId Read on create only; omitted for a personal Scenario.
+	HouseholdId     *string              `json:"householdId,omitempty"`
+	Lines           *[]ScenarioLineInput `json:"lines,omitempty"`
+	Name            string               `json:"name"`
+	RemoveChargeIds *[]string            `json:"removeChargeIds,omitempty"`
+}
+
+// ScenarioLine defines model for ScenarioLine.
+type ScenarioLine struct {
+	// Amount An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Amount   Money   `json:"amount"`
+	ChargeId *string `json:"chargeId,omitempty"`
+
+	// Id The replaced charge's id, or a generated one for a new line.
+	Id   string           `json:"id"`
+	Kind ScenarioLineKind `json:"kind"`
+	Name string           `json:"name"`
+
+	// Schedule When a Recurring charge occurs: every `every` `unit`s from `start`, until `end` (inclusive) or `count`
+	// occurrences. `dayMode` (monthly and yearly only) picks the day: `fixed` keeps the start's day, clamped to
+	// the month's length; `last_day`; `last_business_day` (Monday to Friday).
+	Schedule Schedule `json:"schedule"`
+}
+
+// ScenarioLineInput defines model for ScenarioLineInput.
+type ScenarioLineInput struct {
+	// Amount Positive; `kind` gives the direction.
+	Amount Money `json:"amount"`
+
+	// ChargeId The Recurring charge this line replaces; omitted for a new line.
+	ChargeId *string          `json:"chargeId,omitempty"`
+	Kind     ScenarioLineKind `json:"kind"`
+	Name     string           `json:"name"`
+
+	// Schedule When a Recurring charge occurs: every `every` `unit`s from `start`, until `end` (inclusive) or `count`
+	// occurrences. `dayMode` (monthly and yearly only) picks the day: `fixed` keeps the start's day, clamped to
+	// the month's length; `last_day`; `last_business_day` (Monday to Friday).
+	Schedule Schedule `json:"schedule"`
+}
+
+// ScenarioLineKind defines model for ScenarioLineKind.
+type ScenarioLineKind string
 
 // Schedule When a Recurring charge occurs: every `every` `unit`s from `start`, until `end` (inclusive) or `count`
 // occurrences. `dayMode` (monthly and yearly only) picks the day: `fixed` keeps the start's day, clamped to
@@ -812,6 +1001,15 @@ type User struct {
 // AccountId defines model for AccountId.
 type AccountId = string
 
+// BudgetHouseholdId defines model for BudgetHouseholdId.
+type BudgetHouseholdId = string
+
+// BudgetMonth defines model for BudgetMonth.
+type BudgetMonth = string
+
+// CategoryId defines model for CategoryId.
+type CategoryId = string
+
 // ChargeId defines model for ChargeId.
 type ChargeId = string
 
@@ -824,6 +1022,9 @@ type HouseholdId = string
 // HouseholdInvitationId defines model for HouseholdInvitationId.
 type HouseholdInvitationId = string
 
+// ScenarioId defines model for ScenarioId.
+type ScenarioId = string
+
 // TransactionId defines model for TransactionId.
 type TransactionId = string
 
@@ -832,6 +1033,36 @@ type OidcCallbackParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
 	State *string `form:"state,omitempty" json:"state,omitempty"`
 	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
+// GetCapStatusParams defines parameters for GetCapStatus.
+type GetCapStatusParams struct {
+	// HouseholdId A Household the User is a Member of; omitted for the User's personal tree.
+	HouseholdId *BudgetHouseholdId `form:"householdId,omitempty" json:"householdId,omitempty"`
+
+	// Month The month, YYYY-MM (1900 to 2200).
+	Month BudgetMonth `form:"month" json:"month"`
+}
+
+// GetLeftToLiveParams defines parameters for GetLeftToLive.
+type GetLeftToLiveParams struct {
+	// HouseholdId A Household the User is a Member of; omitted for the User's personal tree.
+	HouseholdId *BudgetHouseholdId `form:"householdId,omitempty" json:"householdId,omitempty"`
+
+	// Month The month, YYYY-MM (1900 to 2200).
+	Month BudgetMonth `form:"month" json:"month"`
+}
+
+// ListScenariosParams defines parameters for ListScenarios.
+type ListScenariosParams struct {
+	// HouseholdId A Household the User is a Member of; omitted for the User's personal tree.
+	HouseholdId *BudgetHouseholdId `form:"householdId,omitempty" json:"householdId,omitempty"`
+}
+
+// EvaluateScenarioParams defines parameters for EvaluateScenario.
+type EvaluateScenarioParams struct {
+	// Month The month, YYYY-MM (1900 to 2200).
+	Month BudgetMonth `form:"month" json:"month"`
 }
 
 // ListCategoriesParams defines parameters for ListCategories.
@@ -882,6 +1113,15 @@ type LoginJSONRequestBody = LoginRequest
 
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
+
+// PutCapJSONRequestBody defines body for PutCap for application/json ContentType.
+type PutCapJSONRequestBody = CapInput
+
+// CreateScenarioJSONRequestBody defines body for CreateScenario for application/json ContentType.
+type CreateScenarioJSONRequestBody = ScenarioInput
+
+// UpdateScenarioJSONRequestBody defines body for UpdateScenario for application/json ContentType.
+type UpdateScenarioJSONRequestBody = ScenarioInput
 
 // CreateCategoryJSONRequestBody defines body for CreateCategory for application/json ContentType.
 type CreateCategoryJSONRequestBody = CategoryInput
@@ -963,6 +1203,42 @@ type ServerInterface interface {
 	// Register Create a local User and log in
 	// (POST /auth/register)
 	Register(w http.ResponseWriter, r *http.Request)
+	// GetCapStatus The month's spending against the Caps of a Household, or of the current User's personal categories
+	// (GET /budget/caps)
+	GetCapStatus(w http.ResponseWriter, r *http.Request, params GetCapStatusParams)
+	// DeleteCap Remove the Cap of a category (404 when it has none)
+	// (DELETE /budget/caps/{categoryId})
+	DeleteCap(w http.ResponseWriter, r *http.Request, categoryId CategoryId)
+	// PutCap Set the monthly Cap of a category (its whole subtree)
+	// (PUT /budget/caps/{categoryId})
+	PutCap(w http.ResponseWriter, r *http.Request, categoryId CategoryId)
+	// GetCapHistory Every change of a category's Cap, newest first
+	// (GET /budget/caps/{categoryId}/history)
+	GetCapHistory(w http.ResponseWriter, r *http.Request, categoryId CategoryId)
+	// GetLeftToLive Left to live of a month, per currency, smoothed and cash
+	// (GET /budget/left-to-live)
+	GetLeftToLive(w http.ResponseWriter, r *http.Request, params GetLeftToLiveParams)
+	// ListScenarios Scenarios of a Household (any Member), or the current User's personal ones, by name
+	// (GET /budget/scenarios)
+	ListScenarios(w http.ResponseWriter, r *http.Request, params ListScenariosParams)
+	// CreateScenario Create a Scenario
+	// (POST /budget/scenarios)
+	CreateScenario(w http.ResponseWriter, r *http.Request)
+	// DeleteScenario Delete a Scenario (its history stays)
+	// (DELETE /budget/scenarios/{scenarioId})
+	DeleteScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId)
+	// GetScenario One Scenario the current User can see
+	// (GET /budget/scenarios/{scenarioId})
+	GetScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId)
+	// UpdateScenario Replace a Scenario's name and overrides (its Household stays; `householdId` is ignored)
+	// (PUT /budget/scenarios/{scenarioId})
+	UpdateScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId)
+	// EvaluateScenario A Scenario's Left to live for a month, and its difference from the base plan
+	// (GET /budget/scenarios/{scenarioId}/evaluate)
+	EvaluateScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId, params EvaluateScenarioParams)
+	// GetScenarioHistory Every change of a Scenario, newest first
+	// (GET /budget/scenarios/{scenarioId}/history)
+	GetScenarioHistory(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId)
 	// ListCategories The category tree of a Household, or the current User's personal one
 	// (GET /categories)
 	ListCategories(w http.ResponseWriter, r *http.Request, params ListCategoriesParams)
@@ -1167,6 +1443,78 @@ func (_ Unimplemented) GetAuthProviders(w http.ResponseWriter, r *http.Request) 
 // Register Create a local User and log in
 // (POST /auth/register)
 func (_ Unimplemented) Register(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetCapStatus The month's spending against the Caps of a Household, or of the current User's personal categories
+// (GET /budget/caps)
+func (_ Unimplemented) GetCapStatus(w http.ResponseWriter, r *http.Request, params GetCapStatusParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteCap Remove the Cap of a category (404 when it has none)
+// (DELETE /budget/caps/{categoryId})
+func (_ Unimplemented) DeleteCap(w http.ResponseWriter, r *http.Request, categoryId CategoryId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PutCap Set the monthly Cap of a category (its whole subtree)
+// (PUT /budget/caps/{categoryId})
+func (_ Unimplemented) PutCap(w http.ResponseWriter, r *http.Request, categoryId CategoryId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetCapHistory Every change of a category's Cap, newest first
+// (GET /budget/caps/{categoryId}/history)
+func (_ Unimplemented) GetCapHistory(w http.ResponseWriter, r *http.Request, categoryId CategoryId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetLeftToLive Left to live of a month, per currency, smoothed and cash
+// (GET /budget/left-to-live)
+func (_ Unimplemented) GetLeftToLive(w http.ResponseWriter, r *http.Request, params GetLeftToLiveParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListScenarios Scenarios of a Household (any Member), or the current User's personal ones, by name
+// (GET /budget/scenarios)
+func (_ Unimplemented) ListScenarios(w http.ResponseWriter, r *http.Request, params ListScenariosParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateScenario Create a Scenario
+// (POST /budget/scenarios)
+func (_ Unimplemented) CreateScenario(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteScenario Delete a Scenario (its history stays)
+// (DELETE /budget/scenarios/{scenarioId})
+func (_ Unimplemented) DeleteScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetScenario One Scenario the current User can see
+// (GET /budget/scenarios/{scenarioId})
+func (_ Unimplemented) GetScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateScenario Replace a Scenario's name and overrides (its Household stays; `householdId` is ignored)
+// (PUT /budget/scenarios/{scenarioId})
+func (_ Unimplemented) UpdateScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// EvaluateScenario A Scenario's Left to live for a month, and its difference from the base plan
+// (GET /budget/scenarios/{scenarioId}/evaluate)
+func (_ Unimplemented) EvaluateScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId, params EvaluateScenarioParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetScenarioHistory Every change of a Scenario, newest first
+// (GET /budget/scenarios/{scenarioId}/history)
+func (_ Unimplemented) GetScenarioHistory(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1691,6 +2039,369 @@ func (siw *ServerInterfaceWrapper) Register(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Register(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCapStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetCapStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCapStatusParams
+
+	// ------------- Optional query parameter "householdId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "householdId", r.URL.Query(), &params.HouseholdId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "householdId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "month" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "month"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "month", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCapStatus(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteCap operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCap(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "categoryId" -------------
+	var categoryId CategoryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "categoryId", chi.URLParam(r, "categoryId"), &categoryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "categoryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteCap(w, r, categoryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutCap operation middleware
+func (siw *ServerInterfaceWrapper) PutCap(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "categoryId" -------------
+	var categoryId CategoryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "categoryId", chi.URLParam(r, "categoryId"), &categoryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "categoryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutCap(w, r, categoryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCapHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetCapHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "categoryId" -------------
+	var categoryId CategoryId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "categoryId", chi.URLParam(r, "categoryId"), &categoryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "categoryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCapHistory(w, r, categoryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLeftToLive operation middleware
+func (siw *ServerInterfaceWrapper) GetLeftToLive(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetLeftToLiveParams
+
+	// ------------- Optional query parameter "householdId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "householdId", r.URL.Query(), &params.HouseholdId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "householdId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "month" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "month"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "month", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLeftToLive(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListScenarios operation middleware
+func (siw *ServerInterfaceWrapper) ListScenarios(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListScenariosParams
+
+	// ------------- Optional query parameter "householdId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "householdId", r.URL.Query(), &params.HouseholdId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "householdId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListScenarios(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateScenario operation middleware
+func (siw *ServerInterfaceWrapper) CreateScenario(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateScenario(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteScenario operation middleware
+func (siw *ServerInterfaceWrapper) DeleteScenario(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "scenarioId" -------------
+	var scenarioId ScenarioId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "scenarioId", chi.URLParam(r, "scenarioId"), &scenarioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scenarioId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteScenario(w, r, scenarioId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetScenario operation middleware
+func (siw *ServerInterfaceWrapper) GetScenario(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "scenarioId" -------------
+	var scenarioId ScenarioId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "scenarioId", chi.URLParam(r, "scenarioId"), &scenarioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scenarioId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetScenario(w, r, scenarioId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateScenario operation middleware
+func (siw *ServerInterfaceWrapper) UpdateScenario(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "scenarioId" -------------
+	var scenarioId ScenarioId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "scenarioId", chi.URLParam(r, "scenarioId"), &scenarioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scenarioId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateScenario(w, r, scenarioId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EvaluateScenario operation middleware
+func (siw *ServerInterfaceWrapper) EvaluateScenario(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "scenarioId" -------------
+	var scenarioId ScenarioId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "scenarioId", chi.URLParam(r, "scenarioId"), &scenarioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scenarioId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params EvaluateScenarioParams
+
+	// ------------- Required query parameter "month" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "month"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "month", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EvaluateScenario(w, r, scenarioId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetScenarioHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetScenarioHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "scenarioId" -------------
+	var scenarioId ScenarioId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "scenarioId", chi.URLParam(r, "scenarioId"), &scenarioId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scenarioId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetScenarioHistory(w, r, scenarioId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3139,6 +3850,42 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/recurring-charges/{chargeId}/due-items/{date}/suggestions", wrapper.ListDueItemSuggestions)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/budget/caps", wrapper.GetCapStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/budget/caps/{categoryId}", wrapper.DeleteCap)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/budget/caps/{categoryId}", wrapper.PutCap)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/budget/caps/{categoryId}/history", wrapper.GetCapHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/budget/left-to-live", wrapper.GetLeftToLive)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/budget/scenarios", wrapper.ListScenarios)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/budget/scenarios", wrapper.CreateScenario)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/budget/scenarios/{scenarioId}", wrapper.DeleteScenario)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/budget/scenarios/{scenarioId}", wrapper.GetScenario)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/budget/scenarios/{scenarioId}", wrapper.UpdateScenario)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/budget/scenarios/{scenarioId}/history", wrapper.GetScenarioHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/budget/scenarios/{scenarioId}/evaluate", wrapper.EvaluateScenario)
+	})
 
 	return r
 }
@@ -3629,6 +4376,465 @@ type RegisterdefaultJSONResponse struct {
 }
 
 func (response RegisterdefaultJSONResponse) VisitRegisterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapStatusRequestObject struct {
+	Params GetCapStatusParams
+}
+
+type GetCapStatusResponseObject interface {
+	VisitGetCapStatusResponse(w http.ResponseWriter) error
+}
+
+type GetCapStatus200JSONResponse CapReport
+
+func (response GetCapStatus200JSONResponse) VisitGetCapStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapStatusdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetCapStatusdefaultJSONResponse) VisitGetCapStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteCapRequestObject struct {
+	CategoryId CategoryId `json:"categoryId"`
+}
+
+type DeleteCapResponseObject interface {
+	VisitDeleteCapResponse(w http.ResponseWriter) error
+}
+
+type DeleteCap204Response struct {
+}
+
+func (response DeleteCap204Response) VisitDeleteCapResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteCapdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteCapdefaultJSONResponse) VisitDeleteCapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutCapRequestObject struct {
+	CategoryId CategoryId `json:"categoryId"`
+	Body       *PutCapJSONRequestBody
+}
+
+type PutCapResponseObject interface {
+	VisitPutCapResponse(w http.ResponseWriter) error
+}
+
+type PutCap200JSONResponse Cap
+
+func (response PutCap200JSONResponse) VisitPutCapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutCapdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PutCapdefaultJSONResponse) VisitPutCapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapHistoryRequestObject struct {
+	CategoryId CategoryId `json:"categoryId"`
+}
+
+type GetCapHistoryResponseObject interface {
+	VisitGetCapHistoryResponse(w http.ResponseWriter) error
+}
+
+type GetCapHistory200JSONResponse []AuditEntry
+
+func (response GetCapHistory200JSONResponse) VisitGetCapHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapHistorydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetCapHistorydefaultJSONResponse) VisitGetCapHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLeftToLiveRequestObject struct {
+	Params GetLeftToLiveParams
+}
+
+type GetLeftToLiveResponseObject interface {
+	VisitGetLeftToLiveResponse(w http.ResponseWriter) error
+}
+
+type GetLeftToLive200JSONResponse LeftToLive
+
+func (response GetLeftToLive200JSONResponse) VisitGetLeftToLiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLeftToLivedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetLeftToLivedefaultJSONResponse) VisitGetLeftToLiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListScenariosRequestObject struct {
+	Params ListScenariosParams
+}
+
+type ListScenariosResponseObject interface {
+	VisitListScenariosResponse(w http.ResponseWriter) error
+}
+
+type ListScenarios200JSONResponse []Scenario
+
+func (response ListScenarios200JSONResponse) VisitListScenariosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListScenariosdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListScenariosdefaultJSONResponse) VisitListScenariosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateScenarioRequestObject struct {
+	Body *CreateScenarioJSONRequestBody
+}
+
+type CreateScenarioResponseObject interface {
+	VisitCreateScenarioResponse(w http.ResponseWriter) error
+}
+
+type CreateScenario201JSONResponse Scenario
+
+func (response CreateScenario201JSONResponse) VisitCreateScenarioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateScenariodefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateScenariodefaultJSONResponse) VisitCreateScenarioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteScenarioRequestObject struct {
+	ScenarioId ScenarioId `json:"scenarioId"`
+}
+
+type DeleteScenarioResponseObject interface {
+	VisitDeleteScenarioResponse(w http.ResponseWriter) error
+}
+
+type DeleteScenario204Response struct {
+}
+
+func (response DeleteScenario204Response) VisitDeleteScenarioResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteScenariodefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteScenariodefaultJSONResponse) VisitDeleteScenarioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetScenarioRequestObject struct {
+	ScenarioId ScenarioId `json:"scenarioId"`
+}
+
+type GetScenarioResponseObject interface {
+	VisitGetScenarioResponse(w http.ResponseWriter) error
+}
+
+type GetScenario200JSONResponse Scenario
+
+func (response GetScenario200JSONResponse) VisitGetScenarioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetScenariodefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetScenariodefaultJSONResponse) VisitGetScenarioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateScenarioRequestObject struct {
+	ScenarioId ScenarioId `json:"scenarioId"`
+	Body       *UpdateScenarioJSONRequestBody
+}
+
+type UpdateScenarioResponseObject interface {
+	VisitUpdateScenarioResponse(w http.ResponseWriter) error
+}
+
+type UpdateScenario200JSONResponse Scenario
+
+func (response UpdateScenario200JSONResponse) VisitUpdateScenarioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateScenariodefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UpdateScenariodefaultJSONResponse) VisitUpdateScenarioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateScenarioRequestObject struct {
+	ScenarioId ScenarioId `json:"scenarioId"`
+	Params     EvaluateScenarioParams
+}
+
+type EvaluateScenarioResponseObject interface {
+	VisitEvaluateScenarioResponse(w http.ResponseWriter) error
+}
+
+type EvaluateScenario200JSONResponse ScenarioEvaluation
+
+func (response EvaluateScenario200JSONResponse) VisitEvaluateScenarioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EvaluateScenariodefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response EvaluateScenariodefaultJSONResponse) VisitEvaluateScenarioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetScenarioHistoryRequestObject struct {
+	ScenarioId ScenarioId `json:"scenarioId"`
+}
+
+type GetScenarioHistoryResponseObject interface {
+	VisitGetScenarioHistoryResponse(w http.ResponseWriter) error
+}
+
+type GetScenarioHistory200JSONResponse []AuditEntry
+
+func (response GetScenarioHistory200JSONResponse) VisitGetScenarioHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetScenarioHistorydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetScenarioHistorydefaultJSONResponse) VisitGetScenarioHistoryResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -5242,6 +6448,42 @@ type StrictServerInterface interface {
 	// Register Create a local User and log in
 	// (POST /auth/register)
 	Register(ctx context.Context, request RegisterRequestObject) (RegisterResponseObject, error)
+	// GetCapStatus The month's spending against the Caps of a Household, or of the current User's personal categories
+	// (GET /budget/caps)
+	GetCapStatus(ctx context.Context, request GetCapStatusRequestObject) (GetCapStatusResponseObject, error)
+	// DeleteCap Remove the Cap of a category (404 when it has none)
+	// (DELETE /budget/caps/{categoryId})
+	DeleteCap(ctx context.Context, request DeleteCapRequestObject) (DeleteCapResponseObject, error)
+	// PutCap Set the monthly Cap of a category (its whole subtree)
+	// (PUT /budget/caps/{categoryId})
+	PutCap(ctx context.Context, request PutCapRequestObject) (PutCapResponseObject, error)
+	// GetCapHistory Every change of a category's Cap, newest first
+	// (GET /budget/caps/{categoryId}/history)
+	GetCapHistory(ctx context.Context, request GetCapHistoryRequestObject) (GetCapHistoryResponseObject, error)
+	// GetLeftToLive Left to live of a month, per currency, smoothed and cash
+	// (GET /budget/left-to-live)
+	GetLeftToLive(ctx context.Context, request GetLeftToLiveRequestObject) (GetLeftToLiveResponseObject, error)
+	// ListScenarios Scenarios of a Household (any Member), or the current User's personal ones, by name
+	// (GET /budget/scenarios)
+	ListScenarios(ctx context.Context, request ListScenariosRequestObject) (ListScenariosResponseObject, error)
+	// CreateScenario Create a Scenario
+	// (POST /budget/scenarios)
+	CreateScenario(ctx context.Context, request CreateScenarioRequestObject) (CreateScenarioResponseObject, error)
+	// DeleteScenario Delete a Scenario (its history stays)
+	// (DELETE /budget/scenarios/{scenarioId})
+	DeleteScenario(ctx context.Context, request DeleteScenarioRequestObject) (DeleteScenarioResponseObject, error)
+	// GetScenario One Scenario the current User can see
+	// (GET /budget/scenarios/{scenarioId})
+	GetScenario(ctx context.Context, request GetScenarioRequestObject) (GetScenarioResponseObject, error)
+	// UpdateScenario Replace a Scenario's name and overrides (its Household stays; `householdId` is ignored)
+	// (PUT /budget/scenarios/{scenarioId})
+	UpdateScenario(ctx context.Context, request UpdateScenarioRequestObject) (UpdateScenarioResponseObject, error)
+	// EvaluateScenario A Scenario's Left to live for a month, and its difference from the base plan
+	// (GET /budget/scenarios/{scenarioId}/evaluate)
+	EvaluateScenario(ctx context.Context, request EvaluateScenarioRequestObject) (EvaluateScenarioResponseObject, error)
+	// GetScenarioHistory Every change of a Scenario, newest first
+	// (GET /budget/scenarios/{scenarioId}/history)
+	GetScenarioHistory(ctx context.Context, request GetScenarioHistoryRequestObject) (GetScenarioHistoryResponseObject, error)
 	// ListCategories The category tree of a Household, or the current User's personal one
 	// (GET /categories)
 	ListCategories(ctx context.Context, request ListCategoriesRequestObject) (ListCategoriesResponseObject, error)
@@ -5749,6 +6991,338 @@ func (sh *strictHandler) Register(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RegisterResponseObject); ok {
 		if err := validResponse.VisitRegisterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCapStatus operation middleware
+func (sh *strictHandler) GetCapStatus(w http.ResponseWriter, r *http.Request, params GetCapStatusParams) {
+	var request GetCapStatusRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCapStatus(ctx, request.(GetCapStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCapStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCapStatusResponseObject); ok {
+		if err := validResponse.VisitGetCapStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteCap operation middleware
+func (sh *strictHandler) DeleteCap(w http.ResponseWriter, r *http.Request, categoryId CategoryId) {
+	var request DeleteCapRequestObject
+
+	request.CategoryId = categoryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteCap(ctx, request.(DeleteCapRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteCap")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteCapResponseObject); ok {
+		if err := validResponse.VisitDeleteCapResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutCap operation middleware
+func (sh *strictHandler) PutCap(w http.ResponseWriter, r *http.Request, categoryId CategoryId) {
+	var request PutCapRequestObject
+
+	request.CategoryId = categoryId
+
+	var body PutCapJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutCap(ctx, request.(PutCapRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutCap")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutCapResponseObject); ok {
+		if err := validResponse.VisitPutCapResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCapHistory operation middleware
+func (sh *strictHandler) GetCapHistory(w http.ResponseWriter, r *http.Request, categoryId CategoryId) {
+	var request GetCapHistoryRequestObject
+
+	request.CategoryId = categoryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCapHistory(ctx, request.(GetCapHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCapHistory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCapHistoryResponseObject); ok {
+		if err := validResponse.VisitGetCapHistoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLeftToLive operation middleware
+func (sh *strictHandler) GetLeftToLive(w http.ResponseWriter, r *http.Request, params GetLeftToLiveParams) {
+	var request GetLeftToLiveRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetLeftToLive(ctx, request.(GetLeftToLiveRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLeftToLive")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLeftToLiveResponseObject); ok {
+		if err := validResponse.VisitGetLeftToLiveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListScenarios operation middleware
+func (sh *strictHandler) ListScenarios(w http.ResponseWriter, r *http.Request, params ListScenariosParams) {
+	var request ListScenariosRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListScenarios(ctx, request.(ListScenariosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListScenarios")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListScenariosResponseObject); ok {
+		if err := validResponse.VisitListScenariosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateScenario operation middleware
+func (sh *strictHandler) CreateScenario(w http.ResponseWriter, r *http.Request) {
+	var request CreateScenarioRequestObject
+
+	var body CreateScenarioJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateScenario(ctx, request.(CreateScenarioRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateScenario")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateScenarioResponseObject); ok {
+		if err := validResponse.VisitCreateScenarioResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteScenario operation middleware
+func (sh *strictHandler) DeleteScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId) {
+	var request DeleteScenarioRequestObject
+
+	request.ScenarioId = scenarioId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteScenario(ctx, request.(DeleteScenarioRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteScenario")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteScenarioResponseObject); ok {
+		if err := validResponse.VisitDeleteScenarioResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetScenario operation middleware
+func (sh *strictHandler) GetScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId) {
+	var request GetScenarioRequestObject
+
+	request.ScenarioId = scenarioId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetScenario(ctx, request.(GetScenarioRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetScenario")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetScenarioResponseObject); ok {
+		if err := validResponse.VisitGetScenarioResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateScenario operation middleware
+func (sh *strictHandler) UpdateScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId) {
+	var request UpdateScenarioRequestObject
+
+	request.ScenarioId = scenarioId
+
+	var body UpdateScenarioJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateScenario(ctx, request.(UpdateScenarioRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateScenario")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateScenarioResponseObject); ok {
+		if err := validResponse.VisitUpdateScenarioResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EvaluateScenario operation middleware
+func (sh *strictHandler) EvaluateScenario(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId, params EvaluateScenarioParams) {
+	var request EvaluateScenarioRequestObject
+
+	request.ScenarioId = scenarioId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EvaluateScenario(ctx, request.(EvaluateScenarioRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EvaluateScenario")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EvaluateScenarioResponseObject); ok {
+		if err := validResponse.VisitEvaluateScenarioResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetScenarioHistory operation middleware
+func (sh *strictHandler) GetScenarioHistory(w http.ResponseWriter, r *http.Request, scenarioId ScenarioId) {
+	var request GetScenarioHistoryRequestObject
+
+	request.ScenarioId = scenarioId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetScenarioHistory(ctx, request.(GetScenarioHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetScenarioHistory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetScenarioHistoryResponseObject); ok {
+		if err := validResponse.VisitGetScenarioHistoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -6907,173 +8481,205 @@ func (sh *strictHandler) CreateTransfer(w http.ResponseWriter, r *http.Request) 
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"LcjWO7Pna5lnvZPeIVuIw5sjPED/PQA=",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

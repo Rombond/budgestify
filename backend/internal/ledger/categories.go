@@ -222,12 +222,18 @@ func (s *Service) UpdateCategory(ctx context.Context, actor, id string, in Categ
 		if row, err = sc.category(ctx, id); err != nil {
 			return err
 		}
+		kind := row.Kind
 		row.Name, row.ParentID, row.UpdatedAt = strings.TrimSpace(in.Name), in.ParentID, s.now().Unix()
 		if in.Kind != "" {
 			row.Kind = string(in.Kind)
 		}
 		if err := checkParent(ctx, sc, &row, in.Kind); err != nil {
 			return err
+		}
+		if row.Kind != kind {
+			if err := capGuard(ctx, sc, row, true); err != nil {
+				return err
+			}
 		}
 		if err := notFound(sc.l.UpdateCategory(ctx, row)); err != nil {
 			return err
@@ -267,7 +273,11 @@ func setSubtreeKind(ctx context.Context, sc scope, c store.CategoryRow) error {
 // skipped (their category is cleared by the database, their History keeps the category they had).
 func (s *Service) DeleteCategory(ctx context.Context, actor, id string) error {
 	return s.write(ctx, actor, func(sc scope) error {
-		if _, err := sc.category(ctx, id); err != nil {
+		c, err := sc.category(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := capGuard(ctx, sc, c, false); err != nil {
 			return err
 		}
 		if has, err := sc.l.CategoryHasChildren(ctx, id); err != nil || has {
@@ -294,6 +304,46 @@ func (s *Service) DeleteCategory(ctx context.Context, actor, id string) error {
 		if err := s.uncategoriseCharges(ctx, sc, id); err != nil {
 			return err
 		}
+		if err := s.dropCap(ctx, sc, id, false); err != nil {
+			return err
+		}
 		return notFound(sc.l.DeleteCategory(ctx, id))
 	})
+}
+
+// capGuard: changing a Household category whose Cap (or, with subtree, a Cap in its subtree) exists needs the
+// Household admin role, as setting the Cap does.
+func capGuard(ctx context.Context, sc scope, c store.CategoryRow, subtree bool) error {
+	if c.HouseholdID == "" || sc.admin(c.HouseholdID) == nil {
+		return nil
+	}
+	cs, err := sc.l.Caps(ctx, c.HouseholdID, "")
+	if err != nil || len(cs) == 0 {
+		return err
+	}
+	capped := map[string]bool{}
+	for _, x := range cs {
+		capped[x.CategoryID] = true
+	}
+	if capped[c.ID] {
+		return ErrForbidden
+	}
+	if !subtree {
+		return nil
+	}
+	all, err := sc.l.Categories(ctx, c.HouseholdID, "")
+	if err != nil {
+		return err
+	}
+	children := map[string][]string{}
+	for _, r := range all {
+		children[r.ParentID] = append(children[r.ParentID], r.ID)
+	}
+	for queue := children[c.ID]; len(queue) > 0; queue = queue[1:] {
+		if capped[queue[0]] {
+			return ErrForbidden
+		}
+		queue = append(queue, children[queue[0]]...)
+	}
+	return nil
 }

@@ -29,6 +29,7 @@
   "error.invitation_required": "L’inscription nécessite une invitation.",
   "error.invitation_invalid": "Cette invitation est invalide, utilisée, révoquée ou expirée.",
   "error.bad_request": "Certains champs sont invalides.",
+  "error.caps_exist": "Retire les plafonds du foyer avant de changer sa devise de référence.",
   "error.forbidden": "Tu n’as pas le droit de faire ça.",
   "error.csrf": "Requête refusée par sécurité. Recharge la page.",
   "error.unauthorized": "Ta session a pris fin. Reconnecte-toi.",
