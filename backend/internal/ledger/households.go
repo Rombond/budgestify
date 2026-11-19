@@ -28,6 +28,7 @@ type Household struct {
 	ID                string
 	Name              string
 	ReferenceCurrency string
+	Kind              HouseholdKind
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -36,7 +37,18 @@ type Household struct {
 type HouseholdInput struct {
 	Name              string
 	ReferenceCurrency string
+	// Kind: "" is home on create and "unchanged" on update; a Household's kind never changes.
+	Kind HouseholdKind
 }
+
+// HouseholdKind tells a home Household from a trip (which may have Guests and a payer without an Account).
+type HouseholdKind string
+
+// Household kinds.
+const (
+	KindHome HouseholdKind = "home"
+	KindTrip HouseholdKind = "trip"
+)
 
 // Member is a User within a Household.
 type Member struct {
@@ -63,7 +75,7 @@ type HouseholdInvitation struct {
 }
 
 func householdOf(r store.HouseholdRow) Household {
-	return Household{ID: r.ID, Name: r.Name, ReferenceCurrency: r.ReferenceCurrency,
+	return Household{ID: r.ID, Name: r.Name, ReferenceCurrency: r.ReferenceCurrency, Kind: HouseholdKind(r.Kind),
 		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
 
@@ -79,6 +91,9 @@ func (in HouseholdInput) validate() error {
 	if _, err := money.ParseCurrency(in.ReferenceCurrency); err != nil {
 		return invalid("referenceCurrency")
 	}
+	if in.Kind != "" && in.Kind != KindHome && in.Kind != KindTrip {
+		return invalid("kind")
+	}
 	return nil
 }
 
@@ -90,12 +105,18 @@ func (s *Service) CreateHousehold(ctx context.Context, actor string, in Househol
 	}
 	now := s.now().Unix()
 	row := store.HouseholdRow{ID: newID(), Name: strings.TrimSpace(in.Name), ReferenceCurrency: in.ReferenceCurrency,
-		CreatedBy: actor, CreatedAt: now, UpdatedAt: now}
+		CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Kind: string(KindHome)}
+	if in.Kind != "" {
+		row.Kind = string(in.Kind)
+	}
 	err := s.write(ctx, actor, func(sc scope) error {
 		if err := sc.l.InsertHousehold(ctx, row); err != nil {
 			return err
 		}
 		if err := sc.l.InsertMember(ctx, store.MemberRow{HouseholdID: row.ID, UserID: actor, Role: string(RoleAdmin), CreatedAt: now}); err != nil {
+			return err
+		}
+		if err := sc.l.StartPeriod(ctx, row.ID, actor, 0); err != nil { // the creator counts from the beginning
 			return err
 		}
 		locale, err := sc.l.UserLocale(ctx, actor)
@@ -144,6 +165,9 @@ func (s *Service) UpdateHousehold(ctx context.Context, actor, id string, in Hous
 		var err error
 		if row, err = sc.l.Household(ctx, id); err != nil {
 			return notFound(err)
+		}
+		if in.Kind != "" && string(in.Kind) != row.Kind {
+			return invalid("kind: a Household's kind cannot change")
 		}
 		if row.ReferenceCurrency != in.ReferenceCurrency {
 			cs, err := sc.l.Caps(ctx, id, "")
@@ -330,6 +354,9 @@ func (s *Service) AcceptHouseholdInvitation(ctx context.Context, actor, id strin
 			if err := sc.l.InsertMember(ctx, store.MemberRow{HouseholdID: inv.HouseholdID, UserID: actor, Role: inv.Role, CreatedAt: now}); err != nil {
 				return err
 			}
+			if err := sc.l.StartPeriod(ctx, inv.HouseholdID, actor, now); err != nil {
+				return err
+			}
 		}
 		h, err = sc.l.Household(ctx, inv.HouseholdID)
 		return err
@@ -376,7 +403,7 @@ func (s *Service) SetMemberRole(ctx context.Context, actor, householdID, userID 
 }
 
 // RemoveMember removes a Member (Household admins), or the actor leaves (any Member). The last admin cannot
-// leave (ErrConflict). The leaver keeps their own lines and loses every line of the Household; the Shared
+// leave (ErrConflict), nor anyone with a balance (ErrBalanceNotSettled, ErrNamedInRule). The leaver keeps their own lines and loses every line of the Household; the Shared
 // lines they recorded stay with the Household.
 func (s *Service) RemoveMember(ctx context.Context, actor, householdID, userID string) error {
 	return s.write(ctx, actor, func(sc scope) error {
@@ -390,7 +417,16 @@ func (s *Service) RemoveMember(ctx context.Context, actor, householdID, userID s
 		if err := keepsAnAdmin(ctx, sc.l, householdID, userID, ""); err != nil {
 			return err
 		}
+		if _, err := sc.l.Member(ctx, householdID, userID); err != nil {
+			return notFound(err)
+		}
+		if err := sc.mayLeave(ctx, householdID, userID); err != nil {
+			return err
+		}
 		if err := notFound(sc.l.DeleteMember(ctx, householdID, userID)); err != nil {
+			return err
+		}
+		if err := sc.l.EndPeriod(ctx, householdID, userID, s.now().Unix()); err != nil {
 			return err
 		}
 		return sc.l.RevokeInvitationsBy(ctx, householdID, userID, s.now().Unix())

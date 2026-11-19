@@ -503,6 +503,368 @@ paths:
           description: Removed.
         default:
           $ref: '#/components/responses/Error'
+  /households/{householdId}/split-rule:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+    get:
+      operationId: getHouseholdSplitRule
+      summary: The Household's default Split rule in force on a date (Members only)
+      description: |
+        Equal across all Members until an admin sets another one. The default is versioned: a line follows the
+        version whose `effectiveFrom` is the latest not after the line's date.
+      tags: [sharing]
+      parameters:
+        - name: date
+          in: query
+          description: The date to look at; today when absent.
+          schema:
+            $ref: '#/components/schemas/Date'
+      responses:
+        '200':
+          description: The default Split rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SplitRule'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setHouseholdSplitRule
+      summary: Set the Household's default Split rule from a date (admins; 403 for other Members)
+      description: |
+        Applies from `effectiveFrom` (today when absent; a past date rewrites the balances of the lines since).
+        Lines dated before keep the version in force at their date. A rule that names someone no longer a Member
+        leaves their later lines unresolved.
+        `exact_amounts` is refused (it depends on a total). `equal` and `income_proportional` take no
+        `memberIds` (all Members, Guests included); `fixed_shares` names its Members in `shares`, summing to
+        10000 basis points.
+      tags: [sharing]
+      parameters:
+        - name: effectiveFrom
+          in: query
+          schema:
+            $ref: '#/components/schemas/Date'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SplitRule'
+      responses:
+        '200':
+          description: The default Split rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SplitRule'
+        default:
+          $ref: '#/components/responses/Error'
+  /recurring-charges/{chargeId}/split-rule:
+    parameters:
+      - $ref: '#/components/parameters/ChargeId'
+    get:
+      operationId: getChargeSplitRule
+      summary: The Split rule override of a Shared Recurring charge
+      description: 404 when the charge is not visible, 400 `bad_request` when it is not Shared; `rule` is null while it follows the Household default.
+      tags: [sharing]
+      responses:
+        '200':
+          description: The override.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SplitOverride'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setChargeSplitRule
+      summary: Override the Split rule of a Shared Recurring charge (whoever can edit the charge)
+      description: '`exact_amounts` is refused. A Transaction settling a Due item of the charge follows it unless it has its own override.'
+      tags: [sharing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SplitRule'
+      responses:
+        '200':
+          description: The override.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SplitOverride'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: clearChargeSplitRule
+      summary: Go back to the Household default
+      tags: [sharing]
+      responses:
+        '204':
+          description: Cleared (clearing nothing is fine).
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/{transactionId}/sharing:
+    parameters:
+      - $ref: '#/components/parameters/TransactionId'
+    get:
+      operationId: getTransactionSharing
+      summary: The Split rule override and payer of a Shared Transaction
+      description: 404 when the line is not visible; 400 `bad_request` when it is not Shared.
+      tags: [sharing]
+      responses:
+        '200':
+          description: The sharing of the line.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionSharing'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setTransactionSharing
+      summary: Override the Split rule of a Shared Transaction, and who paid it (whoever can edit the line)
+      description: |
+        Replaces both: an absent `splitRule` follows the Recurring charge it settles, then the Household default.
+        `paidByMemberId` is for trip Households and the lines of their joint Accounts only (a Guest, or any
+        Member, paid it), set or cleared by the line's recorder or a Household admin (403 otherwise); without it
+        the payer is the User of the line's personal Account, and a Shared line on a joint Account moves no
+        balance. A Personal charge takes neither an override nor a payer (400 `bad_request`).
+        `exact_amounts` must sum to the line's amount, in its currency. Every Member named must belong to the
+        Household (400 `bad_request`).
+      tags: [sharing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionSharingInput'
+      responses:
+        '200':
+          description: The sharing of the line.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionSharing'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: clearTransactionSharing
+      summary: Remove the override and the payer
+      tags: [sharing]
+      responses:
+        '204':
+          description: Cleared.
+        default:
+          $ref: '#/components/responses/Error'
+  /households/{householdId}/guests:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+    get:
+      operationId: listGuests
+      summary: A trip Household's Guests (Members only)
+      tags: [sharing]
+      responses:
+        '200':
+          description: Guests, by creation.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Guest'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createGuest
+      summary: Add a Guest to a trip Household (admins)
+      description: A Guest is a Member with a display name and no User account. 400 `bad_request` on a home Household.
+      tags: [sharing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GuestInput'
+      responses:
+        '201':
+          description: The Guest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Guest'
+        default:
+          $ref: '#/components/responses/Error'
+  /households/{householdId}/guests/{guestId}:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+      - name: guestId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 191
+    delete:
+      operationId: removeGuest
+      summary: Remove a Guest (admins)
+      description: |
+        409 `balance_not_settled` while the Guest's balance is not zero or a line or Settlement is left out of the
+        balances, 409 `named_in_rule` while the default rule or a Shared charge's override names them.
+      tags: [sharing]
+      responses:
+        '204':
+          description: Removed.
+        default:
+          $ref: '#/components/responses/Error'
+  /households/{householdId}/balances:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+    get:
+      operationId: getBalances
+      summary: Member balances of a Household and the suggested Settlements (Members only)
+      description: |
+        Net per Member in the Reference currency (positive: owed money), from Shared Transactions on Members'
+        personal Accounts (the Account's User paid; in a trip also `paidByMemberId`), Personal charges on joint
+        Accounts (owed to the other Members) and the Settlements `paid` or `confirmed`. Shared lines on joint
+        Accounts and Transfers create no balance. A line with no exchange rate is in `unconverted`, one whose Split
+        rule cannot be computed (no income, no rate for an income) in `unresolved`: neither is counted, and
+        `complete` is false. `suggestions` clear the balances with the fewest payments (greedy).
+      tags: [sharing]
+      responses:
+        '200':
+          description: The balances.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balances'
+        default:
+          $ref: '#/components/responses/Error'
+  /households/{householdId}/sharing-history:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+    get:
+      operationId: getSharingHistory
+      summary: History of the Household's sharing, newest first (Members only)
+      description: Changes of the default Split rule, of a line's override and payer, and Settlements (entity type `household_sharing`).
+      tags: [sharing]
+      responses:
+        '200':
+          description: Entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEntry'
+        default:
+          $ref: '#/components/responses/Error'
+  /households/{householdId}/settlements:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+    get:
+      operationId: listSettlements
+      summary: A Household's Settlements, newest first (Members only)
+      tags: [sharing]
+      responses:
+        '200':
+          description: Settlements.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Settlement'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createSettlement
+      summary: Record a payment that clears a balance (status `paid`)
+      description: |
+        The debtor records it (`fromMemberId` defaults to the current User; another User is 403, a Guest or a
+        former Member needs an admin; either may be the creditor). The creditor may record one from the debtor to
+        themselves: the debt is forgiven and the Settlement is `confirmed` at once. With a `transactionId` that
+        qualifies (see `PUT /settlements/{id}/match`) it is `confirmed` too. `date` defaults to today and is
+        never in the future. The amount is converted at the rate of its date into the Reference currency; with
+        no rate it is listed in `unconverted` of the balances and not counted.
+      tags: [sharing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettlementInput'
+      responses:
+        '201':
+          description: The Settlement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settlement'
+        default:
+          $ref: '#/components/responses/Error'
+  /settlements/{settlementId}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/SettlementId'
+    post:
+      operationId: confirmSettlement
+      summary: The creditor confirms they were paid (for a Guest creditor, an admin)
+      description: 403 for anyone else; 409 `conflict` unless it is `paid`.
+      tags: [sharing]
+      responses:
+        '200':
+          description: The Settlement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settlement'
+        default:
+          $ref: '#/components/responses/Error'
+  /settlements/{settlementId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/SettlementId'
+    post:
+      operationId: cancelSettlement
+      summary: Either party cancels a `paid` Settlement, the creditor reopens a `confirmed` one (for a Guest or former party, an admin)
+      description: 403 for anyone else; 409 `conflict` unless it is `paid` or `confirmed`. A cancelled Settlement no longer counts.
+      tags: [sharing]
+      responses:
+        '200':
+          description: The Settlement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settlement'
+        default:
+          $ref: '#/components/responses/Error'
+  /settlements/{settlementId}/match:
+    parameters:
+      - $ref: '#/components/parameters/SettlementId'
+    put:
+      operationId: matchSettlement
+      summary: Link a Transaction that proves the payment; the Settlement becomes `confirmed`
+      description: |
+        Either party may call it, but only the creditor sees a qualifying Transaction: the creditor's own
+        (personal, not Shared) line on one of their personal Accounts, outside any Household or in this one,
+        an inflow of exactly the Settlement's amount and currency, dated within 5 days of the Settlement's date,
+        not deleted and linked to no other Settlement (404 when not visible, 400 `bad_request` otherwise, 409
+        `conflict` when already linked). A `paid` Settlement only (409 otherwise).
+      tags: [sharing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MatchRequest'
+      responses:
+        '200':
+          description: The Settlement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settlement'
+        default:
+          $ref: '#/components/responses/Error'
   /me/household-invitations:
     get:
       operationId: listMyHouseholdInvitations
@@ -2058,6 +2420,13 @@ components:
       schema:
         type: string
         maxLength: 191
+    SettlementId:
+      name: settlementId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
     ChargeId:
       name: chargeId
       in: path
@@ -2622,7 +2991,7 @@ components:
     Household:
       type: object
       additionalProperties: false
-      required: [id, name, referenceCurrency, createdAt, updatedAt]
+      required: [id, name, referenceCurrency, kind, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2630,12 +2999,18 @@ components:
           type: string
         referenceCurrency:
           type: string
+        kind:
+          $ref: '#/components/schemas/HouseholdKind'
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
+    HouseholdKind:
+      type: string
+      enum: [home, trip]
+      description: A trip may have Guests and a payer without an Account (ADR 0013). It never changes.
     HouseholdInput:
       type: object
       additionalProperties: false
@@ -2648,6 +3023,225 @@ components:
         referenceCurrency:
           type: string
           pattern: '^[A-Z]{3}$'
+        kind:
+          description: Default `home` on create; on update, when given, it must be the current one (400 otherwise).
+          $ref: '#/components/schemas/HouseholdKind'
+    SplitKind:
+      type: string
+      enum: [equal, income_proportional, fixed_shares, exact_amounts]
+    SplitShare:
+      type: object
+      additionalProperties: false
+      required: [memberId]
+      properties:
+        memberId:
+          type: string
+          maxLength: 191
+        basisPoints:
+          description: Share in 1/10000 (`fixed_shares`).
+          type: integer
+          minimum: 0
+          maximum: 10000
+        amount:
+          description: Share in the line's currency (`exact_amounts`).
+          $ref: '#/components/schemas/Money'
+    SplitRule:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      description: |
+        How a Shared expense is divided. A Member id is a User id or a Guest id. `equal` and `income_proportional`
+        take optional `memberIds` (default: every Member); `fixed_shares` and `exact_amounts` take `shares`, one
+        per participant. `income_proportional` weighs each Member by their planned monthly income (their personal
+        income Recurring charges, in the Reference currency; a Guest has none).
+      properties:
+        kind:
+          $ref: '#/components/schemas/SplitKind'
+        memberIds:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 191
+        shares:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/SplitShare'
+    SplitOverride:
+      type: object
+      additionalProperties: false
+      required: [rule]
+      properties:
+        rule:
+          description: Null while the Household default applies.
+          oneOf:
+            - $ref: '#/components/schemas/SplitRule'
+            - type: 'null'
+    TransactionSharing:
+      type: object
+      additionalProperties: false
+      required: [splitRule, paidByMemberId]
+      properties:
+        splitRule:
+          oneOf:
+            - $ref: '#/components/schemas/SplitRule'
+            - type: 'null'
+        paidByMemberId:
+          type: [string, 'null']
+    TransactionSharingInput:
+      type: object
+      additionalProperties: false
+      properties:
+        splitRule:
+          $ref: '#/components/schemas/SplitRule'
+        paidByMemberId:
+          type: string
+          maxLength: 191
+    Guest:
+      type: object
+      additionalProperties: false
+      required: [id, householdId, name, createdAt]
+      properties:
+        id:
+          type: string
+        householdId:
+          type: string
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    GuestInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+    MemberBalance:
+      type: object
+      additionalProperties: false
+      required: [memberId, name, guest, former, overpaid, net]
+      properties:
+        memberId:
+          type: string
+        name:
+          type: string
+        guest:
+          type: boolean
+        former:
+          type: boolean
+          description: No longer a Member; listed while their balance is not zero.
+        overpaid:
+          type: boolean
+          description: The Settlements they paid exceed what they owed. Flagged, never capped.
+        net:
+          description: In the Reference currency; positive when the Household owes the Member.
+          $ref: '#/components/schemas/Money'
+    SuggestedSettlement:
+      type: object
+      additionalProperties: false
+      required: [fromMemberId, toMemberId, amount]
+      properties:
+        fromMemberId:
+          type: string
+        toMemberId:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+    BalanceIssue:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      description: A line or Settlement left out of the balances; one of `transactionId` and `settlementId` is set.
+      properties:
+        transactionId:
+          type: string
+        settlementId:
+          type: string
+        amount:
+          description: As recorded, in its own currency.
+          $ref: '#/components/schemas/Money'
+        reason:
+          type: string
+          enum: [no_rate, no_income, invalid_rule]
+    Balances:
+      type: object
+      additionalProperties: false
+      required: [referenceCurrency, complete, members, suggestions, unconverted, unresolved]
+      properties:
+        referenceCurrency:
+          type: string
+        complete:
+          type: boolean
+          description: False while a line or Settlement is left out (`unconverted`, `unresolved`).
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberBalance'
+        suggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SuggestedSettlement'
+        unconverted:
+          type: array
+          items:
+            $ref: '#/components/schemas/BalanceIssue'
+        unresolved:
+          type: array
+          items:
+            $ref: '#/components/schemas/BalanceIssue'
+    SettlementStatus:
+      type: string
+      enum: [paid, confirmed, cancelled]
+    Settlement:
+      type: object
+      additionalProperties: false
+      required: [id, householdId, fromMemberId, toMemberId, amount, date, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        householdId:
+          type: string
+        fromMemberId:
+          type: string
+        toMemberId:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        date:
+          $ref: '#/components/schemas/Date'
+        status:
+          $ref: '#/components/schemas/SettlementStatus'
+        transactionId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SettlementInput:
+      type: object
+      additionalProperties: false
+      required: [toMemberId, amount]
+      properties:
+        fromMemberId:
+          type: string
+          maxLength: 191
+        toMemberId:
+          type: string
+          maxLength: 191
+        amount:
+          $ref: '#/components/schemas/Money'
+        date:
+          $ref: '#/components/schemas/Date'
+        transactionId:
+          type: string
+          maxLength: 191
     Member:
       type: object
       additionalProperties: false
@@ -3001,7 +3595,7 @@ components:
           type: string
         entityType:
           type: string
-          enum: [account, transaction, recurring_charge, cap, scenario]
+          enum: [account, transaction, recurring_charge, cap, scenario, household_sharing]
         entityId:
           type: string
         action:

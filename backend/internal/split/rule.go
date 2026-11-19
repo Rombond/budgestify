@@ -181,3 +181,46 @@ func onlyParticipants[V any](m map[MemberID]V, ps []MemberID) error {
 	}
 	return nil
 }
+
+// Restrict is rule limited to the Members in keep, for a Personal charge that only the other Members share.
+// Equal is unchanged; IncomeProportional keeps the incomes of keep; FixedShares keeps their shares, rebased
+// to 10000 basis points (leftovers by largest remainder, smaller MemberID first on ties; ErrInvalidRule when
+// they all are 0). ExactAmounts depends on a total and cannot be restricted (ErrInvalidRule). A Member of keep
+// with no entry is left out; Shares then refuses the rule.
+func Restrict(rule Rule, keep []MemberID) (Rule, error) {
+	out := Rule{Kind: rule.Kind, Reference: rule.Reference}
+	switch rule.Kind {
+	case Equal:
+	case IncomeProportional:
+		out.Incomes = make(map[MemberID]money.Amount, len(keep))
+		for _, m := range keep {
+			if a, ok := rule.Incomes[m]; ok {
+				out.Incomes[m] = a
+			}
+		}
+	case FixedShares:
+		ps := slices.Sorted(slices.Values(keep))
+		weights := make([]int64, 0, len(ps))
+		kept := make([]MemberID, 0, len(ps))
+		for _, m := range ps {
+			if bp, ok := rule.BasisPoints[m]; ok && bp >= 0 && bp <= 10000 {
+				weights, kept = append(weights, bp), append(kept, m)
+			}
+		}
+		total, err := money.New(10000, "EUR") // only a carrier for the integer split
+		if err != nil {
+			return Rule{}, err
+		}
+		parts, err := money.Split(total, weights)
+		if err != nil {
+			return Rule{}, fmt.Errorf("remaining shares are all 0: %w", ErrInvalidRule)
+		}
+		out.BasisPoints = make(map[MemberID]int64, len(kept))
+		for i, m := range kept {
+			out.BasisPoints[m] = parts[i].Minor()
+		}
+	default:
+		return Rule{}, fmt.Errorf("rule kind %d cannot be restricted: %w", rule.Kind, ErrInvalidRule)
+	}
+	return out, nil
+}

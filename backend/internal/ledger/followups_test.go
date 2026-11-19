@@ -252,6 +252,7 @@ func TestAPersonalChargeIsSetByTheRecorderOrAnAdminAndClearedOnlyByAnAdmin(t *te
 		t.Errorf("admin clearing: %q", got.PersonalChargeUserID)
 	}
 	// an unchanged charge is not re-validated: bob leaves, the line keeps his charge and stays editable
+	f.forgive(h, "ann", "bob")
 	if err := f.l.RemoveMember(ctx, "bob", h.ID, "bob"); err != nil {
 		t.Fatal(err)
 	}

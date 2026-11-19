@@ -209,3 +209,103 @@ func largest(ps []party) int {
 	}
 	return best
 }
+
+// Movement is money that moves between Members in one currency: each Credit is owed to a Member, each Debit
+// owed by one. Credits and Debits sum to the same total. A refund is the Reversed Movement of the expense.
+type Movement struct {
+	Credits, Debits map[MemberID]money.Amount
+}
+
+// Movement is the Movement of e: the Payer is credited the Total, each beneficiary debited its share.
+func (e SharedExpense) Movement() (Movement, error) {
+	if err := checkExpense(e, money.Currency{}); err != nil {
+		return Movement{}, err
+	}
+	return Movement{Credits: map[MemberID]money.Amount{e.Payer: e.Total}, Debits: e.Shares}, nil
+}
+
+// PersonalCharge is the Movement of a Personal charge: charged owes total, credited to the others by
+// othersShares (which must sum to total and not name charged).
+func PersonalCharge(charged MemberID, total money.Amount, othersShares map[MemberID]money.Amount) (Movement, error) {
+	if _, taken := othersShares[charged]; taken || charged == "" {
+		return Movement{}, fmt.Errorf("charged Member among the creditors: %w", ErrInvalidSharedExpense)
+	}
+	m := Movement{Credits: othersShares, Debits: map[MemberID]money.Amount{charged: total}}
+	if err := m.check(money.Currency{}); err != nil {
+		return Movement{}, err
+	}
+	return m, nil
+}
+
+// Reversed swaps credits and debits: a refund of the Movement.
+func (m Movement) Reversed() Movement { return Movement{Credits: m.Debits, Debits: m.Credits} }
+
+// check validates m: non-negative amounts, one currency (currency, unless still zero), equal sums.
+func (m Movement) check(currency money.Currency) error {
+	var sums [2]money.Amount
+	for i, side := range []map[MemberID]money.Amount{m.Credits, m.Debits} {
+		for id, a := range side {
+			if id == "" || a.Currency().Code() == "" || a.Minor() < 0 {
+				return fmt.Errorf("empty Member or negative amount: %w", ErrInvalidSharedExpense)
+			}
+			if currency.Code() == "" {
+				currency = a.Currency()
+			}
+			if a.Currency() != currency {
+				return fmt.Errorf("%s, not %s: %w", a.Currency().Code(), currency.Code(), money.ErrCurrencyMismatch)
+			}
+			if sums[i].Currency().Code() == "" {
+				sums[i], _ = money.New(0, currency.Code())
+			}
+			var err error
+			if sums[i], err = sums[i].Add(a); errors.Is(err, money.ErrOverflow) {
+				return fmt.Errorf("%w: %w", ErrOverflow, err)
+			} else if err != nil {
+				return err
+			}
+		}
+	}
+	if sums[0] != sums[1] {
+		return fmt.Errorf("credits sum to %v, debits to %v: %w", sums[0], sums[1], ErrSharesMismatch)
+	}
+	return nil
+}
+
+// Net returns each Member balance in minor units of the Movements' one currency (else
+// money.ErrCurrencyMismatch), reduced by the Settlements already paid like Balances does. Positive: owed.
+func Net(moves []Movement, paid []Settlement) (map[MemberID]int64, error) {
+	balances := make(map[MemberID]int64)
+	var currency money.Currency
+	for i, m := range moves {
+		if err := m.check(currency); err != nil {
+			return nil, fmt.Errorf("movement %d: %w", i, err)
+		}
+		for _, side := range []map[MemberID]money.Amount{m.Credits, m.Debits} {
+			for _, a := range side {
+				currency = a.Currency()
+			}
+		}
+		for id, a := range m.Credits {
+			if err := adjust(balances, id, a.Minor()); err != nil {
+				return nil, fmt.Errorf("movement %d: %w", i, err)
+			}
+		}
+		for id, a := range m.Debits {
+			if err := adjust(balances, id, -a.Minor()); err != nil {
+				return nil, fmt.Errorf("movement %d: %w", i, err)
+			}
+		}
+	}
+	for i, s := range paid {
+		if s.From == "" || s.To == "" || s.Amount < 0 {
+			return nil, fmt.Errorf("paid settlement %d: %w", i, ErrInvalidSettlement)
+		}
+		if err := adjust(balances, s.From, s.Amount); err != nil {
+			return nil, fmt.Errorf("paid settlement %d: %w", i, err)
+		}
+		if err := adjust(balances, s.To, -s.Amount); err != nil {
+			return nil, fmt.Errorf("paid settlement %d: %w", i, err)
+		}
+	}
+	return balances, nil
+}

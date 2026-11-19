@@ -409,6 +409,292 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/households/{householdId}/split-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The Household's default Split rule in force on a date (Members only)
+         * @description Equal across all Members until an admin sets another one. The default is versioned: a line follows the
+         *     version whose `effectiveFrom` is the latest not after the line's date.
+         */
+        get: operations["getHouseholdSplitRule"];
+        /**
+         * Set the Household's default Split rule from a date (admins; 403 for other Members)
+         * @description Applies from `effectiveFrom` (today when absent; a past date rewrites the balances of the lines since).
+         *     Lines dated before keep the version in force at their date. A rule that names someone no longer a Member
+         *     leaves their later lines unresolved.
+         *     `exact_amounts` is refused (it depends on a total). `equal` and `income_proportional` take no
+         *     `memberIds` (all Members, Guests included); `fixed_shares` names its Members in `shares`, summing to
+         *     10000 basis points.
+         */
+        put: operations["setHouseholdSplitRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recurring-charges/{chargeId}/split-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The Split rule override of a Shared Recurring charge
+         * @description 404 when the charge is not visible, 400 `bad_request` when it is not Shared; `rule` is null while it follows the Household default.
+         */
+        get: operations["getChargeSplitRule"];
+        /**
+         * Override the Split rule of a Shared Recurring charge (whoever can edit the charge)
+         * @description `exact_amounts` is refused. A Transaction settling a Due item of the charge follows it unless it has its own override.
+         */
+        put: operations["setChargeSplitRule"];
+        post?: never;
+        /** Go back to the Household default */
+        delete: operations["clearChargeSplitRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{transactionId}/sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The Split rule override and payer of a Shared Transaction
+         * @description 404 when the line is not visible; 400 `bad_request` when it is not Shared.
+         */
+        get: operations["getTransactionSharing"];
+        /**
+         * Override the Split rule of a Shared Transaction, and who paid it (whoever can edit the line)
+         * @description Replaces both: an absent `splitRule` follows the Recurring charge it settles, then the Household default.
+         *     `paidByMemberId` is for trip Households and the lines of their joint Accounts only (a Guest, or any
+         *     Member, paid it), set or cleared by the line's recorder or a Household admin (403 otherwise); without it
+         *     the payer is the User of the line's personal Account, and a Shared line on a joint Account moves no
+         *     balance. A Personal charge takes neither an override nor a payer (400 `bad_request`).
+         *     `exact_amounts` must sum to the line's amount, in its currency. Every Member named must belong to the
+         *     Household (400 `bad_request`).
+         */
+        put: operations["setTransactionSharing"];
+        post?: never;
+        /** Remove the override and the payer */
+        delete: operations["clearTransactionSharing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        /** A trip Household's Guests (Members only) */
+        get: operations["listGuests"];
+        put?: never;
+        /**
+         * Add a Guest to a trip Household (admins)
+         * @description A Guest is a Member with a display name and no User account. 400 `bad_request` on a home Household.
+         */
+        post: operations["createGuest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/guests/{guestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+                guestId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a Guest (admins)
+         * @description 409 `balance_not_settled` while the Guest's balance is not zero or a line or Settlement is left out of the
+         *     balances, 409 `named_in_rule` while the default rule or a Shared charge's override names them.
+         */
+        delete: operations["removeGuest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Member balances of a Household and the suggested Settlements (Members only)
+         * @description Net per Member in the Reference currency (positive: owed money), from Shared Transactions on Members'
+         *     personal Accounts (the Account's User paid; in a trip also `paidByMemberId`), Personal charges on joint
+         *     Accounts (owed to the other Members) and the Settlements `paid` or `confirmed`. Shared lines on joint
+         *     Accounts and Transfers create no balance. A line with no exchange rate is in `unconverted`, one whose Split
+         *     rule cannot be computed (no income, no rate for an income) in `unresolved`: neither is counted, and
+         *     `complete` is false. `suggestions` clear the balances with the fewest payments (greedy).
+         */
+        get: operations["getBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/sharing-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * History of the Household's sharing, newest first (Members only)
+         * @description Changes of the default Split rule, of a line's override and payer, and Settlements (entity type `household_sharing`).
+         */
+        get: operations["getSharingHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/settlements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        /** A Household's Settlements, newest first (Members only) */
+        get: operations["listSettlements"];
+        put?: never;
+        /**
+         * Record a payment that clears a balance (status `paid`)
+         * @description The debtor records it (`fromMemberId` defaults to the current User; another User is 403, a Guest or a
+         *     former Member needs an admin; either may be the creditor). The creditor may record one from the debtor to
+         *     themselves: the debt is forgiven and the Settlement is `confirmed` at once. With a `transactionId` that
+         *     qualifies (see `PUT /settlements/{id}/match`) it is `confirmed` too. `date` defaults to today and is
+         *     never in the future. The amount is converted at the rate of its date into the Reference currency; with
+         *     no rate it is listed in `unconverted` of the balances and not counted.
+         */
+        post: operations["createSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settlements/{settlementId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settlementId: components["parameters"]["SettlementId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The creditor confirms they were paid (for a Guest creditor, an admin)
+         * @description 403 for anyone else; 409 `conflict` unless it is `paid`.
+         */
+        post: operations["confirmSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settlements/{settlementId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settlementId: components["parameters"]["SettlementId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Either party cancels a `paid` Settlement, the creditor reopens a `confirmed` one (for a Guest or former party, an admin)
+         * @description 403 for anyone else; 409 `conflict` unless it is `paid` or `confirmed`. A cancelled Settlement no longer counts.
+         */
+        post: operations["cancelSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settlements/{settlementId}/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settlementId: components["parameters"]["SettlementId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Link a Transaction that proves the payment; the Settlement becomes `confirmed`
+         * @description Either party may call it, but only the creditor sees a qualifying Transaction: the creditor's own
+         *     (personal, not Shared) line on one of their personal Accounts, outside any Household or in this one,
+         *     an inflow of exactly the Settlement's amount and currency, dated within 5 days of the Settlement's date,
+         *     not deleted and linked to no other Settlement (404 when not visible, 400 `bad_request` otherwise, 409
+         *     `conflict` when already linked). A `paid` Settlement only (409 otherwise).
+         */
+        put: operations["matchSettlement"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/household-invitations": {
         parameters: {
             query?: never;
@@ -1853,14 +2139,121 @@ export interface components {
             id: string;
             name: string;
             referenceCurrency: string;
+            kind: components["schemas"]["HouseholdKind"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
         };
+        /**
+         * @description A trip may have Guests and a payer without an Account (ADR 0013). It never changes.
+         * @enum {string}
+         */
+        HouseholdKind: "home" | "trip";
         HouseholdInput: {
             name: string;
             referenceCurrency: string;
+            /** @description Default `home` on create; on update, when given, it must be the current one (400 otherwise). */
+            kind?: components["schemas"]["HouseholdKind"];
+        };
+        /** @enum {string} */
+        SplitKind: "equal" | "income_proportional" | "fixed_shares" | "exact_amounts";
+        SplitShare: {
+            memberId: string;
+            /** @description Share in 1/10000 (`fixed_shares`). */
+            basisPoints?: number;
+            /** @description Share in the line's currency (`exact_amounts`). */
+            amount?: components["schemas"]["Money"];
+        };
+        /**
+         * @description How a Shared expense is divided. A Member id is a User id or a Guest id. `equal` and `income_proportional`
+         *     take optional `memberIds` (default: every Member); `fixed_shares` and `exact_amounts` take `shares`, one
+         *     per participant. `income_proportional` weighs each Member by their planned monthly income (their personal
+         *     income Recurring charges, in the Reference currency; a Guest has none).
+         */
+        SplitRule: {
+            kind: components["schemas"]["SplitKind"];
+            memberIds?: string[];
+            shares?: components["schemas"]["SplitShare"][];
+        };
+        SplitOverride: {
+            /** @description Null while the Household default applies. */
+            rule: components["schemas"]["SplitRule"] | null;
+        };
+        TransactionSharing: {
+            splitRule: components["schemas"]["SplitRule"] | null;
+            paidByMemberId: string | null;
+        };
+        TransactionSharingInput: {
+            splitRule?: components["schemas"]["SplitRule"];
+            paidByMemberId?: string;
+        };
+        Guest: {
+            id: string;
+            householdId: string;
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        GuestInput: {
+            name: string;
+        };
+        MemberBalance: {
+            memberId: string;
+            name: string;
+            guest: boolean;
+            /** @description No longer a Member; listed while their balance is not zero. */
+            former: boolean;
+            /** @description The Settlements they paid exceed what they owed. Flagged, never capped. */
+            overpaid: boolean;
+            /** @description In the Reference currency; positive when the Household owes the Member. */
+            net: components["schemas"]["Money"];
+        };
+        SuggestedSettlement: {
+            fromMemberId: string;
+            toMemberId: string;
+            amount: components["schemas"]["Money"];
+        };
+        /** @description A line or Settlement left out of the balances; one of `transactionId` and `settlementId` is set. */
+        BalanceIssue: {
+            transactionId?: string;
+            settlementId?: string;
+            /** @description As recorded, in its own currency. */
+            amount?: components["schemas"]["Money"];
+            /** @enum {string} */
+            reason: "no_rate" | "no_income" | "invalid_rule";
+        };
+        Balances: {
+            referenceCurrency: string;
+            /** @description False while a line or Settlement is left out (`unconverted`, `unresolved`). */
+            complete: boolean;
+            members: components["schemas"]["MemberBalance"][];
+            suggestions: components["schemas"]["SuggestedSettlement"][];
+            unconverted: components["schemas"]["BalanceIssue"][];
+            unresolved: components["schemas"]["BalanceIssue"][];
+        };
+        /** @enum {string} */
+        SettlementStatus: "paid" | "confirmed" | "cancelled";
+        Settlement: {
+            id: string;
+            householdId: string;
+            fromMemberId: string;
+            toMemberId: string;
+            amount: components["schemas"]["Money"];
+            date: components["schemas"]["Date"];
+            status: components["schemas"]["SettlementStatus"];
+            transactionId?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SettlementInput: {
+            fromMemberId?: string;
+            toMemberId: string;
+            amount: components["schemas"]["Money"];
+            date?: components["schemas"]["Date"];
+            transactionId?: string;
         };
         Member: {
             userId: string;
@@ -2049,7 +2442,7 @@ export interface components {
         AuditEntry: {
             id: string;
             /** @enum {string} */
-            entityType: "account" | "transaction" | "recurring_charge" | "cap" | "scenario";
+            entityType: "account" | "transaction" | "recurring_charge" | "cap" | "scenario" | "household_sharing";
             entityId: string;
             /**
              * @description match, unmatch, skip and unskip concern a Due item of a Recurring charge.
@@ -2457,6 +2850,7 @@ export interface components {
         HouseholdInvitationId: string;
         TransactionId: string;
         RuleId: string;
+        SettlementId: string;
         ChargeId: string;
         /** @description The Due item's date, an occurrence of the charge. */
         DueDate: components["schemas"]["ScheduleDate"];
@@ -3046,6 +3440,444 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getHouseholdSplitRule: {
+        parameters: {
+            query?: {
+                /** @description The date to look at; today when absent. */
+                date?: components["schemas"]["Date"];
+            };
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The default Split rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRule"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setHouseholdSplitRule: {
+        parameters: {
+            query?: {
+                effectiveFrom?: components["schemas"]["Date"];
+            };
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitRule"];
+            };
+        };
+        responses: {
+            /** @description The default Split rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitRule"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getChargeSplitRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The override. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitOverride"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setChargeSplitRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitRule"];
+            };
+        };
+        responses: {
+            /** @description The override. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SplitOverride"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    clearChargeSplitRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleared (clearing nothing is fine). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getTransactionSharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sharing of the line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionSharing"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setTransactionSharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransactionSharingInput"];
+            };
+        };
+        responses: {
+            /** @description The sharing of the line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionSharing"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    clearTransactionSharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleared. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listGuests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Guests, by creation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Guest"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestInput"];
+            };
+        };
+        responses: {
+            /** @description The Guest. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Guest"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+                guestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getBalances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The balances. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Balances"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSharingHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntry"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSettlements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settlements. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settlement"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createSettlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettlementInput"];
+            };
+        };
+        responses: {
+            /** @description The Settlement. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settlement"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    confirmSettlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settlementId: components["parameters"]["SettlementId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Settlement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settlement"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    cancelSettlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settlementId: components["parameters"]["SettlementId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Settlement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settlement"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    matchSettlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settlementId: components["parameters"]["SettlementId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchRequest"];
+            };
+        };
+        responses: {
+            /** @description The Settlement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settlement"];
+                };
             };
             default: components["responses"]["Error"];
         };

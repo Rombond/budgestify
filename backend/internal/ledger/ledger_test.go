@@ -79,6 +79,19 @@ func (f *fixture) household() ledger.Household {
 	return h
 }
 
+// forgive has creditor forgive what debtor owes in Household h, so debtor may leave.
+func (f *fixture) forgive(h ledger.Household, creditor, debtor string) {
+	t := f.t
+	t.Helper()
+	b := must[ledger.Balances](t)(f.l.Balances(ctx, creditor, h.ID))
+	for _, m := range b.Members {
+		if m.ID == debtor && m.Net.Minor() < 0 {
+			amt, _ := money.New(-m.Net.Minor(), "EUR")
+			must[ledger.Settlement](t)(f.l.CreateSettlement(ctx, creditor, h.ID, ledger.SettlementInput{From: debtor, To: creditor, Amount: amt}))
+		}
+	}
+}
+
 func (f *fixture) account(user, householdID, name, ccy string) ledger.Account {
 	f.t.Helper()
 	return must[ledger.Account](f.t)(f.l.CreateAccount(ctx, user, ledger.AccountInput{HouseholdID: householdID, Name: name,
@@ -659,6 +672,7 @@ func TestAMemberWhoLeavesLosesHouseholdLinesButTheirSharedLinesStay(t *testing.T
 	f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -100), Date: "2026-11-02", Description: "joint"})
 	// ann cannot see bob's account, but may edit the Shared line on it as long as the account stays
 	must[ledger.Transaction](t)(f.l.Update(ctx, "ann", shared.ID, ledger.TransactionInput{AccountID: bobAcc.ID, Amount: eur(t, -650), Date: "2026-11-01", Description: "pizza"}))
+	f.forgive(h, "bob", "ann") // ann owes bob half the pizza: bob forgives it, then leaves
 	if err := f.l.RemoveMember(ctx, "bob", h.ID, "bob"); err != nil {
 		t.Fatal(err)
 	}

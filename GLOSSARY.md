@@ -7,13 +7,15 @@ Domain language for Budgestify. No implementation details here.
 | **User** | A person who logs in (local account or OIDC). Can belong to several Households. | account |
 | **Admin** | A User who manages the server: invites new Users. The first User is admin. | superuser, root |
 | **Invitation** | A single-use, expiring token an Admin gives someone so they can register. | invite code |
-| **Household** | A group of Members sharing a budget. A trip with friends is also a Household. | house, group |
-| **Member** | A User within a given Household. | participant |
+| **Household** | A group of Members sharing a budget. A trip with friends is also a Household (a **Trip**). | house, group |
+| **Member** | A User within a given Household, or a Guest of a Trip. | participant |
 | **Household admin** | A Member who manages a Household: invites Members, manages joint Accounts and the name. Its creator is the first. Not the server Admin. | owner (of a Household) |
 | **Household invitation** | An offer from a Household admin to a User to become a Member; the User accepts or declines it. Not an Invitation. | — |
+| **Trip** | A Household for a trip with friends: it may have Guests and expenses paid by someone with no Account in it. Fixed when the Household is created. | — |
+| **Guest** | A Member of a Trip with a display name and no User account: cannot log in, can pay and share expenses; a Household admin manages them. | — |
 | **Owner** | Who a line belongs to: one Member, or the Household ("Shared"). Never partial. | — |
 | **Shared** | Owned by the Household rather than a Member. | common |
-| **Split rule** | How a Shared expense is divided between Members: equal, income-proportional, fixed shares, exact amounts. One default per Household, overridable. | ratio |
+| **Split rule** | How a Shared expense is divided between Members: equal, income-proportional (by each Member's planned monthly income), fixed shares, exact amounts. One default per Household, overridable on a Shared Recurring charge and on a Shared expense, and it may name only some of the Members. | ratio |
 | **Category kind** | Whether a category holds spending (expense) or income. A subcategory has its parent's kind; income never counts as spending. | type |
 | **Personal charge** | A line on a joint Account marked as one Member's personal expense: they owe it back to the Shared side. | — |
 | **Shared expense** | A Transaction owned by the Household, split between Members by a Split rule. | — |
@@ -38,8 +40,8 @@ Domain language for Budgestify. No implementation details here.
 | **Tag** | A free-form label on a Transaction, several per line. | label |
 | **History** | The audit trail of an Account or Transaction: who changed it, when, before and after. Kept after a delete. | log |
 | **Transfer** | A movement between two Accounts, with two linked legs. Neither income nor spending. | — |
-| **Member balance** | What the Household owes a Member (positive) or a Member owes the Household's other Members (negative), net. | debt |
-| **Settlement** | A payment that clears a Member balance. Marked paid by the debtor, confirmed by the creditor. | refund |
+| **Member balance** | What the Household owes a Member (positive) or a Member owes the Household's other Members (negative), net, in the Reference currency. Comes from Shared expenses a Member paid from their own Account, from Personal charges, and from Settlements; Shared lines on joint Accounts and Transfers create none. | debt |
+| **Settlement** | A payment that clears a Member balance. Marked paid by the debtor, confirmed by the creditor (or shown by a Transaction on the creditor's Account), or cancelled while only paid. Paid and confirmed ones count; cancelled ones do not. | refund |
 | **Categorisation rule** | A condition on a Transaction (description text, Account, sign, amount range) that sets its category when it has none and may settle a Due item of a Recurring charge. Owned by a Household or a User; the first matching rule by priority wins. | auto-category |
 | **Transfer detection** | Recognising, when a Connector imports a line, that it is the other leg of a line on another of the User's Accounts, and linking both as a Transfer. | — |
 | **Cap** | An optional monthly limit on a category, covering its whole subtree. No rollover. | envelope, budget |

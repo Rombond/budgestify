@@ -29,6 +29,7 @@ func (s *Store) LedgerWrite(ctx context.Context, fn func(Ledger) error) error {
 // HouseholdRow is a row of households.
 type HouseholdRow struct {
 	ID, Name, ReferenceCurrency, CreatedBy string
+	Kind                                   string // home | trip
 	CreatedAt, UpdatedAt                   int64
 }
 
@@ -111,8 +112,11 @@ func placeholders(n int) string { return strings.TrimSuffix(strings.Repeat("?, "
 // --- Households and Members
 
 func (l Ledger) InsertHousehold(ctx context.Context, h HouseholdRow) error {
+	if h.Kind == "" {
+		h.Kind = "home"
+	}
 	_, err := l.q.ExecContext(ctx, `INSERT INTO households (id, name, reference_currency, created_by, created_at,
-		updated_at) VALUES (?, ?, ?, ?, ?, ?)`, h.ID, h.Name, h.ReferenceCurrency, nullable(h.CreatedBy), h.CreatedAt, h.UpdatedAt)
+		updated_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?)`, h.ID, h.Name, h.ReferenceCurrency, nullable(h.CreatedBy), h.CreatedAt, h.UpdatedAt, h.Kind)
 	return err
 }
 
@@ -121,11 +125,11 @@ func (l Ledger) UpdateHousehold(ctx context.Context, h HouseholdRow) error {
 		WHERE id = ?`, h.Name, h.ReferenceCurrency, h.UpdatedAt, h.ID))
 }
 
-const householdCols = `h.id, h.name, h.reference_currency, COALESCE(h.created_by, ''), h.created_at, h.updated_at`
+const householdCols = `h.id, h.name, h.reference_currency, COALESCE(h.created_by, ''), h.created_at, h.updated_at, h.kind`
 
 func scanHousehold(row interface{ Scan(...any) error }) (HouseholdRow, error) {
 	var h HouseholdRow
-	err := row.Scan(&h.ID, &h.Name, &h.ReferenceCurrency, &h.CreatedBy, &h.CreatedAt, &h.UpdatedAt)
+	err := row.Scan(&h.ID, &h.Name, &h.ReferenceCurrency, &h.CreatedBy, &h.CreatedAt, &h.UpdatedAt, &h.Kind)
 	return h, one(err)
 }
 

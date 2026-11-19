@@ -95,11 +95,12 @@ func (e AuditEntryAction) Valid() bool {
 
 // Defines values for AuditEntryEntityType.
 const (
-	AuditEntryEntityTypeAccount         AuditEntryEntityType = "account"
-	AuditEntryEntityTypeCap             AuditEntryEntityType = "cap"
-	AuditEntryEntityTypeRecurringCharge AuditEntryEntityType = "recurring_charge"
-	AuditEntryEntityTypeScenario        AuditEntryEntityType = "scenario"
-	AuditEntryEntityTypeTransaction     AuditEntryEntityType = "transaction"
+	AuditEntryEntityTypeAccount          AuditEntryEntityType = "account"
+	AuditEntryEntityTypeCap              AuditEntryEntityType = "cap"
+	AuditEntryEntityTypeHouseholdSharing AuditEntryEntityType = "household_sharing"
+	AuditEntryEntityTypeRecurringCharge  AuditEntryEntityType = "recurring_charge"
+	AuditEntryEntityTypeScenario         AuditEntryEntityType = "scenario"
+	AuditEntryEntityTypeTransaction      AuditEntryEntityType = "transaction"
 )
 
 // Valid indicates whether the value is a known member of the AuditEntryEntityType enum.
@@ -109,11 +110,34 @@ func (e AuditEntryEntityType) Valid() bool {
 		return true
 	case AuditEntryEntityTypeCap:
 		return true
+	case AuditEntryEntityTypeHouseholdSharing:
+		return true
 	case AuditEntryEntityTypeRecurringCharge:
 		return true
 	case AuditEntryEntityTypeScenario:
 		return true
 	case AuditEntryEntityTypeTransaction:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BalanceIssueReason.
+const (
+	InvalidRule BalanceIssueReason = "invalid_rule"
+	NoIncome    BalanceIssueReason = "no_income"
+	NoRate      BalanceIssueReason = "no_rate"
+)
+
+// Valid indicates whether the value is a known member of the BalanceIssueReason enum.
+func (e BalanceIssueReason) Valid() bool {
+	switch e {
+	case InvalidRule:
+		return true
+	case NoIncome:
+		return true
+	case NoRate:
 		return true
 	default:
 		return false
@@ -312,6 +336,24 @@ const (
 func (e HealthStatus) Valid() bool {
 	switch e {
 	case HealthStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HouseholdKind.
+const (
+	Home HouseholdKind = "home"
+	Trip HouseholdKind = "trip"
+)
+
+// Valid indicates whether the value is a known member of the HouseholdKind enum.
+func (e HouseholdKind) Valid() bool {
+	switch e {
+	case Home:
+		return true
+	case Trip:
 		return true
 	default:
 		return false
@@ -567,6 +609,51 @@ func (e SentHouseholdInvitationStatus) Valid() bool {
 	}
 }
 
+// Defines values for SettlementStatus.
+const (
+	Cancelled SettlementStatus = "cancelled"
+	Confirmed SettlementStatus = "confirmed"
+	Paid      SettlementStatus = "paid"
+)
+
+// Valid indicates whether the value is a known member of the SettlementStatus enum.
+func (e SettlementStatus) Valid() bool {
+	switch e {
+	case Cancelled:
+		return true
+	case Confirmed:
+		return true
+	case Paid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SplitKind.
+const (
+	Equal              SplitKind = "equal"
+	ExactAmounts       SplitKind = "exact_amounts"
+	FixedShares        SplitKind = "fixed_shares"
+	IncomeProportional SplitKind = "income_proportional"
+)
+
+// Valid indicates whether the value is a known member of the SplitKind enum.
+func (e SplitKind) Valid() bool {
+	switch e {
+	case Equal:
+		return true
+	case ExactAmounts:
+		return true
+	case FixedShares:
+		return true
+	case IncomeProportional:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account Owned by a User (`ownerUserId`, personal) or a Household (`householdId`, joint), never both.
 type Account struct {
 	Archived    bool      `json:"archived"`
@@ -661,6 +748,29 @@ type AuthProviders struct {
 
 	// SetupRequired No User exists yet; the first registration becomes admin.
 	SetupRequired bool `json:"setupRequired"`
+}
+
+// BalanceIssue A line or Settlement left out of the balances; one of `transactionId` and `settlementId` is set.
+type BalanceIssue struct {
+	// Amount As recorded, in its own currency.
+	Amount        *Money             `json:"amount,omitempty"`
+	Reason        BalanceIssueReason `json:"reason"`
+	SettlementId  *string            `json:"settlementId,omitempty"`
+	TransactionId *string            `json:"transactionId,omitempty"`
+}
+
+// BalanceIssueReason defines model for BalanceIssue.Reason.
+type BalanceIssueReason string
+
+// Balances defines model for Balances.
+type Balances struct {
+	// Complete False while a line or Settlement is left out (`unconverted`, `unresolved`).
+	Complete          bool                  `json:"complete"`
+	Members           []MemberBalance       `json:"members"`
+	ReferenceCurrency string                `json:"referenceCurrency"`
+	Suggestions       []SuggestedSettlement `json:"suggestions"`
+	Unconverted       []BalanceIssue        `json:"unconverted"`
+	Unresolved        []BalanceIssue        `json:"unresolved"`
 }
 
 // BankConnection defines model for BankConnection.
@@ -1124,6 +1234,19 @@ type FxRate struct {
 // FxRateSource Absent when no rate is available.
 type FxRateSource string
 
+// Guest defines model for Guest.
+type Guest struct {
+	CreatedAt   time.Time `json:"createdAt"`
+	HouseholdId string    `json:"householdId"`
+	Id          string    `json:"id"`
+	Name        string    `json:"name"`
+}
+
+// GuestInput defines model for GuestInput.
+type GuestInput struct {
+	Name string `json:"name"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status HealthStatus `json:"status"`
@@ -1137,17 +1260,22 @@ type HealthStatus string
 
 // Household defines model for Household.
 type Household struct {
-	CreatedAt         time.Time `json:"createdAt"`
-	Id                string    `json:"id"`
-	Name              string    `json:"name"`
-	ReferenceCurrency string    `json:"referenceCurrency"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	CreatedAt time.Time `json:"createdAt"`
+	Id        string    `json:"id"`
+
+	// Kind A trip may have Guests and a payer without an Account (ADR 0013). It never changes.
+	Kind              HouseholdKind `json:"kind"`
+	Name              string        `json:"name"`
+	ReferenceCurrency string        `json:"referenceCurrency"`
+	UpdatedAt         time.Time     `json:"updatedAt"`
 }
 
 // HouseholdInput defines model for HouseholdInput.
 type HouseholdInput struct {
-	Name              string `json:"name"`
-	ReferenceCurrency string `json:"referenceCurrency"`
+	// Kind Default `home` on create; on update, when given, it must be the current one (400 otherwise).
+	Kind              *HouseholdKind `json:"kind,omitempty"`
+	Name              string         `json:"name"`
+	ReferenceCurrency string         `json:"referenceCurrency"`
 }
 
 // HouseholdInvitation defines model for HouseholdInvitation.
@@ -1164,6 +1292,9 @@ type HouseholdInvitation struct {
 	// Role Admins manage the Household (Members, joint Accounts, name); every Member records lines.
 	Role Role `json:"role"`
 }
+
+// HouseholdKind A trip may have Guests and a payer without an Account (ADR 0013). It never changes.
+type HouseholdKind string
 
 // InvestmentSubtype Only for `investment` Accounts.
 type InvestmentSubtype string
@@ -1238,6 +1369,21 @@ type Member struct {
 	// Role Admins manage the Household (Members, joint Accounts, name); every Member records lines.
 	Role   Role   `json:"role"`
 	UserId string `json:"userId"`
+}
+
+// MemberBalance defines model for MemberBalance.
+type MemberBalance struct {
+	// Former No longer a Member; listed while their balance is not zero.
+	Former   bool   `json:"former"`
+	Guest    bool   `json:"guest"`
+	MemberId string `json:"memberId"`
+	Name     string `json:"name"`
+
+	// Net In the Reference currency; positive when the Household owes the Member.
+	Net Money `json:"net"`
+
+	// Overpaid The Settlements they paid exceed what they owed. Flagged, never capped.
+	Overpaid bool `json:"overpaid"`
 }
 
 // MemberRoleRequest defines model for MemberRoleRequest.
@@ -1605,6 +1751,75 @@ type SentHouseholdInvitation struct {
 // SentHouseholdInvitationStatus `undelivered`: the invitee declined five times, so the invitation was never shown to them.
 type SentHouseholdInvitationStatus string
 
+// Settlement defines model for Settlement.
+type Settlement struct {
+	// Amount An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Amount    Money     `json:"amount"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Date A civil date, YYYY-MM-DD.
+	Date          Date             `json:"date"`
+	FromMemberId  string           `json:"fromMemberId"`
+	HouseholdId   string           `json:"householdId"`
+	Id            string           `json:"id"`
+	Status        SettlementStatus `json:"status"`
+	ToMemberId    string           `json:"toMemberId"`
+	TransactionId *string          `json:"transactionId,omitempty"`
+	UpdatedAt     time.Time        `json:"updatedAt"`
+}
+
+// SettlementInput defines model for SettlementInput.
+type SettlementInput struct {
+	// Amount An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Amount Money `json:"amount"`
+
+	// Date A civil date, YYYY-MM-DD.
+	Date          *Date   `json:"date,omitempty"`
+	FromMemberId  *string `json:"fromMemberId,omitempty"`
+	ToMemberId    string  `json:"toMemberId"`
+	TransactionId *string `json:"transactionId,omitempty"`
+}
+
+// SettlementStatus defines model for SettlementStatus.
+type SettlementStatus string
+
+// SplitKind defines model for SplitKind.
+type SplitKind string
+
+// SplitOverride defines model for SplitOverride.
+type SplitOverride struct {
+	// Rule Null while the Household default applies.
+	Rule *SplitRule `json:"rule"`
+}
+
+// SplitRule How a Shared expense is divided. A Member id is a User id or a Guest id. `equal` and `income_proportional`
+// take optional `memberIds` (default: every Member); `fixed_shares` and `exact_amounts` take `shares`, one
+// per participant. `income_proportional` weighs each Member by their planned monthly income (their personal
+// income Recurring charges, in the Reference currency; a Guest has none).
+type SplitRule struct {
+	Kind      SplitKind     `json:"kind"`
+	MemberIds *[]string     `json:"memberIds,omitempty"`
+	Shares    *[]SplitShare `json:"shares,omitempty"`
+}
+
+// SplitShare defines model for SplitShare.
+type SplitShare struct {
+	// Amount Share in the line's currency (`exact_amounts`).
+	Amount *Money `json:"amount,omitempty"`
+
+	// BasisPoints Share in 1/10000 (`fixed_shares`).
+	BasisPoints *int   `json:"basisPoints,omitempty"`
+	MemberId    string `json:"memberId"`
+}
+
+// SuggestedSettlement defines model for SuggestedSettlement.
+type SuggestedSettlement struct {
+	// Amount An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+	Amount       Money  `json:"amount"`
+	FromMemberId string `json:"fromMemberId"`
+	ToMemberId   string `json:"toMemberId"`
+}
+
 // SyncResult defines model for SyncResult.
 type SyncResult struct {
 	Added int `json:"added"`
@@ -1704,6 +1919,23 @@ type TransactionPage struct {
 	Transactions []Transaction `json:"transactions"`
 }
 
+// TransactionSharing defines model for TransactionSharing.
+type TransactionSharing struct {
+	PaidByMemberId *string    `json:"paidByMemberId"`
+	SplitRule      *SplitRule `json:"splitRule"`
+}
+
+// TransactionSharingInput defines model for TransactionSharingInput.
+type TransactionSharingInput struct {
+	PaidByMemberId *string `json:"paidByMemberId,omitempty"`
+
+	// SplitRule How a Shared expense is divided. A Member id is a User id or a Guest id. `equal` and `income_proportional`
+	// take optional `memberIds` (default: every Member); `fixed_shares` and `exact_amounts` take `shares`, one
+	// per participant. `income_proportional` weighs each Member by their planned monthly income (their personal
+	// income Recurring charges, in the Reference currency; a Guest has none).
+	SplitRule *SplitRule `json:"splitRule,omitempty"`
+}
+
 // Transfer defines model for Transfer.
 type Transfer struct {
 	Id  string      `json:"id"`
@@ -1781,6 +2013,9 @@ type RuleId = string
 // ScenarioId defines model for ScenarioId.
 type ScenarioId = string
 
+// SettlementId defines model for SettlementId.
+type SettlementId = string
+
 // TransactionId defines model for TransactionId.
 type TransactionId = string
 
@@ -1847,6 +2082,17 @@ type ListDueItemsParams struct {
 	To          ScheduleDate `form:"to" json:"to"`
 	HouseholdId *string      `form:"householdId,omitempty" json:"householdId,omitempty"`
 	ChargeId    *string      `form:"chargeId,omitempty" json:"chargeId,omitempty"`
+}
+
+// GetHouseholdSplitRuleParams defines parameters for GetHouseholdSplitRule.
+type GetHouseholdSplitRuleParams struct {
+	// Date The date to look at; today when absent.
+	Date *Date `form:"date,omitempty" json:"date,omitempty"`
+}
+
+// SetHouseholdSplitRuleParams defines parameters for SetHouseholdSplitRule.
+type SetHouseholdSplitRuleParams struct {
+	EffectiveFrom *Date `form:"effectiveFrom,omitempty" json:"effectiveFrom,omitempty"`
 }
 
 // ListRecurringChargesParams defines parameters for ListRecurringCharges.
@@ -1926,11 +2172,20 @@ type UpdateHouseholdJSONRequestBody = HouseholdInput
 // PutForcedFxRateJSONRequestBody defines body for PutForcedFxRate for application/json ContentType.
 type PutForcedFxRateJSONRequestBody = ForcedFxRateInput
 
+// CreateGuestJSONRequestBody defines body for CreateGuest for application/json ContentType.
+type CreateGuestJSONRequestBody = GuestInput
+
 // InviteMemberJSONRequestBody defines body for InviteMember for application/json ContentType.
 type InviteMemberJSONRequestBody = InviteMemberRequest
 
 // SetMemberRoleJSONRequestBody defines body for SetMemberRole for application/json ContentType.
 type SetMemberRoleJSONRequestBody = MemberRoleRequest
+
+// CreateSettlementJSONRequestBody defines body for CreateSettlement for application/json ContentType.
+type CreateSettlementJSONRequestBody = SettlementInput
+
+// SetHouseholdSplitRuleJSONRequestBody defines body for SetHouseholdSplitRule for application/json ContentType.
+type SetHouseholdSplitRuleJSONRequestBody = SplitRule
 
 // CreateInvitationJSONRequestBody defines body for CreateInvitation for application/json ContentType.
 type CreateInvitationJSONRequestBody = CreateInvitationRequest
@@ -1962,11 +2217,20 @@ type UpdateRecurringChargeJSONRequestBody = RecurringChargeInput
 // MatchDueItemJSONRequestBody defines body for MatchDueItem for application/json ContentType.
 type MatchDueItemJSONRequestBody = MatchRequest
 
+// SetChargeSplitRuleJSONRequestBody defines body for SetChargeSplitRule for application/json ContentType.
+type SetChargeSplitRuleJSONRequestBody = SplitRule
+
+// MatchSettlementJSONRequestBody defines body for MatchSettlement for application/json ContentType.
+type MatchSettlementJSONRequestBody = MatchRequest
+
 // CreateTransactionJSONRequestBody defines body for CreateTransaction for application/json ContentType.
 type CreateTransactionJSONRequestBody = TransactionInput
 
 // UpdateTransactionJSONRequestBody defines body for UpdateTransaction for application/json ContentType.
 type UpdateTransactionJSONRequestBody = TransactionInput
+
+// SetTransactionSharingJSONRequestBody defines body for SetTransactionSharing for application/json ContentType.
+type SetTransactionSharingJSONRequestBody = TransactionSharingInput
 
 // CreateTransferJSONRequestBody defines body for CreateTransfer for application/json ContentType.
 type CreateTransferJSONRequestBody = TransferInput
@@ -2126,6 +2390,9 @@ type ServerInterface interface {
 	// UpdateHousehold Rename a Household or change its Reference currency (admins; 403 for other Members)
 	// (PUT /households/{householdId})
 	UpdateHousehold(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
+	// GetBalances Member balances of a Household and the suggested Settlements (Members only)
+	// (GET /households/{householdId}/balances)
+	GetBalances(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
 	// ListHouseholdFxRates Today's rate into the Reference currency of each currency the Household uses (Members)
 	// (GET /households/{householdId}/fx-rates)
 	ListHouseholdFxRates(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
@@ -2135,6 +2402,15 @@ type ServerInterface interface {
 	// PutForcedFxRate Force the rate of a currency into the Reference currency (admins; 403 for other Members)
 	// (PUT /households/{householdId}/fx-rates/{currency})
 	PutForcedFxRate(w http.ResponseWriter, r *http.Request, householdId HouseholdId, currency string)
+	// ListGuests A trip Household's Guests (Members only)
+	// (GET /households/{householdId}/guests)
+	ListGuests(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
+	// CreateGuest Add a Guest to a trip Household (admins)
+	// (POST /households/{householdId}/guests)
+	CreateGuest(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
+	// RemoveGuest Remove a Guest (admins)
+	// (DELETE /households/{householdId}/guests/{guestId})
+	RemoveGuest(w http.ResponseWriter, r *http.Request, householdId HouseholdId, guestId string)
 	// ListHouseholdInvitations The Household's live invitations (Household admins)
 	// (GET /households/{householdId}/invitations)
 	ListHouseholdInvitations(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
@@ -2153,6 +2429,21 @@ type ServerInterface interface {
 	// SetMemberRole Change a Member's role (admins)
 	// (PUT /households/{householdId}/members/{userId})
 	SetMemberRole(w http.ResponseWriter, r *http.Request, householdId HouseholdId, userId string)
+	// ListSettlements A Household's Settlements, newest first (Members only)
+	// (GET /households/{householdId}/settlements)
+	ListSettlements(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
+	// CreateSettlement Record a payment that clears a balance (status `paid`)
+	// (POST /households/{householdId}/settlements)
+	CreateSettlement(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
+	// GetSharingHistory History of the Household's sharing, newest first (Members only)
+	// (GET /households/{householdId}/sharing-history)
+	GetSharingHistory(w http.ResponseWriter, r *http.Request, householdId HouseholdId)
+	// GetHouseholdSplitRule The Household's default Split rule in force on a date (Members only)
+	// (GET /households/{householdId}/split-rule)
+	GetHouseholdSplitRule(w http.ResponseWriter, r *http.Request, householdId HouseholdId, params GetHouseholdSplitRuleParams)
+	// SetHouseholdSplitRule Set the Household's default Split rule from a date (admins; 403 for other Members)
+	// (PUT /households/{householdId}/split-rule)
+	SetHouseholdSplitRule(w http.ResponseWriter, r *http.Request, householdId HouseholdId, params SetHouseholdSplitRuleParams)
 	// ListInvitations List invitations (admin)
 	// (GET /invitations)
 	ListInvitations(w http.ResponseWriter, r *http.Request)
@@ -2252,6 +2543,24 @@ type ServerInterface interface {
 	// GetRecurringChargeHistory Every change of a Recurring charge and of its Due items' matches and skips, newest first
 	// (GET /recurring-charges/{chargeId}/history)
 	GetRecurringChargeHistory(w http.ResponseWriter, r *http.Request, chargeId ChargeId)
+	// ClearChargeSplitRule Go back to the Household default
+	// (DELETE /recurring-charges/{chargeId}/split-rule)
+	ClearChargeSplitRule(w http.ResponseWriter, r *http.Request, chargeId ChargeId)
+	// GetChargeSplitRule The Split rule override of a Shared Recurring charge
+	// (GET /recurring-charges/{chargeId}/split-rule)
+	GetChargeSplitRule(w http.ResponseWriter, r *http.Request, chargeId ChargeId)
+	// SetChargeSplitRule Override the Split rule of a Shared Recurring charge (whoever can edit the charge)
+	// (PUT /recurring-charges/{chargeId}/split-rule)
+	SetChargeSplitRule(w http.ResponseWriter, r *http.Request, chargeId ChargeId)
+	// CancelSettlement Either party cancels a `paid` Settlement, the creditor reopens a `confirmed` one (for a Guest or former party, an admin)
+	// (POST /settlements/{settlementId}/cancel)
+	CancelSettlement(w http.ResponseWriter, r *http.Request, settlementId SettlementId)
+	// ConfirmSettlement The creditor confirms they were paid (for a Guest creditor, an admin)
+	// (POST /settlements/{settlementId}/confirm)
+	ConfirmSettlement(w http.ResponseWriter, r *http.Request, settlementId SettlementId)
+	// MatchSettlement Link a Transaction that proves the payment; the Settlement becomes `confirmed`
+	// (PUT /settlements/{settlementId}/match)
+	MatchSettlement(w http.ResponseWriter, r *http.Request, settlementId SettlementId)
 	// ListTransactions Transactions the current User can see, newest first
 	// (GET /transactions)
 	ListTransactions(w http.ResponseWriter, r *http.Request, params ListTransactionsParams)
@@ -2270,6 +2579,15 @@ type ServerInterface interface {
 	// GetTransactionHistory Every change of a Transaction, newest first (deleted Transactions included)
 	// (GET /transactions/{transactionId}/history)
 	GetTransactionHistory(w http.ResponseWriter, r *http.Request, transactionId TransactionId)
+	// ClearTransactionSharing Remove the override and the payer
+	// (DELETE /transactions/{transactionId}/sharing)
+	ClearTransactionSharing(w http.ResponseWriter, r *http.Request, transactionId TransactionId)
+	// GetTransactionSharing The Split rule override and payer of a Shared Transaction
+	// (GET /transactions/{transactionId}/sharing)
+	GetTransactionSharing(w http.ResponseWriter, r *http.Request, transactionId TransactionId)
+	// SetTransactionSharing Override the Split rule of a Shared Transaction, and who paid it (whoever can edit the line)
+	// (PUT /transactions/{transactionId}/sharing)
+	SetTransactionSharing(w http.ResponseWriter, r *http.Request, transactionId TransactionId)
 	// UnlinkTransfer Turn the two legs of a Transfer back into ordinary Transactions
 	// (DELETE /transactions/{transactionId}/transfer-link)
 	UnlinkTransfer(w http.ResponseWriter, r *http.Request, transactionId TransactionId)
@@ -2588,6 +2906,12 @@ func (_ Unimplemented) UpdateHousehold(w http.ResponseWriter, r *http.Request, h
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetBalances Member balances of a Household and the suggested Settlements (Members only)
+// (GET /households/{householdId}/balances)
+func (_ Unimplemented) GetBalances(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListHouseholdFxRates Today's rate into the Reference currency of each currency the Household uses (Members)
 // (GET /households/{householdId}/fx-rates)
 func (_ Unimplemented) ListHouseholdFxRates(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
@@ -2603,6 +2927,24 @@ func (_ Unimplemented) DeleteForcedFxRate(w http.ResponseWriter, r *http.Request
 // PutForcedFxRate Force the rate of a currency into the Reference currency (admins; 403 for other Members)
 // (PUT /households/{householdId}/fx-rates/{currency})
 func (_ Unimplemented) PutForcedFxRate(w http.ResponseWriter, r *http.Request, householdId HouseholdId, currency string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListGuests A trip Household's Guests (Members only)
+// (GET /households/{householdId}/guests)
+func (_ Unimplemented) ListGuests(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateGuest Add a Guest to a trip Household (admins)
+// (POST /households/{householdId}/guests)
+func (_ Unimplemented) CreateGuest(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RemoveGuest Remove a Guest (admins)
+// (DELETE /households/{householdId}/guests/{guestId})
+func (_ Unimplemented) RemoveGuest(w http.ResponseWriter, r *http.Request, householdId HouseholdId, guestId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2639,6 +2981,36 @@ func (_ Unimplemented) RemoveMember(w http.ResponseWriter, r *http.Request, hous
 // SetMemberRole Change a Member's role (admins)
 // (PUT /households/{householdId}/members/{userId})
 func (_ Unimplemented) SetMemberRole(w http.ResponseWriter, r *http.Request, householdId HouseholdId, userId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListSettlements A Household's Settlements, newest first (Members only)
+// (GET /households/{householdId}/settlements)
+func (_ Unimplemented) ListSettlements(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateSettlement Record a payment that clears a balance (status `paid`)
+// (POST /households/{householdId}/settlements)
+func (_ Unimplemented) CreateSettlement(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetSharingHistory History of the Household's sharing, newest first (Members only)
+// (GET /households/{householdId}/sharing-history)
+func (_ Unimplemented) GetSharingHistory(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetHouseholdSplitRule The Household's default Split rule in force on a date (Members only)
+// (GET /households/{householdId}/split-rule)
+func (_ Unimplemented) GetHouseholdSplitRule(w http.ResponseWriter, r *http.Request, householdId HouseholdId, params GetHouseholdSplitRuleParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SetHouseholdSplitRule Set the Household's default Split rule from a date (admins; 403 for other Members)
+// (PUT /households/{householdId}/split-rule)
+func (_ Unimplemented) SetHouseholdSplitRule(w http.ResponseWriter, r *http.Request, householdId HouseholdId, params SetHouseholdSplitRuleParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2840,6 +3212,42 @@ func (_ Unimplemented) GetRecurringChargeHistory(w http.ResponseWriter, r *http.
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ClearChargeSplitRule Go back to the Household default
+// (DELETE /recurring-charges/{chargeId}/split-rule)
+func (_ Unimplemented) ClearChargeSplitRule(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetChargeSplitRule The Split rule override of a Shared Recurring charge
+// (GET /recurring-charges/{chargeId}/split-rule)
+func (_ Unimplemented) GetChargeSplitRule(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SetChargeSplitRule Override the Split rule of a Shared Recurring charge (whoever can edit the charge)
+// (PUT /recurring-charges/{chargeId}/split-rule)
+func (_ Unimplemented) SetChargeSplitRule(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CancelSettlement Either party cancels a `paid` Settlement, the creditor reopens a `confirmed` one (for a Guest or former party, an admin)
+// (POST /settlements/{settlementId}/cancel)
+func (_ Unimplemented) CancelSettlement(w http.ResponseWriter, r *http.Request, settlementId SettlementId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ConfirmSettlement The creditor confirms they were paid (for a Guest creditor, an admin)
+// (POST /settlements/{settlementId}/confirm)
+func (_ Unimplemented) ConfirmSettlement(w http.ResponseWriter, r *http.Request, settlementId SettlementId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// MatchSettlement Link a Transaction that proves the payment; the Settlement becomes `confirmed`
+// (PUT /settlements/{settlementId}/match)
+func (_ Unimplemented) MatchSettlement(w http.ResponseWriter, r *http.Request, settlementId SettlementId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListTransactions Transactions the current User can see, newest first
 // (GET /transactions)
 func (_ Unimplemented) ListTransactions(w http.ResponseWriter, r *http.Request, params ListTransactionsParams) {
@@ -2873,6 +3281,24 @@ func (_ Unimplemented) UpdateTransaction(w http.ResponseWriter, r *http.Request,
 // GetTransactionHistory Every change of a Transaction, newest first (deleted Transactions included)
 // (GET /transactions/{transactionId}/history)
 func (_ Unimplemented) GetTransactionHistory(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ClearTransactionSharing Remove the override and the payer
+// (DELETE /transactions/{transactionId}/sharing)
+func (_ Unimplemented) ClearTransactionSharing(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetTransactionSharing The Split rule override and payer of a Shared Transaction
+// (GET /transactions/{transactionId}/sharing)
+func (_ Unimplemented) GetTransactionSharing(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SetTransactionSharing Override the Split rule of a Shared Transaction, and who paid it (whoever can edit the line)
+// (PUT /transactions/{transactionId}/sharing)
+func (_ Unimplemented) SetTransactionSharing(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4171,6 +4597,32 @@ func (siw *ServerInterfaceWrapper) UpdateHousehold(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetBalances operation middleware
+func (siw *ServerInterfaceWrapper) GetBalances(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", chi.URLParam(r, "householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBalances(w, r, householdId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListHouseholdFxRates operation middleware
 func (siw *ServerInterfaceWrapper) ListHouseholdFxRates(w http.ResponseWriter, r *http.Request) {
 
@@ -4258,6 +4710,93 @@ func (siw *ServerInterfaceWrapper) PutForcedFxRate(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutForcedFxRate(w, r, householdId, currency)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGuests operation middleware
+func (siw *ServerInterfaceWrapper) ListGuests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", chi.URLParam(r, "householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGuests(w, r, householdId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateGuest operation middleware
+func (siw *ServerInterfaceWrapper) CreateGuest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", chi.URLParam(r, "householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateGuest(w, r, householdId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveGuest operation middleware
+func (siw *ServerInterfaceWrapper) RemoveGuest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", chi.URLParam(r, "householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "guestId" -------------
+	var guestId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "guestId", chi.URLParam(r, "guestId"), &guestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "guestId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveGuest(w, r, householdId, guestId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4441,6 +4980,168 @@ func (siw *ServerInterfaceWrapper) SetMemberRole(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetMemberRole(w, r, householdId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSettlements operation middleware
+func (siw *ServerInterfaceWrapper) ListSettlements(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", chi.URLParam(r, "householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSettlements(w, r, householdId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSettlement operation middleware
+func (siw *ServerInterfaceWrapper) CreateSettlement(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", chi.URLParam(r, "householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSettlement(w, r, householdId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSharingHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetSharingHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", chi.URLParam(r, "householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSharingHistory(w, r, householdId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHouseholdSplitRule operation middleware
+func (siw *ServerInterfaceWrapper) GetHouseholdSplitRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", chi.URLParam(r, "householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetHouseholdSplitRuleParams
+
+	// ------------- Optional query parameter "date" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "date", r.URL.Query(), &params.Date, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "date"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHouseholdSplitRule(w, r, householdId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetHouseholdSplitRule operation middleware
+func (siw *ServerInterfaceWrapper) SetHouseholdSplitRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "householdId" -------------
+	var householdId HouseholdId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "householdId", chi.URLParam(r, "householdId"), &householdId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetHouseholdSplitRuleParams
+
+	// ------------- Optional query parameter "effectiveFrom" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "effectiveFrom", r.URL.Query(), &params.EffectiveFrom, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "effectiveFrom"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "effectiveFrom", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetHouseholdSplitRule(w, r, householdId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5181,6 +5882,162 @@ func (siw *ServerInterfaceWrapper) GetRecurringChargeHistory(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// ClearChargeSplitRule operation middleware
+func (siw *ServerInterfaceWrapper) ClearChargeSplitRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClearChargeSplitRule(w, r, chargeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetChargeSplitRule operation middleware
+func (siw *ServerInterfaceWrapper) GetChargeSplitRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetChargeSplitRule(w, r, chargeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetChargeSplitRule operation middleware
+func (siw *ServerInterfaceWrapper) SetChargeSplitRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "chargeId" -------------
+	var chargeId ChargeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "chargeId", chi.URLParam(r, "chargeId"), &chargeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "chargeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetChargeSplitRule(w, r, chargeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelSettlement operation middleware
+func (siw *ServerInterfaceWrapper) CancelSettlement(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "settlementId" -------------
+	var settlementId SettlementId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "settlementId", chi.URLParam(r, "settlementId"), &settlementId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "settlementId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelSettlement(w, r, settlementId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmSettlement operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmSettlement(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "settlementId" -------------
+	var settlementId SettlementId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "settlementId", chi.URLParam(r, "settlementId"), &settlementId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "settlementId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmSettlement(w, r, settlementId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MatchSettlement operation middleware
+func (siw *ServerInterfaceWrapper) MatchSettlement(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "settlementId" -------------
+	var settlementId SettlementId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "settlementId", chi.URLParam(r, "settlementId"), &settlementId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "settlementId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MatchSettlement(w, r, settlementId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTransactions operation middleware
 func (siw *ServerInterfaceWrapper) ListTransactions(w http.ResponseWriter, r *http.Request) {
 
@@ -5401,6 +6258,84 @@ func (siw *ServerInterfaceWrapper) GetTransactionHistory(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetTransactionHistory(w, r, transactionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ClearTransactionSharing operation middleware
+func (siw *ServerInterfaceWrapper) ClearTransactionSharing(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "transactionId" -------------
+	var transactionId TransactionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "transactionId", chi.URLParam(r, "transactionId"), &transactionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "transactionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClearTransactionSharing(w, r, transactionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTransactionSharing operation middleware
+func (siw *ServerInterfaceWrapper) GetTransactionSharing(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "transactionId" -------------
+	var transactionId TransactionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "transactionId", chi.URLParam(r, "transactionId"), &transactionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "transactionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTransactionSharing(w, r, transactionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetTransactionSharing operation middleware
+func (siw *ServerInterfaceWrapper) SetTransactionSharing(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "transactionId" -------------
+	var transactionId TransactionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "transactionId", chi.URLParam(r, "transactionId"), &transactionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "transactionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetTransactionSharing(w, r, transactionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5637,6 +6572,60 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/households/{householdId}/members/{userId}", wrapper.SetMemberRole)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/households/{householdId}/split-rule", wrapper.GetHouseholdSplitRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/households/{householdId}/split-rule", wrapper.SetHouseholdSplitRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/recurring-charges/{chargeId}/split-rule", wrapper.ClearChargeSplitRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/recurring-charges/{chargeId}/split-rule", wrapper.GetChargeSplitRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/recurring-charges/{chargeId}/split-rule", wrapper.SetChargeSplitRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/transactions/{transactionId}/sharing", wrapper.ClearTransactionSharing)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/transactions/{transactionId}/sharing", wrapper.GetTransactionSharing)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/transactions/{transactionId}/sharing", wrapper.SetTransactionSharing)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/households/{householdId}/guests", wrapper.ListGuests)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/households/{householdId}/guests", wrapper.CreateGuest)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/households/{householdId}/guests/{guestId}", wrapper.RemoveGuest)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/households/{householdId}/balances", wrapper.GetBalances)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/households/{householdId}/sharing-history", wrapper.GetSharingHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/households/{householdId}/settlements", wrapper.ListSettlements)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/households/{householdId}/settlements", wrapper.CreateSettlement)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/settlements/{settlementId}/confirm", wrapper.ConfirmSettlement)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/settlements/{settlementId}/cancel", wrapper.CancelSettlement)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/settlements/{settlementId}/match", wrapper.MatchSettlement)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/household-invitations", wrapper.ListMyHouseholdInvitations)
@@ -7822,6 +8811,45 @@ func (response UpdateHouseholddefaultJSONResponse) VisitUpdateHouseholdResponse(
 	return err
 }
 
+type GetBalancesRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+}
+
+type GetBalancesResponseObject interface {
+	VisitGetBalancesResponse(w http.ResponseWriter) error
+}
+
+type GetBalances200JSONResponse Balances
+
+func (response GetBalances200JSONResponse) VisitGetBalancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBalancesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetBalancesdefaultJSONResponse) VisitGetBalancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListHouseholdFxRatesRequestObject struct {
 	HouseholdId HouseholdId `json:"householdId"`
 }
@@ -7925,6 +8953,119 @@ type PutForcedFxRatedefaultJSONResponse struct {
 }
 
 func (response PutForcedFxRatedefaultJSONResponse) VisitPutForcedFxRateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGuestsRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+}
+
+type ListGuestsResponseObject interface {
+	VisitListGuestsResponse(w http.ResponseWriter) error
+}
+
+type ListGuests200JSONResponse []Guest
+
+func (response ListGuests200JSONResponse) VisitListGuestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGuestsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListGuestsdefaultJSONResponse) VisitListGuestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateGuestRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+	Body        *CreateGuestJSONRequestBody
+}
+
+type CreateGuestResponseObject interface {
+	VisitCreateGuestResponse(w http.ResponseWriter) error
+}
+
+type CreateGuest201JSONResponse Guest
+
+func (response CreateGuest201JSONResponse) VisitCreateGuestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateGuestdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateGuestdefaultJSONResponse) VisitCreateGuestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGuestRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+	GuestId     string      `json:"guestId"`
+}
+
+type RemoveGuestResponseObject interface {
+	VisitRemoveGuestResponse(w http.ResponseWriter) error
+}
+
+type RemoveGuest204Response struct {
+}
+
+func (response RemoveGuest204Response) VisitRemoveGuestResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveGuestdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RemoveGuestdefaultJSONResponse) VisitRemoveGuestResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -8146,6 +9287,205 @@ type SetMemberRoledefaultJSONResponse struct {
 }
 
 func (response SetMemberRoledefaultJSONResponse) VisitSetMemberRoleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSettlementsRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+}
+
+type ListSettlementsResponseObject interface {
+	VisitListSettlementsResponse(w http.ResponseWriter) error
+}
+
+type ListSettlements200JSONResponse []Settlement
+
+func (response ListSettlements200JSONResponse) VisitListSettlementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSettlementsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListSettlementsdefaultJSONResponse) VisitListSettlementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSettlementRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+	Body        *CreateSettlementJSONRequestBody
+}
+
+type CreateSettlementResponseObject interface {
+	VisitCreateSettlementResponse(w http.ResponseWriter) error
+}
+
+type CreateSettlement201JSONResponse Settlement
+
+func (response CreateSettlement201JSONResponse) VisitCreateSettlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSettlementdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CreateSettlementdefaultJSONResponse) VisitCreateSettlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSharingHistoryRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+}
+
+type GetSharingHistoryResponseObject interface {
+	VisitGetSharingHistoryResponse(w http.ResponseWriter) error
+}
+
+type GetSharingHistory200JSONResponse []AuditEntry
+
+func (response GetSharingHistory200JSONResponse) VisitGetSharingHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSharingHistorydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetSharingHistorydefaultJSONResponse) VisitGetSharingHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdSplitRuleRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+	Params      GetHouseholdSplitRuleParams
+}
+
+type GetHouseholdSplitRuleResponseObject interface {
+	VisitGetHouseholdSplitRuleResponse(w http.ResponseWriter) error
+}
+
+type GetHouseholdSplitRule200JSONResponse SplitRule
+
+func (response GetHouseholdSplitRule200JSONResponse) VisitGetHouseholdSplitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdSplitRuledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetHouseholdSplitRuledefaultJSONResponse) VisitGetHouseholdSplitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdSplitRuleRequestObject struct {
+	HouseholdId HouseholdId `json:"householdId"`
+	Params      SetHouseholdSplitRuleParams
+	Body        *SetHouseholdSplitRuleJSONRequestBody
+}
+
+type SetHouseholdSplitRuleResponseObject interface {
+	VisitSetHouseholdSplitRuleResponse(w http.ResponseWriter) error
+}
+
+type SetHouseholdSplitRule200JSONResponse SplitRule
+
+func (response SetHouseholdSplitRule200JSONResponse) VisitSetHouseholdSplitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdSplitRuledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetHouseholdSplitRuledefaultJSONResponse) VisitSetHouseholdSplitRuleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -9395,6 +10735,236 @@ func (response GetRecurringChargeHistorydefaultJSONResponse) VisitGetRecurringCh
 	return err
 }
 
+type ClearChargeSplitRuleRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+}
+
+type ClearChargeSplitRuleResponseObject interface {
+	VisitClearChargeSplitRuleResponse(w http.ResponseWriter) error
+}
+
+type ClearChargeSplitRule204Response struct {
+}
+
+func (response ClearChargeSplitRule204Response) VisitClearChargeSplitRuleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ClearChargeSplitRuledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ClearChargeSplitRuledefaultJSONResponse) VisitClearChargeSplitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChargeSplitRuleRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+}
+
+type GetChargeSplitRuleResponseObject interface {
+	VisitGetChargeSplitRuleResponse(w http.ResponseWriter) error
+}
+
+type GetChargeSplitRule200JSONResponse SplitOverride
+
+func (response GetChargeSplitRule200JSONResponse) VisitGetChargeSplitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChargeSplitRuledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetChargeSplitRuledefaultJSONResponse) VisitGetChargeSplitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetChargeSplitRuleRequestObject struct {
+	ChargeId ChargeId `json:"chargeId"`
+	Body     *SetChargeSplitRuleJSONRequestBody
+}
+
+type SetChargeSplitRuleResponseObject interface {
+	VisitSetChargeSplitRuleResponse(w http.ResponseWriter) error
+}
+
+type SetChargeSplitRule200JSONResponse SplitOverride
+
+func (response SetChargeSplitRule200JSONResponse) VisitSetChargeSplitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetChargeSplitRuledefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetChargeSplitRuledefaultJSONResponse) VisitSetChargeSplitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelSettlementRequestObject struct {
+	SettlementId SettlementId `json:"settlementId"`
+}
+
+type CancelSettlementResponseObject interface {
+	VisitCancelSettlementResponse(w http.ResponseWriter) error
+}
+
+type CancelSettlement200JSONResponse Settlement
+
+func (response CancelSettlement200JSONResponse) VisitCancelSettlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelSettlementdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CancelSettlementdefaultJSONResponse) VisitCancelSettlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmSettlementRequestObject struct {
+	SettlementId SettlementId `json:"settlementId"`
+}
+
+type ConfirmSettlementResponseObject interface {
+	VisitConfirmSettlementResponse(w http.ResponseWriter) error
+}
+
+type ConfirmSettlement200JSONResponse Settlement
+
+func (response ConfirmSettlement200JSONResponse) VisitConfirmSettlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmSettlementdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ConfirmSettlementdefaultJSONResponse) VisitConfirmSettlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MatchSettlementRequestObject struct {
+	SettlementId SettlementId `json:"settlementId"`
+	Body         *MatchSettlementJSONRequestBody
+}
+
+type MatchSettlementResponseObject interface {
+	VisitMatchSettlementResponse(w http.ResponseWriter) error
+}
+
+type MatchSettlement200JSONResponse Settlement
+
+func (response MatchSettlement200JSONResponse) VisitMatchSettlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MatchSettlementdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response MatchSettlementdefaultJSONResponse) VisitMatchSettlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTransactionsRequestObject struct {
 	Params ListTransactionsParams
 }
@@ -9613,6 +11183,118 @@ type GetTransactionHistorydefaultJSONResponse struct {
 }
 
 func (response GetTransactionHistorydefaultJSONResponse) VisitGetTransactionHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClearTransactionSharingRequestObject struct {
+	TransactionId TransactionId `json:"transactionId"`
+}
+
+type ClearTransactionSharingResponseObject interface {
+	VisitClearTransactionSharingResponse(w http.ResponseWriter) error
+}
+
+type ClearTransactionSharing204Response struct {
+}
+
+func (response ClearTransactionSharing204Response) VisitClearTransactionSharingResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ClearTransactionSharingdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ClearTransactionSharingdefaultJSONResponse) VisitClearTransactionSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTransactionSharingRequestObject struct {
+	TransactionId TransactionId `json:"transactionId"`
+}
+
+type GetTransactionSharingResponseObject interface {
+	VisitGetTransactionSharingResponse(w http.ResponseWriter) error
+}
+
+type GetTransactionSharing200JSONResponse TransactionSharing
+
+func (response GetTransactionSharing200JSONResponse) VisitGetTransactionSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTransactionSharingdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetTransactionSharingdefaultJSONResponse) VisitGetTransactionSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTransactionSharingRequestObject struct {
+	TransactionId TransactionId `json:"transactionId"`
+	Body          *SetTransactionSharingJSONRequestBody
+}
+
+type SetTransactionSharingResponseObject interface {
+	VisitSetTransactionSharingResponse(w http.ResponseWriter) error
+}
+
+type SetTransactionSharing200JSONResponse TransactionSharing
+
+func (response SetTransactionSharing200JSONResponse) VisitSetTransactionSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetTransactionSharingdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetTransactionSharingdefaultJSONResponse) VisitSetTransactionSharingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -9851,6 +11533,9 @@ type StrictServerInterface interface {
 	// UpdateHousehold Rename a Household or change its Reference currency (admins; 403 for other Members)
 	// (PUT /households/{householdId})
 	UpdateHousehold(ctx context.Context, request UpdateHouseholdRequestObject) (UpdateHouseholdResponseObject, error)
+	// GetBalances Member balances of a Household and the suggested Settlements (Members only)
+	// (GET /households/{householdId}/balances)
+	GetBalances(ctx context.Context, request GetBalancesRequestObject) (GetBalancesResponseObject, error)
 	// ListHouseholdFxRates Today's rate into the Reference currency of each currency the Household uses (Members)
 	// (GET /households/{householdId}/fx-rates)
 	ListHouseholdFxRates(ctx context.Context, request ListHouseholdFxRatesRequestObject) (ListHouseholdFxRatesResponseObject, error)
@@ -9860,6 +11545,15 @@ type StrictServerInterface interface {
 	// PutForcedFxRate Force the rate of a currency into the Reference currency (admins; 403 for other Members)
 	// (PUT /households/{householdId}/fx-rates/{currency})
 	PutForcedFxRate(ctx context.Context, request PutForcedFxRateRequestObject) (PutForcedFxRateResponseObject, error)
+	// ListGuests A trip Household's Guests (Members only)
+	// (GET /households/{householdId}/guests)
+	ListGuests(ctx context.Context, request ListGuestsRequestObject) (ListGuestsResponseObject, error)
+	// CreateGuest Add a Guest to a trip Household (admins)
+	// (POST /households/{householdId}/guests)
+	CreateGuest(ctx context.Context, request CreateGuestRequestObject) (CreateGuestResponseObject, error)
+	// RemoveGuest Remove a Guest (admins)
+	// (DELETE /households/{householdId}/guests/{guestId})
+	RemoveGuest(ctx context.Context, request RemoveGuestRequestObject) (RemoveGuestResponseObject, error)
 	// ListHouseholdInvitations The Household's live invitations (Household admins)
 	// (GET /households/{householdId}/invitations)
 	ListHouseholdInvitations(ctx context.Context, request ListHouseholdInvitationsRequestObject) (ListHouseholdInvitationsResponseObject, error)
@@ -9878,6 +11572,21 @@ type StrictServerInterface interface {
 	// SetMemberRole Change a Member's role (admins)
 	// (PUT /households/{householdId}/members/{userId})
 	SetMemberRole(ctx context.Context, request SetMemberRoleRequestObject) (SetMemberRoleResponseObject, error)
+	// ListSettlements A Household's Settlements, newest first (Members only)
+	// (GET /households/{householdId}/settlements)
+	ListSettlements(ctx context.Context, request ListSettlementsRequestObject) (ListSettlementsResponseObject, error)
+	// CreateSettlement Record a payment that clears a balance (status `paid`)
+	// (POST /households/{householdId}/settlements)
+	CreateSettlement(ctx context.Context, request CreateSettlementRequestObject) (CreateSettlementResponseObject, error)
+	// GetSharingHistory History of the Household's sharing, newest first (Members only)
+	// (GET /households/{householdId}/sharing-history)
+	GetSharingHistory(ctx context.Context, request GetSharingHistoryRequestObject) (GetSharingHistoryResponseObject, error)
+	// GetHouseholdSplitRule The Household's default Split rule in force on a date (Members only)
+	// (GET /households/{householdId}/split-rule)
+	GetHouseholdSplitRule(ctx context.Context, request GetHouseholdSplitRuleRequestObject) (GetHouseholdSplitRuleResponseObject, error)
+	// SetHouseholdSplitRule Set the Household's default Split rule from a date (admins; 403 for other Members)
+	// (PUT /households/{householdId}/split-rule)
+	SetHouseholdSplitRule(ctx context.Context, request SetHouseholdSplitRuleRequestObject) (SetHouseholdSplitRuleResponseObject, error)
 	// ListInvitations List invitations (admin)
 	// (GET /invitations)
 	ListInvitations(ctx context.Context, request ListInvitationsRequestObject) (ListInvitationsResponseObject, error)
@@ -9977,6 +11686,24 @@ type StrictServerInterface interface {
 	// GetRecurringChargeHistory Every change of a Recurring charge and of its Due items' matches and skips, newest first
 	// (GET /recurring-charges/{chargeId}/history)
 	GetRecurringChargeHistory(ctx context.Context, request GetRecurringChargeHistoryRequestObject) (GetRecurringChargeHistoryResponseObject, error)
+	// ClearChargeSplitRule Go back to the Household default
+	// (DELETE /recurring-charges/{chargeId}/split-rule)
+	ClearChargeSplitRule(ctx context.Context, request ClearChargeSplitRuleRequestObject) (ClearChargeSplitRuleResponseObject, error)
+	// GetChargeSplitRule The Split rule override of a Shared Recurring charge
+	// (GET /recurring-charges/{chargeId}/split-rule)
+	GetChargeSplitRule(ctx context.Context, request GetChargeSplitRuleRequestObject) (GetChargeSplitRuleResponseObject, error)
+	// SetChargeSplitRule Override the Split rule of a Shared Recurring charge (whoever can edit the charge)
+	// (PUT /recurring-charges/{chargeId}/split-rule)
+	SetChargeSplitRule(ctx context.Context, request SetChargeSplitRuleRequestObject) (SetChargeSplitRuleResponseObject, error)
+	// CancelSettlement Either party cancels a `paid` Settlement, the creditor reopens a `confirmed` one (for a Guest or former party, an admin)
+	// (POST /settlements/{settlementId}/cancel)
+	CancelSettlement(ctx context.Context, request CancelSettlementRequestObject) (CancelSettlementResponseObject, error)
+	// ConfirmSettlement The creditor confirms they were paid (for a Guest creditor, an admin)
+	// (POST /settlements/{settlementId}/confirm)
+	ConfirmSettlement(ctx context.Context, request ConfirmSettlementRequestObject) (ConfirmSettlementResponseObject, error)
+	// MatchSettlement Link a Transaction that proves the payment; the Settlement becomes `confirmed`
+	// (PUT /settlements/{settlementId}/match)
+	MatchSettlement(ctx context.Context, request MatchSettlementRequestObject) (MatchSettlementResponseObject, error)
 	// ListTransactions Transactions the current User can see, newest first
 	// (GET /transactions)
 	ListTransactions(ctx context.Context, request ListTransactionsRequestObject) (ListTransactionsResponseObject, error)
@@ -9995,6 +11722,15 @@ type StrictServerInterface interface {
 	// GetTransactionHistory Every change of a Transaction, newest first (deleted Transactions included)
 	// (GET /transactions/{transactionId}/history)
 	GetTransactionHistory(ctx context.Context, request GetTransactionHistoryRequestObject) (GetTransactionHistoryResponseObject, error)
+	// ClearTransactionSharing Remove the override and the payer
+	// (DELETE /transactions/{transactionId}/sharing)
+	ClearTransactionSharing(ctx context.Context, request ClearTransactionSharingRequestObject) (ClearTransactionSharingResponseObject, error)
+	// GetTransactionSharing The Split rule override and payer of a Shared Transaction
+	// (GET /transactions/{transactionId}/sharing)
+	GetTransactionSharing(ctx context.Context, request GetTransactionSharingRequestObject) (GetTransactionSharingResponseObject, error)
+	// SetTransactionSharing Override the Split rule of a Shared Transaction, and who paid it (whoever can edit the line)
+	// (PUT /transactions/{transactionId}/sharing)
+	SetTransactionSharing(ctx context.Context, request SetTransactionSharingRequestObject) (SetTransactionSharingResponseObject, error)
 	// UnlinkTransfer Turn the two legs of a Transfer back into ordinary Transactions
 	// (DELETE /transactions/{transactionId}/transfer-link)
 	UnlinkTransfer(ctx context.Context, request UnlinkTransferRequestObject) (UnlinkTransferResponseObject, error)
@@ -11450,6 +13186,32 @@ func (sh *strictHandler) UpdateHousehold(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetBalances operation middleware
+func (sh *strictHandler) GetBalances(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	var request GetBalancesRequestObject
+
+	request.HouseholdId = householdId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBalances(ctx, request.(GetBalancesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBalances")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBalancesResponseObject); ok {
+		if err := validResponse.VisitGetBalancesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListHouseholdFxRates operation middleware
 func (sh *strictHandler) ListHouseholdFxRates(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
 	var request ListHouseholdFxRatesRequestObject
@@ -11530,6 +13292,92 @@ func (sh *strictHandler) PutForcedFxRate(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutForcedFxRateResponseObject); ok {
 		if err := validResponse.VisitPutForcedFxRateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGuests operation middleware
+func (sh *strictHandler) ListGuests(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	var request ListGuestsRequestObject
+
+	request.HouseholdId = householdId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListGuests(ctx, request.(ListGuestsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGuests")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGuestsResponseObject); ok {
+		if err := validResponse.VisitListGuestsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateGuest operation middleware
+func (sh *strictHandler) CreateGuest(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	var request CreateGuestRequestObject
+
+	request.HouseholdId = householdId
+
+	var body CreateGuestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateGuest(ctx, request.(CreateGuestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateGuest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateGuestResponseObject); ok {
+		if err := validResponse.VisitCreateGuestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveGuest operation middleware
+func (sh *strictHandler) RemoveGuest(w http.ResponseWriter, r *http.Request, householdId HouseholdId, guestId string) {
+	var request RemoveGuestRequestObject
+
+	request.HouseholdId = householdId
+	request.GuestId = guestId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveGuest(ctx, request.(RemoveGuestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveGuest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveGuestResponseObject); ok {
+		if err := validResponse.VisitRemoveGuestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -11703,6 +13551,152 @@ func (sh *strictHandler) SetMemberRole(w http.ResponseWriter, r *http.Request, h
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetMemberRoleResponseObject); ok {
 		if err := validResponse.VisitSetMemberRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSettlements operation middleware
+func (sh *strictHandler) ListSettlements(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	var request ListSettlementsRequestObject
+
+	request.HouseholdId = householdId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListSettlements(ctx, request.(ListSettlementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSettlements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSettlementsResponseObject); ok {
+		if err := validResponse.VisitListSettlementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSettlement operation middleware
+func (sh *strictHandler) CreateSettlement(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	var request CreateSettlementRequestObject
+
+	request.HouseholdId = householdId
+
+	var body CreateSettlementJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateSettlement(ctx, request.(CreateSettlementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSettlement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSettlementResponseObject); ok {
+		if err := validResponse.VisitCreateSettlementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSharingHistory operation middleware
+func (sh *strictHandler) GetSharingHistory(w http.ResponseWriter, r *http.Request, householdId HouseholdId) {
+	var request GetSharingHistoryRequestObject
+
+	request.HouseholdId = householdId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSharingHistory(ctx, request.(GetSharingHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSharingHistory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSharingHistoryResponseObject); ok {
+		if err := validResponse.VisitGetSharingHistoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetHouseholdSplitRule operation middleware
+func (sh *strictHandler) GetHouseholdSplitRule(w http.ResponseWriter, r *http.Request, householdId HouseholdId, params GetHouseholdSplitRuleParams) {
+	var request GetHouseholdSplitRuleRequestObject
+
+	request.HouseholdId = householdId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetHouseholdSplitRule(ctx, request.(GetHouseholdSplitRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHouseholdSplitRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHouseholdSplitRuleResponseObject); ok {
+		if err := validResponse.VisitGetHouseholdSplitRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetHouseholdSplitRule operation middleware
+func (sh *strictHandler) SetHouseholdSplitRule(w http.ResponseWriter, r *http.Request, householdId HouseholdId, params SetHouseholdSplitRuleParams) {
+	var request SetHouseholdSplitRuleRequestObject
+
+	request.HouseholdId = householdId
+	request.Params = params
+
+	var body SetHouseholdSplitRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetHouseholdSplitRule(ctx, request.(SetHouseholdSplitRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetHouseholdSplitRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetHouseholdSplitRuleResponseObject); ok {
+		if err := validResponse.VisitSetHouseholdSplitRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -12614,6 +14608,176 @@ func (sh *strictHandler) GetRecurringChargeHistory(w http.ResponseWriter, r *htt
 	}
 }
 
+// ClearChargeSplitRule operation middleware
+func (sh *strictHandler) ClearChargeSplitRule(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	var request ClearChargeSplitRuleRequestObject
+
+	request.ChargeId = chargeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ClearChargeSplitRule(ctx, request.(ClearChargeSplitRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClearChargeSplitRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClearChargeSplitRuleResponseObject); ok {
+		if err := validResponse.VisitClearChargeSplitRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetChargeSplitRule operation middleware
+func (sh *strictHandler) GetChargeSplitRule(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	var request GetChargeSplitRuleRequestObject
+
+	request.ChargeId = chargeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetChargeSplitRule(ctx, request.(GetChargeSplitRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetChargeSplitRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetChargeSplitRuleResponseObject); ok {
+		if err := validResponse.VisitGetChargeSplitRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetChargeSplitRule operation middleware
+func (sh *strictHandler) SetChargeSplitRule(w http.ResponseWriter, r *http.Request, chargeId ChargeId) {
+	var request SetChargeSplitRuleRequestObject
+
+	request.ChargeId = chargeId
+
+	var body SetChargeSplitRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetChargeSplitRule(ctx, request.(SetChargeSplitRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetChargeSplitRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetChargeSplitRuleResponseObject); ok {
+		if err := validResponse.VisitSetChargeSplitRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelSettlement operation middleware
+func (sh *strictHandler) CancelSettlement(w http.ResponseWriter, r *http.Request, settlementId SettlementId) {
+	var request CancelSettlementRequestObject
+
+	request.SettlementId = settlementId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CancelSettlement(ctx, request.(CancelSettlementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelSettlement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelSettlementResponseObject); ok {
+		if err := validResponse.VisitCancelSettlementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmSettlement operation middleware
+func (sh *strictHandler) ConfirmSettlement(w http.ResponseWriter, r *http.Request, settlementId SettlementId) {
+	var request ConfirmSettlementRequestObject
+
+	request.SettlementId = settlementId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ConfirmSettlement(ctx, request.(ConfirmSettlementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmSettlement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmSettlementResponseObject); ok {
+		if err := validResponse.VisitConfirmSettlementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MatchSettlement operation middleware
+func (sh *strictHandler) MatchSettlement(w http.ResponseWriter, r *http.Request, settlementId SettlementId) {
+	var request MatchSettlementRequestObject
+
+	request.SettlementId = settlementId
+
+	var body MatchSettlementJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.MatchSettlement(ctx, request.(MatchSettlementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MatchSettlement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MatchSettlementResponseObject); ok {
+		if err := validResponse.VisitMatchSettlementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListTransactions operation middleware
 func (sh *strictHandler) ListTransactions(w http.ResponseWriter, r *http.Request, params ListTransactionsParams) {
 	var request ListTransactionsRequestObject
@@ -12782,6 +14946,91 @@ func (sh *strictHandler) GetTransactionHistory(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// ClearTransactionSharing operation middleware
+func (sh *strictHandler) ClearTransactionSharing(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
+	var request ClearTransactionSharingRequestObject
+
+	request.TransactionId = transactionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ClearTransactionSharing(ctx, request.(ClearTransactionSharingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClearTransactionSharing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClearTransactionSharingResponseObject); ok {
+		if err := validResponse.VisitClearTransactionSharingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTransactionSharing operation middleware
+func (sh *strictHandler) GetTransactionSharing(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
+	var request GetTransactionSharingRequestObject
+
+	request.TransactionId = transactionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetTransactionSharing(ctx, request.(GetTransactionSharingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTransactionSharing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTransactionSharingResponseObject); ok {
+		if err := validResponse.VisitGetTransactionSharingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetTransactionSharing operation middleware
+func (sh *strictHandler) SetTransactionSharing(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
+	var request SetTransactionSharingRequestObject
+
+	request.TransactionId = transactionId
+
+	var body SetTransactionSharingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetTransactionSharing(ctx, request.(SetTransactionSharingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetTransactionSharing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetTransactionSharingResponseObject); ok {
+		if err := validResponse.VisitSetTransactionSharingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UnlinkTransfer operation middleware
 func (sh *strictHandler) UnlinkTransfer(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
 	var request UnlinkTransferRequestObject
@@ -12844,345 +15093,397 @@ func (sh *strictHandler) CreateTransfer(w http.ResponseWriter, r *http.Request) 
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"Re+4d8QX8uj2ORyg/38A",
+	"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",
+	"A/T/DwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

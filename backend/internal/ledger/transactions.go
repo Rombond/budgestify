@@ -311,6 +311,9 @@ func (s *Service) Update(ctx context.Context, actor, id string, in TransactionIn
 		if err := sc.l.UpdateTransaction(ctx, row); err != nil {
 			return err
 		}
+		if err := s.dropStaleSharing(ctx, sc, before, row); err != nil {
+			return err
+		}
 		return s.audit(ctx, sc, "transaction", id, "update", lineSnap(before), lineSnap(row))
 	})
 	return transactionOf(row), err

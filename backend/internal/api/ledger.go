@@ -26,6 +26,12 @@ func ledgerError(err error) (int, Error, error) {
 		return http.StatusForbidden, Error{Code: "forbidden", Message: "not allowed"}, nil
 	case errors.Is(err, ledger.ErrCurrencyMismatch):
 		return http.StatusBadRequest, Error{Code: "currency_mismatch", Message: "the amount's currency is not the account's"}, nil
+	case errors.Is(err, ledger.ErrBalanceNotSettled):
+		return http.StatusConflict, Error{Code: "balance_not_settled", Message: err.Error()}, nil
+	case errors.Is(err, ledger.ErrRuleBeforeDeparture):
+		return http.StatusConflict, Error{Code: "rule_before_departure", Message: err.Error()}, nil
+	case errors.Is(err, ledger.ErrNamedInRule):
+		return http.StatusConflict, Error{Code: "named_in_rule", Message: err.Error()}, nil
 	case errors.Is(err, ledger.ErrCapsExist):
 		return http.StatusConflict, Error{Code: "caps_exist", Message: "remove the household's caps before changing its reference currency"}, nil
 	case errors.Is(err, ledger.ErrTooManyItems):
@@ -57,7 +63,7 @@ func ptr(s string) *string {
 func flag(p *bool) bool { return p != nil && *p }
 
 func householdJSON(h ledger.Household) Household {
-	return Household{Id: h.ID, Name: h.Name, ReferenceCurrency: h.ReferenceCurrency, CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt}
+	return Household{Id: h.ID, Name: h.Name, ReferenceCurrency: h.ReferenceCurrency, Kind: HouseholdKind(h.Kind), CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt}
 }
 
 func memberJSON(m ledger.Member) Member {
@@ -137,7 +143,7 @@ func (s Server) ListHouseholds(ctx context.Context, _ ListHouseholdsRequestObjec
 
 // CreateHousehold creates a Household with the current User as admin.
 func (s Server) CreateHousehold(ctx context.Context, req CreateHouseholdRequestObject) (CreateHouseholdResponseObject, error) {
-	h, err := s.ledger.CreateHousehold(ctx, actor(ctx), ledger.HouseholdInput{Name: req.Body.Name, ReferenceCurrency: req.Body.ReferenceCurrency})
+	h, err := s.ledger.CreateHousehold(ctx, actor(ctx), householdInput(req.Body))
 	if err != nil {
 		code, body, err := ledgerError(err)
 		return CreateHouseholddefaultJSONResponse{StatusCode: code, Body: body}, err
@@ -158,7 +164,7 @@ func (s Server) GetHousehold(ctx context.Context, req GetHouseholdRequestObject)
 // UpdateHousehold renames a Household or changes its Reference currency.
 func (s Server) UpdateHousehold(ctx context.Context, req UpdateHouseholdRequestObject) (UpdateHouseholdResponseObject, error) {
 	h, err := s.ledger.UpdateHousehold(ctx, actor(ctx), req.HouseholdId,
-		ledger.HouseholdInput{Name: req.Body.Name, ReferenceCurrency: req.Body.ReferenceCurrency})
+		householdInput(req.Body))
 	if err != nil {
 		code, body, err := ledgerError(err)
 		return UpdateHouseholddefaultJSONResponse{StatusCode: code, Body: body}, err
@@ -493,4 +499,12 @@ func (s Server) CreateTransfer(ctx context.Context, req CreateTransferRequestObj
 		return CreateTransferdefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
 	return CreateTransfer201JSONResponse{Id: tr.ID, Out: transactionJSON(tr.Out), In: transactionJSON(tr.In)}, nil
+}
+
+func householdInput(b *HouseholdInput) ledger.HouseholdInput {
+	in := ledger.HouseholdInput{Name: b.Name, ReferenceCurrency: b.ReferenceCurrency}
+	if b.Kind != nil {
+		in.Kind = ledger.HouseholdKind(*b.Kind)
+	}
+	return in
 }
