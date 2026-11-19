@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { formatMoney } from '#lib/i18n/format.js';
-import { amountInput, amountPlaceholder, minorDigits, parseAmount, parseRate } from './money.js';
+import {
+	amountInput,
+	amountPlaceholder,
+	amountText,
+	minorDigits,
+	parseAmount,
+	parseRate
+} from './money.js';
 
 describe('minorDigits', () => {
 	it('follows ISO 4217 (the server table), not CLDR', () => {
@@ -92,5 +99,16 @@ describe('parseRate', () => {
 		expect(parseRate('0')).toBeNull();
 		expect(parseRate('-1')).toBeNull();
 		expect(parseRate('abc')).toBeNull();
+	});
+});
+
+describe('amountText', () => {
+	it('round-trips with parseAmount in the language separator', () => {
+		expect(amountText(1250n, 'EUR', ',')).toBe('12,50');
+		expect(parseAmount(amountText(1250n, 'EUR', ','), 'EUR', ',')).toBe(1250n);
+		expect(amountText(12500n, 'KWD', ',')).toBe('12,500');
+		expect(parseAmount(amountText(12500n, 'KWD', ','), 'KWD', ',')).toBe(12500n);
+		expect(parseAmount(amountText(12500n, 'KWD', '.'), 'KWD', '.')).toBe(12500n);
+		expect(amountText(1500n, 'JPY', ',')).toBe('1500');
 	});
 });

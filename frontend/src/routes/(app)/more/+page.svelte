@@ -8,6 +8,7 @@
 	import ShieldIcon from '@lucide/svelte/icons/shield';
 	import TicketIcon from '@lucide/svelte/icons/ticket';
 	import UsersIcon from '@lucide/svelte/icons/users';
+	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
 </script>
 
 <svelte:head>
@@ -24,6 +25,12 @@
 {/snippet}
 
 <h1 class="mb-6 text-3xl font-semibold tracking-tight">{t('nav.more')}</h1>
+
+<section class="mb-8 space-y-2">
+	<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+		{@render row(resolve('/(app)/recurring/upcoming'), CalendarClockIcon, t('due.title'))}
+	</Card.Root>
+</section>
 
 <section class="space-y-2">
 	<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('page.more.settings')}</h2>

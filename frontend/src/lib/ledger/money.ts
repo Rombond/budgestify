@@ -88,6 +88,15 @@ export function amountInput(minor: bigint, currency: string): string {
 	return (neg ? '-' : '') + s;
 }
 
+/**
+ * The amount for an input field in the language's decimal separator ("12,50" in French), so that parseAmount with
+ * the same separator reads it back exactly, including "12,500" in a 3-digit currency.
+ */
+export function amountText(minor: bigint, currency: string, decimal: '.' | ','): string {
+	const text = amountInput(minor, currency);
+	return decimal === ',' ? text.replace('.', ',') : text;
+}
+
 /** A placeholder for an amount field in this currency ("0.00", "0", "0.000"). */
 export function amountPlaceholder(currency: string): string {
 	return amountInput(0n, currency);

@@ -2,13 +2,14 @@ import type { Component } from 'svelte';
 import HouseIcon from '@lucide/svelte/icons/house';
 import ArrowLeftRightIcon from '@lucide/svelte/icons/arrow-left-right';
 import LandmarkIcon from '@lucide/svelte/icons/landmark';
+import RepeatIcon from '@lucide/svelte/icons/repeat';
 import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 import type { Key } from '#lib/i18n/index.svelte.js';
 
 type NavEntry = {
-	href: '/' | '/transactions' | '/accounts' | '/more';
+	href: '/' | '/transactions' | '/accounts' | '/recurring' | '/more';
 	/** Route id for resolve(). */
-	route: '/(app)' | '/(app)/transactions' | '/(app)/accounts' | '/(app)/more';
+	route: '/(app)' | '/(app)/transactions' | '/(app)/accounts' | '/(app)/recurring' | '/(app)/more';
 	label: Key;
 	icon: Component;
 	/** Other path prefixes that belong to this entry. */
@@ -25,6 +26,7 @@ export const NAV: NavEntry[] = [
 		icon: ArrowLeftRightIcon
 	},
 	{ href: '/accounts', route: '/(app)/accounts', label: 'nav.accounts', icon: LandmarkIcon },
+	{ href: '/recurring', route: '/(app)/recurring', label: 'nav.recurring', icon: RepeatIcon },
 	{
 		href: '/more',
 		route: '/(app)/more',

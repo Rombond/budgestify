@@ -19,7 +19,7 @@
 	} from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import {
-		amountInput,
+		amountText,
 		amountPlaceholder,
 		minorOf,
 		parseAmount,
@@ -51,7 +51,9 @@
 		return {
 			accountId: tx?.accountId ?? (initialAccountId || accounts[0]?.id || ''),
 			kind: minor > 0n ? 'income' : 'spending',
-			amount: tx ? amountInput(minor < 0n ? -minor : minor, tx.amount.currency) : '',
+			amount: tx
+				? amountText(minor < 0n ? -minor : minor, tx.amount.currency, decimalSeparator())
+				: '',
 			date: tx?.date ?? today(),
 			description: tx?.description ?? '',
 			categoryId: tx?.categoryId ?? '',

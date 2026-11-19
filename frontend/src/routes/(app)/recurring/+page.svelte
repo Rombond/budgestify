@@ -1,0 +1,93 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { api } from '#lib/api/client.js';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import { ruleText } from '#lib/components/app/rule-text.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { formatMoney } from '#lib/i18n/format.js';
+	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import { households } from '#lib/ledger/household.svelte.js';
+	import { minorOf } from '#lib/ledger/money.js';
+	import type { RecurringCharge } from '#lib/ledger/recurring.js';
+	import { request } from '#lib/ledger/request.js';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+
+	let charges = $state<RecurringCharge[] | null>(null);
+	let error = $state('');
+	let includeArchived = $state(false);
+
+	// the picked Household's charges, or every visible charge in the personal view
+	$effect(() => {
+		if (!households.loaded) return;
+		const householdId = households.selected?.id;
+		const archived = includeArchived;
+		let stale = false;
+		charges = null;
+		error = '';
+		void request(
+			api.GET('/recurring-charges', {
+				params: { query: { includeArchived: archived, ...(householdId ? { householdId } : {}) } }
+			})
+		).then((res) => {
+			if (stale) return;
+			if (res.ok) charges = res.data;
+			else error = res.message;
+		});
+		return () => {
+			stale = true;
+		};
+	});
+</script>
+
+<svelte:head>
+	<title>{pageTitle(t('recurring.title'))}</title>
+</svelte:head>
+
+<header class="mb-6 flex flex-wrap items-center justify-between gap-3">
+	<h1 class="text-3xl font-semibold tracking-tight">{t('recurring.title')}</h1>
+	<div class="flex gap-2">
+		<Button variant="outline" href={resolve('/(app)/recurring/upcoming')}>
+			{t('recurring.upcoming')}
+		</Button>
+		<Button href={resolve('/(app)/recurring/new')}>{t('recurring.new')}</Button>
+	</div>
+</header>
+
+<label class="mb-4 flex items-center gap-2 text-sm">
+	<input type="checkbox" bind:checked={includeArchived} />
+	{t('recurring.showArchived')}
+</label>
+
+<FormError message={error} />
+
+{#if charges}
+	{#if charges.length === 0}
+		<p class="text-sm text-muted-foreground">{t('recurring.empty')}</p>
+	{:else}
+		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			{#each charges as c (c.id)}
+				<a
+					href={resolve('/(app)/recurring/[chargeId]', { chargeId: c.id })}
+					class="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-muted/60"
+				>
+					<div class="min-w-0 flex-1">
+						<div class="flex flex-wrap items-center gap-2 font-medium">
+							<span class="truncate">{c.name}</span>
+							{#if c.shared}<Badge variant="secondary">{t('tx.shared')}</Badge>{/if}
+							{#if c.archived}<Badge variant="outline">{t('recurring.archived')}</Badge>{/if}
+						</div>
+						<p class="text-sm text-muted-foreground">{ruleText(c.schedule)}</p>
+					</div>
+					<span class="font-medium tabular-nums">
+						{formatMoney(minorOf(c.amount), c.amount.currency)}
+					</span>
+					<ChevronRightIcon class="size-4 text-muted-foreground" />
+				</a>
+			{/each}
+		</Card.Root>
+	{/if}
+{:else if !error}
+	<p class="text-sm text-muted-foreground" aria-live="polite">{t('common.loading')}</p>
+{/if}
