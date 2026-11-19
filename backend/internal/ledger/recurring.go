@@ -664,6 +664,9 @@ func (s *Service) changeDue(ctx context.Context, actor, chargeID string, date Da
 
 func (s *Service) putDue(ctx context.Context, sc scope, c store.RecurringChargeRow, before *store.DueItemRow, after store.DueItemRow, action string) error {
 	after.UpdatedBy, after.UpdatedAt = sc.actor, s.now().Unix()
+	if sc.actor == ConnectorActor {
+		after.UpdatedBy = "" // not a User: the History names the actor
+	}
 	if err := sc.l.PutDueItem(ctx, after); err != nil {
 		return err
 	}

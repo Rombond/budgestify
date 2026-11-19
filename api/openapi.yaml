@@ -817,6 +817,148 @@ paths:
                   $ref: '#/components/schemas/AuditEntry'
         default:
           $ref: '#/components/responses/Error'
+  /transactions/{transactionId}/transfer-link:
+    parameters:
+      - $ref: '#/components/parameters/TransactionId'
+    delete:
+      operationId: unlinkTransfer
+      summary: Turn the two legs of a Transfer back into ordinary Transactions
+      description: |
+        For a pair a bank import recognised as a Transfer by mistake: both legs stay, no longer linked, and show
+        in Spending again. 409 `conflict` when the line is no Transfer leg; 403 when the other leg is not visible
+        to the User.
+      tags: [ledger]
+      responses:
+        '204':
+          description: Unlinked.
+        default:
+          $ref: '#/components/responses/Error'
+  /categorisation-rules:
+    get:
+      operationId: listCategorisationRules
+      summary: Categorisation rules the current User can see, in priority order
+      description: |
+        With `householdId`, that Household's rules (404 for a non-Member); without, the User's personal rules then
+        each of their Households', each group in priority order (first match wins).
+      tags: [rules]
+      parameters:
+        - name: householdId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategorisationRule'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createCategorisationRule
+      summary: Create a Categorisation rule at the end of its owner's list
+      description: |
+        A rule sets the category of a new or imported Transaction that has none (never overwrites one) and may
+        settle the nearest open Due item of a Recurring charge. Conditions are plain case-insensitive text, an
+        Account, a sign and a bound on the absolute amount; at least one is required (400 `bad_request`). A Household
+        rule names only that Household's joint Accounts and Shared charges; a personal rule only the User's own personal Accounts. A
+        Household rule (any Member may manage it) applies to that Household's lines; without `householdId` the rule
+        is personal and applies to the User's lines outside any Household. The category, and the charge when
+        set, must belong to the same owner (400). At most 500 rules per owner (409 `conflict`).
+      tags: [rules]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategorisationRuleInput'
+      responses:
+        '201':
+          description: The new rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorisationRule'
+        default:
+          $ref: '#/components/responses/Error'
+  /categorisation-rules/order:
+    put:
+      operationId: reorderCategorisationRules
+      summary: Set the priority of one owner's rules
+      description: |
+        `ruleIds` lists every rule of that owner (the Household's, or the User's personal ones without
+        `householdId`) exactly once, highest priority first (400 otherwise).
+      tags: [rules]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategorisationRuleOrder'
+      responses:
+        '200':
+          description: The rules in their new order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategorisationRule'
+        default:
+          $ref: '#/components/responses/Error'
+  /categorisation-rules/apply:
+    post:
+      operationId: applyCategorisationRules
+      summary: Run the rules on every uncategorised Transaction the current User can see
+      description: |
+        Lines that have a category, and Transfer legs, are never touched. Pages through every uncategorised line
+        (newest first, at most 100000 scanned per call). Each change is in the line's History.
+      tags: [rules]
+      responses:
+        '200':
+          description: What changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorisationRuleResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /categorisation-rules/{ruleId}:
+    parameters:
+      - $ref: '#/components/parameters/RuleId'
+    put:
+      operationId: updateCategorisationRule
+      summary: Replace a Categorisation rule's conditions and action
+      description: The owner and the position never change.
+      tags: [rules]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategorisationRuleInput'
+      responses:
+        '200':
+          description: The updated rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorisationRule'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteCategorisationRule
+      summary: Delete a Categorisation rule (lines it categorised keep their category)
+      tags: [rules]
+      responses:
+        '204':
+          description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
   /transfers:
     post:
       operationId: createTransfer
@@ -1839,6 +1981,13 @@ components:
       schema:
         type: string
         maxLength: 191
+    RuleId:
+      name: ruleId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
     ChargeId:
       name: chargeId
       in: path
@@ -2017,7 +2166,7 @@ components:
     SyncResult:
       type: object
       additionalProperties: false
-      required: [connection, added, updated, removed, adopted, skipped]
+      required: [connection, added, updated, removed, adopted, categorised, settled, transfers, skipped]
       properties:
         connection:
           $ref: '#/components/schemas/BankConnection'
@@ -2032,6 +2181,17 @@ components:
           description: |
             Lines already in the ledger (from an unlinked connection of the same bank, or typed by hand) recognised
             and linked instead of imported again.
+        categorised:
+          type: integer
+          description: New lines a Categorisation rule categorised.
+        settled:
+          type: integer
+          description: Due items a Categorisation rule matched to a new line.
+        transfers:
+          type: integer
+          description: |
+            New lines recognised as the other leg of a line on another of the User's Accounts (opposite amount, same
+            currency, within 2 days, no other candidate) and linked as a Transfer.
         skipped:
           type: integer
           description: Lines left out (another currency than the Account's, a deleted Account, a line deleted by a User…).
@@ -2814,6 +2974,114 @@ components:
           type: integer
           minimum: 1
           maximum: 100000
+    CategorisationRule:
+      type: object
+      additionalProperties: false
+      required: [id, name, position, sign, categoryId, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        householdId:
+          type: string
+          description: Absent for a personal rule.
+        ownerUserId:
+          type: string
+          description: The User of a personal rule.
+        name:
+          type: string
+        position:
+          type: integer
+          description: 0 is tried first.
+        contains:
+          type: string
+          description: The description contains this text, case-insensitively.
+        startsWith:
+          type: string
+          description: The description starts with this text, case-insensitively.
+        accountId:
+          type: string
+        sign:
+          $ref: '#/components/schemas/RuleSign'
+        amountMin:
+          $ref: '#/components/schemas/Money'
+        amountMax:
+          $ref: '#/components/schemas/Money'
+        categoryId:
+          type: string
+        chargeId:
+          type: string
+          description: A Recurring charge whose nearest open Due item the matching line settles.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RuleSign:
+      type: string
+      enum: [any, in, out]
+      description: '`in` is an inflow (positive amount), `out` an outflow.'
+    CategorisationRuleInput:
+      type: object
+      additionalProperties: false
+      required: [name, categoryId]
+      properties:
+        householdId:
+          type: string
+          maxLength: 191
+          description: Read on create only; omitted is a personal rule.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 191
+        contains:
+          type: string
+          maxLength: 191
+        startsWith:
+          type: string
+          maxLength: 191
+        accountId:
+          type: string
+          maxLength: 191
+        sign:
+          $ref: '#/components/schemas/RuleSign'
+        amountMin:
+          $ref: '#/components/schemas/Money'
+          description: Lower bound of the absolute amount (not negative); the line must be in this currency.
+        amountMax:
+          $ref: '#/components/schemas/Money'
+          description: Upper bound of the absolute amount, in the same currency as `amountMin`.
+        categoryId:
+          type: string
+          minLength: 1
+          maxLength: 191
+        chargeId:
+          type: string
+          maxLength: 191
+    CategorisationRuleOrder:
+      type: object
+      additionalProperties: false
+      required: [ruleIds]
+      properties:
+        householdId:
+          type: string
+          maxLength: 191
+        ruleIds:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+            maxLength: 191
+    CategorisationRuleResult:
+      type: object
+      additionalProperties: false
+      required: [categorised, settled]
+      properties:
+        categorised:
+          type: integer
+        settled:
+          type: integer
+          description: Due items matched by rules that name a Recurring charge.
     RecurringCharge:
       type: object
       additionalProperties: false

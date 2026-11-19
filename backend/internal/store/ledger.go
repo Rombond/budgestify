@@ -571,7 +571,9 @@ type TransactionFilter struct {
 	AccountID          string
 	HouseholdID        string
 	CategoryID         string
-	From, To           string // civil dates, inclusive; "" for open
+	// Uncategorised keeps only lines with no category that are not Transfer legs.
+	Uncategorised bool
+	From, To      string // civil dates, inclusive; "" for open
 	// AfterDate/AfterID: the last row of the previous page ("" for the first page).
 	AfterDate, AfterID string
 	Limit              int // 0: no limit
@@ -631,6 +633,9 @@ func (f TransactionFilter) query(cols string) (string, []any) {
 	}
 	if f.CategoryID != "" {
 		add(`category_id = ?`, f.CategoryID)
+	}
+	if f.Uncategorised {
+		q += ` AND category_id IS NULL AND transfer_id IS NULL`
 	}
 	if f.From != "" {
 		add(`date >= ?`, f.From)

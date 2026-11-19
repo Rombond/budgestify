@@ -424,3 +424,275 @@ func TestAManualSyncOutOfTimeRecordsNothingAndDeleteSurvivesAProviderFailure(t *
 	}
 	f.connect("ann", "item-2", acc.ID)
 }
+
+func TestSyncCategorisesNewLinesWithRulesAndNeverOverwritesAUsersCategory(t *testing.T) {
+	f := newFixture(t)
+	acc := f.account("ann", "", "Everyday")
+	food := ok[ledger.Category](t)(f.led.CreateCategory(ctx, "ann", ledger.CategoryInput{Name: "Food"})).ID
+	mine := ok[ledger.Category](t)(f.led.CreateCategory(ctx, "ann", ledger.CategoryInput{Name: "Mine"})).ID
+	ok[ledger.Rule](t)(f.led.CreateRule(ctx, "ann", ledger.RuleInput{Name: "Bakery", Contains: "bakery", Sign: ledger.SignOut, CategoryID: food}))
+	c := f.connect("ann", "item-r", acc.ID)
+	f.bank.Added("item-r", tx("r1", "chq", -1234, "2026-11-01", "CORNER BAKERY #12"), tx("r2", "chq", -500, "2026-11-02", "BUS FARE"))
+	r := ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if r.Added != 2 || r.Categorised != 1 {
+		t.Fatalf("sync = %+v", r.ImportResult)
+	}
+	cats := map[string]string{}
+	var bakery ledger.Transaction
+	for _, l := range f.lines("ann", acc.ID) {
+		cats[l.Description] = l.CategoryID
+		if l.CategoryID == food {
+			bakery = l
+		}
+	}
+	if cats["CORNER BAKERY #12"] != food || cats["BUS FARE"] != "" {
+		t.Fatalf("categories = %v", cats)
+	}
+	// the user recategorises; a later provider update (new description) must not undo it, nor re-run the rules
+	if _, err := f.led.Update(ctx, "ann", bakery.ID, ledger.TransactionInput{AccountID: acc.ID, Amount: bakery.Amount,
+		Date: bakery.Date, Description: bakery.Description, CategoryID: mine}); err != nil {
+		t.Fatal(err)
+	}
+	f.bank.Modified("item-r", tx("r1", "chq", -1234, "2026-11-01", "CORNER BAKERY #12 PARIS"))
+	r = ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if r.Updated != 1 || r.Categorised != 0 {
+		t.Fatalf("resync = %+v", r.ImportResult)
+	}
+	for _, l := range f.lines("ann", acc.ID) {
+		if l.ID == bakery.ID && l.CategoryID != mine {
+			t.Fatalf("category overwritten: %q", l.CategoryID)
+		}
+	}
+	// importing the same lines again adds nothing (deduplication by provider id)
+	f.bank.Added("item-r", tx("r1", "chq", -1234, "2026-11-01", "CORNER BAKERY #12 PARIS"))
+	if r = ok[connections.SyncResult](t)(f.sync("ann", c.ID)); r.Added != 0 || len(f.lines("ann", acc.ID)) != 2 {
+		t.Fatalf("duplicate import = %+v, %d lines", r.ImportResult, len(f.lines("ann", acc.ID)))
+	}
+}
+
+func TestSyncLinksTheTwoLegsOfATransferBetweenTwoOfTheUsersAccounts(t *testing.T) {
+	f := newFixture(t)
+	chq, sav := f.account("ann", "", "Everyday"), f.account("ann", "", "Savings")
+	food := ok[ledger.Category](t)(f.led.CreateCategory(ctx, "ann", ledger.CategoryInput{Name: "Food"})).ID
+	ok[ledger.Rule](t)(f.led.CreateRule(ctx, "ann", ledger.RuleInput{Name: "Any", Sign: ledger.SignOut, CategoryID: food}))
+	typed := ok[ledger.Transaction](t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: sav.ID, Amount: cad(50000),
+		Date: "2026-11-02", Description: "Top-up"}))
+	c := f.connect("ann", "item-t", chq.ID)
+	f.bank.Added("item-t", tx("t1", "chq", -50000, "2026-11-01", "VIREMENT EPARGNE"), tx("t2", "chq", -700, "2026-11-01", "COFFEE"))
+	r := ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if r.Added != 2 || r.Transfers != 1 || r.Categorised != 1 {
+		t.Fatalf("sync = %+v", r.ImportResult)
+	}
+	line := ok[ledger.Transaction](t)(f.led.Transaction(ctx, "ann", typed.ID))
+	if line.TransferID == "" {
+		t.Fatal("the typed leg was not linked")
+	}
+	for _, l := range f.lines("ann", chq.ID) {
+		if l.Description == "VIREMENT EPARGNE" && (l.TransferID != line.TransferID || l.CategoryID != "") {
+			t.Fatalf("imported leg = %+v", l)
+		}
+		if l.Description == "COFFEE" && (l.TransferID != "" || l.CategoryID != food) {
+			t.Fatalf("coffee = %+v", l)
+		}
+	}
+	// a wrong guess can be undone
+	if err := f.led.UnlinkTransfer(ctx, "ann", typed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if l := ok[ledger.Transaction](t)(f.led.Transaction(ctx, "ann", typed.ID)); l.TransferID != "" {
+		t.Fatal("still linked")
+	}
+}
+
+func TestSyncDoesNotGuessATransferWhenTwoLinesCouldBeThePartner(t *testing.T) {
+	f := newFixture(t)
+	chq, sav := f.account("ann", "", "Everyday"), f.account("ann", "", "Savings")
+	for _, d := range []string{"2026-11-01", "2026-11-02"} {
+		ok[ledger.Transaction](t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: sav.ID, Amount: cad(2000), Date: ledger.Date(d), Description: "in"}))
+	}
+	c := f.connect("ann", "item-a", chq.ID)
+	f.bank.Added("item-a", tx("a1", "chq", -2000, "2026-11-01", "TRANSFER"))
+	if r := ok[connections.SyncResult](t)(f.sync("ann", c.ID)); r.Transfers != 0 {
+		t.Fatalf("sync = %+v", r.ImportResult)
+	}
+	// another user's account is never a partner
+	bob := f.account("bob", "", "Bob")
+	ok[ledger.Transaction](t)(f.led.Record(ctx, "bob", ledger.TransactionInput{AccountID: bob.ID, Amount: cad(700), Date: "2026-11-03", Description: "friend"}))
+	f.bank.Added("item-a", tx("a2", "chq", -700, "2026-11-03", "FRIEND"))
+	if r := ok[connections.SyncResult](t)(f.sync("ann", c.ID)); r.Transfers != 0 {
+		t.Fatalf("sync = %+v", r.ImportResult)
+	}
+}
+
+// detected is a Transfer found at import: a typed +minor on sav and the bank's -minor (external id extID) on chq.
+func (f *fixture) detected(item, extID string, chq, sav ledger.Account, minor int64) (typed ledger.Transaction, c connections.Connection) {
+	f.t.Helper()
+	typed = ok[ledger.Transaction](f.t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: sav.ID, Amount: cad(minor),
+		Date: "2026-11-02", Description: "Top-up"}))
+	c = f.connect("ann", item, chq.ID)
+	f.bank.Added(item, tx(extID, "chq", -minor, "2026-11-01", "VIREMENT"))
+	if r := ok[connections.SyncResult](f.t)(f.sync("ann", c.ID)); r.Transfers != 1 {
+		f.t.Fatalf("no transfer detected: %+v", r.ImportResult)
+	}
+	return typed, c
+}
+
+func (f *fixture) get(id string) ledger.Transaction {
+	return ok[ledger.Transaction](f.t)(f.led.Transaction(ctx, "ann", id))
+}
+
+func TestRelinkingAfterTransferDetectionAdoptsTheLegsInsteadOfImportingThemAgain(t *testing.T) {
+	f := newFixture(t)
+	chq, sav := f.account("ann", "", "Everyday"), f.account("ann", "", "Savings")
+	_, c := f.detected("item-1", "t1", chq, sav, 500)
+	if err := f.svc.Delete(ctx, "ann", c.ID); err != nil {
+		t.Fatal(err)
+	}
+	c2 := f.connect("ann", "item-2", chq.ID)
+	f.bank.Added("item-2", tx("u1", "chq", -500, "2026-11-01", "VIREMENT"))
+	r := ok[connections.SyncResult](t)(f.sync("ann", c2.ID))
+	lines := f.lines("ann", chq.ID)
+	if r.Added != 0 || r.Adopted != 1 || len(lines) != 1 || lines[0].TransferID == "" {
+		t.Fatalf("relink = %+v, lines %+v", r.ImportResult, lines)
+	}
+}
+
+func TestAProviderChangeOrRemovalOfATransferLegUnlinksTheTransfer(t *testing.T) {
+	f := newFixture(t)
+	chq, sav := f.account("ann", "", "Everyday"), f.account("ann", "", "Savings")
+	typed, c := f.detected("item-1", "t1", chq, sav, 500)
+	leg := f.lines("ann", chq.ID)[0]
+	f.bank.Modified("item-1", tx("t1", "chq", -600, "2026-11-01", "VIREMENT"))
+	if r := ok[connections.SyncResult](t)(f.sync("ann", c.ID)); r.Updated != 1 {
+		t.Fatalf("sync = %+v", r.ImportResult)
+	}
+	if f.get(leg.ID).TransferID != "" || f.get(typed.ID).TransferID != "" || f.get(leg.ID).Amount.Minor() != -600 {
+		t.Fatal("the legs stayed linked after the amount changed")
+	}
+	// a removal leaves the other leg as an ordinary, live line
+	chq2, sav2 := f.account("ann", "", "Everyday 2"), f.account("ann", "", "Savings 2")
+	typed2, c2 := f.detected("item-2", "t2", chq2, sav2, 700)
+	f.bank.RemovedTx("item-2", "t2")
+	if r := ok[connections.SyncResult](t)(f.sync("ann", c2.ID)); r.Removed != 1 {
+		t.Fatalf("sync = %+v", r.ImportResult)
+	}
+	if got := f.get(typed2.ID); got.TransferID != "" {
+		t.Fatalf("the other leg is still a transfer leg: %+v", got)
+	}
+	if n := len(f.lines("ann", chq2.ID)); n != 0 {
+		t.Fatalf("removed leg still listed: %d", n)
+	}
+}
+
+func TestTransferCandidatesAreOnlyTheUsersOwnLines(t *testing.T) {
+	f := newFixture(t)
+	h := ok[ledger.Household](t)(f.led.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "CAD"}))
+	chq, sav := f.account("ann", "", "Everyday"), f.account("ann", "", "Savings")
+	joint := f.account("ann", h.ID, "Joint")
+	yes := true
+	// a Shared line on a personal Account, and a Personal charge on a joint one: neither is ann's own movement
+	ok[ledger.Transaction](t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: sav.ID, HouseholdID: h.ID, Shared: &yes,
+		Amount: cad(700), Date: "2026-11-01", Description: "shared"}))
+	who := "ann"
+	ok[ledger.Transaction](t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: joint.ID, PersonalChargeUserID: &who,
+		Amount: cad(800), Date: "2026-11-01", Description: "charged"}))
+	c := f.connect("ann", "item-s", chq.ID)
+	f.bank.Added("item-s", tx("s1", "chq", -700, "2026-11-01", "A"), tx("s2", "chq", -800, "2026-11-01", "B"))
+	if r := ok[connections.SyncResult](t)(f.sync("ann", c.ID)); r.Transfers != 0 {
+		t.Fatalf("sync = %+v", r.ImportResult)
+	}
+	// a plain Shared line on a joint Account is a candidate
+	ok[ledger.Transaction](t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: joint.ID, Amount: cad(900), Date: "2026-11-01", Description: "joint in"}))
+	f.bank.Added("item-s", tx("s3", "chq", -900, "2026-11-01", "C"))
+	if r := ok[connections.SyncResult](t)(f.sync("ann", c.ID)); r.Transfers != 1 {
+		t.Fatalf("joint sync = %+v", r.ImportResult)
+	}
+}
+
+func TestTransferDetectionChecksTheCandidatesOwnWindowAndClearsTheirCategories(t *testing.T) {
+	f := newFixture(t)
+	chq, sav, cash := f.account("ann", "", "Everyday"), f.account("ann", "", "Savings"), f.account("ann", "", "Cash")
+	// other (+2000 on the 3rd) has a twin partner (-2000 on the 1st) that only its own window sees
+	ok[ledger.Transaction](t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: sav.ID, Amount: cad(2000), Date: "2026-11-03", Description: "in"}))
+	ok[ledger.Transaction](t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: cash.ID, Amount: cad(-2000), Date: "2026-11-01", Description: "out"}))
+	c := f.connect("ann", "item-w", chq.ID)
+	f.bank.Added("item-w", tx("w1", "chq", -2000, "2026-11-05", "VIREMENT"))
+	if r := ok[connections.SyncResult](t)(f.sync("ann", c.ID)); r.Transfers != 0 {
+		t.Fatalf("ambiguous pair linked: %+v", r.ImportResult)
+	}
+
+	// a user's category on the other leg is cleared (audited); a rule's count is taken back when a later line
+	// of the same import turns it into a leg
+	food := ok[ledger.Category](t)(f.led.CreateCategory(ctx, "ann", ledger.CategoryInput{Name: "Food"})).ID
+	ok[ledger.Rule](t)(f.led.CreateRule(ctx, "ann", ledger.RuleInput{Name: "Out", Sign: ledger.SignOut, CategoryID: food}))
+	userCat := ok[ledger.Transaction](t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: cash.ID, Amount: cad(300),
+		Date: "2026-11-09", Description: "in", CategoryID: food}))
+	f.bank.Added("item-w", tx("w2", "chq", -300, "2026-11-09", "VIREMENT 2"))
+	r := ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if r.Transfers != 1 || r.Categorised != 0 || f.get(userCat.ID).CategoryID != "" || f.get(userCat.ID).TransferID == "" {
+		t.Fatalf("sync = %+v, other = %+v", r.ImportResult, f.get(userCat.ID))
+	}
+
+	// two target accounts in one import: the earlier line is categorised, then linked by the later one
+	c2 := ok[connections.Connection](t)(func() (connections.Connection, error) {
+		f.bank.AddItem("public-two", "item-two", "Example Credit Union",
+			connector.Account{ID: "a", Name: "A", Type: "depository", Currency: "CAD"},
+			connector.Account{ID: "b", Name: "B", Type: "depository", Currency: "CAD"})
+		c, err := f.svc.Create(ctx, "ann", "public-two")
+		if err != nil {
+			return c, err
+		}
+		return f.svc.MapAccounts(ctx, "ann", c.ID, []connections.Mapping{{ExternalID: "a", AccountID: f.account("ann", "", "A").ID},
+			{ExternalID: "b", AccountID: f.account("ann", "", "B").ID}})
+	}())
+	f.bank.Added("item-two", tx("k1", "a", -450, "2026-11-12", "OUT"), tx("k2", "b", 450, "2026-11-12", "IN"))
+	r = ok[connections.SyncResult](t)(f.sync("ann", c2.ID))
+	if r.Added != 2 || r.Transfers != 1 || r.Categorised != 0 {
+		t.Fatalf("two-account sync = %+v", r.ImportResult)
+	}
+}
+
+func TestAProviderDateChangeKeepsTheTransferOnlyWithinTheDetectionWindow(t *testing.T) {
+	f := newFixture(t)
+	chq, sav := f.account("ann", "", "Everyday"), f.account("ann", "", "Savings")
+	typed, c := f.detected("item-1", "t1", chq, sav, 500) // typed on the 2nd, imported on the 1st
+	leg := f.lines("ann", chq.ID)[0]
+	f.bank.Modified("item-1", tx("t1", "chq", -500, "2026-11-03", "VIREMENT"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if g := f.get(leg.ID); g.Date != "2026-11-03" || g.TransferID == "" || f.get(typed.ID).TransferID == "" {
+		t.Fatalf("a one-day move broke the transfer: %+v", g)
+	}
+	f.bank.Modified("item-1", tx("t1", "chq", -500, "2026-11-20", "VIREMENT"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if f.get(leg.ID).TransferID != "" || f.get(typed.ID).TransferID != "" {
+		t.Fatal("a far date kept the legs linked")
+	}
+}
+
+func TestUnlinkingRestoresTheCategoriesLinkingCleared(t *testing.T) {
+	f := newFixture(t)
+	chq, sav := f.account("ann", "", "Everyday"), f.account("ann", "", "Savings")
+	food := ok[ledger.Category](t)(f.led.CreateCategory(ctx, "ann", ledger.CategoryInput{Name: "Food"})).ID
+	gift := ok[ledger.Category](t)(f.led.CreateCategory(ctx, "ann", ledger.CategoryInput{Name: "Gifts"})).ID
+	ok[ledger.Rule](t)(f.led.CreateRule(ctx, "ann", ledger.RuleInput{Name: "Out", Sign: ledger.SignOut, CategoryID: food}))
+	typed := ok[ledger.Transaction](t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: sav.ID, Amount: cad(500),
+		Date: "2026-11-02", Description: "Top-up", CategoryID: gift}))
+	c := f.connect("ann", "item-1", chq.ID)
+	f.bank.Added("item-1", tx("t1", "chq", -500, "2026-11-01", "VIREMENT"))
+	if r := ok[connections.SyncResult](t)(f.sync("ann", c.ID)); r.Transfers != 1 {
+		t.Fatalf("sync = %+v", r.ImportResult)
+	}
+	leg := f.lines("ann", chq.ID)[0]
+	if f.get(typed.ID).CategoryID != "" || f.get(leg.ID).CategoryID != "" {
+		t.Fatal("linking kept a category")
+	}
+	if err := f.led.UnlinkTransfer(ctx, "ann", typed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.get(typed.ID).CategoryID; got != gift {
+		t.Fatalf("typed leg category = %q, want the user's", got)
+	}
+	if got := f.get(leg.ID).CategoryID; got != food {
+		t.Fatalf("imported leg category = %q, want the rule's", got)
+	}
+}

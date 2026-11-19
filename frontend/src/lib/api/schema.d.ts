@@ -605,6 +605,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transactions/{transactionId}/transfer-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Turn the two legs of a Transfer back into ordinary Transactions
+         * @description For a pair a bank import recognised as a Transfer by mistake: both legs stay, no longer linked, and show
+         *     in Spending again. 409 `conflict` when the line is no Transfer leg; 403 when the other leg is not visible
+         *     to the User.
+         */
+        delete: operations["unlinkTransfer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categorisation-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Categorisation rules the current User can see, in priority order
+         * @description With `householdId`, that Household's rules (404 for a non-Member); without, the User's personal rules then
+         *     each of their Households', each group in priority order (first match wins).
+         */
+        get: operations["listCategorisationRules"];
+        put?: never;
+        /**
+         * Create a Categorisation rule at the end of its owner's list
+         * @description A rule sets the category of a new or imported Transaction that has none (never overwrites one) and may
+         *     settle the nearest open Due item of a Recurring charge. Conditions are plain case-insensitive text, an
+         *     Account, a sign and a bound on the absolute amount; at least one is required (400 `bad_request`). A Household
+         *     rule names only that Household's joint Accounts and Shared charges; a personal rule only the User's own personal Accounts. A
+         *     Household rule (any Member may manage it) applies to that Household's lines; without `householdId` the rule
+         *     is personal and applies to the User's lines outside any Household. The category, and the charge when
+         *     set, must belong to the same owner (400). At most 500 rules per owner (409 `conflict`).
+         */
+        post: operations["createCategorisationRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categorisation-rules/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the priority of one owner's rules
+         * @description `ruleIds` lists every rule of that owner (the Household's, or the User's personal ones without
+         *     `householdId`) exactly once, highest priority first (400 otherwise).
+         */
+        put: operations["reorderCategorisationRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categorisation-rules/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the rules on every uncategorised Transaction the current User can see
+         * @description Lines that have a category, and Transfer legs, are never touched. Pages through every uncategorised line
+         *     (newest first, at most 100000 scanned per call). Each change is in the line's History.
+         */
+        post: operations["applyCategorisationRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categorisation-rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleId: components["parameters"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a Categorisation rule's conditions and action
+         * @description The owner and the position never change.
+         */
+        put: operations["updateCategorisationRule"];
+        post?: never;
+        /** Delete a Categorisation rule (lines it categorised keep their category) */
+        delete: operations["deleteCategorisationRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transfers": {
         parameters: {
             query?: never;
@@ -1480,6 +1600,15 @@ export interface components {
              *     and linked instead of imported again.
              */
             adopted: number;
+            /** @description New lines a Categorisation rule categorised. */
+            categorised: number;
+            /** @description Due items a Categorisation rule matched to a new line. */
+            settled: number;
+            /**
+             * @description New lines recognised as the other leg of a line on another of the User's Accounts (opposite amount, same
+             *     currency, within 2 days, no other candidate) and linked as a Transfer.
+             */
+            transfers: number;
             /** @description Lines left out (another currency than the Account's, a deleted Account, a line deleted by a User…). */
             skipped: number;
         };
@@ -1895,6 +2024,60 @@ export interface components {
             end?: components["schemas"]["ScheduleDate"];
             count?: number;
         };
+        CategorisationRule: {
+            id: string;
+            /** @description Absent for a personal rule. */
+            householdId?: string;
+            /** @description The User of a personal rule. */
+            ownerUserId?: string;
+            name: string;
+            /** @description 0 is tried first. */
+            position: number;
+            /** @description The description contains this text, case-insensitively. */
+            contains?: string;
+            /** @description The description starts with this text, case-insensitively. */
+            startsWith?: string;
+            accountId?: string;
+            sign: components["schemas"]["RuleSign"];
+            amountMin?: components["schemas"]["Money"];
+            amountMax?: components["schemas"]["Money"];
+            categoryId: string;
+            /** @description A Recurring charge whose nearest open Due item the matching line settles. */
+            chargeId?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /**
+         * @description `in` is an inflow (positive amount), `out` an outflow.
+         * @enum {string}
+         */
+        RuleSign: "any" | "in" | "out";
+        CategorisationRuleInput: {
+            /** @description Read on create only; omitted is a personal rule. */
+            householdId?: string;
+            name: string;
+            contains?: string;
+            startsWith?: string;
+            accountId?: string;
+            sign?: components["schemas"]["RuleSign"];
+            /** @description Lower bound of the absolute amount (not negative); the line must be in this currency. */
+            amountMin?: components["schemas"]["Money"];
+            /** @description Upper bound of the absolute amount, in the same currency as `amountMin`. */
+            amountMax?: components["schemas"]["Money"];
+            categoryId: string;
+            chargeId?: string;
+        };
+        CategorisationRuleOrder: {
+            householdId?: string;
+            ruleIds: string[];
+        };
+        CategorisationRuleResult: {
+            categorised: number;
+            /** @description Due items matched by rules that name a Recurring charge. */
+            settled: number;
+        };
         RecurringCharge: {
             id: string;
             /** @description Absent for a charge outside any Household. */
@@ -2188,6 +2371,7 @@ export interface components {
         AccountId: string;
         HouseholdInvitationId: string;
         TransactionId: string;
+        RuleId: string;
         ChargeId: string;
         /** @description The Due item's date, an occurrence of the charge. */
         DueDate: components["schemas"]["ScheduleDate"];
@@ -3157,6 +3341,169 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuditEntry"][];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unlinkTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCategorisationRules: {
+        parameters: {
+            query?: {
+                householdId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationRule"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createCategorisationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategorisationRuleInput"];
+            };
+        };
+        responses: {
+            /** @description The new rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationRule"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reorderCategorisationRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategorisationRuleOrder"];
+            };
+        };
+        responses: {
+            /** @description The rules in their new order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationRule"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    applyCategorisationRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationRuleResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateCategorisationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleId: components["parameters"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategorisationRuleInput"];
+            };
+        };
+        responses: {
+            /** @description The updated rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationRule"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteCategorisationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleId: components["parameters"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

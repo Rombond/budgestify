@@ -260,10 +260,23 @@ func (s *Service) Record(ctx context.Context, actor string, in TransactionInput)
 		}
 		now := s.now().Unix()
 		row.ID, row.CreatedBy, row.CreatedAt, row.UpdatedAt = newID(), actor, now, now
+		rule, err := newRuleBook(sc.l).pick(ctx, row) // only fills an empty category
+		if err != nil {
+			return err
+		}
+		if rule != nil {
+			row.CategoryID = rule.CategoryID
+		}
 		if err := sc.l.InsertTransaction(ctx, row); err != nil {
 			return err
 		}
-		return s.audit(ctx, sc, "transaction", row.ID, "create", nil, lineSnap(row))
+		if err := s.audit(ctx, sc, "transaction", row.ID, "create", nil, lineSnap(row)); err != nil {
+			return err
+		}
+		if rule != nil && rule.ChargeID != "" {
+			_, err = s.settleDue(ctx, sc, row, rule.ChargeID)
+		}
+		return err
 	})
 	return transactionOf(row), err
 }

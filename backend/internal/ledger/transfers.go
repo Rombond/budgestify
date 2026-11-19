@@ -2,6 +2,8 @@ package ledger
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 
 	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/store"
@@ -202,4 +204,93 @@ func netIncomeByCategory(rows []store.SpendingRow) (map[spendKey]money.Amount, e
 		}
 	}
 	return out, nil
+}
+
+// UnlinkTransfer turns the two legs of the Transfer that line id belongs to back into ordinary lines (for a pair
+// a Connector import recognised wrongly). Both legs must be visible to the actor (ErrForbidden when one is not);
+// a line that is no Transfer leg is ErrConflict. Each leg gets an audit row.
+func (s *Service) UnlinkTransfer(ctx context.Context, actor, id string) error {
+	return s.write(ctx, actor, func(sc scope) error {
+		t, err := sc.line(ctx, id, false)
+		if err != nil {
+			return err
+		}
+		if t.TransferID == "" {
+			return conflict("the line is not a transfer leg")
+		}
+		legs, err := sc.l.TransferLegs(ctx, t.TransferID)
+		if err != nil {
+			return err
+		}
+		for _, leg := range legs {
+			if _, err := sc.line(ctx, leg.ID, true); err != nil {
+				return ErrForbidden
+			}
+		}
+		return s.unlinkLegs(ctx, sc, legs, s.now().Unix())
+	})
+}
+
+// unlinkLegs makes the legs ordinary lines again (transfer link and rate cleared), with an audit row each. A leg
+// still uncategorised gets back the category linking cleared (see clearedByLink), when that category still exists.
+func (s *Service) unlinkLegs(ctx context.Context, sc scope, legs []store.TransactionRow, now int64) error {
+	for _, before := range legs {
+		after := before
+		after.TransferID, after.Rate, after.UpdatedAt = "", "", now
+		if err := sc.l.SetTransferID(ctx, before.ID, "", now); err != nil {
+			return err
+		}
+		if before.CategoryID == "" {
+			cat, err := s.clearedByLink(ctx, sc, before)
+			if err != nil {
+				return err
+			}
+			if cat != "" {
+				after.CategoryID = cat
+				if err := sc.l.UpdateTransaction(ctx, after); err != nil {
+					return err
+				}
+			}
+		}
+		if err := s.audit(ctx, sc, "transaction", after.ID, "update", lineSnap(before), lineSnap(after)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// clearedByLink is the category the audit trail shows t had just before it became a leg of its Transfer (cleared
+// by import-time detection), "" when none or when that category no longer exists. A manually recorded Transfer's
+// legs never had one.
+func (s *Service) clearedByLink(ctx context.Context, sc scope, t store.TransactionRow) (string, error) {
+	entries, err := sc.l.Audit(ctx, "transaction", t.ID) // newest first
+	if err != nil {
+		return "", err
+	}
+	for _, e := range entries {
+		var after, before lineSnapshot
+		if e.After == "" || json.Unmarshal([]byte(e.After), &after) != nil || after.TransferID != t.TransferID {
+			continue
+		}
+		if e.Before == "" {
+			return "", nil // created as a leg
+		}
+		if json.Unmarshal([]byte(e.Before), &before) != nil {
+			return "", nil
+		}
+		if before.TransferID == t.TransferID {
+			continue // a later change of a line that already was a leg (a provider update of its description)
+		}
+		if before.CategoryID == "" {
+			return "", nil
+		}
+		if _, err := sc.l.Category(ctx, before.CategoryID); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return "", nil
+			}
+			return "", err
+		}
+		return before.CategoryID, nil
+	}
+	return "", nil
 }

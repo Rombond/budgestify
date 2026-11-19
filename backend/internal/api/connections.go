@@ -184,5 +184,6 @@ func (s Server) SyncConnection(ctx context.Context, req SyncConnectionRequestObj
 	}
 	skipped, _ := res.SkippedTotal()
 	return SyncConnection200JSONResponse{Connection: connectionJSON(res.Connection), Added: res.Added,
-		Updated: res.Updated, Removed: res.Removed, Adopted: res.Adopted, Skipped: skipped}, nil
+		Updated: res.Updated, Removed: res.Removed, Adopted: res.Adopted, Categorised: res.Categorised, Settled: res.Settled,
+		Transfers: res.Transfers, Skipped: skipped}, nil
 }

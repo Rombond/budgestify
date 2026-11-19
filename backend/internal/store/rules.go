@@ -1,0 +1,109 @@
+package store
+
+import "context"
+
+// RuleRow is a row of categorisation_rules. Exactly one of HouseholdID and OwnerUserID is set. Sign is
+// any | in | out; MinMinor/MaxMinor are nil when unbounded; ChargeID "" means the rule settles no Due item.
+type RuleRow struct {
+	ID, HouseholdID, OwnerUserID, Name string
+	Position                           int
+	Contains, StartsWith, AccountID    string
+	Sign, AmountCurrency               string
+	MinMinor, MaxMinor                 *int64
+	CategoryID, ChargeID, CreatedBy    string
+	CreatedAt, UpdatedAt               int64
+}
+
+const ruleCols = `id, COALESCE(household_id, ''), COALESCE(owner_user_id, ''), name, position, contains, starts_with,
+	COALESCE(account_id, ''), sign, amount_currency, min_minor, max_minor, category_id, COALESCE(charge_id, ''),
+	COALESCE(created_by, ''), created_at, updated_at`
+
+func scanRule(row interface{ Scan(...any) error }) (RuleRow, error) {
+	var r RuleRow
+	err := row.Scan(&r.ID, &r.HouseholdID, &r.OwnerUserID, &r.Name, &r.Position, &r.Contains, &r.StartsWith, &r.AccountID,
+		&r.Sign, &r.AmountCurrency, &r.MinMinor, &r.MaxMinor, &r.CategoryID, &r.ChargeID, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt)
+	return r, one(err)
+}
+
+func (l Ledger) InsertRule(ctx context.Context, r RuleRow) error {
+	_, err := l.q.ExecContext(ctx, `INSERT INTO categorisation_rules (id, household_id, owner_user_id, name, position, contains,
+		starts_with, account_id, sign, amount_currency, min_minor, max_minor, category_id, charge_id, created_by, created_at,
+		updated_at) VALUES (`+placeholders(17)+`)`,
+		r.ID, nullable(r.HouseholdID), nullable(r.OwnerUserID), r.Name, r.Position, r.Contains, r.StartsWith,
+		nullable(r.AccountID), r.Sign, r.AmountCurrency, r.MinMinor, r.MaxMinor, r.CategoryID, nullable(r.ChargeID),
+		nullable(r.CreatedBy), r.CreatedAt, r.UpdatedAt)
+	return err
+}
+
+// UpdateRule writes every field but the id, the owner, the position and the creation stamps.
+func (l Ledger) UpdateRule(ctx context.Context, r RuleRow) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE categorisation_rules SET name = ?, contains = ?, starts_with = ?,
+		account_id = ?, sign = ?, amount_currency = ?, min_minor = ?, max_minor = ?, category_id = ?, charge_id = ?,
+		updated_at = ? WHERE id = ?`, r.Name, r.Contains, r.StartsWith, nullable(r.AccountID), r.Sign, r.AmountCurrency,
+		r.MinMinor, r.MaxMinor, r.CategoryID, nullable(r.ChargeID), r.UpdatedAt, r.ID))
+}
+
+func (l Ledger) SetRulePosition(ctx context.Context, id string, position int, now int64) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE categorisation_rules SET position = ?, updated_at = ? WHERE id = ?`,
+		position, now, id))
+}
+
+func (l Ledger) DeleteRule(ctx context.Context, id string) error {
+	return affected(l.q.ExecContext(ctx, `DELETE FROM categorisation_rules WHERE id = ?`, id))
+}
+
+func (l Ledger) Rule(ctx context.Context, id string) (RuleRow, error) {
+	return scanRule(l.q.QueryRowContext(ctx, `SELECT `+ruleCols+` FROM categorisation_rules WHERE id = ?`, id))
+}
+
+// RulesOf are the rules of one owner (a Household when householdID is set, else the User), in priority order.
+func (l Ledger) RulesOf(ctx context.Context, ownerUserID, householdID string) ([]RuleRow, error) {
+	q, arg := `owner_user_id = ?`, ownerUserID
+	if householdID != "" {
+		q, arg = `household_id = ?`, householdID
+	}
+	rows, err := l.q.QueryContext(ctx, `SELECT `+ruleCols+` FROM categorisation_rules WHERE `+q+` ORDER BY position, id`, arg)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []RuleRow
+	for rows.Next() {
+		r, err := scanRule(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// TransferCandidates are the live Transactions that could be the other leg of a movement of amountMinor of
+// ownerUserID's: on one of accountIDs but not exceptAccountID, the opposite amount in the same currency, dated in
+// [from, to], not a Transfer leg, settling no Due item, with no Personal charge, and owned by ownerUserID or
+// Shared on a joint Account (a Shared line on a personal Account is never a candidate). Ordered by date then id.
+func (l Ledger) TransferCandidates(ctx context.Context, ownerUserID string, accountIDs []string, exceptAccountID string, amountMinor int64, currency, from, to string) ([]TransactionRow, error) {
+	if len(accountIDs) == 0 {
+		return nil, nil
+	}
+	args := []any{-amountMinor, currency, from, to, exceptAccountID, ownerUserID}
+	for _, a := range accountIDs {
+		args = append(args, a)
+	}
+	return l.queryTx(ctx, `SELECT `+txCols+` FROM transactions WHERE amount_minor = ? AND currency = ?
+		AND date >= ? AND date <= ? AND deleted_at IS NULL AND transfer_id IS NULL AND account_id <> ?
+		AND charged_user_id IS NULL
+		AND (owner_user_id = ? OR (owner_user_id IS NULL AND household_id IS NOT NULL AND household_id =
+			(SELECT a.household_id FROM accounts a WHERE a.id = transactions.account_id)))
+		AND account_id IN (`+placeholders(len(accountIDs))+`)
+		AND NOT EXISTS (SELECT 1 FROM due_items d WHERE d.transaction_id = transactions.id)
+		ORDER BY date, id`, args...)
+}
+
+// SetTransferID links a Transaction to a Transfer; "" unlinks it and clears its rate in the same statement.
+func (l Ledger) SetTransferID(ctx context.Context, id, transferID string, now int64) error {
+	if transferID == "" {
+		return affected(l.q.ExecContext(ctx, `UPDATE transactions SET transfer_id = NULL, rate = NULL, updated_at = ? WHERE id = ?`, now, id))
+	}
+	return affected(l.q.ExecContext(ctx, `UPDATE transactions SET transfer_id = ?, updated_at = ? WHERE id = ?`, transferID, now, id))
+}

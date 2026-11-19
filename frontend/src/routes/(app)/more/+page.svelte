@@ -11,6 +11,7 @@
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
 	import PiggyBankIcon from '@lucide/svelte/icons/piggy-bank';
+	import TagsIcon from '@lucide/svelte/icons/tags';
 </script>
 
 <svelte:head>
@@ -41,6 +42,7 @@
 		{@render row(resolve('/(app)/profile'), UserIcon, t('shell.profile'))}
 		{@render row(resolve('/(app)/settings/security'), ShieldIcon, t('shell.security'))}
 		{@render row(resolve('/(app)/settings/notifications'), BellIcon, t('shell.notifications'))}
+		{@render row(resolve('/(app)/settings/rules'), TagsIcon, t('nav.rules'))}
 		{@render row(resolve('/(app)/more/households'), UsersIcon, t('households.title'))}
 	</Card.Root>
 </section>

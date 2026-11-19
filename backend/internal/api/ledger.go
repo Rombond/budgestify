@@ -35,7 +35,7 @@ func ledgerError(err error) (int, Error, error) {
 	case errors.Is(err, ledger.ErrConflict):
 		return http.StatusConflict, Error{Code: "conflict", Message: err.Error()}, nil
 	case errors.Is(err, ledger.ErrRateLimited):
-		return http.StatusTooManyRequests, Error{Code: "rate_limited", Message: "too many invitations, try again later"}, nil
+		return http.StatusTooManyRequests, Error{Code: "rate_limited", Message: "too many requests, try again later"}, nil
 	}
 	return 0, Error{}, err
 }

@@ -242,11 +242,11 @@ func (s *Store) DeleteBankConnection(ctx context.Context, id string) error {
 }
 
 // AdoptionCandidates are the Transactions on an Account, deleted or not, with this amount and a date in
-// [from, to], not a Transfer leg, and with no live link to a connection (typed by a User, or imported by a
+// [from, to], and with no live link to a connection (typed by a User, or imported by a
 // connection since deleted), ordered by date then id.
 func (l Ledger) AdoptionCandidates(ctx context.Context, accountID string, amountMinor int64, from, to string) ([]TransactionRow, error) {
 	return l.queryTx(ctx, `SELECT `+txCols+` FROM transactions WHERE account_id = ? AND amount_minor = ?
-		AND date >= ? AND date <= ? AND transfer_id IS NULL
+		AND date >= ? AND date <= ?
 		AND (connection_id IS NULL OR connection_id NOT IN (SELECT id FROM bank_connections))
 		ORDER BY date, id`, accountID, amountMinor, from, to)
 }

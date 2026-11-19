@@ -1,0 +1,216 @@
+<script lang="ts">
+	import { api } from '#lib/api/client.js';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { decimalSeparator } from '#lib/i18n/format.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import { optionLabel, type CategoryOption } from '#lib/ledger/categories.js';
+	import { SELECT_CLASS, type Account } from '#lib/ledger/data.js';
+	import {
+		amountPlaceholder,
+		amountText,
+		minorOf,
+		parseAmount,
+		toMoney
+	} from '#lib/ledger/money.js';
+	import { request } from '#lib/ledger/request.js';
+	import { hasCondition, type Rule, type RuleInput, type RuleSign } from '#lib/ledger/rules.js';
+	import type { components } from '#lib/api/schema.js';
+
+	type Charge = components['schemas']['RecurringCharge'];
+
+	let {
+		rule,
+		householdId,
+		accounts,
+		categories,
+		charges,
+		currencyHint = 'EUR',
+		prefill,
+		onsaved,
+		oncancel
+	}: {
+		/** The rule to edit; absent to create one. */
+		rule?: Rule;
+		/** The Household of a new rule; absent for a personal one. */
+		householdId?: string;
+		accounts: Account[];
+		categories: CategoryOption[];
+		/** Recurring charges the rule may settle a due item of. */
+		charges: Charge[];
+		/** Currency offered when nothing else decides it. */
+		currencyHint?: string;
+		/** Starting conditions of a new rule (from a transaction). */
+		prefill?: { contains: string; accountId: string; sign: RuleSign }; // householdId is the page's business
+		onsaved: (r: Rule) => void;
+		oncancel: () => void;
+	} = $props();
+
+	const currencies = $derived([...new Set(accounts.map((a) => a.currency))].sort());
+
+	// the form starts from the props once; it does not follow later changes of them
+	const start = (() => {
+		const cur = rule?.amountMin?.currency ?? rule?.amountMax?.currency;
+		const text = (m?: { minor: string | number; currency: string }) =>
+			m ? amountText(minorOf(m as never), m.currency, decimalSeparator()) : '';
+		return {
+			name: rule?.name ?? '',
+			contains: rule?.contains ?? prefill?.contains ?? '',
+			startsWith: rule?.startsWith ?? '',
+			accountId:
+				[rule?.accountId, prefill?.accountId].find(
+					(id) => id && accounts.some((a) => a.id === id)
+				) ?? '',
+			sign: (rule?.sign ?? prefill?.sign ?? 'any') as RuleSign,
+			currency:
+				cur ?? accounts.find((a) => a.id === (prefill?.accountId ?? ''))?.currency ?? currencyHint,
+			min: text(rule?.amountMin),
+			max: text(rule?.amountMax),
+			categoryId: rule?.categoryId ?? '',
+			chargeId: rule?.chargeId ?? ''
+		};
+	})();
+	let form = $state(start);
+	let error = $state('');
+	let busy = $state(false);
+
+	async function submit(e: SubmitEvent) {
+		e.preventDefault();
+		error = '';
+		const name = form.name.trim() || form.contains.trim() || form.startsWith.trim();
+		if (!name) return void (error = t('rules.error.name'));
+		if (!form.categoryId) return void (error = t('rules.error.category'));
+		const body: RuleInput = { name, categoryId: form.categoryId, sign: form.sign };
+		if (form.contains.trim()) body.contains = form.contains.trim();
+		if (form.startsWith.trim()) body.startsWith = form.startsWith.trim();
+		if (form.accountId) body.accountId = form.accountId;
+		if (form.chargeId) body.chargeId = form.chargeId;
+		const bounds = [form.min.trim(), form.max.trim()];
+		if (bounds.some(Boolean)) {
+			if (!form.currency) return void (error = t('rules.error.currency'));
+			const [min, max] = bounds.map((b) =>
+				b ? parseAmount(b, form.currency, decimalSeparator()) : undefined
+			);
+			if (min === null || max === null || (min !== undefined && min < 0n))
+				return void (error = t('rules.error.amount'));
+			if (max !== undefined && (max < 0n || (min !== undefined && min > max)))
+				return void (error = t('rules.error.amount'));
+			if (min !== undefined) body.amountMin = toMoney(min, form.currency);
+			if (max !== undefined) body.amountMax = toMoney(max, form.currency);
+		}
+		if (!hasCondition(body)) return void (error = t('rules.error.condition'));
+		if (!rule && householdId) body.householdId = householdId;
+		busy = true;
+		const res = rule
+			? await request(
+					api.PUT('/categorisation-rules/{ruleId}', { params: { path: { ruleId: rule.id } }, body })
+				)
+			: await request(api.POST('/categorisation-rules', { body }));
+		busy = false;
+		if (res.ok) onsaved(res.data);
+		else error = res.message;
+	}
+</script>
+
+<form class="flex flex-col gap-4" onsubmit={submit}>
+	<FormError message={error} />
+
+	<div class="grid gap-2">
+		<Label for="rule-name">{t('rules.field.name')}</Label>
+		<Input id="rule-name" maxlength={191} bind:value={form.name} />
+	</div>
+
+	<h3 class="text-sm font-semibold text-muted-foreground">{t('rules.conditions')}</h3>
+	<div class="grid gap-4 sm:grid-cols-2">
+		<div class="grid gap-2">
+			<Label for="rule-contains">{t('rules.field.contains')}</Label>
+			<Input id="rule-contains" maxlength={191} autocomplete="off" bind:value={form.contains} />
+		</div>
+		<div class="grid gap-2">
+			<Label for="rule-starts">{t('rules.field.startsWith')}</Label>
+			<Input id="rule-starts" maxlength={191} autocomplete="off" bind:value={form.startsWith} />
+		</div>
+		<div class="grid gap-2">
+			<Label for="rule-account">{t('rules.field.account')}</Label>
+			<select id="rule-account" class={SELECT_CLASS} bind:value={form.accountId}>
+				<option value="">{t('rules.anyAccount')}</option>
+				{#each accounts as a (a.id)}
+					<option value={a.id}>{a.name} ({a.currency})</option>
+				{/each}
+			</select>
+		</div>
+		<div class="grid gap-2">
+			<Label for="rule-sign">{t('rules.field.sign')}</Label>
+			<select id="rule-sign" class={SELECT_CLASS} bind:value={form.sign}>
+				{#each ['any', 'out', 'in'] as const as s (s)}
+					<option value={s}>{t(`rules.sign.${s}`)}</option>
+				{/each}
+			</select>
+		</div>
+		<div class="grid gap-2">
+			<Label for="rule-min">{t('rules.field.amountMin')}</Label>
+			<Input
+				id="rule-min"
+				inputmode="decimal"
+				autocomplete="off"
+				placeholder={amountPlaceholder(form.currency)}
+				bind:value={form.min}
+			/>
+		</div>
+		<div class="grid gap-2">
+			<Label for="rule-max">{t('rules.field.amountMax')}</Label>
+			<Input
+				id="rule-max"
+				inputmode="decimal"
+				autocomplete="off"
+				placeholder={amountPlaceholder(form.currency)}
+				bind:value={form.max}
+			/>
+		</div>
+	</div>
+	{#if form.min.trim() || form.max.trim()}
+		<div class="grid gap-2">
+			<Label for="rule-currency">{t('rules.field.currency')}</Label>
+			<select
+				id="rule-currency"
+				class={SELECT_CLASS}
+				aria-describedby="rule-amount-hint"
+				bind:value={form.currency}
+			>
+				{#each currencies.includes(form.currency) ? currencies : [form.currency, ...currencies] as c (c)}
+					<option value={c}>{c}</option>
+				{/each}
+			</select>
+			<p id="rule-amount-hint" class="text-xs text-muted-foreground">{t('rules.amountHint')}</p>
+		</div>
+	{/if}
+
+	<h3 class="text-sm font-semibold text-muted-foreground">{t('rules.action')}</h3>
+	<div class="grid gap-2">
+		<Label for="rule-category">{t('rules.field.category')}</Label>
+		<select id="rule-category" class={SELECT_CLASS} required bind:value={form.categoryId}>
+			<option value="" disabled>{t('rules.error.category')}</option>
+			{#each categories as c (c.id)}
+				<option value={c.id}>{'  '.repeat(c.depth)}{optionLabel(c)}</option>
+			{/each}
+		</select>
+	</div>
+	{#if charges.length > 0 || form.chargeId}
+		<div class="grid gap-2">
+			<Label for="rule-charge">{t('rules.field.charge')}</Label>
+			<select id="rule-charge" class={SELECT_CLASS} bind:value={form.chargeId}>
+				<option value="">{t('rules.noCharge')}</option>
+				{#each charges as c (c.id)}
+					<option value={c.id}>{c.name}</option>
+				{/each}
+			</select>
+		</div>
+	{/if}
+
+	<div class="flex gap-2">
+		<Button type="submit" disabled={busy}>{rule ? t('common.save') : t('rules.create')}</Button>
+		<Button type="button" variant="ghost" onclick={oncancel}>{t('common.cancel')}</Button>
+	</div>
+</form>

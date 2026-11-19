@@ -22,6 +22,7 @@
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
+	import { prefillQuery } from '#lib/ledger/rules.js';
 	import { session } from '#lib/session.svelte.js';
 	import type { PageProps } from './$types';
 
@@ -85,6 +86,14 @@
 		};
 	});
 
+	// the rules page reads the prefill from the query; the path is resolved first
+	const ruleHref = (l: Transaction) =>
+		`${resolve('/(app)/settings/rules')}?${prefillQuery(
+			l,
+			accounts.find((a) => a.id === l.accountId),
+			session.user?.id
+		)}`;
+
 	const editable = $derived(accounts.filter((a) => !a.archived || a.id === tx?.accountId));
 
 	/** Back to the line's Account, or to the Transactions when that Account is another Member's (not visible). */
@@ -99,6 +108,24 @@
 	function saved(updated: Transaction) {
 		toast.success(t('tx.saved'));
 		back(updated.accountId);
+	}
+
+	async function unlink() {
+		if (!tx) return;
+		busy = true;
+		actionError = '';
+		const res = await request(
+			api.DELETE('/transactions/{transactionId}/transfer-link', {
+				params: { path: { transactionId: tx.id } }
+			})
+		);
+		busy = false;
+		if (!res.ok) {
+			actionError = res.message;
+			return;
+		}
+		toast.success(t('tx.unlinked'));
+		void load(tx.id, () => false);
 	}
 
 	async function remove() {
@@ -158,6 +185,13 @@
 						</Button>
 					{:else}
 						<Button variant="outline" onclick={() => (confirming = true)}>{t('tx.delete')}</Button>
+						{#if tx.transferId}
+							<Button variant="outline" disabled={busy} onclick={unlink}>
+								{t('tx.unlinkTransfer')}
+							</Button>
+						{:else}
+							<Button variant="outline" href={ruleHref(tx)}>{t('rules.fromTransaction')}</Button>
+						{/if}
 					{/if}
 				</div>
 			</Card.Content>

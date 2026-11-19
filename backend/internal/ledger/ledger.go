@@ -70,6 +70,7 @@ type Service struct {
 	st      *store.Store
 	now     func() time.Time
 	invites *window
+	applies *window
 }
 
 // New is a ledger on st.
@@ -77,7 +78,7 @@ func New(st *store.Store, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Service{st: st, now: o.Now, invites: newWindow(invitesPerWindow, invitesWindow)}
+	return &Service{st: st, now: o.Now, invites: newWindow(invitesPerWindow, invitesWindow), applies: newWindow(appliesPerWindow, appliesWindow)}
 }
 
 // newID is time-ordered (UUIDv7), so audit rows sort by creation.
