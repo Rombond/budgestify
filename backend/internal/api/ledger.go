@@ -1,0 +1,455 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/Rombond/budgestify/backend/internal/ledger"
+)
+
+// Ledger handlers: map JSON to ledger inputs and ledger errors to the spec's Error. Every rule lives in
+// internal/ledger.
+
+func actor(ctx context.Context) string {
+	u, _ := currentUser(ctx) // requireSession guarantees one
+	return u.ID
+}
+
+// ledgerError maps the ledger's errors to a status and Error; unknown errors are returned as is (500).
+func ledgerError(err error) (int, Error, error) {
+	switch {
+	case errors.Is(err, ledger.ErrNotFound):
+		return http.StatusNotFound, Error{Code: "not_found", Message: "not found"}, nil
+	case errors.Is(err, ledger.ErrForbidden):
+		return http.StatusForbidden, Error{Code: "forbidden", Message: "not allowed"}, nil
+	case errors.Is(err, ledger.ErrCurrencyMismatch):
+		return http.StatusBadRequest, Error{Code: "currency_mismatch", Message: "the amount's currency is not the account's"}, nil
+	case errors.Is(err, ledger.ErrInvalid):
+		return http.StatusBadRequest, Error{Code: "bad_request", Message: err.Error()}, nil
+	case errors.Is(err, ledger.ErrConflict):
+		return http.StatusConflict, Error{Code: "conflict", Message: err.Error()}, nil
+	}
+	return 0, Error{}, err
+}
+
+func str(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func ptr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func flag(p *bool) bool { return p != nil && *p }
+
+func householdJSON(h ledger.Household) Household {
+	return Household{Id: h.ID, Name: h.Name, ReferenceCurrency: h.ReferenceCurrency, CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt}
+}
+
+func memberJSON(m ledger.Member) Member {
+	return Member{UserId: m.UserID, Login: m.Login, DisplayName: m.DisplayName, Role: Role(m.Role), JoinedAt: m.JoinedAt}
+}
+
+func accountJSON(a ledger.Account) Account {
+	out := Account{Id: a.ID, OwnerUserId: ptr(a.OwnerUserID), HouseholdId: ptr(a.HouseholdID), Name: a.Name,
+		Type: AccountType(a.Type), Currency: a.Currency(), OpeningBalance: a.OpeningBalance, Hidden: a.Hidden,
+		Archived: a.Archived, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt}
+	if a.InvestmentSubtype != "" {
+		st := InvestmentSubtype(a.InvestmentSubtype)
+		out.InvestmentSubtype = &st
+	}
+	return out
+}
+
+func accountInput(b *AccountInput) ledger.AccountInput {
+	in := ledger.AccountInput{HouseholdID: str(b.HouseholdId), Name: b.Name, Type: ledger.AccountType(b.Type),
+		Currency: b.Currency, OpeningBalance: b.OpeningBalance, Hidden: flag(b.Hidden), Archived: flag(b.Archived)}
+	if b.InvestmentSubtype != nil {
+		in.InvestmentSubtype = ledger.InvestmentSubtype(*b.InvestmentSubtype)
+	}
+	return in
+}
+
+func categoryJSON(c ledger.Category) Category {
+	out := Category{Id: c.ID, HouseholdId: ptr(c.HouseholdID), ParentId: ptr(c.ParentID), Key: ptr(c.SeedKey),
+		Name: c.Name, Children: make([]Category, 0, len(c.Children))}
+	for _, k := range c.Children {
+		out.Children = append(out.Children, categoryJSON(k))
+	}
+	return out
+}
+
+func transactionJSON(t ledger.Transaction) Transaction {
+	return Transaction{Id: t.ID, AccountId: t.AccountID, Amount: t.Amount, Date: string(t.Date),
+		Description: t.Description, HouseholdId: ptr(t.HouseholdID), Shared: t.OwnerUserID == "",
+		OwnerUserId: ptr(t.OwnerUserID), PersonalChargeUserId: ptr(t.PersonalChargeUserID), CategoryId: ptr(t.CategoryID), Note: t.Note, Tags: t.Tags,
+		TransferId: ptr(t.TransferID), Rate: ptr(t.Rate), CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
+}
+
+func transactionInput(b *TransactionInput) ledger.TransactionInput {
+	in := ledger.TransactionInput{AccountID: b.AccountId, Amount: b.Amount, Date: ledger.Date(b.Date),
+		Description: str(b.Description), HouseholdID: str(b.HouseholdId), Shared: b.Shared,
+		PersonalChargeUserID: str(b.PersonalChargeUserId),
+		CategoryID:           str(b.CategoryId), Note: str(b.Note)}
+	if b.Tags != nil {
+		in.Tags = *b.Tags
+	}
+	return in
+}
+
+// --- Households and Members
+
+// ListHouseholds lists the current User's Households.
+func (s Server) ListHouseholds(ctx context.Context, _ ListHouseholdsRequestObject) (ListHouseholdsResponseObject, error) {
+	hs, err := s.ledger.Households(ctx, actor(ctx))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListHouseholdsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := ListHouseholds200JSONResponse{}
+	for _, h := range hs {
+		out = append(out, householdJSON(h))
+	}
+	return out, nil
+}
+
+// CreateHousehold creates a Household with the current User as admin.
+func (s Server) CreateHousehold(ctx context.Context, req CreateHouseholdRequestObject) (CreateHouseholdResponseObject, error) {
+	h, err := s.ledger.CreateHousehold(ctx, actor(ctx), ledger.HouseholdInput{Name: req.Body.Name, ReferenceCurrency: req.Body.ReferenceCurrency})
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return CreateHouseholddefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return CreateHousehold201JSONResponse(householdJSON(h)), nil
+}
+
+// GetHousehold is one Household of the current User.
+func (s Server) GetHousehold(ctx context.Context, req GetHouseholdRequestObject) (GetHouseholdResponseObject, error) {
+	h, err := s.ledger.Household(ctx, actor(ctx), req.HouseholdId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return GetHouseholddefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return GetHousehold200JSONResponse(householdJSON(h)), nil
+}
+
+// UpdateHousehold renames a Household or changes its Reference currency.
+func (s Server) UpdateHousehold(ctx context.Context, req UpdateHouseholdRequestObject) (UpdateHouseholdResponseObject, error) {
+	h, err := s.ledger.UpdateHousehold(ctx, actor(ctx), req.HouseholdId,
+		ledger.HouseholdInput{Name: req.Body.Name, ReferenceCurrency: req.Body.ReferenceCurrency})
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return UpdateHouseholddefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return UpdateHousehold200JSONResponse(householdJSON(h)), nil
+}
+
+// ListMembers lists a Household's Members.
+func (s Server) ListMembers(ctx context.Context, req ListMembersRequestObject) (ListMembersResponseObject, error) {
+	ms, err := s.ledger.Members(ctx, actor(ctx), req.HouseholdId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListMembersdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := ListMembers200JSONResponse{}
+	for _, m := range ms {
+		out = append(out, memberJSON(m))
+	}
+	return out, nil
+}
+
+// InviteMember invites a User by login; the answer never says whether the login exists.
+func (s Server) InviteMember(ctx context.Context, req InviteMemberRequestObject) (InviteMemberResponseObject, error) {
+	role := ledger.RoleMember
+	if req.Body.Role != nil {
+		role = ledger.Role(*req.Body.Role)
+	}
+	if err := s.ledger.InviteMember(ctx, actor(ctx), req.HouseholdId, req.Body.Login, role); err != nil {
+		code, body, err := ledgerError(err)
+		return InviteMemberdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return InviteMember202Response{}, nil
+}
+
+// ListMyHouseholdInvitations lists the current User's pending Household invitations.
+func (s Server) ListMyHouseholdInvitations(ctx context.Context, _ ListMyHouseholdInvitationsRequestObject) (ListMyHouseholdInvitationsResponseObject, error) {
+	invs, err := s.ledger.HouseholdInvitations(ctx, actor(ctx))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListMyHouseholdInvitationsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := ListMyHouseholdInvitations200JSONResponse{}
+	for _, i := range invs {
+		out = append(out, HouseholdInvitation{Id: i.ID, HouseholdId: i.HouseholdID, HouseholdName: i.HouseholdName,
+			InvitedByName: i.InvitedByName, Role: Role(i.Role), CreatedAt: i.CreatedAt})
+	}
+	return out, nil
+}
+
+// AcceptHouseholdInvitation joins a Household.
+func (s Server) AcceptHouseholdInvitation(ctx context.Context, req AcceptHouseholdInvitationRequestObject) (AcceptHouseholdInvitationResponseObject, error) {
+	h, err := s.ledger.AcceptHouseholdInvitation(ctx, actor(ctx), req.InvitationId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return AcceptHouseholdInvitationdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return AcceptHouseholdInvitation200JSONResponse(householdJSON(h)), nil
+}
+
+// DeclineHouseholdInvitation refuses an invitation.
+func (s Server) DeclineHouseholdInvitation(ctx context.Context, req DeclineHouseholdInvitationRequestObject) (DeclineHouseholdInvitationResponseObject, error) {
+	if err := s.ledger.DeclineHouseholdInvitation(ctx, actor(ctx), req.InvitationId); err != nil {
+		code, body, err := ledgerError(err)
+		return DeclineHouseholdInvitationdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return DeclineHouseholdInvitation204Response{}, nil
+}
+
+// SetMemberRole changes a Member's role.
+func (s Server) SetMemberRole(ctx context.Context, req SetMemberRoleRequestObject) (SetMemberRoleResponseObject, error) {
+	m, err := s.ledger.SetMemberRole(ctx, actor(ctx), req.HouseholdId, req.UserId, ledger.Role(req.Body.Role))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return SetMemberRoledefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return SetMemberRole200JSONResponse(memberJSON(m)), nil
+}
+
+// RemoveMember removes a Member, or the current User leaves.
+func (s Server) RemoveMember(ctx context.Context, req RemoveMemberRequestObject) (RemoveMemberResponseObject, error) {
+	if err := s.ledger.RemoveMember(ctx, actor(ctx), req.HouseholdId, req.UserId); err != nil {
+		code, body, err := ledgerError(err)
+		return RemoveMemberdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return RemoveMember204Response{}, nil
+}
+
+// --- Accounts
+
+// ListAccounts lists the Accounts the current User can see.
+func (s Server) ListAccounts(ctx context.Context, _ ListAccountsRequestObject) (ListAccountsResponseObject, error) {
+	as, err := s.ledger.Accounts(ctx, actor(ctx))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListAccountsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := ListAccounts200JSONResponse{}
+	for _, a := range as {
+		out = append(out, accountJSON(a))
+	}
+	return out, nil
+}
+
+// CreateAccount creates a personal or joint Account.
+func (s Server) CreateAccount(ctx context.Context, req CreateAccountRequestObject) (CreateAccountResponseObject, error) {
+	a, err := s.ledger.CreateAccount(ctx, actor(ctx), accountInput(req.Body))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return CreateAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return CreateAccount201JSONResponse(accountJSON(a)), nil
+}
+
+// GetAccount is one visible Account.
+func (s Server) GetAccount(ctx context.Context, req GetAccountRequestObject) (GetAccountResponseObject, error) {
+	a, err := s.ledger.Account(ctx, actor(ctx), req.AccountId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return GetAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return GetAccount200JSONResponse(accountJSON(a)), nil
+}
+
+// UpdateAccount updates an Account.
+func (s Server) UpdateAccount(ctx context.Context, req UpdateAccountRequestObject) (UpdateAccountResponseObject, error) {
+	a, err := s.ledger.UpdateAccount(ctx, actor(ctx), req.AccountId, accountInput(req.Body))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return UpdateAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return UpdateAccount200JSONResponse(accountJSON(a)), nil
+}
+
+// DeleteAccount deletes an unused Account.
+func (s Server) DeleteAccount(ctx context.Context, req DeleteAccountRequestObject) (DeleteAccountResponseObject, error) {
+	if err := s.ledger.DeleteAccount(ctx, actor(ctx), req.AccountId); err != nil {
+		code, body, err := ledgerError(err)
+		return DeleteAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return DeleteAccount204Response{}, nil
+}
+
+// --- Categories
+
+// ListCategories is a category tree.
+func (s Server) ListCategories(ctx context.Context, req ListCategoriesRequestObject) (ListCategoriesResponseObject, error) {
+	cs, err := s.ledger.Categories(ctx, actor(ctx), str(req.Params.HouseholdId))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListCategoriesdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := ListCategories200JSONResponse{}
+	for _, c := range cs {
+		out = append(out, categoryJSON(c))
+	}
+	return out, nil
+}
+
+// CreateCategory adds a category.
+func (s Server) CreateCategory(ctx context.Context, req CreateCategoryRequestObject) (CreateCategoryResponseObject, error) {
+	c, err := s.ledger.CreateCategory(ctx, actor(ctx), ledger.CategoryInput{HouseholdID: str(req.Body.HouseholdId),
+		ParentID: str(req.Body.ParentId), Name: req.Body.Name})
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return CreateCategorydefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return CreateCategory201JSONResponse(categoryJSON(c)), nil
+}
+
+// UpdateCategory renames or moves a category.
+func (s Server) UpdateCategory(ctx context.Context, req UpdateCategoryRequestObject) (UpdateCategoryResponseObject, error) {
+	c, err := s.ledger.UpdateCategory(ctx, actor(ctx), req.CategoryId, ledger.CategoryInput{ParentID: str(req.Body.ParentId), Name: req.Body.Name})
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return UpdateCategorydefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return UpdateCategory200JSONResponse(categoryJSON(c)), nil
+}
+
+// DeleteCategory deletes a leaf category.
+func (s Server) DeleteCategory(ctx context.Context, req DeleteCategoryRequestObject) (DeleteCategoryResponseObject, error) {
+	if err := s.ledger.DeleteCategory(ctx, actor(ctx), req.CategoryId); err != nil {
+		code, body, err := ledgerError(err)
+		return DeleteCategorydefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return DeleteCategory204Response{}, nil
+}
+
+// --- Transactions and Transfers
+
+// ListTransactions is one page of visible Transactions.
+func (s Server) ListTransactions(ctx context.Context, req ListTransactionsRequestObject) (ListTransactionsResponseObject, error) {
+	p := req.Params
+	f := ledger.Filter{AccountID: str(p.AccountId), HouseholdID: str(p.HouseholdId), CategoryID: str(p.CategoryId),
+		From: ledger.Date(str(p.From)), To: ledger.Date(str(p.To)), Cursor: str(p.Cursor)}
+	if p.Limit != nil {
+		f.Limit = *p.Limit
+	}
+	page, err := s.ledger.Transactions(ctx, actor(ctx), f)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListTransactionsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := ListTransactions200JSONResponse{Transactions: make([]Transaction, 0, len(page.Transactions)), NextCursor: ptr(page.NextCursor)}
+	for _, t := range page.Transactions {
+		out.Transactions = append(out.Transactions, transactionJSON(t))
+	}
+	return out, nil
+}
+
+// CreateTransaction records a Transaction.
+func (s Server) CreateTransaction(ctx context.Context, req CreateTransactionRequestObject) (CreateTransactionResponseObject, error) {
+	t, err := s.ledger.Record(ctx, actor(ctx), transactionInput(req.Body))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return CreateTransactiondefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return CreateTransaction201JSONResponse(transactionJSON(t)), nil
+}
+
+// GetTransaction is one visible Transaction.
+func (s Server) GetTransaction(ctx context.Context, req GetTransactionRequestObject) (GetTransactionResponseObject, error) {
+	t, err := s.ledger.Transaction(ctx, actor(ctx), req.TransactionId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return GetTransactiondefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return GetTransaction200JSONResponse(transactionJSON(t)), nil
+}
+
+// UpdateTransaction replaces a Transaction.
+func (s Server) UpdateTransaction(ctx context.Context, req UpdateTransactionRequestObject) (UpdateTransactionResponseObject, error) {
+	t, err := s.ledger.Update(ctx, actor(ctx), req.TransactionId, transactionInput(req.Body))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return UpdateTransactiondefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return UpdateTransaction200JSONResponse(transactionJSON(t)), nil
+}
+
+// DeleteTransaction soft-deletes a Transaction (both legs of a Transfer).
+func (s Server) DeleteTransaction(ctx context.Context, req DeleteTransactionRequestObject) (DeleteTransactionResponseObject, error) {
+	if err := s.ledger.Delete(ctx, actor(ctx), req.TransactionId); err != nil {
+		code, body, err := ledgerError(err)
+		return DeleteTransactiondefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return DeleteTransaction204Response{}, nil
+}
+
+// GetTransactionHistory is a Transaction's audit trail.
+func (s Server) GetTransactionHistory(ctx context.Context, req GetTransactionHistoryRequestObject) (GetTransactionHistoryResponseObject, error) {
+	es, err := s.ledger.TransactionHistory(ctx, actor(ctx), req.TransactionId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return GetTransactionHistorydefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out, err := auditJSON(es)
+	return GetTransactionHistory200JSONResponse(out), err
+}
+
+// GetAccountHistory is an Account's audit trail.
+func (s Server) GetAccountHistory(ctx context.Context, req GetAccountHistoryRequestObject) (GetAccountHistoryResponseObject, error) {
+	es, err := s.ledger.AccountHistory(ctx, actor(ctx), req.AccountId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return GetAccountHistorydefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out, err := auditJSON(es)
+	return GetAccountHistory200JSONResponse(out), err
+}
+
+func auditJSON(es []ledger.AuditEntry) ([]AuditEntry, error) {
+	out := []AuditEntry{}
+	for _, e := range es {
+		a := AuditEntry{Id: e.ID, EntityType: AuditEntryEntityType(e.EntityType), EntityId: e.EntityID,
+			Action: AuditEntryAction(e.Action), ActorId: ptr(e.ActorID), At: e.At}
+		var err error
+		if a.Before, err = snapshot(e.Before); err == nil {
+			a.After, err = snapshot(e.After)
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func snapshot(raw json.RawMessage) (*map[string]any, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	var m map[string]any
+	return &m, json.Unmarshal(raw, &m)
+}
+
+// CreateTransfer records both legs of a Transfer.
+func (s Server) CreateTransfer(ctx context.Context, req CreateTransferRequestObject) (CreateTransferResponseObject, error) {
+	b := req.Body
+	tr, err := s.ledger.Transfer(ctx, actor(ctx), ledger.TransferInput{FromAccountID: b.FromAccountId,
+		ToAccountID: b.ToAccountId, Amount: b.Amount, Rate: str(b.Rate), Date: ledger.Date(b.Date),
+		Description: str(b.Description), Note: str(b.Note)})
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return CreateTransferdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return CreateTransfer201JSONResponse{Id: tr.ID, Out: transactionJSON(tr.Out), In: transactionJSON(tr.In)}, nil
+}

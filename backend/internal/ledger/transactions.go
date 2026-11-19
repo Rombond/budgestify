@@ -1,0 +1,385 @@
+package ledger
+
+import (
+	"context"
+	"encoding/base64"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Rombond/budgestify/backend/internal/money"
+	"github.com/Rombond/budgestify/backend/internal/store"
+)
+
+// Date is a civil date, "YYYY-MM-DD", with no time of day or zone.
+type Date string
+
+func (d Date) valid() bool {
+	_, err := time.Parse(time.DateOnly, string(d))
+	return err == nil
+}
+
+// Transaction is a real movement on an Account. Amount is non-zero, negative for an outflow, and always in the
+// Account's currency. OwnerUserID "" means Shared (owned by HouseholdID); every line on a joint Account is
+// Shared. PersonalChargeUserID marks a joint line as a Personal charge of that Member. TransferID links the two
+// legs of a Transfer.
+type Transaction struct {
+	ID                   string
+	AccountID            string
+	Amount               money.Amount
+	Date                 Date
+	Description          string
+	HouseholdID          string
+	OwnerUserID          string
+	PersonalChargeUserID string
+	CategoryID           string
+	Note                 string
+	Tags                 []string
+	TransferID           string
+	Rate                 string // exact decimal, To units per From unit, on both legs
+	CreatedBy            string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+// TransactionInput records or replaces a Transaction.
+//   - HouseholdID: the Household of a line on a personal Account ("" = none on create, unchanged on update). A
+//     joint Account's lines always belong to its Household.
+//   - Shared: the Household owns the line. nil = false on create, unchanged on update. On a joint Account it is
+//     always true (false is ErrInvalid).
+//   - PersonalChargeUserID: marks a joint line as a Personal charge of that Member.
+//
+// Only the line's owner (its User, or the User of the personal Account it is on) may change Shared, the
+// Household or the Account (ErrForbidden for other Members).
+type TransactionInput struct {
+	AccountID            string
+	Amount               money.Amount
+	Date                 Date
+	Description          string
+	HouseholdID          string
+	Shared               *bool
+	PersonalChargeUserID string
+	CategoryID           string
+	Note                 string
+	Tags                 []string
+}
+
+// Filter selects Transactions. Every field is optional; Limit defaults to 50 (at most 200). Cursor is the
+// previous Page's NextCursor.
+type Filter struct {
+	AccountID   string
+	HouseholdID string
+	CategoryID  string
+	From, To    Date // inclusive
+	Cursor      string
+	Limit       int
+}
+
+// Page is one page of Transactions, newest first. NextCursor is "" on the last page.
+type Page struct {
+	Transactions []Transaction
+	NextCursor   string
+}
+
+func transactionOf(r store.TransactionRow) Transaction {
+	amt, _ := money.New(r.AmountMinor, r.Currency) // validated on write
+	t := Transaction{ID: r.ID, AccountID: r.AccountID, Amount: amt, Date: Date(r.Date), Description: r.Description,
+		HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, PersonalChargeUserID: r.ChargedUserID,
+		CategoryID: r.CategoryID, Note: r.Note, Tags: r.Tags, TransferID: r.TransferID, Rate: r.Rate,
+		CreatedBy: r.CreatedBy, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
+	if t.Tags == nil {
+		t.Tags = []string{}
+	}
+	return t
+}
+
+func validText(s string, maxRunes int) bool {
+	return utf8.ValidString(s) && utf8.RuneCountInString(s) <= maxRunes
+}
+
+func cleanTags(in []string) ([]string, error) {
+	if len(in) > 20 {
+		return nil, invalid("tags: at most 20")
+	}
+	tags, seen := []string{}, map[string]bool{}
+	for _, t := range in {
+		t = strings.TrimSpace(t)
+		if t == "" || !validText(t, 50) {
+			return nil, invalid("tags")
+		}
+		if !seen[t] {
+			seen[t] = true
+			tags = append(tags, t)
+		}
+	}
+	return tags, nil
+}
+
+// ownsLine: the actor owns the line, or it is on their personal Account.
+func ownsLine(ctx context.Context, sc scope, t store.TransactionRow) (bool, error) {
+	if t.OwnerUserID == sc.actor {
+		return true, nil
+	}
+	a, err := sc.l.Account(ctx, t.AccountID)
+	return err == nil && a.OwnerUserID == sc.actor, err
+}
+
+// row checks in against the rules and builds the row; before is the current row on update (nil on create).
+// Id, Transfer link and stamps are left to the caller.
+func (s *Service) row(ctx context.Context, sc scope, in TransactionInput, before *store.TransactionRow) (store.TransactionRow, error) {
+	var r store.TransactionRow
+	switch {
+	case in.Amount.Minor() == 0:
+		return r, invalid("amount: must not be zero")
+	case !in.Date.valid():
+		return r, invalid("date")
+	case !validText(in.Description, 500):
+		return r, invalid("description")
+	case !validText(in.Note, 2000):
+		return r, invalid("note")
+	}
+	tags, err := cleanTags(in.Tags)
+	if err != nil {
+		return r, err
+	}
+	// the Account: an unchanged one is not re-checked (a Member may edit a Shared line on another's Account)
+	var acc store.AccountRow
+	if before != nil && in.AccountID == before.AccountID {
+		acc, err = sc.l.Account(ctx, in.AccountID)
+	} else {
+		acc, err = sc.account(ctx, in.AccountID, false)
+		if err == nil && acc.Archived {
+			err = conflict("the account is archived")
+		}
+	}
+	if err != nil {
+		return r, notFound(err)
+	}
+	if in.Amount.Currency().Code() != acc.Currency {
+		return r, ErrCurrencyMismatch
+	}
+	// Household and owner
+	household, shared := in.HouseholdID, in.Shared != nil && *in.Shared
+	if before != nil {
+		if household == "" {
+			household = before.HouseholdID
+		}
+		if in.Shared == nil {
+			shared = before.OwnerUserID == ""
+		}
+	}
+	if household != "" {
+		if err := sc.member(household); err != nil && (before == nil || household != before.HouseholdID) {
+			return r, err
+		}
+	}
+	if acc.HouseholdID != "" {
+		if in.HouseholdID != "" && in.HouseholdID != acc.HouseholdID {
+			return r, invalid("householdId: a joint account's lines belong to its household")
+		}
+		if in.Shared != nil && !*in.Shared {
+			return r, invalid("shared: every line on a joint account is shared")
+		}
+		household, shared = acc.HouseholdID, true
+	}
+	if shared && household == "" {
+		return r, invalid("shared: a shared line needs a household")
+	}
+	owner := ""
+	if !shared {
+		owner = sc.actor
+		if before != nil && before.OwnerUserID != "" {
+			owner = before.OwnerUserID
+		}
+	}
+	if in.PersonalChargeUserID != "" {
+		if acc.HouseholdID == "" {
+			return r, invalid("personalChargeUserId: only on a joint account")
+		}
+		if _, err := sc.l.Member(ctx, acc.HouseholdID, in.PersonalChargeUserID); err != nil {
+			return r, invalid("personalChargeUserId: not a member of the household")
+		}
+	}
+	if before != nil && (shared != (before.OwnerUserID == "") || household != before.HouseholdID || acc.ID != before.AccountID) {
+		owns, err := ownsLine(ctx, sc, *before)
+		if err != nil {
+			return r, err
+		}
+		if !owns {
+			return r, ErrForbidden
+		}
+	}
+	if in.CategoryID != "" {
+		c, err := sc.category(ctx, in.CategoryID)
+		if err != nil {
+			return r, err
+		}
+		if c.HouseholdID != household || (household == "" && c.OwnerUserID != owner) {
+			return r, invalid("categoryId: not a category of this line's household (or personal set)")
+		}
+	}
+	return store.TransactionRow{AccountID: acc.ID, AmountMinor: in.Amount.Minor(), Currency: acc.Currency,
+		Date: string(in.Date), Description: in.Description, HouseholdID: household, OwnerUserID: owner,
+		ChargedUserID: in.PersonalChargeUserID, CategoryID: in.CategoryID, Note: in.Note, Tags: tags}, nil
+}
+
+// Record records a Transaction on an Account actor can see. Its amount must be in the Account's currency
+// (ErrCurrencyMismatch); an archived Account takes no new line (ErrConflict).
+func (s *Service) Record(ctx context.Context, actor string, in TransactionInput) (Transaction, error) {
+	var row store.TransactionRow
+	err := s.write(ctx, actor, func(sc scope) error {
+		var err error
+		if row, err = s.row(ctx, sc, in, nil); err != nil {
+			return err
+		}
+		now := s.now().Unix()
+		row.ID, row.CreatedBy, row.CreatedAt, row.UpdatedAt = newID(), actor, now, now
+		if err := sc.l.InsertTransaction(ctx, row); err != nil {
+			return err
+		}
+		return s.audit(ctx, sc, "transaction", row.ID, "create", nil, lineSnap(row))
+	})
+	return transactionOf(row), err
+}
+
+// Transaction is one Transaction actor can see (not deleted).
+func (s *Service) Transaction(ctx context.Context, actor, id string) (Transaction, error) {
+	var r store.TransactionRow
+	err := s.read(ctx, actor, func(sc scope) error {
+		var err error
+		r, err = sc.line(ctx, id, false)
+		return err
+	})
+	return transactionOf(r), err
+}
+
+// Update replaces a Transaction actor can see (see TransactionInput for what only the owner may change).
+// Transfer legs cannot be edited (ErrConflict): delete the Transfer and record it again.
+func (s *Service) Update(ctx context.Context, actor, id string, in TransactionInput) (Transaction, error) {
+	var row store.TransactionRow
+	err := s.write(ctx, actor, func(sc scope) error {
+		before, err := sc.line(ctx, id, false)
+		if err != nil {
+			return err
+		}
+		if before.TransferID != "" {
+			return conflict("a transfer leg cannot be edited: delete the transfer and record it again")
+		}
+		if row, err = s.row(ctx, sc, in, &before); err != nil {
+			return err
+		}
+		row.ID, row.CreatedBy, row.CreatedAt, row.UpdatedAt = before.ID, before.CreatedBy, before.CreatedAt, s.now().Unix()
+		if err := sc.l.UpdateTransaction(ctx, row); err != nil {
+			return err
+		}
+		return s.audit(ctx, sc, "transaction", id, "update", lineSnap(before), lineSnap(row))
+	})
+	return transactionOf(row), err
+}
+
+// Delete soft-deletes a Transaction actor can see: it leaves every list but keeps its History. Deleting a
+// Transfer leg deletes both legs, and needs every leg visible (ErrForbidden otherwise).
+func (s *Service) Delete(ctx context.Context, actor, id string) error {
+	return s.write(ctx, actor, func(sc scope) error {
+		t, err := sc.line(ctx, id, false)
+		if err != nil {
+			return err
+		}
+		rows := []store.TransactionRow{t}
+		if t.TransferID != "" {
+			legs, err := sc.l.TransferLegs(ctx, t.TransferID)
+			if err != nil {
+				return err
+			}
+			rows = rows[:0]
+			for _, leg := range legs {
+				if _, err := sc.line(ctx, leg.ID, true); err != nil {
+					return ErrForbidden
+				}
+				rows = append(rows, leg)
+			}
+		}
+		now := s.now().Unix()
+		for _, before := range rows {
+			if before.DeletedAt != 0 {
+				continue
+			}
+			after := before
+			after.DeletedAt, after.UpdatedAt = now, now
+			if err := sc.l.UpdateTransaction(ctx, after); err != nil {
+				return err
+			}
+			if err := s.audit(ctx, sc, "transaction", after.ID, "delete", lineSnap(before), lineSnap(after)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// query turns f into the store filter for sc (ErrNotFound for an Account or Household the actor cannot see).
+func query(ctx context.Context, sc scope, f Filter) (store.TransactionFilter, error) {
+	q := sc.filter()
+	q.AccountID, q.HouseholdID, q.CategoryID, q.From, q.To = f.AccountID, f.HouseholdID, f.CategoryID, string(f.From), string(f.To)
+	if (f.From != "" && !f.From.valid()) || (f.To != "" && !f.To.valid()) {
+		return q, invalid("date range")
+	}
+	if f.AccountID != "" {
+		if _, err := sc.account(ctx, f.AccountID, false); err != nil {
+			return q, err
+		}
+	}
+	if f.HouseholdID != "" {
+		if err := sc.member(f.HouseholdID); err != nil {
+			return q, err
+		}
+	}
+	if f.CategoryID != "" {
+		if _, err := sc.category(ctx, f.CategoryID); err != nil {
+			return q, err
+		}
+	}
+	return q, nil
+}
+
+// Transactions lists the Transactions actor can see that match f, newest first (date, then id).
+func (s *Service) Transactions(ctx context.Context, actor string, f Filter) (Page, error) {
+	limit := f.Limit
+	switch {
+	case limit <= 0:
+		limit = 50
+	case limit > 200:
+		limit = 200
+	}
+	var p Page
+	err := s.read(ctx, actor, func(sc scope) error {
+		q, err := query(ctx, sc, f)
+		if err != nil {
+			return err
+		}
+		if f.Cursor != "" {
+			raw, err := base64.RawURLEncoding.DecodeString(f.Cursor)
+			d, id, ok := strings.Cut(string(raw), "|")
+			if err != nil || !ok || !Date(d).valid() || id == "" {
+				return invalid("cursor")
+			}
+			q.AfterDate, q.AfterID = d, id
+		}
+		q.Limit = limit + 1 // one more tells whether there is a next page
+		rows, err := sc.l.Transactions(ctx, q)
+		if err != nil {
+			return err
+		}
+		if len(rows) > limit {
+			rows = rows[:limit]
+			last := rows[limit-1]
+			p.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(last.Date + "|" + last.ID))
+		}
+		p.Transactions = make([]Transaction, 0, len(rows))
+		for _, r := range rows {
+			p.Transactions = append(p.Transactions, transactionOf(r))
+		}
+		return nil
+	})
+	return p, err
+}

@@ -36,6 +36,9 @@ type NewUser struct {
 	SkipInvitation bool
 	// Identity links an OIDC subject to the new user in the same transaction (zero: none).
 	Identity Identity
+	// OnCreate, if set, runs in the same transaction once the user is inserted (the ledger seeds the User's
+	// personal categories).
+	OnCreate func(ctx context.Context, l Ledger, u User) error
 }
 
 // Identity links an OIDC issuer and subject to a user.
@@ -114,7 +117,12 @@ func (s *Store) CreateUser(ctx context.Context, n NewUser) (User, error) {
 			}
 		}
 		if n.Identity.Subject != "" {
-			return insertIdentity(ctx, tx, u.ID, n.Identity, u.CreatedAt)
+			if err := insertIdentity(ctx, tx, u.ID, n.Identity, u.CreatedAt); err != nil {
+				return err
+			}
+		}
+		if n.OnCreate != nil {
+			return n.OnCreate(ctx, Ledger{q: tx}, u)
 		}
 		return nil
 	})

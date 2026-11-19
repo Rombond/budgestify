@@ -18,6 +18,10 @@ info:
     every request is validated against this spec (lengths, ranges, unknown properties) before it reaches a handler:
     400 `bad_request` otherwise.
 
+        Ids: an id the current User cannot see, in the path or the body, is 404 `not_found` (existence is not
+    revealed); a visible row in the wrong relation (a category of another Household) is 400 `bad_request`; a
+    visible row the User may not change is 403 `forbidden`.
+
     Money: an amount is `{minor, currency}` (schema `Money`): `minor` is the integer count of the currency's minor
     unit (cents; yen; fils for BHD) sent as a decimal string, because JSON numbers lose precision past 2^53 in
     JavaScript. Servers also accept a JSON integer on input. Never a float.
@@ -250,12 +254,592 @@ paths:
           description: Revoked (revoking twice is fine).
         default:
           $ref: '#/components/responses/Error'
+  /households:
+    get:
+      operationId: listHouseholds
+      summary: The Households the current User is a Member of
+      tags: [ledger]
+      responses:
+        '200':
+          description: Households, by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Household'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createHousehold
+      summary: Create a Household
+      description: The current User becomes its admin. Default Categories are seeded, named in the User's locale.
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdInput'
+      responses:
+        '201':
+          description: The new Household.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Household'
+        default:
+          $ref: '#/components/responses/Error'
+  /households/{householdId}:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+    get:
+      operationId: getHousehold
+      summary: One Household (Members only; 404 otherwise)
+      tags: [ledger]
+      responses:
+        '200':
+          description: The Household.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Household'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: updateHousehold
+      summary: Rename a Household or change its Reference currency (admins; 403 for other Members)
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HouseholdInput'
+      responses:
+        '200':
+          description: The updated Household.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Household'
+        default:
+          $ref: '#/components/responses/Error'
+  /households/{householdId}/members:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+    get:
+      operationId: listMembers
+      summary: A Household's Members (Members only)
+      tags: [ledger]
+      responses:
+        '200':
+          description: Members, by join date.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Member'
+        default:
+          $ref: '#/components/responses/Error'
+  /households/{householdId}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+    post:
+      operationId: inviteMember
+      summary: Invite a User by login to join the Household (Household admins)
+      description: |
+        Always 202 with no body, whether the login exists, is already a Member or already invited, so nothing
+        about Users leaks. The invitee joins only by accepting (/me/household-invitations).
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteMemberRequest'
+      responses:
+        '202':
+          description: Invitation sent if the login can be invited.
+        default:
+          $ref: '#/components/responses/Error'
+  /households/{householdId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdId'
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 191
+    put:
+      operationId: setMemberRole
+      summary: Change a Member's role (admins)
+      description: 409 `conflict` when the Household would be left without an admin.
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberRoleRequest'
+      responses:
+        '200':
+          description: The Member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: removeMember
+      summary: Remove a Member (admins), or leave (any Member, with their own userId)
+      description: 409 `conflict` for the last admin.
+      tags: [ledger]
+      responses:
+        '204':
+          description: Removed.
+        default:
+          $ref: '#/components/responses/Error'
+  /me/household-invitations:
+    get:
+      operationId: listMyHouseholdInvitations
+      summary: The current User's pending Household invitations
+      tags: [ledger]
+      responses:
+        '200':
+          description: Pending invitations, oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HouseholdInvitation'
+        default:
+          $ref: '#/components/responses/Error'
+  /me/household-invitations/{invitationId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdInvitationId'
+    post:
+      operationId: acceptHouseholdInvitation
+      summary: Join the Household of a pending invitation addressed to the current User (404 otherwise)
+      tags: [ledger]
+      responses:
+        '200':
+          description: The Household joined.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Household'
+        default:
+          $ref: '#/components/responses/Error'
+  /me/household-invitations/{invitationId}/decline:
+    parameters:
+      - $ref: '#/components/parameters/HouseholdInvitationId'
+    post:
+      operationId: declineHouseholdInvitation
+      summary: Decline a pending invitation addressed to the current User (404 otherwise)
+      tags: [ledger]
+      responses:
+        '204':
+          description: Declined.
+        default:
+          $ref: '#/components/responses/Error'
+  /accounts:
+    get:
+      operationId: listAccounts
+      summary: The current User's personal Accounts and the joint Accounts of their Households
+      tags: [ledger]
+      responses:
+        '200':
+          description: Accounts, by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Account'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createAccount
+      summary: Create a personal Account, or a joint one (householdId set; admins of that Household)
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountInput'
+      responses:
+        '201':
+          description: The new Account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        default:
+          $ref: '#/components/responses/Error'
+  /accounts/{accountId}:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    get:
+      operationId: getAccount
+      summary: One Account the current User can see (404 otherwise)
+      tags: [ledger]
+      responses:
+        '200':
+          description: The Account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: updateAccount
+      summary: Update an Account (its User, or an admin of its Household)
+      description: |
+        `householdId` and `currency` cannot change and are ignored; `openingBalance` must be in the Account's
+        currency (400 `currency_mismatch`).
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountInput'
+      responses:
+        '200':
+          description: The updated Account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteAccount
+      summary: Delete an Account that never had a Transaction (409 `conflict` otherwise; archive it instead)
+      description: The Account leaves every list; its history stays.
+      tags: [ledger]
+      responses:
+        '204':
+          description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
+  /accounts/{accountId}/history:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    get:
+      operationId: getAccountHistory
+      summary: Every change of an Account the current User can see, newest first (deleted Accounts included)
+      tags: [ledger]
+      responses:
+        '200':
+          description: Audit entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEntry'
+        default:
+          $ref: '#/components/responses/Error'
+  /categories:
+    get:
+      operationId: listCategories
+      summary: The category tree of a Household, or the current User's personal one
+      description: Personal categories are seeded the first time they are listed or added to.
+      tags: [ledger]
+      parameters:
+        - name: householdId
+          in: query
+          description: Omit for the personal categories.
+          schema:
+            type: string
+            maxLength: 191
+      responses:
+        '200':
+          description: Top-level categories with their `children`, each level by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createCategory
+      summary: Add a category (any Member of its Household, or personal)
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryInput'
+      responses:
+        '201':
+          description: The new category (without children).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        default:
+          $ref: '#/components/responses/Error'
+  /categories/{categoryId}:
+    parameters:
+      - name: categoryId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 191
+    put:
+      operationId: updateCategory
+      summary: Rename or move a category
+      description: |
+        `householdId` is ignored. Moving a category under itself or one of its subcategories is 409 `conflict`.
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryInput'
+      responses:
+        '200':
+          description: The category (without children).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteCategory
+      summary: Delete a category without subcategories (409 `conflict` otherwise); its Transactions become uncategorised
+      tags: [ledger]
+      responses:
+        '204':
+          description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions:
+    get:
+      operationId: listTransactions
+      summary: Transactions the current User can see, newest first
+      description: |
+        Visible: the User's own lines, and Shared lines of their Households (every line on a joint Account is
+        Shared). Another Member's own lines on their personal Accounts are never listed. Deleted lines are not
+        listed. Filtering on an Account, Household or category the User cannot see is 404.
+      tags: [ledger]
+      parameters:
+        - name: accountId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+        - name: householdId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+        - name: from
+          in: query
+          description: First date included.
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: to
+          in: query
+          description: Last date included.
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: cursor
+          in: query
+          description: The previous page's `nextCursor`.
+          schema:
+            type: string
+            maxLength: 600
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionPage'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createTransaction
+      summary: Record a Transaction
+      description: |
+        The amount must be non-zero and in the Account's currency (400 `currency_mismatch`); an archived Account
+        takes no new line (409 `conflict`). On a joint Account the line belongs to its Household and is always
+        Shared. On a personal Account `shared` makes the Household the Owner; otherwise the current User owns it.
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionInput'
+      responses:
+        '201':
+          description: The new Transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/{transactionId}:
+    parameters:
+      - $ref: '#/components/parameters/TransactionId'
+    get:
+      operationId: getTransaction
+      summary: One Transaction the current User can see (404 otherwise, and once deleted)
+      tags: [ledger]
+      responses:
+        '200':
+          description: The Transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: updateTransaction
+      summary: Replace a Transaction
+      description: |
+        Omitted `shared` and `householdId` keep their current values. Only the line's owner (its User, or the
+        User of the personal Account it is on) may change `shared`, `householdId` or `accountId` (403
+        `forbidden` for other Members). Transfer legs cannot be edited (409 `conflict`); delete the Transfer and
+        record it again.
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionInput'
+      responses:
+        '200':
+          description: The updated Transaction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteTransaction
+      summary: Delete a Transaction (soft delete; its history stays). Deleting a Transfer leg deletes both legs.
+      description: Deleting a Transfer needs every leg visible to the current User (403 `forbidden` otherwise).
+      tags: [ledger]
+      responses:
+        '204':
+          description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
+  /transactions/{transactionId}/history:
+    parameters:
+      - $ref: '#/components/parameters/TransactionId'
+    get:
+      operationId: getTransactionHistory
+      summary: Every change of a Transaction, newest first (deleted Transactions included)
+      description: |
+        Each `before`/`after` snapshot is shown only if the current User sees a line with that snapshot's owner
+        and Household today; entries with neither are left out, and with none left the answer is 404. An
+        Account id is 404 here (use /accounts/{accountId}/history).
+      tags: [ledger]
+      responses:
+        '200':
+          description: Audit entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEntry'
+        default:
+          $ref: '#/components/responses/Error'
+  /transfers:
+    post:
+      operationId: createTransfer
+      summary: Record a Transfer between two Accounts (two linked legs, neither income nor spending)
+      description: |
+        `amount` is positive, in the From Account's currency. Between two currencies `rate` is required (To units
+        per From unit), else 400 `currency_mismatch`; between the same currency it must be omitted. A personal
+        Account's leg is the User's own line; a joint Account's leg is Shared.
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferInput'
+      responses:
+        '201':
+          description: Both legs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        default:
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     session:
       type: apiKey
       in: cookie
       name: budgestify_session
+  parameters:
+    HouseholdId:
+      name: householdId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
+    HouseholdInvitationId:
+      name: invitationId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
+    TransactionId:
+      name: transactionId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
   responses:
     Error:
       description: Any error. Clients branch on `code`; `message` is for logs and is never localised.
@@ -285,14 +869,17 @@ components:
           description: |
             Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
             forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
-            invitation_invalid, oidc_unavailable.
+            invitation_invalid, oidc_unavailable, conflict, currency_mismatch.
         message:
           type: string
     Money:
       type: object
       additionalProperties: false
       required: [minor, currency]
-      description: An amount in integer minor units of an ISO 4217 currency (ADR 0001). Not used by any route yet.
+      description: An amount in integer minor units of an ISO 4217 currency (ADR 0001).
+      x-go-type: money.Amount
+      x-go-type-import:
+        path: github.com/Rombond/budgestify/backend/internal/money
       properties:
         minor:
           description: Integer minor units as a base-10 string ("-1050"); a JSON integer is accepted on input.
@@ -412,3 +999,363 @@ components:
             token:
               type: string
               description: Give it to the invitee; it is stored hashed and never shown again.
+    Date:
+      type: string
+      description: A civil date, YYYY-MM-DD.
+      pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+    Role:
+      type: string
+      enum: [admin, member]
+      description: Admins manage the Household (Members, joint Accounts, name); every Member records lines.
+    Household:
+      type: object
+      additionalProperties: false
+      required: [id, name, referenceCurrency, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        referenceCurrency:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    HouseholdInput:
+      type: object
+      additionalProperties: false
+      required: [name, referenceCurrency]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        referenceCurrency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+    Member:
+      type: object
+      additionalProperties: false
+      required: [userId, login, displayName, role, joinedAt]
+      properties:
+        userId:
+          type: string
+        login:
+          type: string
+        displayName:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        joinedAt:
+          type: string
+          format: date-time
+    InviteMemberRequest:
+      type: object
+      additionalProperties: false
+      required: [login]
+      properties:
+        login:
+          type: string
+          maxLength: 191
+        role:
+          $ref: '#/components/schemas/Role'
+    HouseholdInvitation:
+      type: object
+      additionalProperties: false
+      required: [id, householdId, householdName, invitedByName, role, createdAt]
+      properties:
+        id:
+          type: string
+        householdId:
+          type: string
+        householdName:
+          type: string
+        invitedByName:
+          type: string
+          description: Display name of the inviting admin ("" once that User is gone).
+        role:
+          $ref: '#/components/schemas/Role'
+        createdAt:
+          type: string
+          format: date-time
+    MemberRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+    AccountType:
+      type: string
+      enum: [checking, savings, credit_card, loan, line_of_credit, investment, cash, other]
+    InvestmentSubtype:
+      type: string
+      enum: [tfsa, rrsp, fhsa, non_registered, crypto, other]
+      description: Only for `investment` Accounts.
+    Account:
+      type: object
+      additionalProperties: false
+      required: [id, name, type, currency, openingBalance, hidden, archived, createdAt, updatedAt]
+      description: Owned by a User (`ownerUserId`, personal) or a Household (`householdId`, joint), never both.
+      properties:
+        id:
+          type: string
+        ownerUserId:
+          type: string
+        householdId:
+          type: string
+        name:
+          type: string
+        type:
+          $ref: '#/components/schemas/AccountType'
+        investmentSubtype:
+          $ref: '#/components/schemas/InvestmentSubtype'
+        currency:
+          type: string
+        openingBalance:
+          $ref: '#/components/schemas/Money'
+        hidden:
+          type: boolean
+        archived:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AccountInput:
+      type: object
+      additionalProperties: false
+      required: [name, type, currency, openingBalance]
+      properties:
+        householdId:
+          type: string
+          maxLength: 191
+          description: Set for a joint Account; read only on create.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        type:
+          $ref: '#/components/schemas/AccountType'
+        investmentSubtype:
+          $ref: '#/components/schemas/InvestmentSubtype'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Read only on create.
+        openingBalance:
+          $ref: '#/components/schemas/Money'
+        hidden:
+          type: boolean
+        archived:
+          type: boolean
+    Category:
+      type: object
+      additionalProperties: false
+      required: [id, name, children]
+      properties:
+        id:
+          type: string
+        householdId:
+          type: string
+          description: Absent for a personal category.
+        parentId:
+          type: string
+          description: Absent at the top level.
+        key:
+          type: string
+          description: Stable key of a seeded default category (clients may translate it); absent for one a User made.
+        name:
+          type: string
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+    CategoryInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        householdId:
+          type: string
+          maxLength: 191
+          description: Omit for a personal category; read only on create.
+        parentId:
+          type: string
+          maxLength: 191
+          description: Omit for the top level.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+    Transaction:
+      type: object
+      additionalProperties: false
+      required: [id, accountId, amount, date, description, shared, note, tags, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        accountId:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        date:
+          $ref: '#/components/schemas/Date'
+        description:
+          type: string
+        householdId:
+          type: string
+          description: Absent for a line outside any Household.
+        shared:
+          type: boolean
+          description: Owned by the Household; otherwise owned by `ownerUserId`. Always true on a joint Account.
+        ownerUserId:
+          type: string
+        personalChargeUserId:
+          type: string
+          description: A joint-Account line marked as a Personal charge of this Member (they owe it back).
+        categoryId:
+          type: string
+        note:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        transferId:
+          type: string
+          description: Set on both legs of a Transfer.
+        rate:
+          type: string
+          description: The Transfer's exchange rate, if its legs differ in currency.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TransactionInput:
+      type: object
+      additionalProperties: false
+      required: [accountId, amount, date]
+      properties:
+        accountId:
+          type: string
+          maxLength: 191
+        amount:
+          $ref: '#/components/schemas/Money'
+        date:
+          $ref: '#/components/schemas/Date'
+        description:
+          type: string
+          maxLength: 500
+        householdId:
+          type: string
+          maxLength: 191
+          description: |
+            The Household of a line on a personal Account (on update, omitted keeps the current one); a joint
+            Account's lines always belong to its Household.
+        shared:
+          type: boolean
+          description: |
+            Owned by the Household (needs one). Omitted is false on create and keeps the current value on update.
+            Always true on a joint Account (false is 400).
+        personalChargeUserId:
+          type: string
+          maxLength: 191
+          description: Joint Accounts only; a Member of the Household.
+        categoryId:
+          type: string
+          maxLength: 191
+        note:
+          type: string
+          maxLength: 2000
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+    TransactionPage:
+      type: object
+      additionalProperties: false
+      required: [transactions]
+      properties:
+        transactions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transaction'
+        nextCursor:
+          type: string
+          description: Absent on the last page.
+    TransferInput:
+      type: object
+      additionalProperties: false
+      required: [fromAccountId, toAccountId, amount, date]
+      properties:
+        fromAccountId:
+          type: string
+          maxLength: 191
+        toAccountId:
+          type: string
+          maxLength: 191
+        amount:
+          $ref: '#/components/schemas/Money'
+        rate:
+          type: string
+          maxLength: 30
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+        date:
+          $ref: '#/components/schemas/Date'
+        description:
+          type: string
+          maxLength: 500
+        note:
+          type: string
+          maxLength: 2000
+    Transfer:
+      type: object
+      additionalProperties: false
+      required: [id, out, in]
+      properties:
+        id:
+          type: string
+        out:
+          $ref: '#/components/schemas/Transaction'
+        in:
+          $ref: '#/components/schemas/Transaction'
+    AuditEntry:
+      type: object
+      additionalProperties: false
+      required: [id, entityType, entityId, action, at]
+      properties:
+        id:
+          type: string
+        entityType:
+          type: string
+          enum: [account, transaction]
+        entityId:
+          type: string
+        action:
+          type: string
+          enum: [create, update, delete]
+        actorId:
+          type: string
+          description: Absent once the User is gone.
+        at:
+          type: string
+          format: date-time
+        before:
+          type: object
+          description: |
+            Snapshot of the row before the change, versioned by its `v` field (absent on create, or hidden from
+            the current User).
+        after:
+          type: object
+          description: Snapshot after the change (a delete keeps the deleted row, with `deletedAt` in unix seconds).

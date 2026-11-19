@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Rombond/budgestify/backend/internal/auth"
+	"github.com/Rombond/budgestify/backend/internal/ledger"
 )
 
 // Version is the server build version, set at build time with -ldflags "-X ...api.Version=vX.Y.Z".
@@ -22,6 +23,7 @@ const BasePath = "/api/v1"
 // Server implements StrictServerInterface (generated from the OpenAPI spec).
 type Server struct {
 	auth       *auth.Service
+	ledger     *ledger.Service
 	trustProxy bool
 }
 
@@ -30,6 +32,8 @@ var _ StrictServerInterface = Server{}
 // Options are the API's dependencies.
 type Options struct {
 	Auth *auth.Service
+	// Ledger serves Households, Accounts, Categories, Transactions and Transfers.
+	Ledger *ledger.Service
 	// TrustProxy makes the server believe X-Forwarded-For (client IP, rightmost entry) and X-Forwarded-Proto
 	// (Secure cookies): set it only behind a reverse proxy that overwrites them.
 	TrustProxy bool
@@ -45,7 +49,7 @@ func (Server) GetHealth(context.Context, GetHealthRequestObject) (GetHealthRespo
 // Every request goes through the CSRF check and session lookup; operations not listed in publicOperations
 // answer 401 without a session.
 func NewHandler(o Options) http.Handler {
-	srv := Server{auth: o.Auth, trustProxy: o.TrustProxy}
+	srv := Server{auth: o.Auth, ledger: o.Ledger, trustProxy: o.TrustProxy}
 	validate, err := newValidator()
 	if err != nil {
 		panic(err) // the embedded spec is generated with the code: broken only by a bad build

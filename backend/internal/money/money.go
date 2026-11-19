@@ -214,3 +214,18 @@ func ParseMinor(s string) (int64, error) {
 	}
 	return v, nil
 }
+
+// ParseRate reads an exchange rate written as a plain decimal ("1.10"): exact, positive, at most 30 characters.
+// The result is for Convert.
+func ParseRate(s string) (decimal.Decimal, error) {
+	if len(s) > 30 || !ratePattern.MatchString(s) {
+		return decimal.Decimal{}, errors.New("rate: must be a positive decimal such as 1.10")
+	}
+	r, err := decimal.NewFromString(s)
+	if err != nil || r.Sign() <= 0 {
+		return decimal.Decimal{}, errors.New("rate: must be a positive decimal such as 1.10")
+	}
+	return r, nil
+}
+
+var ratePattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)

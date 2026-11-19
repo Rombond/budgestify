@@ -9,6 +9,7 @@ import (
 
 	"github.com/Rombond/budgestify/backend/internal/api"
 	"github.com/Rombond/budgestify/backend/internal/auth"
+	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
@@ -19,7 +20,7 @@ func TestAPIRoutesNeverServeTheSPA(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	h := newRouter(api.Options{Auth: auth.New(st, auth.Options{})})
+	h := newRouter(api.Options{Auth: auth.New(st, auth.Options{OnUserCreate: ledger.SeedPersonalCategories}), Ledger: ledger.New(st, ledger.Options{})})
 	for _, tc := range []struct {
 		method, path string
 		status       int

@@ -9,9 +9,12 @@ Domain language for Budgestify. No implementation details here.
 | **Invitation** | A single-use, expiring token an Admin gives someone so they can register. | invite code |
 | **Household** | A group of Members sharing a budget. A trip with friends is also a Household. | house, group |
 | **Member** | A User within a given Household. | participant |
+| **Household admin** | A Member who manages a Household: invites Members, manages joint Accounts and the name. Its creator is the first. Not the server Admin. | owner (of a Household) |
+| **Household invitation** | An offer from a Household admin to a User to become a Member; the User accepts or declines it. Not an Invitation. | — |
 | **Owner** | Who a line belongs to: one Member, or the Household ("Shared"). Never partial. | — |
 | **Shared** | Owned by the Household rather than a Member. | common |
 | **Split rule** | How a Shared expense is divided between Members: equal, income-proportional, fixed shares, exact amounts. One default per Household, overridable. | ratio |
+| **Personal charge** | A line on a joint Account marked as one Member's personal expense: they owe it back to the Shared side. | — |
 | **Shared expense** | A Transaction owned by the Household, split between Members by a Split rule. | — |
 | **Recurring charge** | A planned movement that repeats (rent, salary, subscription) with a real periodicity. Can be income. Amount fixed or estimated. | recurrence |
 | **Due item** | One expected occurrence of a Recurring charge on a date. "Unmet" when no Transaction settles it within its grace period. | — |
@@ -21,6 +24,9 @@ Domain language for Budgestify. No implementation details here.
 | **Scenario** | A copy of the plan with changed assumptions. Never touches real data. Exactly one is active. | simulation |
 | **Reference currency** | The currency a Household aggregates in. | base currency |
 | **Account** | A bank account, card, savings, loan or investment account, with its own currency. Owned by a User or a Household (joint). | — |
+| **Category** | A label classifying Transactions, nested to any depth. Belongs to a Household, or to a User for lines outside any Household. Seeded defaults keep a stable key. | — |
+| **Tag** | A free-form label on a Transaction, several per line. | label |
+| **History** | The audit trail of an Account or Transaction: who changed it, when, before and after. Kept after a delete. | log |
 | **Transfer** | A movement between two Accounts, with two linked legs. Neither income nor spending. | — |
 | **Member balance** | What the Household owes a Member (positive) or a Member owes the Household's other Members (negative), net. | debt |
 | **Settlement** | A payment that clears a Member balance. Marked paid by the debtor, confirmed by the creditor. | refund |

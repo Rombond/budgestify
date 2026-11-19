@@ -23,6 +23,7 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/api"
 	"github.com/Rombond/budgestify/backend/internal/auth"
 	"github.com/Rombond/budgestify/backend/internal/config"
+	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/store"
 	"github.com/Rombond/budgestify/backend/internal/web"
 )
@@ -88,12 +89,13 @@ func serve() error {
 
 	authSvc := auth.New(st, auth.Options{OIDC: auth.OIDCConfig{
 		Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
-		RedirectURL: cfg.OIDC.RedirectURL, AutoCreate: cfg.OIDC.AutoCreate}})
+		RedirectURL: cfg.OIDC.RedirectURL, AutoCreate: cfg.OIDC.AutoCreate},
+		OnUserCreate: ledger.SeedPersonalCategories})
 	go purgeLoop(ctx, authSvc)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           newRouter(api.Options{TrustProxy: cfg.TrustProxy, Auth: authSvc}),
+		Handler:           newRouter(api.Options{TrustProxy: cfg.TrustProxy, Auth: authSvc, Ledger: ledger.New(st, ledger.Options{})}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

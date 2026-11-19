@@ -216,6 +216,384 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/households": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Households the current User is a Member of */
+        get: operations["listHouseholds"];
+        put?: never;
+        /**
+         * Create a Household
+         * @description The current User becomes its admin. Default Categories are seeded, named in the User's locale.
+         */
+        post: operations["createHousehold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        /** One Household (Members only; 404 otherwise) */
+        get: operations["getHousehold"];
+        /** Rename a Household or change its Reference currency (admins; 403 for other Members) */
+        put: operations["updateHousehold"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        /** A Household's Members (Members only) */
+        get: operations["listMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite a User by login to join the Household (Household admins)
+         * @description Always 202 with no body, whether the login exists, is already a Member or already invited, so nothing
+         *     about Users leaks. The invitee joins only by accepting (/me/household-invitations).
+         */
+        post: operations["inviteMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/households/{householdId}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a Member's role (admins)
+         * @description 409 `conflict` when the Household would be left without an admin.
+         */
+        put: operations["setMemberRole"];
+        post?: never;
+        /**
+         * Remove a Member (admins), or leave (any Member, with their own userId)
+         * @description 409 `conflict` for the last admin.
+         */
+        delete: operations["removeMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/household-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The current User's pending Household invitations */
+        get: operations["listMyHouseholdInvitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/household-invitations/{invitationId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: components["parameters"]["HouseholdInvitationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Join the Household of a pending invitation addressed to the current User (404 otherwise) */
+        post: operations["acceptHouseholdInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/household-invitations/{invitationId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: components["parameters"]["HouseholdInvitationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a pending invitation addressed to the current User (404 otherwise) */
+        post: operations["declineHouseholdInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The current User's personal Accounts and the joint Accounts of their Households */
+        get: operations["listAccounts"];
+        put?: never;
+        /** Create a personal Account, or a joint one (householdId set; admins of that Household) */
+        post: operations["createAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        /** One Account the current User can see (404 otherwise) */
+        get: operations["getAccount"];
+        /**
+         * Update an Account (its User, or an admin of its Household)
+         * @description `householdId` and `currency` cannot change and are ignored; `openingBalance` must be in the Account's
+         *     currency (400 `currency_mismatch`).
+         */
+        put: operations["updateAccount"];
+        post?: never;
+        /**
+         * Delete an Account that never had a Transaction (409 `conflict` otherwise; archive it instead)
+         * @description The Account leaves every list; its history stays.
+         */
+        delete: operations["deleteAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{accountId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        /** Every change of an Account the current User can see, newest first (deleted Accounts included) */
+        get: operations["getAccountHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The category tree of a Household, or the current User's personal one
+         * @description Personal categories are seeded the first time they are listed or added to.
+         */
+        get: operations["listCategories"];
+        put?: never;
+        /** Add a category (any Member of its Household, or personal) */
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categories/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename or move a category
+         * @description `householdId` is ignored. Moving a category under itself or one of its subcategories is 409 `conflict`.
+         */
+        put: operations["updateCategory"];
+        post?: never;
+        /** Delete a category without subcategories (409 `conflict` otherwise); its Transactions become uncategorised */
+        delete: operations["deleteCategory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Transactions the current User can see, newest first
+         * @description Visible: the User's own lines, and Shared lines of their Households (every line on a joint Account is
+         *     Shared). Another Member's own lines on their personal Accounts are never listed. Deleted lines are not
+         *     listed. Filtering on an Account, Household or category the User cannot see is 404.
+         */
+        get: operations["listTransactions"];
+        put?: never;
+        /**
+         * Record a Transaction
+         * @description The amount must be non-zero and in the Account's currency (400 `currency_mismatch`); an archived Account
+         *     takes no new line (409 `conflict`). On a joint Account the line belongs to its Household and is always
+         *     Shared. On a personal Account `shared` makes the Household the Owner; otherwise the current User owns it.
+         */
+        post: operations["createTransaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{transactionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        /** One Transaction the current User can see (404 otherwise, and once deleted) */
+        get: operations["getTransaction"];
+        /**
+         * Replace a Transaction
+         * @description Omitted `shared` and `householdId` keep their current values. Only the line's owner (its User, or the
+         *     User of the personal Account it is on) may change `shared`, `householdId` or `accountId` (403
+         *     `forbidden` for other Members). Transfer legs cannot be edited (409 `conflict`); delete the Transfer and
+         *     record it again.
+         */
+        put: operations["updateTransaction"];
+        post?: never;
+        /**
+         * Delete a Transaction (soft delete; its history stays). Deleting a Transfer leg deletes both legs.
+         * @description Deleting a Transfer needs every leg visible to the current User (403 `forbidden` otherwise).
+         */
+        delete: operations["deleteTransaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{transactionId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Every change of a Transaction, newest first (deleted Transactions included)
+         * @description Each `before`/`after` snapshot is shown only if the current User sees a line with that snapshot's owner
+         *     and Household today; entries with neither are left out, and with none left the answer is 404. An
+         *     Account id is 404 here (use /accounts/{accountId}/history).
+         */
+        get: operations["getTransactionHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a Transfer between two Accounts (two linked legs, neither income nor spending)
+         * @description `amount` is positive, in the From Account's currency. Between two currencies `rate` is required (To units
+         *     per From unit), else 400 `currency_mismatch`; between the same currency it must be omitted. A personal
+         *     Account's leg is the User's own line; a joint Account's leg is Shared.
+         */
+        post: operations["createTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -230,12 +608,12 @@ export interface components {
             /**
              * @description Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
              *     forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
-             *     invitation_invalid, oidc_unavailable.
+             *     invitation_invalid, oidc_unavailable, conflict, currency_mismatch.
              */
             code: string;
             message: string;
         };
-        /** @description An amount in integer minor units of an ISO 4217 currency (ADR 0001). Not used by any route yet. */
+        /** @description An amount in integer minor units of an ISO 4217 currency (ADR 0001). */
         Money: {
             /** @description Integer minor units as a base-10 string ("-1050"); a JSON integer is accepted on input. */
             minor: string | number;
@@ -292,6 +670,189 @@ export interface components {
             /** @description Give it to the invitee; it is stored hashed and never shown again. */
             token: string;
         };
+        /** @description A civil date, YYYY-MM-DD. */
+        Date: string;
+        /**
+         * @description Admins manage the Household (Members, joint Accounts, name); every Member records lines.
+         * @enum {string}
+         */
+        Role: "admin" | "member";
+        Household: {
+            id: string;
+            name: string;
+            referenceCurrency: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        HouseholdInput: {
+            name: string;
+            referenceCurrency: string;
+        };
+        Member: {
+            userId: string;
+            login: string;
+            displayName: string;
+            role: components["schemas"]["Role"];
+            /** Format: date-time */
+            joinedAt: string;
+        };
+        InviteMemberRequest: {
+            login: string;
+            role?: components["schemas"]["Role"];
+        };
+        HouseholdInvitation: {
+            id: string;
+            householdId: string;
+            householdName: string;
+            /** @description Display name of the inviting admin ("" once that User is gone). */
+            invitedByName: string;
+            role: components["schemas"]["Role"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MemberRoleRequest: {
+            role: components["schemas"]["Role"];
+        };
+        /** @enum {string} */
+        AccountType: "checking" | "savings" | "credit_card" | "loan" | "line_of_credit" | "investment" | "cash" | "other";
+        /**
+         * @description Only for `investment` Accounts.
+         * @enum {string}
+         */
+        InvestmentSubtype: "tfsa" | "rrsp" | "fhsa" | "non_registered" | "crypto" | "other";
+        /** @description Owned by a User (`ownerUserId`, personal) or a Household (`householdId`, joint), never both. */
+        Account: {
+            id: string;
+            ownerUserId?: string;
+            householdId?: string;
+            name: string;
+            type: components["schemas"]["AccountType"];
+            investmentSubtype?: components["schemas"]["InvestmentSubtype"];
+            currency: string;
+            openingBalance: components["schemas"]["Money"];
+            hidden: boolean;
+            archived: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AccountInput: {
+            /** @description Set for a joint Account; read only on create. */
+            householdId?: string;
+            name: string;
+            type: components["schemas"]["AccountType"];
+            investmentSubtype?: components["schemas"]["InvestmentSubtype"];
+            /** @description Read only on create. */
+            currency: string;
+            openingBalance: components["schemas"]["Money"];
+            hidden?: boolean;
+            archived?: boolean;
+        };
+        Category: {
+            id: string;
+            /** @description Absent for a personal category. */
+            householdId?: string;
+            /** @description Absent at the top level. */
+            parentId?: string;
+            /** @description Stable key of a seeded default category (clients may translate it); absent for one a User made. */
+            key?: string;
+            name: string;
+            children: components["schemas"]["Category"][];
+        };
+        CategoryInput: {
+            /** @description Omit for a personal category; read only on create. */
+            householdId?: string;
+            /** @description Omit for the top level. */
+            parentId?: string;
+            name: string;
+        };
+        Transaction: {
+            id: string;
+            accountId: string;
+            amount: components["schemas"]["Money"];
+            date: components["schemas"]["Date"];
+            description: string;
+            /** @description Absent for a line outside any Household. */
+            householdId?: string;
+            /** @description Owned by the Household; otherwise owned by `ownerUserId`. Always true on a joint Account. */
+            shared: boolean;
+            ownerUserId?: string;
+            /** @description A joint-Account line marked as a Personal charge of this Member (they owe it back). */
+            personalChargeUserId?: string;
+            categoryId?: string;
+            note: string;
+            tags: string[];
+            /** @description Set on both legs of a Transfer. */
+            transferId?: string;
+            /** @description The Transfer's exchange rate, if its legs differ in currency. */
+            rate?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TransactionInput: {
+            accountId: string;
+            amount: components["schemas"]["Money"];
+            date: components["schemas"]["Date"];
+            description?: string;
+            /**
+             * @description The Household of a line on a personal Account (on update, omitted keeps the current one); a joint
+             *     Account's lines always belong to its Household.
+             */
+            householdId?: string;
+            /**
+             * @description Owned by the Household (needs one). Omitted is false on create and keeps the current value on update.
+             *     Always true on a joint Account (false is 400).
+             */
+            shared?: boolean;
+            /** @description Joint Accounts only; a Member of the Household. */
+            personalChargeUserId?: string;
+            categoryId?: string;
+            note?: string;
+            tags?: string[];
+        };
+        TransactionPage: {
+            transactions: components["schemas"]["Transaction"][];
+            /** @description Absent on the last page. */
+            nextCursor?: string;
+        };
+        TransferInput: {
+            fromAccountId: string;
+            toAccountId: string;
+            amount: components["schemas"]["Money"];
+            rate?: string;
+            date: components["schemas"]["Date"];
+            description?: string;
+            note?: string;
+        };
+        Transfer: {
+            id: string;
+            out: components["schemas"]["Transaction"];
+            in: components["schemas"]["Transaction"];
+        };
+        AuditEntry: {
+            id: string;
+            /** @enum {string} */
+            entityType: "account" | "transaction";
+            entityId: string;
+            /** @enum {string} */
+            action: "create" | "update" | "delete";
+            /** @description Absent once the User is gone. */
+            actorId?: string;
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description Snapshot of the row before the change, versioned by its `v` field (absent on create, or hidden from
+             *     the current User).
+             */
+            before?: Record<string, never>;
+            /** @description Snapshot after the change (a delete keeps the deleted row, with `deletedAt` in unix seconds). */
+            after?: Record<string, never>;
+        };
     };
     responses: {
         /** @description Any error. Clients branch on `code`; `message` is for logs and is never localised. */
@@ -304,7 +865,12 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        HouseholdId: string;
+        AccountId: string;
+        HouseholdInvitationId: string;
+        TransactionId: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -571,6 +1137,678 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listHouseholds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Households, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createHousehold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdInput"];
+            };
+        };
+        responses: {
+            /** @description The new Household. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getHousehold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Household. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateHousehold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdInput"];
+            };
+        };
+        responses: {
+            /** @description The updated Household. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Members, by join date. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Member"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    inviteMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitation sent if the login can be invited. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setMemberRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description The Member. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Member"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listMyHouseholdInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending invitations, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdInvitation"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    acceptHouseholdInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: components["parameters"]["HouseholdInvitationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Household joined. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    declineHouseholdInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: components["parameters"]["HouseholdInvitationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declined. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accounts, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountInput"];
+            };
+        };
+        responses: {
+            /** @description The new Account. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountInput"];
+            };
+        };
+        responses: {
+            /** @description The updated Account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAccountHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntry"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCategories: {
+        parameters: {
+            query?: {
+                /** @description Omit for the personal categories. */
+                householdId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Top-level categories with their `children`, each level by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            /** @description The new category (without children). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            /** @description The category (without children). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listTransactions: {
+        parameters: {
+            query?: {
+                accountId?: string;
+                householdId?: string;
+                categoryId?: string;
+                /** @description First date included. */
+                from?: components["schemas"]["Date"];
+                /** @description Last date included. */
+                to?: components["schemas"]["Date"];
+                /** @description The previous page's `nextCursor`. */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransactionInput"];
+            };
+        };
+        responses: {
+            /** @description The new Transaction. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transaction"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Transaction. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transaction"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransactionInput"];
+            };
+        };
+        responses: {
+            /** @description The updated Transaction. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transaction"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getTransactionHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEntry"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferInput"];
+            };
+        };
+        responses: {
+            /** @description Both legs. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transfer"];
+                };
             };
             default: components["responses"]["Error"];
         };

@@ -213,7 +213,8 @@ func (s *Service) createOIDCUser(ctx context.Context, ident store.Identity, user
 			login = fmt.Sprintf("%s-%d", base, i)
 		}
 		u, err := s.st.CreateUser(ctx, store.NewUser{User: store.User{ID: uuid.NewString(), Login: login,
-			DisplayName: name, Locale: locale, CreatedAt: now, UpdatedAt: now}, SkipInvitation: true, Identity: ident})
+			DisplayName: name, Locale: locale, CreatedAt: now, UpdatedAt: now}, SkipInvitation: true, Identity: ident,
+			OnCreate: s.onUserCreate})
 		if !errors.Is(err, store.ErrLoginTaken) {
 			return u, err
 		}

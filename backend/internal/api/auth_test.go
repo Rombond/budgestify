@@ -24,6 +24,7 @@ import (
 
 	"github.com/Rombond/budgestify/backend/internal/api"
 	"github.com/Rombond/budgestify/backend/internal/auth"
+	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
@@ -70,7 +71,7 @@ func newEnvWith(t *testing.T, cfg envCfg) *env {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, r) }))
 	t.Cleanup(srv.Close)
 	e.url = srv.URL
-	opts := auth.Options{Now: e.clock.now}
+	opts := auth.Options{Now: e.clock.now, OnUserCreate: ledger.SeedPersonalCategories}
 	if cfg.oidc {
 		e.idp = newFakeIDP(t, e.clock)
 		issuer := e.idp.url
@@ -80,7 +81,8 @@ func newEnvWith(t *testing.T, cfg envCfg) *env {
 		opts.OIDC = auth.OIDCConfig{Issuer: issuer, ClientID: "budgestify", ClientSecret: "s3cret",
 			RedirectURL: srv.URL + "/api/v1/auth/oidc/callback", AutoCreate: cfg.autoCreate}
 	}
-	h = api.NewHandler(api.Options{Auth: auth.New(st, opts), TrustProxy: cfg.trustProxy})
+	h = api.NewHandler(api.Options{Auth: auth.New(st, opts), Ledger: ledger.New(st, ledger.Options{Now: e.clock.now}),
+		TrustProxy: cfg.trustProxy})
 	return e
 }
 

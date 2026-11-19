@@ -86,16 +86,19 @@ type User = store.User
 
 // Service is the auth module. Build it with New.
 type Service struct {
-	st      *store.Store
-	now     func() time.Time
-	oidc    *oidcClient
-	limiter *limiter
+	st           *store.Store
+	now          func() time.Time
+	oidc         *oidcClient
+	limiter      *limiter
+	onUserCreate func(ctx context.Context, l store.Ledger, u store.User) error
 }
 
 // Options configures New. Now defaults to time.Now; OIDC is off when OIDC.Issuer is "".
 type Options struct {
 	Now  func() time.Time
 	OIDC OIDCConfig
+	// OnUserCreate runs in the transaction that creates a User (registration, OIDC auto-create).
+	OnUserCreate func(ctx context.Context, l store.Ledger, u store.User) error
 }
 
 // New builds the service on st.
@@ -103,7 +106,7 @@ func New(st *store.Store, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	s := &Service{st: st, now: o.Now, limiter: newLimiter(loginFailWindow, limiterMaxKeys)}
+	s := &Service{st: st, now: o.Now, onUserCreate: o.OnUserCreate, limiter: newLimiter(loginFailWindow, limiterMaxKeys)}
 	if o.OIDC.Issuer != "" {
 		s.oidc = &oidcClient{cfg: o.OIDC, http: &http.Client{Timeout: oidcTimeout}}
 	}
@@ -144,7 +147,8 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, oldToken strin
 		in.Locale = "en"
 	}
 	nu := store.NewUser{User: store.User{ID: uuid.NewString(), Login: in.Login, DisplayName: in.DisplayName,
-		PasswordHash: hash, Locale: in.Locale, CreatedAt: now, UpdatedAt: now}, InvitationHash: invHash}
+		PasswordHash: hash, Locale: in.Locale, CreatedAt: now, UpdatedAt: now}, InvitationHash: invHash,
+		OnCreate: s.onUserCreate}
 	u, err := s.st.CreateUser(ctx, nu)
 	if err != nil {
 		return User{}, "", err
