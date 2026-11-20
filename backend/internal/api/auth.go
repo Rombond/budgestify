@@ -214,6 +214,22 @@ func (s Server) CreateInvitation(ctx context.Context, req CreateInvitationReques
 		Status: CreatedInvitationStatus(j.Status), Token: tok}, nil
 }
 
+// ListUsers lists every User (admin).
+func (s Server) ListUsers(ctx context.Context, _ ListUsersRequestObject) (ListUsersResponseObject, error) {
+	u, _ := currentUser(ctx)
+	list, err := s.auth.Users(ctx, u)
+	if err != nil {
+		code, body, err := authError(err)
+		return ListUsersdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := ListUsers200JSONResponse{}
+	for _, m := range list {
+		out = append(out, ManagedUser{Id: m.ID, Login: m.Login, DisplayName: m.DisplayName, IsAdmin: m.IsAdmin,
+			CreatedAt: time.Unix(m.CreatedAt, 0).UTC()})
+	}
+	return out, nil
+}
+
 // ListInvitations lists invitations (admin).
 func (s Server) ListInvitations(ctx context.Context, _ ListInvitationsRequestObject) (ListInvitationsResponseObject, error) {
 	u, _ := currentUser(ctx)

@@ -63,13 +63,15 @@ type accountSnapshot struct {
 	OpeningBalance    money.Amount `json:"openingBalance"`
 	Hidden            bool         `json:"hidden"`
 	Archived          bool         `json:"archived"`
+	Color             string       `json:"color,omitempty"`
+	Icon              string       `json:"icon,omitempty"`
 	DeletedAt         int64        `json:"deletedAt,omitempty"`
 }
 
 func accountSnap(r store.AccountRow) accountSnapshot {
 	ob, _ := money.New(r.OpeningBalanceMinor, r.Currency)
 	return accountSnapshot{V: 1, OwnerUserID: r.OwnerUserID, HouseholdID: r.HouseholdID, Name: r.Name, Type: r.Type,
-		InvestmentSubtype: r.InvestmentSubtype, OpeningBalance: ob, Hidden: r.Hidden, Archived: r.Archived, DeletedAt: r.DeletedAt}
+		InvestmentSubtype: r.InvestmentSubtype, OpeningBalance: ob, Hidden: r.Hidden, Archived: r.Archived, Color: r.Color, Icon: r.Icon, DeletedAt: r.DeletedAt}
 }
 
 // audit writes one audit row; before/after are snapshots or nil.
@@ -108,8 +110,19 @@ func (s *Service) AccountHistory(ctx context.Context, actor, id string) ([]Audit
 			return err
 		}
 		rows, err := sc.l.Audit(ctx, "account", id)
+		// a snapshot is shown only if the actor sees an Account with that owner today, so an Account moved
+		// between owners never reveals what it was to those who could not see it then
 		for _, r := range rows {
-			out = append(out, entryOf(r))
+			e := entryOf(r)
+			if !sc.seesAccountSnapshot(&e.Before) {
+				e.Before = nil
+			}
+			if !sc.seesAccountSnapshot(&e.After) {
+				e.After = nil
+			}
+			if e.Before != nil || e.After != nil {
+				out = append(out, e)
+			}
 		}
 		return err
 	})
@@ -147,4 +160,16 @@ func (s *Service) TransactionHistory(ctx context.Context, actor, id string) ([]A
 		return nil
 	})
 	return out, err
+}
+
+// seesAccountSnapshot reports whether the actor sees an Account owned like snap (nil: nothing to hide).
+func (sc scope) seesAccountSnapshot(snap *json.RawMessage) bool {
+	if *snap == nil {
+		return false
+	}
+	var a accountSnapshot
+	if json.Unmarshal(*snap, &a) != nil {
+		return false
+	}
+	return sc.seesAccount(a.OwnerUserID, a.HouseholdID)
 }

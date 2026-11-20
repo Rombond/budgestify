@@ -284,6 +284,14 @@ func (s *Service) CreateInvitation(ctx context.Context, actor User, ttl time.Dur
 	return s.view(inv), tok, nil
 }
 
+// Users lists every User, oldest first. Admin only.
+func (s *Service) Users(ctx context.Context, actor User) ([]User, error) {
+	if !actor.IsAdmin {
+		return nil, ErrForbidden
+	}
+	return s.st.Users(ctx)
+}
+
 // Invitations lists invitations, newest first. Admin only.
 func (s *Service) Invitations(ctx context.Context, actor User) ([]Invitation, error) {
 	if !actor.IsAdmin {

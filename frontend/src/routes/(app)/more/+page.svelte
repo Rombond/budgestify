@@ -7,6 +7,7 @@
 	import UserIcon from '@lucide/svelte/icons/user';
 	import ShieldIcon from '@lucide/svelte/icons/shield';
 	import BellIcon from '@lucide/svelte/icons/bell';
+	import UserCogIcon from '@lucide/svelte/icons/user-cog';
 	import TicketIcon from '@lucide/svelte/icons/ticket';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import CalendarClockIcon from '@lucide/svelte/icons/calendar-clock';
@@ -65,6 +66,7 @@
 	<section class="mt-8 space-y-2">
 		<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('page.more.admin')}</h2>
 		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			{@render row(resolve('/(app)/settings/users'), UserCogIcon, t('users.title'))}
 			{@render row(resolve('/(app)/more/invitations'), TicketIcon, t('invitations.title'))}
 		</Card.Root>
 	</section>

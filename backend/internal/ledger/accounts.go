@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -58,6 +59,8 @@ type Account struct {
 	Balance   money.Amount
 	Hidden    bool
 	Archived  bool
+	Color     string // #RRGGBB
+	Icon      string // a lucide icon name from AccountIcons
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -76,13 +79,57 @@ type AccountInput struct {
 	OpeningBalance    money.Amount
 	Hidden            bool
 	Archived          bool
+	// Color and Icon: "" picks the default of the Account's type on create and keeps the current one on update.
+	Color string
+	Icon  string
+}
+
+// AccountIcons are the lucide icon names an Account may take, in the order the UI offers them.
+var AccountIcons = []string{"landmark", "piggy-bank", "credit-card", "hand-coins", "banknote", "trending-up",
+	"wallet", "circle-dollar-sign", "briefcase", "house", "car", "shopping-cart", "graduation-cap", "plane",
+	"heart", "gift", "coins", "bitcoin", "building", "store"}
+
+var defaultAppearance = map[AccountType][2]string{
+	Checking: {"#3b82f6", "landmark"}, Savings: {"#10b981", "piggy-bank"}, CreditCard: {"#f97316", "credit-card"},
+	Loan: {"#ef4444", "hand-coins"}, LineOfCredit: {"#eab308", "banknote"}, Investment: {"#8b5cf6", "trending-up"},
+	Cash: {"#14b8a6", "wallet"}, OtherAccount: {"#64748b", "circle-dollar-sign"},
+}
+
+func validColor(c string) bool {
+	if len(c) != 7 || c[0] != '#' {
+		return false
+	}
+	for _, r := range c[1:] {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+// appearance is the colour and icon an input asks for, falling back to prev (or the type's default when prev is
+// empty).
+func (in AccountInput) appearance(prevColor, prevIcon string) (string, string) {
+	color, icon := strings.ToLower(in.Color), in.Icon
+	d := defaultAppearance[in.Type]
+	if color == "" {
+		if color = prevColor; color == "" {
+			color = d[0]
+		}
+	}
+	if icon == "" {
+		if icon = prevIcon; icon == "" {
+			icon = d[1]
+		}
+	}
+	return color, icon
 }
 
 func accountOf(r store.AccountRow) Account {
 	ob, _ := money.New(r.OpeningBalanceMinor, r.Currency) // stored currencies were validated on write
 	return Account{ID: r.ID, OwnerUserID: r.OwnerUserID, HouseholdID: r.HouseholdID, Name: r.Name,
 		Type: AccountType(r.Type), InvestmentSubtype: InvestmentSubtype(r.InvestmentSubtype), OpeningBalance: ob, Balance: ob,
-		Hidden: r.Hidden, Archived: r.Archived, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
+		Hidden: r.Hidden, Archived: r.Archived, Color: r.Color, Icon: r.Icon, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
 
 func (in AccountInput) validate(currency string) error {
@@ -97,6 +144,19 @@ func (in AccountInput) validate(currency string) error {
 		return invalid("investmentSubtype is only for investment accounts")
 	case in.OpeningBalance.Currency().Code() != currency:
 		return ErrCurrencyMismatch
+	case in.Color != "" && !validColor(in.Color):
+		return invalid("color")
+	case in.Icon != "" && !slices.Contains(AccountIcons, in.Icon):
+		return invalid("icon")
+	}
+	return nil
+}
+
+// registeredOnJoint: a registered investment Account (TFSA, RRSP, FHSA) is personal by nature, so a joint Account
+// cannot take one (ErrInvalid).
+func registeredOnJoint(t AccountType, st InvestmentSubtype, joint bool) error {
+	if joint && t == Investment && (st == TFSA || st == RRSP || st == FHSA) {
+		return invalid("a registered investment account cannot be joint")
 	}
 	return nil
 }
@@ -109,10 +169,14 @@ func (s *Service) CreateAccount(ctx context.Context, actor string, in AccountInp
 	if err := in.validate(in.Currency); err != nil {
 		return Account{}, err
 	}
+	if err := registeredOnJoint(in.Type, in.InvestmentSubtype, in.HouseholdID != ""); err != nil {
+		return Account{}, err
+	}
 	now := s.now().Unix()
 	row := store.AccountRow{ID: newID(), Name: strings.TrimSpace(in.Name), Type: string(in.Type),
 		InvestmentSubtype: string(in.InvestmentSubtype), Currency: in.Currency, OpeningBalanceMinor: in.OpeningBalance.Minor(),
 		Hidden: in.Hidden, Archived: in.Archived, CreatedAt: now, UpdatedAt: now}
+	row.Color, row.Icon = in.appearance("", "")
 	if in.HouseholdID == "" {
 		row.OwnerUserID = actor
 	} else {
@@ -231,9 +295,13 @@ func (s *Service) UpdateAccount(ctx context.Context, actor, id string, in Accoun
 		if err := in.validate(before.Currency); err != nil {
 			return err
 		}
+		if err := registeredOnJoint(in.Type, in.InvestmentSubtype, before.HouseholdID != ""); err != nil {
+			return err
+		}
 		row = before
 		row.Name, row.Type, row.InvestmentSubtype = strings.TrimSpace(in.Name), string(in.Type), string(in.InvestmentSubtype)
 		row.OpeningBalanceMinor, row.Hidden, row.Archived, row.UpdatedAt = in.OpeningBalance.Minor(), in.Hidden, in.Archived, s.now().Unix()
+		row.Color, row.Icon = in.appearance(before.Color, before.Icon)
 		if err := sc.l.UpdateAccount(ctx, row); err != nil {
 			return err
 		}

@@ -35,6 +35,14 @@ func ledgerError(err error) (int, Error, error) {
 		return http.StatusConflict, Error{Code: "named_in_rule", Message: err.Error()}, nil
 	case errors.Is(err, ledger.ErrCapsExist):
 		return http.StatusConflict, Error{Code: "caps_exist", Message: "remove the household's caps before changing its reference currency"}, nil
+	case errors.Is(err, ledger.ErrAccountMoveBlocked):
+		out := Error{Code: "account_move_blocked", Message: err.Error()}
+		var blocked *ledger.MoveBlockedError
+		if errors.As(err, &blocked) {
+			reason := ErrorReason(blocked.Reason)
+			out.Reason = &reason
+		}
+		return http.StatusConflict, out, nil
 	case errors.Is(err, ledger.ErrTooManyItems):
 		return http.StatusBadRequest, Error{Code: "too_many_items", Message: "too many items: narrow the request"}, nil
 	case errors.Is(err, ledger.ErrInvalid):
@@ -74,7 +82,7 @@ func memberJSON(m ledger.Member) Member {
 func accountJSON(a ledger.Account, incomplete bool) Account {
 	out := Account{Id: a.ID, OwnerUserId: ptr(a.OwnerUserID), HouseholdId: ptr(a.HouseholdID), Name: a.Name,
 		Type: AccountType(a.Type), Currency: a.Currency(), OpeningBalance: a.OpeningBalance, Balance: a.Balance, BalanceIncomplete: incomplete, Hidden: a.Hidden,
-		Archived: a.Archived, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt}
+		Archived: a.Archived, Color: a.Color, Icon: AccountIcon(a.Icon), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt}
 	if a.InvestmentSubtype != "" {
 		st := InvestmentSubtype(a.InvestmentSubtype)
 		out.InvestmentSubtype = &st
@@ -87,6 +95,10 @@ func accountInput(b *AccountInput) ledger.AccountInput {
 		Currency: b.Currency, OpeningBalance: b.OpeningBalance, Hidden: flag(b.Hidden), Archived: flag(b.Archived)}
 	if b.InvestmentSubtype != nil {
 		in.InvestmentSubtype = ledger.InvestmentSubtype(*b.InvestmentSubtype)
+	}
+	in.Color = str(b.Color)
+	if b.Icon != nil {
+		in.Icon = string(*b.Icon)
 	}
 	return in
 }
@@ -338,6 +350,22 @@ func (s Server) GetAccount(ctx context.Context, req GetAccountRequestObject) (Ge
 	}
 	code, body, err := ledgerError(err)
 	return GetAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
+}
+
+// MoveAccount moves an Account into a Household, or back to personal.
+func (s Server) MoveAccount(ctx context.Context, req MoveAccountRequestObject) (MoveAccountResponseObject, error) {
+	_, err := s.ledger.MoveAccount(ctx, actor(ctx), req.AccountId, str(req.Body.HouseholdId))
+	if err == nil {
+		var a ledger.Account
+		if a, err = s.ledger.AccountWithBalance(ctx, actor(ctx), req.AccountId); err == nil {
+			var out []Account
+			if out, err = s.accountsJSON(ctx, []ledger.Account{a}); err == nil {
+				return MoveAccount200JSONResponse(out[0]), nil
+			}
+		}
+	}
+	code, body, err := ledgerError(err)
+	return MoveAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
 }
 
 // UpdateAccount updates an Account.

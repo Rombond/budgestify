@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import UserMenu from '#lib/components/app/user-menu.svelte';
-	import { isActive, NAV } from '#lib/components/app/nav.js';
+	import { isActive, isItemActive, NAV, sidebarFor } from '#lib/components/app/nav.js';
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import { rebindDevice } from '#lib/push.js';
 	import { households, PERSONAL } from '#lib/ledger/household.svelte.js';
@@ -14,6 +14,7 @@
 
 	// the guard put the User in session; data.user covers the first render
 	const user = $derived(session.user ?? data.user);
+	const groups = $derived(sidebarFor(Boolean(user?.isAdmin)));
 	// the Households are the logged-in User's: reload them whenever that User changes
 	$effect(() => {
 		if (user?.id) void households.load();
@@ -26,28 +27,38 @@
 
 <div class="min-h-svh bg-muted/40 md:flex">
 	<aside
-		class="sticky top-0 hidden h-svh w-60 shrink-0 flex-col gap-6 border-r bg-background p-4 md:flex"
+		class="sticky top-0 hidden h-svh w-60 shrink-0 flex-col gap-4 border-r bg-background p-4 md:flex"
 	>
 		<a href={resolve('/(app)')} class="flex items-center gap-2 px-2 pt-1">
 			<span class="size-3 rounded-full bg-primary" aria-hidden="true"></span>
 			<span class="text-lg font-semibold tracking-tight">{t('app.name')}</span>
 		</a>
-		<nav aria-label={t('nav.main')} class="flex flex-col gap-1">
-			{#each NAV as entry (entry.href)}
-				{@const active = isActive(entry, page.url.pathname)}
-				<a
-					href={resolve(entry.route)}
-					aria-current={active ? 'page' : undefined}
-					class={[
-						'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-						active
-							? 'bg-primary/10 text-primary'
-							: 'text-muted-foreground hover:bg-muted hover:text-foreground'
-					]}
-				>
-					<entry.icon class="size-4" />
-					{t(entry.label)}
-				</a>
+		<nav aria-label={t('nav.main')} class="-mx-1 flex flex-col gap-4 overflow-y-auto px-1 pb-2">
+			{#each groups as group (group.label)}
+				<div class="flex flex-col gap-1" role="group" aria-labelledby={`nav-group-${group.label}`}>
+					<span
+						id={`nav-group-${group.label}`}
+						class="px-3 pb-1 text-xs font-medium tracking-wide text-muted-foreground/80 uppercase"
+					>
+						{t(group.label)}
+					</span>
+					{#each group.items as item (item.href)}
+						{@const active = isItemActive(item, page.url.pathname)}
+						<a
+							href={resolve(item.route)}
+							aria-current={active ? 'page' : undefined}
+							class={[
+								'flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+								active
+									? 'bg-primary/10 text-primary'
+									: 'text-muted-foreground hover:bg-muted hover:text-foreground'
+							]}
+						>
+							<item.icon class="size-4" />
+							{t(item.label)}
+						</a>
+					{/each}
+				</div>
 			{/each}
 		</nav>
 	</aside>

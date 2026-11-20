@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/client.js';
+	import AccountBadge from '#lib/components/app/account-badge.svelte';
+	import AccountEdit from '#lib/components/app/account-edit.svelte';
+	import AccountMove from '#lib/components/app/account-move.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import HistoryList from '#lib/components/app/history-list.svelte';
 	import InvestmentPanel from '#lib/components/app/investment-panel.svelte';
@@ -32,9 +35,15 @@
 	let history = $state<AuditEntry[] | null>(null);
 	let historyError = $state('');
 	let names = $state(new Map<string, string>());
+	let editing = $state(false);
+	// a joint Account is edited by its Household's admins only (ADR 0004)
+	let canEdit = $state(false);
+	// bumped to reload the page's data after the Account changed owner (its category trees change)
+	let reloadKey = $state(0);
 
 	$effect(() => {
 		const id = params.accountId;
+		void reloadKey;
 		// the Households name the category trees; wait for them
 		if (!households.loaded) return;
 		const known = households.list;
@@ -53,6 +62,14 @@
 				return;
 			}
 			account = res.data;
+			const me = session.user?.id;
+			const jointOf = res.data.householdId;
+			canEdit = !jointOf;
+			if (jointOf) {
+				void loadMembers(jointOf).then((m) => {
+					if (!stale) canEdit = m.ok && m.data.some((x) => x.userId === me && x.role === 'admin');
+				});
+			}
 			// a joint Account's lines use its Household's tree; a personal Account's lines the personal tree, or the
 			// tree of a Household they are Shared with
 			const hh = res.data.householdId;
@@ -122,7 +139,10 @@
 {#if account}
 	<header class="mb-6 flex flex-wrap items-start justify-between gap-3">
 		<div class="space-y-1">
-			<h1 class="text-3xl font-semibold tracking-tight">{account.name}</h1>
+			<h1 class="flex items-center gap-3 text-3xl font-semibold tracking-tight">
+				<AccountBadge {account} iconOnly size="md" />
+				{account.name}
+			</h1>
 			<p class="pt-1 text-sm text-muted-foreground">{t('accounts.balance')}</p>
 			<p
 				class="text-4xl font-semibold tracking-tight tabular-nums {minorOf(account.balance) < 0n
@@ -146,8 +166,13 @@
 				})}
 			</p>
 		</div>
-		{#if !account.archived}
-			<div class="flex gap-2">
+		<div class="flex flex-wrap gap-2">
+			{#if canEdit}
+				<Button variant="outline" onclick={() => (editing = !editing)} aria-expanded={editing}>
+					{t('accounts.edit')}
+				</Button>
+			{/if}
+			{#if !account.archived}
 				<Button
 					variant="outline"
 					href={`${resolve('/(app)/transactions/transfer')}?from=${encodeURIComponent(account.id)}`}
@@ -159,15 +184,36 @@
 				>
 					{t('tx.new')}
 				</Button>
-			</div>
-		{/if}
+			{/if}
+		</div>
 	</header>
+
+	{#if editing && canEdit}
+		<AccountEdit
+			{account}
+			oncancel={() => (editing = false)}
+			onsaved={(a) => {
+				account = a;
+				editing = false;
+				// the History gained a line
+				history = null;
+			}}
+		/>
+	{/if}
 
 	{#if account.type === 'investment'}
 		<InvestmentPanel {account} onchange={refreshAccount} />
 		<h2 class="mt-8 mb-3 text-lg font-semibold">{t('nav.transactions')}</h2>
 	{/if}
 	<TransactionList accountId={account.id} {accounts} {categories} />
+
+	<AccountMove
+		{account}
+		onmoved={() => {
+			editing = false;
+			reloadKey++;
+		}}
+	/>
 
 	<section class="mt-8 space-y-3">
 		<h2 class="text-lg font-semibold">{t('history.title')}</h2>

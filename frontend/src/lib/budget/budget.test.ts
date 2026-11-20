@@ -8,6 +8,7 @@ import {
 	flattenCapTree,
 	statusProgress
 } from './caps.js';
+import { breakdown, monthRange } from './cashflow.js';
 import { firstDay, monthFromParams, monthOf, shiftMonth, validMonth } from './month.js';
 import {
 	byCurrency,
@@ -489,5 +490,44 @@ describe('what-if comparison', () => {
 		expect(tone('income', 5n)).toBe('good');
 		expect(tone('leftOver', -5n)).toBe('bad');
 		expect(tone('income', 0n)).toBe('none');
+	});
+});
+
+describe('cashflow breakdown', () => {
+	const flow = {
+		nodes: [
+			{ id: 'i1', kind: 'income' as const, categoryId: 'salary' },
+			{ id: 'b', kind: 'budget' as const },
+			{ id: 'e1', kind: 'expense' as const, categoryId: 'rent' },
+			{ id: 'e2', kind: 'expense_other' as const },
+			{ id: 's', kind: 'savings' as const }
+		],
+		links: [
+			{ source: 'i1', target: 'b', amount: eur('300000') },
+			{ source: 'b', target: 'e1', amount: eur('150000') },
+			{ source: 'b', target: 'e2', amount: eur('50000') },
+			{ source: 'b', target: 's', amount: eur('100000') }
+		]
+	};
+
+	it('sums each side and gives shares', () => {
+		const { income, expenses } = breakdown(flow);
+		expect(income.map((r) => [r.node.id, r.amount.minor, r.share])).toEqual([
+			['i1', '300000', 100]
+		]);
+		expect(expenses.map((r) => [r.node.id, r.amount.minor, r.share])).toEqual([
+			['e1', '150000', 75],
+			['e2', '50000', 25]
+		]);
+	});
+
+	it('is empty without nodes', () => {
+		expect(breakdown({ nodes: [], links: [] })).toEqual({ income: [], expenses: [] });
+	});
+
+	it('finds the first and last day of a month', () => {
+		expect(monthRange('2026-02')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
+		expect(monthRange('2028-02').to).toBe('2028-02-29');
+		expect(monthRange('2026-12').to).toBe('2026-12-31');
 	});
 });

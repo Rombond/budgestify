@@ -204,6 +204,22 @@ paths:
                 $ref: '#/components/schemas/User'
         default:
           $ref: '#/components/responses/Error'
+  /users:
+    get:
+      operationId: listUsers
+      summary: List every User (admin)
+      tags: [auth]
+      responses:
+        '200':
+          description: Every User, oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManagedUser'
+        default:
+          $ref: '#/components/responses/Error'
   /invitations:
     get:
       operationId: listInvitations
@@ -990,6 +1006,38 @@ paths:
       responses:
         '204':
           description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
+  /accounts/{accountId}/move:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    post:
+      operationId: moveAccount
+      summary: Move a personal Account into a Household its owner administers, or a joint one back to personal
+      description: |
+        Moving in needs the Account's own User who is also admin of the target Household; moving out needs an
+        admin of the Account's Household, who becomes its owner. Every line follows the Account (ADR 0004):
+        into a Household they become Shared and visible to every Member; back out they become the actor's private
+        lines and the other Members lose them. Categories are matched to the new owner's by their stable key,
+        the others become uncategorised. 409 `account_move_blocked` while the move would change Member balances
+        or break a link (Shared lines on a personal Account, Personal charges, payers, Split rule overrides,
+        lines matched to a Due item or Settlement, planned Recurring charges, a mapped bank connection, lines
+        recorded by other Members when moving out, a registered investment Account when moving in); 409
+        `conflict` when already there.
+      tags: [ledger]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountMoveRequest'
+      responses:
+        '200':
+          description: The moved Account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
         default:
           $ref: '#/components/responses/Error'
   /accounts/{accountId}/history:
@@ -3342,6 +3390,13 @@ components:
             account_already_linked, sync_timeout, channels_unavailable, relay_unavailable, channel_failed.
         message:
           type: string
+        reason:
+          type: string
+          description: |
+            Only with `account_move_blocked`: why the move is refused. One of shared_lines, personal_charges,
+            matches, recurring_charges, bank_connection, rules, foreign_lines, investment_operations,
+            registered_investment.
+          enum: [shared_lines, personal_charges, matches, recurring_charges, bank_connection, rules, foreign_lines, investment_operations, registered_investment]
     Money:
       type: object
       additionalProperties: false
@@ -3379,6 +3434,23 @@ components:
         hasPassword:
           type: boolean
           description: False for a User who only logs in through OIDC.
+    ManagedUser:
+      type: object
+      additionalProperties: false
+      required: [id, login, displayName, isAdmin, createdAt]
+      description: A User as an Admin sees them in the server's user list.
+      properties:
+        id:
+          type: string
+        login:
+          type: string
+        displayName:
+          type: string
+        isAdmin:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
     RegisterRequest:
       type: object
       additionalProperties: false
@@ -3822,10 +3894,18 @@ components:
       type: string
       enum: [tfsa, rrsp, fhsa, non_registered, crypto, other]
       description: Only for `investment` Accounts.
+    AccountIcon:
+      type: string
+      description: A lucide icon name an Account may take.
+      enum: [landmark, piggy-bank, credit-card, hand-coins, banknote, trending-up, wallet, circle-dollar-sign, briefcase, house, car, shopping-cart, graduation-cap, plane, heart, gift, coins, bitcoin, building, store]
+    AccountColor:
+      type: string
+      pattern: '^#[0-9a-fA-F]{6}$'
+      description: An Account's colour, `#rrggbb`.
     Account:
       type: object
       additionalProperties: false
-      required: [id, name, type, currency, openingBalance, balance, balanceIncomplete, hidden, archived, createdAt, updatedAt]
+      required: [id, name, type, currency, openingBalance, balance, balanceIncomplete, hidden, archived, color, icon, createdAt, updatedAt]
       description: Owned by a User (`ownerUserId`, personal) or a Household (`householdId`, joint), never both.
       properties:
         id:
@@ -3857,12 +3937,24 @@ components:
           type: boolean
         archived:
           type: boolean
+        color:
+          $ref: '#/components/schemas/AccountColor'
+        icon:
+          $ref: '#/components/schemas/AccountIcon'
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
+    AccountMoveRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        householdId:
+          type: string
+          maxLength: 191
+          description: The Household to move the Account into; absent to make it personal again.
     AccountInput:
       type: object
       additionalProperties: false
@@ -3890,6 +3982,11 @@ components:
           type: boolean
         archived:
           type: boolean
+        color:
+          $ref: '#/components/schemas/AccountColor'
+        icon:
+          $ref: '#/components/schemas/AccountIcon'
+          description: 'Absent: the type default on create, unchanged on update.'
     Category:
       type: object
       additionalProperties: false

@@ -3,6 +3,8 @@
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import AccountBadge from '#lib/components/app/account-badge.svelte';
+	import AccountAppearance from '#lib/components/app/account-appearance.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -17,6 +19,7 @@
 	import { groupAccounts } from '#lib/ledger/groups.js';
 	import { session } from '#lib/session.svelte.js';
 	import { request } from '#lib/ledger/request.js';
+	import type { AccountIconName } from '#lib/ledger/account-icons.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 
 	type AccountType = components['schemas']['AccountType'];
@@ -41,7 +44,9 @@
 		type: 'checking' as AccountType,
 		currency: 'EUR',
 		openingBalance: '0',
-		joint: false
+		joint: false,
+		color: '',
+		icon: ''
 	});
 
 	// the personal view shows personal Accounts; a Household adds its joint Accounts
@@ -96,6 +101,8 @@
 					type: form.type,
 					currency,
 					openingBalance: toMoney(opening, currency),
+					...(form.color ? { color: form.color } : {}),
+					...(form.icon ? { icon: form.icon as AccountIconName } : {}),
 					...(form.joint && household ? { householdId: household.id } : {})
 				}
 			})
@@ -106,7 +113,7 @@
 			return;
 		}
 		toast.success(t('accounts.created'));
-		form = { ...form, name: '', openingBalance: '0', joint: false };
+		form = { ...form, name: '', openingBalance: '0', joint: false, color: '', icon: '' };
 		showForm = false;
 		await load();
 	}
@@ -175,6 +182,7 @@
 							bind:value={form.openingBalance}
 						/>
 					</div>
+					<AccountAppearance bind:color={form.color} bind:icon={form.icon} type={form.type} />
 					{#if canJoint && households.selected}
 						<label class="flex items-center gap-2 text-sm font-medium">
 							<input type="checkbox" bind:checked={form.joint} />
@@ -210,6 +218,7 @@
 							href={resolve('/(app)/accounts/[accountId]', { accountId: a.id })}
 							class="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-muted/60"
 						>
+							<AccountBadge account={a} iconOnly size="md" />
 							<div class="flex min-w-0 flex-1 flex-col gap-1">
 								<span class="truncate font-medium">{a.name}</span>
 								<span class="flex flex-wrap gap-1">

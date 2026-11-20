@@ -436,10 +436,14 @@ func (s *Service) PrepareTargets(ctx context.Context, actor string, ts []Target,
 			if err := in.validate(in.Currency); err != nil {
 				return err
 			}
+			if err := registeredOnJoint(in.Type, in.InvestmentSubtype, in.HouseholdID != ""); err != nil {
+				return err
+			}
 			now := s.now().Unix()
 			row := store.AccountRow{ID: newID(), Name: strings.TrimSpace(in.Name), Type: string(in.Type),
 				InvestmentSubtype: string(in.InvestmentSubtype), Currency: in.Currency, OpeningBalanceMinor: in.OpeningBalance.Minor(),
 				Hidden: in.Hidden, Archived: in.Archived, CreatedAt: now, UpdatedAt: now}
+			row.Color, row.Icon = in.appearance("", "")
 			if in.HouseholdID == "" {
 				row.OwnerUserID = actor
 			} else {

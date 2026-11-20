@@ -130,6 +130,7 @@ const KNOWN = new Set([
 	'caps_exist',
 	'balance_not_settled',
 	'named_in_rule',
+	'account_move_blocked',
 	'rule_before_departure',
 	'too_many_items',
 	'forbidden',

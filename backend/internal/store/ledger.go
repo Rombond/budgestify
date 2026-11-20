@@ -44,7 +44,8 @@ type AccountRow struct {
 	ID, OwnerUserID, HouseholdID, Name, Type, InvestmentSubtype, Currency string
 	OpeningBalanceMinor                                                   int64
 	Hidden, Archived                                                      bool
-	CreatedAt, UpdatedAt, DeletedAt                                       int64 // DeletedAt 0: not deleted
+	Color, Icon                                                           string // #RRGGBB and a lucide icon name
+	CreatedAt, UpdatedAt, DeletedAt                                       int64  // DeletedAt 0: not deleted
 }
 
 // CategoryRow is a row of categories. Exactly one of HouseholdID and OwnerUserID is set.
@@ -243,29 +244,100 @@ func (l Ledger) UserLocale(ctx context.Context, userID string) (string, error) {
 // --- Accounts
 
 const accountCols = `id, COALESCE(owner_user_id, ''), COALESCE(household_id, ''), name, type,
-	COALESCE(investment_subtype, ''), currency, opening_balance_minor, hidden, archived, created_at, updated_at,
-	COALESCE(deleted_at, 0)`
+	COALESCE(investment_subtype, ''), currency, opening_balance_minor, hidden, archived, color, icon, created_at,
+	updated_at, COALESCE(deleted_at, 0)`
 
 func scanAccount(row interface{ Scan(...any) error }) (AccountRow, error) {
 	var a AccountRow
 	err := row.Scan(&a.ID, &a.OwnerUserID, &a.HouseholdID, &a.Name, &a.Type, &a.InvestmentSubtype, &a.Currency,
-		&a.OpeningBalanceMinor, &a.Hidden, &a.Archived, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt)
+		&a.OpeningBalanceMinor, &a.Hidden, &a.Archived, &a.Color, &a.Icon, &a.CreatedAt, &a.UpdatedAt, &a.DeletedAt)
 	return a, one(err)
 }
 
 func (l Ledger) InsertAccount(ctx context.Context, a AccountRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO accounts (id, owner_user_id, household_id, name, type,
-		investment_subtype, currency, opening_balance_minor, hidden, archived, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.ID, nullable(a.OwnerUserID), nullable(a.HouseholdID), a.Name,
-		a.Type, nullable(a.InvestmentSubtype), a.Currency, a.OpeningBalanceMinor, a.Hidden, a.Archived, a.CreatedAt, a.UpdatedAt)
+		investment_subtype, currency, opening_balance_minor, hidden, archived, color, icon, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.ID, nullable(a.OwnerUserID), nullable(a.HouseholdID), a.Name,
+		a.Type, nullable(a.InvestmentSubtype), a.Currency, a.OpeningBalanceMinor, a.Hidden, a.Archived, a.Color, a.Icon,
+		a.CreatedAt, a.UpdatedAt)
 	return err
 }
 
-// UpdateAccount writes every field but the owner and the currency, which never change.
+// UpdateAccount writes every field but the owner and the currency, which never change here (see MoveAccount).
 func (l Ledger) UpdateAccount(ctx context.Context, a AccountRow) error {
 	return affected(l.q.ExecContext(ctx, `UPDATE accounts SET name = ?, type = ?, investment_subtype = ?,
-		opening_balance_minor = ?, hidden = ?, archived = ?, updated_at = ? WHERE id = ?`, a.Name, a.Type,
-		nullable(a.InvestmentSubtype), a.OpeningBalanceMinor, a.Hidden, a.Archived, a.UpdatedAt, a.ID))
+		opening_balance_minor = ?, hidden = ?, archived = ?, color = ?, icon = ?, updated_at = ? WHERE id = ?`, a.Name, a.Type,
+		nullable(a.InvestmentSubtype), a.OpeningBalanceMinor, a.Hidden, a.Archived, a.Color, a.Icon, a.UpdatedAt, a.ID))
+}
+
+// SetAccountOwner moves an Account to a User (personal) or a Household (joint): exactly one of ownerUserID and
+// householdID is set.
+func (l Ledger) SetAccountOwner(ctx context.Context, id, ownerUserID, householdID string, now int64) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE accounts SET owner_user_id = ?, household_id = ?, updated_at = ?
+		WHERE id = ?`, nullable(ownerUserID), nullable(householdID), now, id))
+}
+
+// AccountLines are every Transaction of an Account, deleted or not.
+func (l Ledger) AccountLines(ctx context.Context, accountID string) ([]TransactionRow, error) {
+	return l.queryTx(ctx, `SELECT `+txCols+` FROM transactions WHERE account_id = ? ORDER BY id`, accountID)
+}
+
+// AccountMoveFacts counts what ties an Account to its current owner beyond the visibility of its lines.
+type AccountMoveFacts struct {
+	SharedLines    int // live lines owned by a Household (they move Member balances)
+	PersonalCharge int // live lines marked as a Personal charge, or with a payer, or a Split rule override
+	Matches        int // live lines settling a Due item or a Settlement
+	Charges        int // Recurring charges planned on the Account
+	Connections    int // bank connection accounts mapped to it
+	Rules          int // Categorisation rules whose condition names the Account
+	ForeignLines   int // live lines not recorded by the actor (an imported line counts unless the actor's own connection brought it)
+	ForeignOps     int // live investment Operations not recorded by the actor
+}
+
+// AccountMoveFacts reads the AccountMoveFacts of an Account for actor.
+func (l Ledger) AccountMoveFacts(ctx context.Context, id, actor string) (AccountMoveFacts, error) {
+	var f AccountMoveFacts
+	live := `FROM transactions t WHERE t.account_id = ? AND t.deleted_at IS NULL`
+	for _, q := range []struct {
+		dst  *int
+		sql  string
+		args []any
+	}{
+		{&f.SharedLines, `SELECT count(*) ` + live + ` AND t.owner_user_id IS NULL`, nil},
+		{&f.PersonalCharge, `SELECT count(*) ` + live + ` AND (t.charged_user_id IS NOT NULL
+			OR EXISTS (SELECT 1 FROM transaction_payers p WHERE p.transaction_id = t.id)
+			OR EXISTS (SELECT 1 FROM split_rules r WHERE r.scope = 'transaction' AND r.scope_id = t.id))`, nil},
+		{&f.Matches, `SELECT count(*) ` + live + ` AND (EXISTS (SELECT 1 FROM due_items d WHERE d.transaction_id = t.id)
+			OR EXISTS (SELECT 1 FROM settlements s WHERE s.transaction_id = t.id))`, nil},
+		{&f.Charges, `SELECT count(*) FROM recurring_charges c WHERE c.account_id = ? AND c.deleted_at IS NULL`, nil},
+		{&f.Connections, `SELECT count(*) FROM bank_connection_accounts b WHERE b.account_id = ?`, nil},
+		{&f.Rules, `SELECT count(*) FROM categorisation_rules r WHERE r.account_id = ?`, nil},
+		{&f.ForeignLines, `SELECT count(*) ` + live + ` AND (
+			(t.created_by IS NOT NULL AND t.created_by <> ?)
+			OR (t.created_by IS NULL AND NOT EXISTS (SELECT 1 FROM bank_connections c
+				WHERE c.id = t.connection_id AND c.user_id = ?)))`, []any{actor, actor}},
+		{&f.ForeignOps, `SELECT count(*) FROM investment_operations o WHERE o.account_id = ? AND o.deleted_at IS NULL
+			AND (o.created_by IS NULL OR o.created_by <> ?)`, []any{actor}},
+	} {
+		if err := l.q.QueryRowContext(ctx, q.sql, append([]any{id}, q.args...)...).Scan(q.dst); err != nil {
+			return f, err
+		}
+	}
+	return f, nil
+}
+
+// ClearTransactionLinks drops the Personal charge, payer and Split rule override of a Transaction.
+func (l Ledger) ClearTransactionLinks(ctx context.Context, id string) error {
+	for _, q := range []string{
+		`UPDATE transactions SET charged_user_id = NULL WHERE id = ?`,
+		`DELETE FROM transaction_payers WHERE transaction_id = ?`,
+		`DELETE FROM split_rules WHERE scope = 'transaction' AND scope_id = ?`,
+	} {
+		if _, err := l.q.ExecContext(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SoftDeleteAccount marks an Account deleted.

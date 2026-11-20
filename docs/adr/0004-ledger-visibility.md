@@ -17,6 +17,21 @@ each keeps private finances.
 - Accounts: a personal Account is its User's only; a joint Account belongs to a Household and is visible to
   every Member. Creating, editing and deleting a joint Account, inviting Members, changing roles and renaming
   the Household need the Household admin role. A Household always keeps an admin.
+- An Account has a colour (`#rrggbb`) and an icon (a lucide name from a fixed list), defaulted by type (migration
+  016), so lines show where they come from.
+- An Account changes owner only through `POST /accounts/{id}/move` (2026-11-20): a personal Account into a
+  Household its User administers, or a joint one back to its administrator's own. Its lines follow it: into a
+  Household they become Shared (every Member sees them), back out they become the actor's private lines and the
+  other Members lose them; categories are matched to the new owner's by stable key, the others are
+  uncategorised. Refused with 409 `account_move_blocked` whenever the move would silently change Member balances
+  or break a link: lines already Shared on the personal Account, Personal charges, payers, Split overrides,
+  lines matched to a Due item or Settlement, planned Recurring charges, a mapped bank connection, a
+  Categorisation rule naming the Account, lines or investment Operations not recorded by the actor (moving out;
+  an imported line counts unless the actor's own connection brought it), a registered investment Account (moving
+  in; a joint Account never takes a registered subtype). The 409 carries a `reason`. Deleted lines never block:
+  their Personal charge, payer and Split override are dropped. History of an Account shows a snapshot only to
+  someone who could see an Account with that owner. Both the Account and every moved
+  line get an audit row.
 - Transactions:
   - Every line on a joint Account is Shared and visible to every Member. It may be marked as a **Personal
     charge** of one Member (they owe it back to the Shared side; settlement comes with Member balances, M4).

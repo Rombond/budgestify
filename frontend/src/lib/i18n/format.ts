@@ -38,3 +38,10 @@ export function formatDate(
 		typeof date === 'string' ? new Date(date) : date
 	);
 }
+
+/** Formats a ratio (0.256 is "25.6 %" in French, "25.6%" in English) with at most one decimal. */
+export function formatPercent(ratio: number): string {
+	return new Intl.NumberFormat(i18n.tag, { style: 'percent', maximumFractionDigits: 1 }).format(
+		ratio
+	);
+}

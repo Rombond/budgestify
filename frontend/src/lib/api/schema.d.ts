@@ -182,6 +182,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List every User (admin) */
+        get: operations["listUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invitations": {
         parameters: {
             query?: never;
@@ -791,6 +808,36 @@ export interface paths {
          * @description The Account leaves every list; its history stays.
          */
         delete: operations["deleteAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{accountId}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a personal Account into a Household its owner administers, or a joint one back to personal
+         * @description Moving in needs the Account's own User who is also admin of the target Household; moving out needs an
+         *     admin of the Account's Household, who becomes its owner. Every line follows the Account (ADR 0004):
+         *     into a Household they become Shared and visible to every Member; back out they become the actor's private
+         *     lines and the other Members lose them. Categories are matched to the new owner's by their stable key,
+         *     the others become uncategorised. 409 `account_move_blocked` while the move would change Member balances
+         *     or break a link (Shared lines on a personal Account, Personal charges, payers, Split rule overrides,
+         *     lines matched to a Due item or Settlement, planned Recurring charges, a mapped bank connection, lines
+         *     recorded by other Members when moving out, a registered investment Account when moving in); 409
+         *     `conflict` when already there.
+         */
+        post: operations["moveAccount"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2404,6 +2451,13 @@ export interface components {
              */
             code: string;
             message: string;
+            /**
+             * @description Only with `account_move_blocked`: why the move is refused. One of shared_lines, personal_charges,
+             *     matches, recurring_charges, bank_connection, rules, foreign_lines, investment_operations,
+             *     registered_investment.
+             * @enum {string}
+             */
+            reason?: "shared_lines" | "personal_charges" | "matches" | "recurring_charges" | "bank_connection" | "rules" | "foreign_lines" | "investment_operations" | "registered_investment";
         };
         /** @description An amount in integer minor units of an ISO 4217 currency (ADR 0001). */
         Money: {
@@ -2419,6 +2473,15 @@ export interface components {
             isAdmin: boolean;
             /** @description False for a User who only logs in through OIDC. */
             hasPassword: boolean;
+        };
+        /** @description A User as an Admin sees them in the server's user list. */
+        ManagedUser: {
+            id: string;
+            login: string;
+            displayName: string;
+            isAdmin: boolean;
+            /** Format: date-time */
+            createdAt: string;
         };
         RegisterRequest: {
             /** @description Unique ignoring case. Letters, digits and . _ @ - only. */
@@ -2641,6 +2704,13 @@ export interface components {
          * @enum {string}
          */
         InvestmentSubtype: "tfsa" | "rrsp" | "fhsa" | "non_registered" | "crypto" | "other";
+        /**
+         * @description A lucide icon name an Account may take.
+         * @enum {string}
+         */
+        AccountIcon: "landmark" | "piggy-bank" | "credit-card" | "hand-coins" | "banknote" | "trending-up" | "wallet" | "circle-dollar-sign" | "briefcase" | "house" | "car" | "shopping-cart" | "graduation-cap" | "plane" | "heart" | "gift" | "coins" | "bitcoin" | "building" | "store";
+        /** @description An Account's colour, `#rrggbb`. */
+        AccountColor: string;
         /** @description Owned by a User (`ownerUserId`, personal) or a Household (`householdId`, joint), never both. */
         Account: {
             id: string;
@@ -2661,10 +2731,16 @@ export interface components {
             balanceIncomplete: boolean;
             hidden: boolean;
             archived: boolean;
+            color: components["schemas"]["AccountColor"];
+            icon: components["schemas"]["AccountIcon"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        AccountMoveRequest: {
+            /** @description The Household to move the Account into; absent to make it personal again. */
+            householdId?: string;
         };
         AccountInput: {
             /** @description Set for a joint Account; read only on create. */
@@ -2677,6 +2753,9 @@ export interface components {
             openingBalance: components["schemas"]["Money"];
             hidden?: boolean;
             archived?: boolean;
+            color?: components["schemas"]["AccountColor"];
+            /** @description Absent: the type default on create, unchanged on update. */
+            icon?: components["schemas"]["AccountIcon"];
         };
         Category: {
             id: string;
@@ -3649,6 +3728,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every User, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedUser"][];
                 };
             };
             default: components["responses"]["Error"];
@@ -4649,6 +4749,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    moveAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description The moved Account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
             };
             default: components["responses"]["Error"];
         };

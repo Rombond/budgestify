@@ -166,3 +166,53 @@ func userID(e *env, c *http.Client) string {
 	r := e.do(c, "GET", "/api/v1/me", nil)
 	return r.body["id"].(string)
 }
+
+func TestAccountAppearanceAndMovingAnAccountIntoAHousehold(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	v1 := "/api/v1"
+	hh := e.do(ann, "POST", v1+"/households", map[string]any{"name": "Home", "referenceCurrency": "EUR"}).body["id"].(string)
+	e.expect(e.do(ann, "POST", v1+"/households/"+hh+"/invitations", map[string]any{"login": "bob"}), 202, "")
+	inv := e.do(bob, "GET", v1+"/me/household-invitations", nil).list[0].(map[string]any)["id"].(string)
+	e.expect(e.do(bob, "POST", v1+"/me/household-invitations/"+inv+"/accept", nil), 200, "")
+
+	r := e.do(ann, "POST", v1+"/accounts", map[string]any{"name": "Wallet", "type": "cash", "currency": "EUR",
+		"openingBalance": eurJSON("0"), "color": "#ABCDEF", "icon": "gift"})
+	e.expect(r, 201, "")
+	if r.body["color"] != "#abcdef" || r.body["icon"] != "gift" {
+		t.Errorf("appearance = %v %v", r.body["color"], r.body["icon"])
+	}
+	id := r.body["id"].(string)
+	e.expect(e.do(ann, "POST", v1+"/accounts", map[string]any{"name": "x", "type": "cash", "currency": "EUR",
+		"openingBalance": eurJSON("0"), "icon": "nope"}), 400, "")
+
+	e.expect(e.do(bob, "POST", v1+"/accounts/"+id+"/move", map[string]any{"householdId": hh}), 404, "not_found")
+	r = e.do(ann, "POST", v1+"/accounts/"+id+"/move", map[string]any{"householdId": hh})
+	e.expect(r, 200, "")
+	if r.body["householdId"] != hh || r.body["ownerUserId"] != nil {
+		t.Errorf("moved = %v", r.body)
+	}
+	e.expect(e.do(bob, "GET", v1+"/accounts/"+id, nil), 200, "")
+	e.expect(e.do(bob, "POST", v1+"/accounts/"+id+"/move", map[string]any{}), 403, "forbidden")
+	e.expect(e.do(ann, "POST", v1+"/accounts/"+id+"/move", map[string]any{"householdId": hh}), 409, "conflict")
+	r = e.do(ann, "POST", v1+"/accounts/"+id+"/move", map[string]any{})
+	e.expect(r, 200, "")
+	if r.body["householdId"] != nil || r.body["ownerUserId"] == nil {
+		t.Errorf("back = %v", r.body)
+	}
+	e.expect(e.do(bob, "GET", v1+"/accounts/"+id, nil), 404, "not_found")
+}
+
+func TestOnlyAnAdminListsUsers(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	e.expect(e.do(bob, "GET", "/api/v1/users", nil), 403, "forbidden")
+	r := e.do(ann, "GET", "/api/v1/users", nil)
+	e.expect(r, 200, "")
+	// both registered within the same second: the order between them is not guaranteed, so look them up
+	admins := map[string]any{}
+	for _, u := range r.list {
+		admins[u.(map[string]any)["login"].(string)] = u.(map[string]any)["isAdmin"]
+	}
+	if len(r.list) != 2 || admins["ann"] != true || admins["bob"] != false {
+		t.Errorf("users = %v", r.list)
+	}
+}

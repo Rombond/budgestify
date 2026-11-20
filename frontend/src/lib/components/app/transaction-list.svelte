@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { api } from '#lib/api/client.js';
+	import AccountBadge from '#lib/components/app/account-badge.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -55,7 +56,7 @@
 	let error = $state('');
 	let memberNames = $state<Record<string, string>>({});
 
-	const accountName = $derived(new Map(accounts.map((a) => [a.id, a.name])));
+	const accountById = $derived(new Map(accounts.map((a) => [a.id, a])));
 	const categoryName = $derived(
 		new Map(categories.flatMap((g) => g.options.map((c) => [c.id, optionPath(c)] as const)))
 	);
@@ -186,13 +187,14 @@
 						<span class="truncate font-medium">
 							{tx.description || t('tx.noDescription')}
 						</span>
-						<span class="truncate text-xs text-muted-foreground">
-							{formatDate(tx.date + 'T00:00:00')}
-							{#if !accountId && accountName.has(tx.accountId)}
-								· {accountName.get(tx.accountId)}
+						<span class="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+							<span class="shrink-0">{formatDate(tx.date + 'T00:00:00')}</span>
+							{#if !accountId && accountById.has(tx.accountId)}
+								<span>·</span>
+								<AccountBadge account={accountById.get(tx.accountId)!} />
 							{/if}
 							{#if tx.categoryId && categoryName.has(tx.categoryId)}
-								· {categoryName.get(tx.categoryId)}
+								<span class="truncate">· {categoryName.get(tx.categoryId)}</span>
 							{/if}
 						</span>
 						<span class="flex flex-wrap gap-1">

@@ -5,9 +5,21 @@ import { errorMessage } from '#lib/session.svelte.js';
 
 export type Result<T> =
 	| { ok: true; data: T }
-	| { ok: false; message: string; status: number; code?: string; detail?: string };
+	| {
+			ok: false;
+			message: string;
+			status: number;
+			code?: string;
+			detail?: string;
+			/** Why a move was refused (account_move_blocked). */
+			reason?: string;
+	  };
 
-type Answer<T> = { data?: T; error?: { code?: string; message?: string }; response: Response };
+type Answer<T> = {
+	data?: T;
+	error?: { code?: string; message?: string; reason?: string };
+	response: Response;
+};
 
 export async function request<T>(call: Promise<Answer<T>>): Promise<Result<T>> {
 	try {
@@ -18,7 +30,8 @@ export async function request<T>(call: Promise<Answer<T>>): Promise<Result<T>> {
 			message: errorMessage(error?.code, response),
 			status: response.status,
 			code: error?.code,
-			detail: error?.message
+			detail: error?.message,
+			reason: error?.reason
 		};
 	} catch {
 		return { ok: false, message: t('error.network'), status: 0 };
