@@ -32,7 +32,8 @@
 		'graceDays',
 		'transactionId',
 		'skipped',
-		'archived'
+		'archived',
+		'source'
 	] as const;
 	type Field = (typeof FIELDS)[number];
 	const MONEY = new Set<Field>(['amount', 'openingBalance']);
@@ -62,6 +63,7 @@
 				every: Number(snapshot.every) || 1
 			});
 		if (field === 'dayMode') return t(`recurring.dayMode.${String(v)}` as Key);
+		if (field === 'source') return t(`history.source.${String(v)}` as Key);
 		if (field === 'transactionId') return String(v);
 		if (field === 'date' || field === 'start' || field === 'end')
 			return formatDate(`${String(v)}T00:00:00`);

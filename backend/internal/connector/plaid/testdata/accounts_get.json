@@ -5,7 +5,9 @@
     {"account_id": "acc-eur", "balances": {"available": 10, "current": 10, "iso_currency_code": "EUR", "limit": null, "unofficial_currency_code": null},
      "mask": null, "name": "Synthetic EUR balance", "official_name": null, "subtype": null, "type": "depository"},
     {"account_id": "acc-btc", "balances": {"available": null, "current": 0.5, "iso_currency_code": null, "limit": null, "unofficial_currency_code": "BTC"},
-     "mask": null, "name": "Synthetic Coins", "official_name": null, "subtype": "crypto exchange", "type": "investment"}
+     "mask": null, "name": "Synthetic Coins", "official_name": null, "subtype": "crypto exchange", "type": "investment"},
+    {"account_id": "acc-card", "balances": {"available": 1500.25, "current": 499.75, "iso_currency_code": "CAD", "limit": 2000, "unofficial_currency_code": null, "last_updated_datetime": "2026-11-20T10:30:00Z"},
+     "mask": "4242", "name": "Synthetic Card", "official_name": null, "subtype": "credit card", "type": "credit"}
   ],
   "item": {"available_products": [], "billed_products": ["transactions"], "consent_expiration_time": null, "error": null,
     "institution_id": "ins_000", "institution_name": "Example Credit Union", "item_id": "item-1", "products": ["transactions"],

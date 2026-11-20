@@ -67,6 +67,8 @@ type accountSnapshot struct {
 	Color             string       `json:"color,omitempty"`
 	Icon              string       `json:"icon,omitempty"`
 	DeletedAt         int64        `json:"deletedAt,omitempty"`
+	// Source says why the opening balance changed when it was anchored to the Bank balance (ADR 0018).
+	Source string `json:"source,omitempty"`
 }
 
 func accountSnap(r store.AccountRow) accountSnapshot {

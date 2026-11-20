@@ -19,5 +19,6 @@
   "removed": [{"account_id": "acc-chq", "transaction_id": "tx-old"}],
   "next_cursor": "cursor-2",
   "has_more": true,
+  "transactions_update_status": "HISTORICAL_UPDATE_COMPLETE",
   "request_id": "req-2"
 }

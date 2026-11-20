@@ -195,8 +195,48 @@ type account struct {
 	Type      string  `json:"type"`
 	Subtype   *string `json:"subtype"`
 	Balances  struct {
-		ISOCurrencyCode *string `json:"iso_currency_code"`
+		// exact: decoded from the JSON number's text, never a float
+		Current         *decimal.Decimal `json:"current"`
+		Available       *decimal.Decimal `json:"available"`
+		Limit           *decimal.Decimal `json:"limit"`
+		ISOCurrencyCode *string          `json:"iso_currency_code"`
+		LastUpdated     *string          `json:"last_updated_datetime"`
 	} `json:"balances"`
+}
+
+// balanceOf converts Plaid's balances (ADR 0018). Plaid's current is what a deposit account holds but what a
+// credit or loan account owes, so it is negated for those types: the ledger balance of a card is its debt below
+// zero. Available and limit stay as Plaid gives them. Amounts go through money.FromDecimal: exact, no rounding
+// beyond float noise; a balance with no ISO currency, no current figure or one the currency cannot hold is nil.
+func balanceOf(a account) *connector.Balance {
+	code := deref(a.Balances.ISOCurrencyCode)
+	if a.Balances.Current == nil || code == "" {
+		return nil
+	}
+	cur := *a.Balances.Current
+	if a.Type == "credit" || a.Type == "loan" {
+		cur = cur.Neg()
+	}
+	current, err := money.FromDecimal(cur, code)
+	if err != nil {
+		return nil
+	}
+	out := &connector.Balance{Current: current}
+	opt := func(d *decimal.Decimal) *money.Amount {
+		if d == nil {
+			return nil
+		}
+		m, err := money.FromDecimal(*d, code)
+		if err != nil {
+			return nil
+		}
+		return &m
+	}
+	out.Available, out.Limit = opt(a.Balances.Available), opt(a.Balances.Limit)
+	if t, err := time.Parse(time.RFC3339, deref(a.Balances.LastUpdated)); err == nil {
+		out.AsOf = t.UTC()
+	}
+	return out
 }
 
 func deref(p *string) string {
@@ -224,7 +264,7 @@ func (c *Client) Accounts(ctx context.Context, accessToken string) (connector.Ac
 	}
 	for _, a := range out.Accounts {
 		res.List = append(res.List, connector.Account{ID: a.AccountID, Name: a.Name, Mask: deref(a.Mask),
-			Type: a.Type, Subtype: deref(a.Subtype), Currency: deref(a.Balances.ISOCurrencyCode)})
+			Type: a.Type, Subtype: deref(a.Subtype), Currency: deref(a.Balances.ISOCurrencyCode), Balance: balanceOf(a)})
 	}
 	return res, nil
 }
@@ -264,12 +304,14 @@ func (c *Client) Sync(ctx context.Context, accessToken, cursor string) (connecto
 		} `json:"removed"`
 		NextCursor string `json:"next_cursor"`
 		HasMore    bool   `json:"has_more"`
+		// NOT_READY | INITIAL_UPDATE_COMPLETE | HISTORICAL_UPDATE_COMPLETE
+		UpdateStatus string `json:"transactions_update_status"`
 	}
 	if err := c.call(ctx, "/transactions/sync", body, &out); err != nil {
 		return connector.SyncPage{}, err
 	}
 	p := connector.SyncPage{Added: convert(out.Added), Modified: convert(out.Modified), NextCursor: out.NextCursor,
-		HasMore: out.HasMore}
+		HasMore: out.HasMore, HistoryComplete: out.UpdateStatus == "HISTORICAL_UPDATE_COMPLETE"}
 	for _, r := range out.Removed {
 		p.Removed = append(p.Removed, r.TransactionID)
 	}

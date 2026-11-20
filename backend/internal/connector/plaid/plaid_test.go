@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/Rombond/budgestify/backend/internal/connector"
 	"github.com/Rombond/budgestify/backend/internal/connector/plaid"
@@ -83,7 +84,7 @@ func TestAccountsAndSyncTranslateToLedgerConventions(t *testing.T) {
 	ctx := context.Background()
 	f.answers["/accounts/get"] = file(t, "accounts_get.json")
 	accs, err := c.Accounts(ctx, "access-1")
-	if err != nil || accs.InstitutionName != "Example Credit Union" || len(accs.List) != 3 {
+	if err != nil || accs.InstitutionName != "Example Credit Union" || len(accs.List) != 4 {
 		t.Fatalf("accounts = %+v, %v", accs, err)
 	}
 	if a := accs.List[0]; a.ID != "acc-chq" || a.Currency != "CAD" || a.Mask != "0001" || a.Type != "depository" || a.Subtype != "checking" {
@@ -93,6 +94,20 @@ func TestAccountsAndSyncTranslateToLedgerConventions(t *testing.T) {
 		t.Fatalf("crypto account currency = %q", accs.List[2].Currency)
 	}
 
+	// balances (ADR 0018): a deposit account keeps Plaid's sign, a card's current is a debt so it is negated;
+	// available and limit stay as given; a crypto account (no ISO currency) has none
+	if b := accs.List[0].Balance; b == nil || b.Current.Minor() != 12050 || b.Current.Currency().Code() != "CAD" ||
+		b.Available == nil || b.Available.Minor() != 12050 || b.Limit != nil || !b.AsOf.IsZero() {
+		t.Fatalf("chequing balance = %+v", b)
+	}
+	if b := accs.List[3].Balance; b == nil || b.Current.Minor() != -49975 || b.Available == nil || b.Available.Minor() != 150025 ||
+		b.Limit == nil || b.Limit.Minor() != 200000 || !b.AsOf.Equal(time.Date(2026, 11, 20, 10, 30, 0, 0, time.UTC)) {
+		t.Fatalf("card balance = %+v", b)
+	}
+	if accs.List[2].Balance != nil {
+		t.Fatalf("crypto balance = %+v", accs.List[2].Balance)
+	}
+
 	f.answers["/transactions/sync"] = file(t, "transactions_sync.json")
 	p, err := c.Sync(ctx, "access-1", "cursor-1")
 	if err != nil {
@@ -100,6 +115,9 @@ func TestAccountsAndSyncTranslateToLedgerConventions(t *testing.T) {
 	}
 	if b := f.got["/transactions/sync"]; b["cursor"] != "cursor-1" || b["access_token"] != "access-1" {
 		t.Fatalf("sync body = %v", b)
+	}
+	if !p.HistoryComplete {
+		t.Fatal("HISTORICAL_UPDATE_COMPLETE should be a complete history")
 	}
 	if !p.HasMore || p.NextCursor != "cursor-2" || len(p.Removed) != 1 || p.Removed[0] != "tx-old" {
 		t.Fatalf("page = %+v", p)
@@ -285,5 +303,18 @@ func TestInvalidProductIsInvestmentsUnavailableOnlyWhereInvestmentsWasAsked(t *t
 	var ce *connector.Error
 	if errors.Is(err, connector.ErrInvestmentsUnavailable) || !errors.As(err, &ce) || ce.Code != "INVALID_PRODUCT" {
 		t.Fatalf("plain link: %v", err)
+	}
+}
+
+// Only HISTORICAL_UPDATE_COMPLETE is a complete history (ADR 0018): others, and an absent status, are not.
+func TestSyncReportsWhetherHistoryIsComplete(t *testing.T) {
+	f, c := newFake(t)
+	for status, want := range map[string]bool{"HISTORICAL_UPDATE_COMPLETE": true, "INITIAL_UPDATE_COMPLETE": false, "NOT_READY": false, "": false} {
+		body := `{"added":[],"modified":[],"removed":[],"next_cursor":"c","has_more":false,"transactions_update_status":"` + status + `"}`
+		f.answers["/transactions/sync"] = func() (int, string) { return 200, body }
+		p, err := c.Sync(context.Background(), "access-1", "")
+		if err != nil || p.HistoryComplete != want {
+			t.Fatalf("%q → %v, %v", status, p.HistoryComplete, err)
+		}
 	}
 }

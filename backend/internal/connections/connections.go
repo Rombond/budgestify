@@ -840,7 +840,7 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 	if resync {
 		restartAt = ""
 	}
-	cursor, restarts, more := start, 0, false
+	cursor, restarts, more, historyComplete := start, 0, false, false
 	for pages := 0; ; pages++ {
 		if pages == maxPages {
 			return ledger.ImportResult{}, fromProvider{&connector.Error{Code: "TOO_MANY_PAGES"}}
@@ -871,20 +871,52 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 		for _, id := range page.Removed {
 			removed = append(removed, s.provider+":"+id)
 		}
-		cursor, more = page.NextCursor, page.HasMore
+		cursor, more, historyComplete = page.NextCursor, page.HasMore, page.HistoryComplete
 		if !page.HasMore || (resync && pages+1 == s.resync) {
 			break
 		}
 	}
 	institution := clip(accs.InstitutionName, 191)
+	var balances []ledger.ImportedBalance
+	if !resync {
+		balances = importedBalances(r, accs.List)
+	}
 	return s.led.Import(ctx, ledger.ImportBatch{Owner: r.UserID, ConnectionID: r.ID, Targets: targets, Lines: lines,
-		Removed: removed, PreSkipped: pre, DetailsOnly: resync, Commit: func(l store.Ledger, res ledger.ImportResult) error {
+		Removed: removed, PreSkipped: pre, DetailsOnly: resync, Balances: balances, HistoryComplete: historyComplete, Commit: func(l store.Ledger, res ledger.ImportResult) error {
 			if resync { // the lines are applied together with where the next step resumes; the cursor stays
 				return l.SetResyncProgress(ctx, r.ID, cursor, !more, s.now().Unix())
 			}
 			n, reason := res.SkippedTotal()
 			return l.SetBankConnectionSynced(ctx, r.ID, cursor, institution, n, reason, s.now().Unix())
 		}})
+}
+
+// importedBalances are the Bank balances (ADR 0018) of the connection's mapped bank accounts. A provider account
+// of type investment is left out: an investment Account is valued by its Positions (ADR 0017), never anchored.
+func importedBalances(r store.BankConnectionRow, list []connector.Account) []ledger.ImportedBalance {
+	target, shared := map[string]string{}, map[string]int{}
+	for _, a := range r.Accounts {
+		if a.AccountID != "" {
+			target[a.ExternalID] = a.AccountID
+			shared[a.AccountID]++
+		}
+	}
+	var out []ledger.ImportedBalance
+	for _, a := range list {
+		acc, ok := target[a.ID]
+		// two bank accounts into one Account have no single bank balance
+		if !ok || a.Type == "investment" || shared[acc] > 1 {
+			continue
+		}
+		if a.Balance == nil { // reported none this time: whatever was stored must not stay as if current
+			out = append(out, ledger.ImportedBalance{AccountID: acc, ConnectionID: r.ID, ExternalID: a.ID, Absent: true})
+			continue
+		}
+		out = append(out, ledger.ImportedBalance{AccountID: acc, ConnectionID: r.ID, ExternalID: a.ID,
+			Current: a.Balance.Current, Available: a.Balance.Available, Limit: a.Balance.Limit, AsOf: a.Balance.AsOf,
+			NoAutoAnchor: a.Type == "loan"})
+	}
+	return out
 }
 
 // holdingsDue refreshes the connection's Holdings snapshots when they are due: the User opted in, and

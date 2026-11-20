@@ -56,7 +56,10 @@ type Account struct {
 	OpeningBalance    money.Amount      // in the Account's currency, which never changes
 	// Balance is the opening balance plus the Transactions the reader sees, up to today; only AccountsWithBalance
 	// and AccountWithBalance fill it (elsewhere it equals the opening balance).
-	Balance   money.Amount
+	Balance money.Amount
+	// Bank is the Bank balance and Drift (ADR 0018), only for a reader who may manage the Account and only when
+	// it has a live bank mapping and a reported balance; filled with Balance.
+	Bank      *BankInfo
 	Hidden    bool
 	Archived  bool
 	Color     string // #RRGGBB
@@ -272,7 +275,7 @@ func (s *Service) withBalances(ctx context.Context, sc scope, actor string, rows
 			out[i].Balance = m
 		}
 	}
-	return out, nil
+	return out, s.bankInfos(ctx, sc, out)
 }
 
 // manageAccount reads an Account actor may change: their own, or a joint one of a Household they administer.

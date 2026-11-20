@@ -31,6 +31,8 @@ type fakeItem struct {
 	log         []change
 	fail        error
 	gone        bool
+	// historyPending: the provider is still loading older history (HistoryComplete false on every page).
+	historyPending bool
 	// Investments: consent is whether the Item may be asked for holdings; holdings the current snapshot;
 	// holdingsFail an error only Holdings returns; unsupported an institution without investments data.
 	consent      bool
@@ -62,6 +64,24 @@ func (f *Fake) AddAccount(itemID string, a Account) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.items[itemID].accounts = append(f.items[itemID].accounts, a)
+}
+
+// SetBalance changes the balance an Item's account reports (nil: none), as the bank would between two syncs.
+func (f *Fake) SetBalance(itemID, accountID string, b *Balance) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.items[itemID].accounts {
+		if f.items[itemID].accounts[i].ID == accountID {
+			f.items[itemID].accounts[i].Balance = b
+		}
+	}
+}
+
+// SetHistoryPending makes the Item report its history as still loading (true) or complete (false, the default).
+func (f *Fake) SetHistoryPending(itemID string, pending bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.items[itemID].historyPending = pending
 }
 
 // Added, Modified and Removed queue changes for an Item's next Sync.
@@ -253,6 +273,7 @@ func (f *Fake) Sync(_ context.Context, accessToken, cursor string) (SyncPage, er
 		}
 	}
 	p.NextCursor, p.HasMore = strconv.Itoa(to), to < len(it.log)
+	p.HistoryComplete = !it.historyPending
 	return p, nil
 }
 

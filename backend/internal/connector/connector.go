@@ -7,6 +7,7 @@ package connector
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Rombond/budgestify/backend/internal/money"
 )
@@ -50,6 +51,18 @@ type Account struct {
 	ID, Name, Mask string
 	Type, Subtype  string // provider's (Plaid: depository/checking, credit/credit card, investment/tfsa…)
 	Currency       string
+	// Balance is what the bank reports the account holds; nil when it gave none (or none the ledger can hold).
+	Balance *Balance
+}
+
+// Balance is a bank account's balance as the provider reports it (ADR 0018). Current is already in the ledger's
+// sign: what the account holds for a deposit account, minus what is owed for a credit or loan account. Available
+// and Limit are the provider's own figures (a card's available credit, its limit), nil when absent. AsOf is when
+// the provider says the figure is from, the zero time when it does not say.
+type Balance struct {
+	Current          money.Amount
+	Available, Limit *money.Amount
+	AsOf             time.Time
 }
 
 // Accounts is a bank login's institution and accounts.
@@ -88,6 +101,10 @@ type SyncPage struct {
 	Removed         []string
 	NextCursor      string
 	HasMore         bool
+	// HistoryComplete: the provider has finished loading the account's whole history (Plaid:
+	// transactions_update_status HISTORICAL_UPDATE_COMPLETE). Until then older lines may still arrive, so a balance
+	// cannot be reconciled against the lines yet (ADR 0018).
+	HistoryComplete bool
 }
 
 // LinkOptions tune a link flow. Investments asks for the Investments product as an additional consented

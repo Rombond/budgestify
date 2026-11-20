@@ -1040,6 +1040,29 @@ paths:
                 $ref: '#/components/schemas/Account'
         default:
           $ref: '#/components/responses/Error'
+  /accounts/{accountId}/align-balance:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    post:
+      operationId: alignAccountBalance
+      summary: Align an Account on the bank's balance (anchoring, ADR 0018)
+      description: |
+        Sets the opening balance to the bank balance minus the sum of the Account's live Transactions up to today,
+        so the balance equals what the bank reported at the last sync (lines typed by hand in the 2 days before the
+        bank's figure are left out: the bank may not have posted them yet). Recorded in the Account's History under the
+        current User. For the Account's User or an admin of its Household (403 `forbidden` for another Member, 404
+        when not visible). 409 `conflict` when the Account has no single live bank mapping or no reported balance yet, or the bank is still loading its history; 400
+        `bad_request` for an investment Account. Idempotent: with the opening balance already right nothing changes.
+      tags: [ledger]
+      responses:
+        '200':
+          description: The aligned Account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        default:
+          $ref: '#/components/responses/Error'
   /accounts/{accountId}/history:
     parameters:
       - $ref: '#/components/parameters/AccountId'
@@ -4185,6 +4208,37 @@ components:
         balanceIncomplete:
           type: boolean
           description: True when a Position of the investment Account has no Price or exchange rate, so `balance` is partial.
+        bankBalance:
+          description: |
+            What the bank reported at the last sync (ADR 0018), in the Account's sign (a card's debt is negative).
+            Only for the Account's User or an admin of its Household, and only while the Account is linked to a bank
+            account that reported one; absent otherwise (and for investment Accounts).
+          $ref: '#/components/schemas/Money'
+        bankBalanceAsOf:
+          type: string
+          format: date-time
+          description: When the bank says `bankBalance` is from (the sync time when it does not say).
+        drift:
+          description: |
+            The balance of every live line minus `bankBalance`; present with `bankBalance`. Zero when the Account
+            agrees with the bank. A short one is only timing between the bank's balance and the posted lines.
+          $ref: '#/components/schemas/Money'
+        alignOpeningBalance:
+          description: |
+            The opening balance the align action would set (the bank balance minus the live lines, leaving out
+            lines typed by hand in the last 2 days before `bankBalanceAsOf`, which the bank may not have posted yet);
+            present with `bankBalance`.
+          $ref: '#/components/schemas/Money'
+        historyLoading:
+          type: boolean
+          description: |
+            True when the bank was still loading the Account's history at the last sync: `driftPersistent` is then
+            false and align-balance answers 409 `conflict`. Present with `bankBalance`.
+        driftPersistent:
+          type: boolean
+          description: |
+            True when `drift` is non-zero, has lasted at least two syncs and was first seen over 24 hours ago; the
+            UI flags it and offers the align action. Never true for a loan. Present with `bankBalance`.
         hidden:
           type: boolean
         archived:

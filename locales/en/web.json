@@ -1248,5 +1248,20 @@
   "tx.similar.apply": "Apply",
   "tx.similar.no": "No thanks",
   "tx.select.replaceUser": "{count, plural, one {# of the chosen lines already has a category you set: replace it too?} other {# of the chosen lines already have a category you set: replace them too?}}",
-  "review.truncated": "There may be more: run it again."
+  "review.truncated": "There may be more: run it again.",
+  "accounts.bank.balance": "Bank balance {amount}",
+  "accounts.bank.asOf": "as of {date}",
+  "accounts.drift.badge": "Differs from the bank",
+  "accounts.drift.title": "This Account no longer matches your bank",
+  "accounts.drift.titleSoft": "This Account differs from your bank for now",
+  "accounts.drift.body": "Your bank reports {bank}, but this Account adds up to {ledger}, a difference of {drift}. A transaction the bank has not posted yet, or that Budgestify has not imported yet, can explain it for a day or so; if it stays, a transaction is missing or extra, or the opening balance is old.",
+  "accounts.drift.explain": "Aligning sets the opening balance to {opening} so the balance matches the bank. Transactions you typed yourself in the last 2 days are left out of that, in case the bank has not posted them yet. Your transactions are not touched and the History keeps the previous opening balance.",
+  "accounts.drift.align": "Align with the bank's balance",
+  "accounts.drift.aligned": "Account aligned with the bank",
+  "history.field.source": "Reason",
+  "history.source.bank_balance_anchor": "Opening balance set from the bank's balance at the first sync",
+  "history.source.bank_balance_align": "Aligned with the bank's balance",
+  "accounts.bank.stale": "The bank has not synced this balance for over 3 days, so it may be out of date.",
+  "accounts.drift.loading": "Your bank is still loading your history: the difference with its balance will be judged once it is done.",
+  "accounts.drift.recentTyped": "The difference comes from transactions you typed yourself in the last 2 days that the bank has not posted yet. It should disappear once it does."
 }

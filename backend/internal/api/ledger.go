@@ -89,6 +89,10 @@ func accountJSON(a ledger.Account, incomplete bool) Account {
 		st := InvestmentSubtype(a.InvestmentSubtype)
 		out.InvestmentSubtype = &st
 	}
+	if b := a.Bank; b != nil {
+		out.BankBalance, out.BankBalanceAsOf, out.Drift, out.DriftPersistent = &b.Balance, &b.AsOf, &b.Drift, &b.Persistent
+		out.AlignOpeningBalance, out.HistoryLoading = &b.AlignOpening, &b.HistoryLoading
+	}
 	return out
 }
 
@@ -376,6 +380,22 @@ func (s Server) MoveAccount(ctx context.Context, req MoveAccountRequestObject) (
 	}
 	code, body, err := ledgerError(err)
 	return MoveAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
+}
+
+// AlignAccountBalance anchors an Account on its bank balance (ADR 0018).
+func (s Server) AlignAccountBalance(ctx context.Context, req AlignAccountBalanceRequestObject) (AlignAccountBalanceResponseObject, error) {
+	err := s.ledger.AlignBalance(ctx, actor(ctx), req.AccountId)
+	if err == nil {
+		var a ledger.Account
+		if a, err = s.ledger.AccountWithBalance(ctx, actor(ctx), req.AccountId); err == nil {
+			var out []Account
+			if out, err = s.accountsJSON(ctx, []ledger.Account{a}); err == nil {
+				return AlignAccountBalance200JSONResponse(out[0]), nil
+			}
+		}
+	}
+	code, body, err := ledgerError(err)
+	return AlignAccountBalancedefaultJSONResponse{StatusCode: code, Body: body}, err
 }
 
 // UpdateAccount updates an Account.

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/client.js';
+	import AccountBankBalance from '#lib/components/app/account-bank-balance.svelte';
 	import AccountBadge from '#lib/components/app/account-badge.svelte';
 	import AccountEdit from '#lib/components/app/account-edit.svelte';
 	import AccountMove from '#lib/components/app/account-move.svelte';
@@ -165,6 +166,14 @@
 					amount: formatMoney(minorOf(account.openingBalance), account.currency)
 				})}
 			</p>
+			<AccountBankBalance
+				{account}
+				onaligned={(a) => {
+					account = a;
+					// the History gained a line
+					history = null;
+				}}
+			/>
 		</div>
 		<div class="flex flex-wrap gap-2">
 			{#if canEdit}

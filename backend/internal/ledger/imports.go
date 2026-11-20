@@ -68,7 +68,12 @@ type ImportBatch struct {
 	Removed             []string
 	PreSkipped          map[string]int
 	DetailsOnly         bool
-	Commit              func(store.Ledger, ImportResult) error
+	// Balances are the Bank balances reported with this sync (ADR 0018), stored and anchored in the same
+	// transaction, after the lines. Ignored for a DetailsOnly batch.
+	Balances []ImportedBalance
+	// HistoryComplete: the provider has loaded the whole history, so Balances may anchor (see applyBalances).
+	HistoryComplete bool
+	Commit          func(store.Ledger, ImportResult) error
 }
 
 // ImportResult counts what an import changed. Adopted: lines of an unlinked bank (or typed by hand) recognised
@@ -202,6 +207,11 @@ func (s *Service) Import(ctx context.Context, b ImportBatch) (ImportResult, erro
 				return err
 			}
 			res.Removed++
+		}
+		if !b.DetailsOnly {
+			if err := s.applyBalances(ctx, sc, accounts, b.Balances, b.HistoryComplete, now); err != nil {
+				return err
+			}
 		}
 		if b.Commit != nil {
 			return b.Commit(l, res)

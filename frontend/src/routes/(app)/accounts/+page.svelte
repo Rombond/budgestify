@@ -227,6 +227,9 @@
 										{a.householdId ? t('accounts.joint') : t('accounts.personal')}
 									</Badge>
 									{#if a.archived}<Badge variant="outline">{t('accounts.archived')}</Badge>{/if}
+									{#if a.driftPersistent}
+										<Badge variant="destructive">{t('accounts.drift.badge')}</Badge>
+									{/if}
 								</span>
 							</div>
 							<span

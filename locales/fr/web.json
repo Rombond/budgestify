@@ -1248,5 +1248,20 @@
   "tx.similar.apply": "Appliquer",
   "tx.similar.no": "Non merci",
   "tx.select.replaceUser": "{count, plural, one {# des lignes choisies a déjà une catégorie que tu as choisie : la remplacer aussi ?} other {# des lignes choisies ont déjà une catégorie que tu as choisie : les remplacer aussi ?}}",
-  "review.truncated": "Il en reste peut-être : relance l’opération."
+  "review.truncated": "Il en reste peut-être : relance l’opération.",
+  "accounts.bank.balance": "Solde de la banque : {amount}",
+  "accounts.bank.asOf": "au {date}",
+  "accounts.drift.badge": "Écart avec la banque",
+  "accounts.drift.title": "Ce compte ne correspond plus à ta banque",
+  "accounts.drift.titleSoft": "Ce compte diffère de ta banque pour l’instant",
+  "accounts.drift.body": "Ta banque indique {bank}, mais ce compte totalise {ledger}, soit un écart de {drift}. Une transaction que la banque n’a pas encore comptabilisée, ou que Budgestify n’a pas encore importée, peut l’expliquer un jour ou deux ; s’il reste, une transaction manque ou est en trop, ou le solde d’ouverture est ancien.",
+  "accounts.drift.explain": "Aligner fixe le solde d’ouverture à {opening} pour que le solde corresponde à la banque. Les transactions que tu as saisies toi-même ces 2 derniers jours n’y sont pas comptées, au cas où la banque ne les aurait pas encore comptabilisées. Tes transactions ne sont pas touchées et l’historique garde l’ancien solde d’ouverture.",
+  "accounts.drift.align": "Aligner sur le solde de la banque",
+  "accounts.drift.aligned": "Compte aligné sur la banque",
+  "history.field.source": "Raison",
+  "history.source.bank_balance_anchor": "Solde d’ouverture fixé d’après le solde de la banque à la première synchronisation",
+  "history.source.bank_balance_align": "Aligné sur le solde de la banque",
+  "accounts.bank.stale": "Ta banque n’a pas synchronisé ce solde depuis plus de 3 jours : il est peut-être périmé.",
+  "accounts.drift.loading": "Ta banque charge encore ton historique : l’écart avec son solde sera jugé une fois qu’il sera complet.",
+  "accounts.drift.recentTyped": "L’écart vient de transactions que tu as saisies toi-même ces 2 derniers jours et que la banque n’a pas encore comptabilisées. Il devrait disparaître dès qu’elle le fera."
 }

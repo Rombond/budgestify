@@ -843,6 +843,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{accountId}/align-balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Align an Account on the bank's balance (anchoring, ADR 0018)
+         * @description Sets the opening balance to the bank balance minus the sum of the Account's live Transactions up to today,
+         *     so the balance equals what the bank reported at the last sync (lines typed by hand in the 2 days before the
+         *     bank's figure are left out: the bank may not have posted them yet). Recorded in the Account's History under the
+         *     current User. For the Account's User or an admin of its Household (403 `forbidden` for another Member, 404
+         *     when not visible). 409 `conflict` when the Account has no single live bank mapping or no reported balance yet, or the bank is still loading its history; 400
+         *     `bad_request` for an investment Account. Idempotent: with the opening balance already right nothing changes.
+         */
+        post: operations["alignAccountBalance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{accountId}/history": {
         parameters: {
             query?: never;
@@ -2921,6 +2948,38 @@ export interface components {
             balance: components["schemas"]["Money"];
             /** @description True when a Position of the investment Account has no Price or exchange rate, so `balance` is partial. */
             balanceIncomplete: boolean;
+            /**
+             * @description What the bank reported at the last sync (ADR 0018), in the Account's sign (a card's debt is negative).
+             *     Only for the Account's User or an admin of its Household, and only while the Account is linked to a bank
+             *     account that reported one; absent otherwise (and for investment Accounts).
+             */
+            bankBalance?: components["schemas"]["Money"];
+            /**
+             * Format: date-time
+             * @description When the bank says `bankBalance` is from (the sync time when it does not say).
+             */
+            bankBalanceAsOf?: string;
+            /**
+             * @description The balance of every live line minus `bankBalance`; present with `bankBalance`. Zero when the Account
+             *     agrees with the bank. A short one is only timing between the bank's balance and the posted lines.
+             */
+            drift?: components["schemas"]["Money"];
+            /**
+             * @description The opening balance the align action would set (the bank balance minus the live lines, leaving out
+             *     lines typed by hand in the last 2 days before `bankBalanceAsOf`, which the bank may not have posted yet);
+             *     present with `bankBalance`.
+             */
+            alignOpeningBalance?: components["schemas"]["Money"];
+            /**
+             * @description True when the bank was still loading the Account's history at the last sync: `driftPersistent` is then
+             *     false and align-balance answers 409 `conflict`. Present with `bankBalance`.
+             */
+            historyLoading?: boolean;
+            /**
+             * @description True when `drift` is non-zero, has lasted at least two syncs and was first seen over 24 hours ago; the
+             *     UI flags it and offers the align action. Never true for a loan. Present with `bankBalance`.
+             */
+            driftPersistent?: boolean;
             hidden: boolean;
             archived: boolean;
             color: components["schemas"]["AccountColor"];
@@ -5088,6 +5147,29 @@ export interface operations {
         };
         responses: {
             /** @description The moved Account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    alignAccountBalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The aligned Account. */
             200: {
                 headers: {
                     [name: string]: unknown;

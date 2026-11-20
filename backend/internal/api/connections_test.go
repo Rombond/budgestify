@@ -356,3 +356,36 @@ func TestConnectorHoldingsOverHTTP(t *testing.T) {
 	e.expect(e.do(ann, "POST", v1+"/accounts/"+acc+"/operations", map[string]any{"kind": "buy", "date": "2026-11-01",
 		"securityId": sec, "quantity": "1", "price": "30"}), 409, "positions_from_connector")
 }
+
+func TestBankBalanceAndAlignOverHTTP(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	v1 := "/api/v1"
+	e.bank.AddItem("public-ok", "item-1", "Example Credit Union",
+		connector.Account{ID: "chq", Name: "Everyday", Type: "depository", Currency: "CAD",
+			Balance: &connector.Balance{Current: cad(t, 123456)}})
+	r := e.do(ann, "POST", v1+"/connections", map[string]any{"publicToken": "public-ok"})
+	e.expect(r, 201, "")
+	conn := r.body["id"].(string)
+	r = e.do(ann, "POST", v1+"/accounts", map[string]any{"name": "Mine", "type": "checking", "currency": "CAD",
+		"openingBalance": cadJSON("50000")})
+	acc := r.body["id"].(string)
+	e.expect(e.do(ann, "POST", v1+"/accounts/"+acc+"/align-balance", nil), 409, "conflict")
+	e.expect(e.do(ann, "PUT", v1+"/connections/"+conn+"/accounts", map[string]any{"mappings": []map[string]any{
+		{"externalId": "chq", "accountId": acc}}}), 200, "")
+	e.clock.advance(2 * time.Minute)
+	e.expect(e.do(ann, "POST", v1+"/connections/"+conn+"/sync", nil), 200, "")
+
+	// opening balance was typed (500.00): kept, the drift shows
+	r = e.do(ann, "GET", v1+"/accounts/"+acc, nil)
+	e.expect(r, 200, "")
+	if fmtJSON(r.body["bankBalance"]) != `{"currency":"CAD","minor":"123456"}` ||
+		fmtJSON(r.body["drift"]) != `{"currency":"CAD","minor":"-73456"}` || r.body["driftPersistent"] != false || r.body["bankBalanceAsOf"] == nil {
+		t.Fatalf("account = %v", r.body)
+	}
+	e.expect(e.do(bob, "POST", v1+"/accounts/"+acc+"/align-balance", nil), 404, "not_found")
+	r = e.do(ann, "POST", v1+"/accounts/"+acc+"/align-balance", nil)
+	e.expect(r, 200, "")
+	if fmtJSON(r.body["drift"]) != `{"currency":"CAD","minor":"0"}` || fmtJSON(r.body["openingBalance"]) != `{"currency":"CAD","minor":"123456"}` {
+		t.Fatalf("aligned = %v", r.body)
+	}
+}
