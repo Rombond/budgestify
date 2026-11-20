@@ -4,9 +4,10 @@ import { t } from '#lib/i18n/index.svelte.js';
 import { errorMessage } from '#lib/session.svelte.js';
 
 export type Result<T> =
-	{ ok: true; data: T } | { ok: false; message: string; status: number; code?: string };
+	| { ok: true; data: T }
+	| { ok: false; message: string; status: number; code?: string; detail?: string };
 
-type Answer<T> = { data?: T; error?: { code?: string }; response: Response };
+type Answer<T> = { data?: T; error?: { code?: string; message?: string }; response: Response };
 
 export async function request<T>(call: Promise<Answer<T>>): Promise<Result<T>> {
 	try {
@@ -16,7 +17,8 @@ export async function request<T>(call: Promise<Answer<T>>): Promise<Result<T>> {
 			ok: false,
 			message: errorMessage(error?.code, response),
 			status: response.status,
-			code: error?.code
+			code: error?.code,
+			detail: error?.message
 		};
 	} catch {
 		return { ok: false, message: t('error.network'), status: 0 };

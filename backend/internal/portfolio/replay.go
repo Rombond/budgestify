@@ -39,6 +39,8 @@ type Operation struct {
 	Quantity, Price           string
 	Amount, Fees              money.Amount
 	ExternalID                string
+	// Security is the Security the Operation concerns, filled by the Service on what it returns.
+	Security *Security
 }
 
 // Holding is the Position of one Security that a list of Operations leads to, at average cost. Closed

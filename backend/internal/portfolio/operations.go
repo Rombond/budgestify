@@ -170,7 +170,7 @@ func (s *Service) RecordOperation(ctx context.Context, actor, accountID string, 
 		}
 		return s.recompute(ctx, l, a.ID)
 	})
-	return operationOf(row), err
+	return s.withSecurity(ctx, operationOf(row)), err
 }
 
 // operation reads a live Operation of an Account the actor can see.
@@ -213,7 +213,7 @@ func (s *Service) UpdateOperation(ctx context.Context, actor, accountID, id stri
 		out = row
 		return s.recompute(ctx, l, a.ID)
 	})
-	return operationOf(out), err
+	return s.withSecurity(ctx, operationOf(out)), err
 }
 
 // DeleteOperation deletes an Operation (soft) and recomputes the Positions; ErrConflict when later sales
@@ -257,10 +257,35 @@ func (s *Service) Operations(ctx context.Context, actor, accountID string, q Ope
 	rows, err := s.st.LedgerRead().Operations(ctx, store.OperationFilter{AccountIDs: []string{accountID},
 		SecurityID: q.SecurityID, From: q.From, To: q.To})
 	out := make([]Operation, 0, len(rows))
+	known := map[string]*Security{}
 	for _, r := range rows {
-		out = append(out, operationOf(r))
+		o := operationOf(r)
+		if o.SecurityID != "" {
+			sec, ok := known[o.SecurityID]
+			if !ok {
+				if row, e := s.st.LedgerRead().Security(ctx, o.SecurityID); e == nil {
+					v := securityOf(row)
+					sec = &v
+				}
+				known[o.SecurityID] = sec
+			}
+			o.Security = sec
+		}
+		out = append(out, o)
 	}
 	return out, err
+}
+
+// withSecurity embeds the Operation's Security (left nil when it cannot be read).
+func (s *Service) withSecurity(ctx context.Context, o Operation) Operation {
+	if o.SecurityID == "" {
+		return o
+	}
+	if row, err := s.st.LedgerRead().Security(ctx, o.SecurityID); err == nil {
+		v := securityOf(row)
+		o.Security = &v
+	}
+	return o
 }
 
 // --- Plaid Investments hook (ADR 0014: pending, never called against Plaid)

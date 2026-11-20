@@ -20,6 +20,10 @@ func priceJSON(p portfolio.Price) SecurityPrice {
 func operationJSON(o portfolio.Operation) Operation {
 	out := Operation{Id: o.ID, AccountId: o.AccountID, SecurityId: ptr(o.SecurityID), Kind: OperationKind(o.Kind), Date: o.Date,
 		Quantity: ptr(o.Quantity), Price: ptr(o.Price), Amount: o.Amount, Fees: o.Fees, ExternalId: ptr(o.ExternalID)}
+	if o.Security != nil {
+		sec := securityJSON(*o.Security)
+		out.Security = &sec
+	}
 	return out
 }
 

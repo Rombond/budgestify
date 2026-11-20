@@ -63,6 +63,9 @@ func TestPortfolioFlowAndVisibility(t *testing.T) {
 	buy := op(h.ann, annInv, map[string]any{"kind": "buy", "date": "2026-11-01", "securityId": aapl, "quantity": "10", "price": "100.50",
 		"fees": map[string]any{"minor": "500", "currency": "USD"}})
 	e.expect(buy, 201, "")
+	if sec, _ := buy.body["security"].(map[string]any); sec["id"] != aapl || sec["symbol"] != "AAPL" {
+		t.Errorf("created operation security = %v", buy.body["security"])
+	}
 	if moneyIn(t, buy.body["amount"], "USD") != "100500" {
 		t.Errorf("computed amount = %v", buy.body["amount"])
 	}
@@ -124,6 +127,9 @@ func TestPortfolioFlowAndVisibility(t *testing.T) {
 	e.expect(ops, 200, "")
 	if len(ops.list) != 1 {
 		t.Fatalf("ops = %v", ops.list)
+	}
+	if sec, _ := ops.list[0].(map[string]any)["security"].(map[string]any); sec["symbol"] != "AAPL" || sec["currency"] != "USD" {
+		t.Errorf("operation security = %v", sec)
 	}
 	id := ops.list[0].(map[string]any)["id"].(string)
 	up := e.do(h.ann, "PUT", v1+"/accounts/"+jointInv+"/operations/"+id, map[string]any{"kind": "buy", "date": "2026-11-02",

@@ -5138,6 +5138,9 @@ components:
           type: string
         securityId:
           type: string
+        security:
+          $ref: '#/components/schemas/Security'
+          description: The Security of the Operation, with its symbol, name and currency; absent without one.
         kind:
           $ref: '#/components/schemas/OperationKind'
         date:

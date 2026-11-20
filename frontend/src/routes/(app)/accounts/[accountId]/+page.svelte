@@ -3,6 +3,7 @@
 	import { api } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import HistoryList from '#lib/components/app/history-list.svelte';
+	import InvestmentPanel from '#lib/components/app/investment-panel.svelte';
 	import TransactionList from '#lib/components/app/transaction-list.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -140,6 +141,10 @@
 		{/if}
 	</header>
 
+	{#if account.type === 'investment'}
+		<InvestmentPanel {account} />
+		<h2 class="mt-8 mb-3 text-lg font-semibold">{t('nav.transactions')}</h2>
+	{/if}
 	<TransactionList accountId={account.id} {accounts} {categories} />
 
 	<section class="mt-8 space-y-3">

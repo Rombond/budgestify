@@ -3,6 +3,7 @@
 	import CashflowCard from '#lib/components/app/home/cashflow-card.svelte';
 	import CapsCard from '#lib/components/app/home/caps-card.svelte';
 	import DueCard from '#lib/components/app/home/due-card.svelte';
+	import NetworthCard from '#lib/components/app/home/networth-card.svelte';
 	import LtlCard from '#lib/components/app/home/ltl-card.svelte';
 	import RecentCard from '#lib/components/app/home/recent-card.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -66,6 +67,7 @@
 	<!-- each card loads on its own, and again when the Household or the day changes -->
 	<div class="grid gap-4 lg:grid-cols-2">
 		<div class="lg:col-span-2"><LtlCard {householdId} {month} /></div>
+		<div class="lg:col-span-2"><NetworthCard {householdId} /></div>
 		<div class="lg:col-span-2"><CashflowCard {householdId} {month} /></div>
 		<DueCard {householdId} {today} userId={data.user.id} />
 		<CapsCard {householdId} {month} userId={data.user.id} />

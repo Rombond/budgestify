@@ -3301,6 +3301,8 @@ export interface components {
             id: string;
             accountId: string;
             securityId?: string;
+            /** @description The Security of the Operation, with its symbol, name and currency; absent without one. */
+            security?: components["schemas"]["Security"];
             kind: components["schemas"]["OperationKind"];
             date: components["schemas"]["Date"];
             quantity?: components["schemas"]["Decimal"];

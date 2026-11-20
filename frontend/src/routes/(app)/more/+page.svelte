@@ -15,6 +15,10 @@
 	import TagsIcon from '@lucide/svelte/icons/tags';
 	import ScaleIcon from '@lucide/svelte/icons/scale';
 	import SplitIcon from '@lucide/svelte/icons/split';
+	import TrendingUpIcon from '@lucide/svelte/icons/trending-up';
+	import WalletIcon from '@lucide/svelte/icons/wallet';
+	import GaugeIcon from '@lucide/svelte/icons/gauge';
+	import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
 </script>
 
 <svelte:head>
@@ -38,6 +42,10 @@
 		{@render row(resolve('/(app)/budget'), PiggyBankIcon, t('page.more.budget'))}
 		{@render row(resolve('/(app)/more/balances'), ScaleIcon, t('balances.title'))}
 		{@render row(resolve('/(app)/more/sharing'), SplitIcon, t('sharing.title'))}
+		{@render row(resolve('/(app)/more/portfolio'), TrendingUpIcon, t('portfolio.title'))}
+		{@render row(resolve('/(app)/more/net-worth'), WalletIcon, t('networth.title'))}
+		{@render row(resolve('/(app)/more/contribution-room'), GaugeIcon, t('room.title'))}
+		{@render row(resolve('/(app)/more/reports'), ChartColumnIcon, t('reports.title'))}
 	</Card.Root>
 </section>
 
