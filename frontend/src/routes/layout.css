@@ -125,5 +125,14 @@
 	}
 	html {
 		@apply font-sans;
+		color-scheme: light;
+	}
+	html.dark {
+		color-scheme: dark;
+	}
+	/* Native <select> popups ignore the page theme: give options explicit colours. */
+	option,
+	optgroup {
+		@apply bg-popover text-popover-foreground;
 	}
 }
