@@ -7,6 +7,7 @@
 	import ChargeForm from '#lib/components/app/charge-form.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import HistoryList from '#lib/components/app/history-list.svelte';
+	import SharingOverride from '#lib/components/app/sharing-override.svelte';
 	import { ruleText } from '#lib/components/app/rule-text.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -201,6 +202,16 @@
 				</div>
 			</Card.Content>
 		</Card.Root>
+
+		{#if charge.shared && charge.householdId}
+			{#key charge.id}
+				<SharingOverride
+					householdId={charge.householdId}
+					trip={households.list.find((h) => h.id === charge?.householdId)?.kind === 'trip'}
+					chargeId={charge.id}
+				/>
+			{/key}
+		{/if}
 
 		<section class="space-y-3">
 			<h2 class="text-lg font-semibold">{t('history.title')}</h2>

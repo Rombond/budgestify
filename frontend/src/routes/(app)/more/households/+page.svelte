@@ -9,6 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import { resolve } from '$app/paths';
 	import { formatDate } from '#lib/i18n/format.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
 	import { loadMembers, SELECT_CLASS, type Member } from '#lib/ledger/data.js';
@@ -19,6 +20,7 @@
 	type HouseholdInvitation = components['schemas']['HouseholdInvitation'];
 	type SentInvitation = components['schemas']['SentHouseholdInvitation'];
 	type Role = components['schemas']['Role'];
+	type HouseholdKind = components['schemas']['HouseholdKind'];
 
 	let invitations = $state<HouseholdInvitation[] | null>(null);
 	let listError = $state('');
@@ -26,10 +28,14 @@
 	let sent = $state<SentInvitation[]>([]);
 	let invite = $state({ login: '', role: 'member' as Role });
 	let inviteError = $state('');
-	let create = $state({ name: '', referenceCurrency: 'EUR' });
+	let create = $state({ name: '', referenceCurrency: 'EUR', kind: 'home' as HouseholdKind });
 	let createError = $state('');
 	let inviting = $state(false);
 	let creating = $state(false);
+	/** The Member whose removal or departure is being confirmed, and the last error of one. */
+	let leaving = $state('');
+	let leaveError = $state('');
+	let leaveBusy = $state(false);
 	/** Ids of the invitations being answered. */
 	let answering = $state<string[]>([]);
 
@@ -122,6 +128,33 @@
 		sent = await loadSent(household.id);
 	}
 
+	/** A Member leaves (their own id), or an admin removes them. The server refuses while balances or rules hold them (409). */
+	async function leave(m: Member) {
+		if (!household) return;
+		const self = m.userId === session.user?.id;
+		if (leaveBusy) return;
+		leaveError = '';
+		leaveBusy = true;
+		const res = await request(
+			api.DELETE('/households/{householdId}/members/{userId}', {
+				params: { path: { householdId: household.id, userId: m.userId } }
+			})
+		);
+		leaving = '';
+		leaveBusy = false;
+		if (!res.ok) {
+			leaveError = res.message;
+			return;
+		}
+		toast.success(self ? t('households.left') : t('households.removed', { name: m.displayName }));
+		if (self) {
+			await households.load();
+		} else {
+			const next = await loadMembers(household.id);
+			if (next.ok) members = next.data;
+		}
+	}
+
 	async function createHousehold(e: SubmitEvent) {
 		e.preventDefault();
 		createError = '';
@@ -132,7 +165,9 @@
 		}
 		creating = true;
 		const res = await request(
-			api.POST('/households', { body: { name: create.name.trim(), referenceCurrency: currency } })
+			api.POST('/households', {
+				body: { name: create.name.trim(), referenceCurrency: currency, kind: create.kind }
+			})
 		);
 		creating = false;
 		if (!res.ok) {
@@ -208,11 +243,63 @@
 			<h2 class="px-1 text-sm font-medium text-muted-foreground">
 				{t('households.members', { household: household.name })}
 			</h2>
+			<p class="px-1 text-sm text-muted-foreground">
+				{#if household.kind === 'trip'}<Badge variant="secondary" class="mr-1">
+						{t('households.kind.trip')}
+					</Badge>{/if}
+				<a
+					class="text-primary underline-offset-4 hover:underline"
+					href={resolve('/(app)/more/balances')}
+				>
+					{t('balances.title')}
+				</a>
+				·
+				<a
+					class="text-primary underline-offset-4 hover:underline"
+					href={resolve('/(app)/more/sharing')}
+				>
+					{t('sharing.title')}
+				</a>
+			</p>
+			<FormError message={leaveError} />
 			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
 				{#each members as m (m.userId)}
-					<div class="flex items-center gap-3 px-5 py-3">
+					{@const self = m.userId === session.user?.id}
+					<div class="flex flex-wrap items-center gap-3 px-5 py-3">
 						<span class="flex-1 font-medium">{m.displayName}</span>
 						<Badge variant="outline">{t(`households.role.${m.role}`)}</Badge>
+						{#if self || isAdmin}
+							{#if leaving === m.userId}
+								<span class="text-sm">
+									{self ? t('households.confirmLeave') : t('households.confirmRemove')}
+								</span>
+								<Button
+									size="sm"
+									variant="destructive"
+									disabled={leaveBusy}
+									onclick={() => leave(m)}
+								>
+									{self ? t('households.leave') : t('households.remove')}
+								</Button>
+								<Button size="sm" variant="ghost" onclick={() => (leaving = '')}>
+									{t('common.cancel')}
+								</Button>
+							{:else}
+								<Button
+									size="sm"
+									variant="ghost"
+									aria-label={self
+										? t('households.leaveLabel', { household: household.name })
+										: t('households.removeLabel', { name: m.displayName })}
+									onclick={() => {
+										leaveError = '';
+										leaving = m.userId;
+									}}
+								>
+									{self ? t('households.leave') : t('households.remove')}
+								</Button>
+							{/if}
+						{/if}
 					</div>
 				{/each}
 			</Card.Root>
@@ -305,6 +392,14 @@
 							bind:value={create.referenceCurrency}
 						/>
 					</div>
+				</div>
+				<div class="grid gap-2">
+					<Label for="hh-kind">{t('households.field.kind')}</Label>
+					<select id="hh-kind" class={SELECT_CLASS} bind:value={create.kind}>
+						<option value="home">{t('households.kind.home')}</option>
+						<option value="trip">{t('households.kind.trip')}</option>
+					</select>
+					<p class="text-sm text-muted-foreground">{t('households.kind.hint')}</p>
 				</div>
 				<Button type="submit" disabled={creating}>{t('households.create.submit')}</Button>
 			</form>

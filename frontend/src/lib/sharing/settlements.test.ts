@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import {
+	dateWindow,
+	matchCandidates,
+	settlementActions,
+	suggestionAction,
+	type Actor,
+	type Settlement,
+	type Transaction
+} from './settlements.js';
+
+const parties = new Map([
+	['me', { id: 'me', name: 'Me', guest: false, former: false }],
+	['bob', { id: 'bob', name: 'Bob', guest: false, former: false }],
+	['zoe', { id: 'zoe', name: 'Zoe', guest: true, former: false }],
+	['old', { id: 'old', name: 'Old', guest: false, former: true }]
+]);
+const user: Actor = { me: 'me', isAdmin: false, parties };
+const admin: Actor = { ...user, isAdmin: true };
+
+const settlement = (
+	from: string,
+	to: string,
+	status: Settlement['status'] = 'paid'
+): Settlement => ({
+	id: 's',
+	householdId: 'h',
+	fromMemberId: from,
+	toMemberId: to,
+	amount: { minor: '2500', currency: 'EUR' },
+	date: '2026-11-10',
+	status,
+	createdAt: '',
+	updatedAt: ''
+});
+
+describe('settlementActions', () => {
+	it('lets the debtor cancel a paid one but not confirm it', () => {
+		expect(settlementActions(settlement('me', 'bob'), user)).toEqual({
+			cancel: true,
+			confirm: false,
+			reopen: false,
+			match: false
+		});
+	});
+	it('lets the creditor confirm, cancel, match a paid one and reopen a confirmed one', () => {
+		expect(settlementActions(settlement('bob', 'me'), user)).toEqual({
+			cancel: true,
+			confirm: true,
+			reopen: false,
+			match: true
+		});
+		expect(settlementActions(settlement('bob', 'me', 'confirmed'), user)).toEqual({
+			cancel: false,
+			confirm: false,
+			reopen: true,
+			match: false
+		});
+	});
+	it('offers nothing on a cancelled one or to a bystander', () => {
+		const none = { cancel: false, confirm: false, reopen: false, match: false };
+		expect(settlementActions(settlement('bob', 'me', 'cancelled'), user)).toEqual(none);
+		expect(settlementActions(settlement('bob', 'zoe'), user)).toEqual(none);
+		expect(settlementActions(settlement('bob', 'old'), user)).toEqual(none);
+	});
+	it('lets an admin act for a Guest or former Member, but not on the other side of their own', () => {
+		expect(settlementActions(settlement('bob', 'zoe'), admin).confirm).toBe(true);
+		expect(settlementActions(settlement('old', 'bob'), admin).cancel).toBe(true);
+		// a party missing from the Household's people has left it
+		expect(settlementActions(settlement('bob', 'ghost'), admin).confirm).toBe(true);
+		expect(settlementActions(settlement('bob', 'ghost'), user).confirm).toBe(false);
+		// a Member who is neither Guest nor former is not proxied
+		expect(settlementActions(settlement('zoe', 'bob'), admin).confirm).toBe(false);
+		// the admin is the debtor: they cannot confirm their own payment to a Guest
+		expect(settlementActions(settlement('me', 'zoe'), admin).confirm).toBe(false);
+		// a Guest never proxies match: only the creditor's own Transactions qualify
+		expect(settlementActions(settlement('bob', 'zoe'), admin).match).toBe(false);
+	});
+});
+
+describe('suggestionAction', () => {
+	it('pays what I owe, forgives what I am owed, and leaves the rest', () => {
+		expect(suggestionAction('me', 'bob', user)).toBe('pay');
+		expect(suggestionAction('bob', 'me', user)).toBe('forgive');
+		expect(suggestionAction('bob', 'zoe', user)).toBeNull();
+		expect(suggestionAction('zoe', 'bob', user)).toBeNull();
+	});
+	it('lets an admin record what a Guest or former Member owes', () => {
+		expect(suggestionAction('zoe', 'bob', admin)).toBe('pay');
+		expect(suggestionAction('old', 'bob', admin)).toBe('pay');
+		expect(suggestionAction('bob', 'zoe', admin)).toBeNull();
+	});
+});
+
+const tx = (over: Partial<Transaction>): Transaction => ({
+	id: 't1',
+	accountId: 'acc',
+	amount: { minor: '2500', currency: 'EUR' },
+	date: '2026-11-12',
+	description: '',
+	shared: false,
+	ownerUserId: 'me',
+	note: '',
+	tags: [],
+	createdAt: '',
+	updatedAt: '',
+	...over
+});
+
+describe('matchCandidates', () => {
+	const s = settlement('bob', 'me');
+	it('keeps my own unshared inflow of the exact amount within 5 days', () => {
+		expect(matchCandidates(s, [tx({})], 'me', new Set())).toHaveLength(1);
+		expect(matchCandidates(s, [tx({ date: '2026-11-15' })], 'me', new Set())).toHaveLength(1);
+		expect(matchCandidates(s, [tx({ date: '2026-11-05' })], 'me', new Set())).toHaveLength(1);
+	});
+	it('keeps an incoming Transfer leg and a line of this Household', () => {
+		expect(matchCandidates(s, [tx({ transferId: 'x' })], 'me', new Set())).toHaveLength(1);
+		expect(matchCandidates(s, [tx({ householdId: 'h' })], 'me', new Set())).toHaveLength(1);
+	});
+	it('drops what cannot prove it', () => {
+		const cases: Partial<Transaction>[] = [
+			{ date: '2026-11-16' },
+			{ date: '2026-11-04' },
+			{ shared: true },
+			{ ownerUserId: 'bob' },
+			{ amount: { minor: '2499', currency: 'EUR' } },
+			{ amount: { minor: '-2500', currency: 'EUR' } },
+			{ amount: { minor: '2500', currency: 'USD' } },
+			{ householdId: 'other' }
+		];
+		for (const c of cases)
+			expect(matchCandidates(s, [tx(c)], 'me', new Set()), JSON.stringify(c)).toEqual([]);
+		expect(matchCandidates(s, [tx({})], 'me', new Set(['t1']))).toEqual([]);
+	});
+});
+
+describe('dateWindow', () => {
+	it('spans the days around a date, across months and years', () => {
+		expect(dateWindow('2026-11-10', 5)).toEqual({ from: '2026-11-05', to: '2026-11-15' });
+		expect(dateWindow('2026-01-02', 5)).toEqual({ from: '2025-12-28', to: '2026-01-07' });
+	});
+});

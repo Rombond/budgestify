@@ -13,6 +13,8 @@
 	import LandmarkIcon from '@lucide/svelte/icons/landmark';
 	import PiggyBankIcon from '@lucide/svelte/icons/piggy-bank';
 	import TagsIcon from '@lucide/svelte/icons/tags';
+	import ScaleIcon from '@lucide/svelte/icons/scale';
+	import SplitIcon from '@lucide/svelte/icons/split';
 </script>
 
 <svelte:head>
@@ -34,6 +36,8 @@
 	<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
 		{@render row(resolve('/(app)/recurring/upcoming'), CalendarClockIcon, t('due.title'))}
 		{@render row(resolve('/(app)/budget'), PiggyBankIcon, t('page.more.budget'))}
+		{@render row(resolve('/(app)/more/balances'), ScaleIcon, t('balances.title'))}
+		{@render row(resolve('/(app)/more/sharing'), SplitIcon, t('sharing.title'))}
 	</Card.Root>
 </section>
 

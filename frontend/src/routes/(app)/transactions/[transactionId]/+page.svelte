@@ -6,6 +6,7 @@
 	import EntryForm from '#lib/components/app/entry-form.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import HistoryList from '#lib/components/app/history-list.svelte';
+	import SharingOverride from '#lib/components/app/sharing-override.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatMoney } from '#lib/i18n/format.js';
@@ -32,6 +33,7 @@
 	let accounts = $state<Account[]>([]);
 	let history = $state<AuditEntry[]>([]);
 	let names = $state(new Map<string, string>());
+	let isAdmin = $state(false);
 	let error = $state('');
 	let actionError = $state('');
 	let confirming = $state(false);
@@ -70,6 +72,9 @@
 		]);
 		if (isStale()) return;
 		if (members?.ok) for (const m of members.data) map.set(m.userId, m.displayName);
+		isAdmin = Boolean(
+			members?.ok && members.data.some((m) => m.userId === session.user?.id && m.role === 'admin')
+		);
 		if (cats.ok) for (const c of cats.data) map.set(c.id, optionPath(c));
 		names = map;
 		tx = one.data;
@@ -93,6 +98,26 @@
 			accounts.find((a) => a.id === l.accountId),
 			session.user?.id
 		)}`;
+
+	const trip = $derived(households.list.find((h) => h.id === tx?.householdId)?.kind === 'trip');
+	// a Shared line (not a Transfer or a Personal charge) has a Split rule override; a trip's joint-Account line
+	// may also name its payer, which only its recorder or a Household admin sets
+	// (on a home Household's joint Account a line moves no balance, so an override would change nothing)
+	const sharing = $derived(
+		Boolean(tx?.shared && tx.householdId && !tx.transferId && !tx.personalChargeUserId) &&
+			(trip || !accounts.some((a) => a.id === tx?.accountId && a.householdId))
+	);
+	const payerAllowed = $derived(
+		trip &&
+			accounts.some((a) => a.id === tx?.accountId && a.householdId) &&
+			(isAdmin ||
+				history.some(
+					(e) =>
+						e.action === 'create' &&
+						e.entityType === 'transaction' &&
+						e.actorId === session.user?.id
+				))
+	);
 
 	const editable = $derived(accounts.filter((a) => !a.archived || a.id === tx?.accountId));
 
@@ -196,6 +221,19 @@
 				</div>
 			</Card.Content>
 		</Card.Root>
+
+		{#if sharing && tx.householdId}
+			{#key tx.id}
+				<SharingOverride
+					householdId={tx.householdId}
+					{trip}
+					transactionId={tx.id}
+					currency={tx.amount.currency}
+					total={minorOf(tx.amount) < 0n ? -minorOf(tx.amount) : minorOf(tx.amount)}
+					{payerAllowed}
+				/>
+			{/key}
+		{/if}
 
 		<section class="space-y-3">
 			<h2 class="text-lg font-semibold">{t('history.title')}</h2>
