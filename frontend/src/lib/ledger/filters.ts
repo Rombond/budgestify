@@ -10,9 +10,16 @@ export type TransactionFilters = {
 	to: string;
 	/** A category id, or empty for every category. */
 	categoryId: string;
+	/** Only lines with no category (Transfer legs excluded). */
+	uncategorised: boolean;
 };
 
-export const EMPTY_FILTERS: TransactionFilters = { from: '', to: '', categoryId: '' };
+export const EMPTY_FILTERS: TransactionFilters = {
+	from: '',
+	to: '',
+	categoryId: '',
+	uncategorised: false
+};
 
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
@@ -22,7 +29,12 @@ export function filtersFromParams(params: Pick<URLSearchParams, 'get'>): Transac
 		const v = params.get(k) ?? '';
 		return DATE.test(v) ? v : '';
 	};
-	return { from: date('from'), to: date('to'), categoryId: params.get('category') ?? '' };
+	return {
+		from: date('from'),
+		to: date('to'),
+		categoryId: params.get('category') ?? '',
+		uncategorised: params.get('uncategorised') === '1'
+	};
 }
 
 /** Writes the filters into a copy of params; cleared filters are removed, other params kept. */
@@ -35,6 +47,7 @@ export function filtersToParams(
 	set('from', filters.from);
 	set('to', filters.to);
 	set('category', filters.categoryId);
+	set('uncategorised', filters.uncategorised ? '1' : '');
 	return out;
 }
 
@@ -47,7 +60,7 @@ export function validRange(filters: TransactionFilters): boolean {
 
 /** Whether any filter is set. */
 export function isFiltered(filters: TransactionFilters): boolean {
-	return Boolean(filters.from || filters.to || filters.categoryId);
+	return Boolean(filters.from || filters.to || filters.categoryId || filters.uncategorised);
 }
 
 /**
@@ -66,6 +79,7 @@ export function transactionQuery(
 	if (filters.from) q.from = filters.from;
 	if (filters.to) q.to = filters.to;
 	if (filters.categoryId) q.categoryId = filters.categoryId;
+	if (filters.uncategorised) q.uncategorised = true;
 	if (cursor) q.cursor = cursor;
 	return q;
 }

@@ -205,20 +205,28 @@ func (c *Client) Accounts(ctx context.Context, accessToken string) (connector.Ac
 }
 
 type transaction struct {
-	TransactionID string          `json:"transaction_id"`
-	AccountID     string          `json:"account_id"`
-	Amount        decimal.Decimal `json:"amount"` // exact: decoded from the JSON number's text, never a float
-	ISOCurrency   *string         `json:"iso_currency_code"`
-	Date          string          `json:"date"`
-	Name          string          `json:"name"`
-	MerchantName  *string         `json:"merchant_name"`
-	Pending       bool            `json:"pending"`
+	TransactionID    string          `json:"transaction_id"`
+	AccountID        string          `json:"account_id"`
+	Amount           decimal.Decimal `json:"amount"` // exact: decoded from the JSON number's text, never a float
+	ISOCurrency      *string         `json:"iso_currency_code"`
+	Date             string          `json:"date"`
+	Name             string          `json:"name"`
+	MerchantName     *string         `json:"merchant_name"`
+	MerchantEntityID *string         `json:"merchant_entity_id"`
+	Pending          bool            `json:"pending"`
+	PFC              *struct {
+		Primary    string `json:"primary"`
+		Detailed   string `json:"detailed"`
+		Confidence string `json:"confidence_level"`
+		Version    string `json:"version"`
+	} `json:"personal_finance_category"`
 }
 
 // Sync implements connector.Connector (/transactions/sync, 500 per page). Plaid's positive amount (money out)
 // becomes a negative ledger amount. A transaction with no ISO currency (crypto, unofficial codes) or an amount
 // its currency cannot hold is passed on as Unsupported, so it is counted as skipped.
 func (c *Client) Sync(ctx context.Context, accessToken, cursor string) (connector.SyncPage, error) {
+	// personal_finance_category comes back by default (include_personal_finance_category is deprecated)
 	body := map[string]any{"access_token": accessToken, "count": 500}
 	if cursor != "" {
 		body["cursor"] = cursor
@@ -251,7 +259,11 @@ func convert(in []transaction) []connector.Transaction {
 			desc = deref(t.MerchantName)
 		}
 		tx := connector.Transaction{ID: t.TransactionID, AccountID: t.AccountID, Date: t.Date, Description: desc,
-			Pending: t.Pending}
+			Pending: t.Pending, MerchantName: deref(t.MerchantName), MerchantEntityID: deref(t.MerchantEntityID)}
+		if t.PFC != nil {
+			tx.CategoryPrimary, tx.CategoryDetailed, tx.CategoryConfidence = t.PFC.Primary, t.PFC.Detailed, t.PFC.Confidence
+			tx.CategoryVersion = t.PFC.Version
+		}
 		code := deref(t.ISOCurrency)
 		amt, err := money.FromDecimal(t.Amount.Neg(), code)
 		switch {

@@ -2,6 +2,8 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { api } from '#lib/api/client.js';
 	import AccountBadge from '#lib/components/app/account-badge.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
@@ -31,6 +33,8 @@
 	} from '#lib/ledger/filters.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
+	import { MAX_RUN_LINES } from '#lib/ledger/review.js';
+	import { announceRun, createRun } from '#lib/ledger/runs.js';
 
 	let {
 		accountId,
@@ -111,6 +115,60 @@
 		void fetchPage(true, { accountId, householdId });
 	});
 
+	// multi-select: set one category on the ticked lines (a `lines` run, undoable)
+	let selecting = $state(false);
+	const selected = new SvelteSet<string>();
+	let setCategory = $state('');
+	let replaceUser = $state(false);
+	let applying = $state(false);
+
+	// how many chosen lines already have a category the User set themselves
+	const ownChoices = $derived(
+		rows.filter((r) => selected.has(r.id) && r.categoryId && r.categorySource === 'user').length
+	);
+
+	// nothing of their own left among the ticked lines: the replace flag goes
+	$effect(() => {
+		if (ownChoices === 0) replaceUser = false;
+	});
+
+	// another filter or scope shows other lines: the ticks no longer mean what they did
+	$effect(() => {
+		void filters;
+		void accountId;
+		void householdId;
+		untrack(() => selected.clear());
+	});
+
+	function stopSelecting() {
+		selecting = false;
+		selected.clear();
+		setCategory = '';
+		replaceUser = false;
+	}
+
+	async function applyCategory() {
+		if (!setCategory || selected.size === 0) return;
+		applying = true;
+		error = '';
+		const res = await createRun({
+			mode: 'lines',
+			categoryId: setCategory,
+			transactionIds: [...selected],
+			// a multi-select is the User's own act: it replaces automatic categories, theirs only when they tick
+			replaceAutomatic: true,
+			replaceUser
+		});
+		applying = false;
+		if (!res.ok) {
+			error = res.message;
+			return;
+		}
+		announceRun(res.data, () => void fetchPage(true, { accountId, householdId }));
+		stopSelecting();
+		void fetchPage(true, { accountId, householdId });
+	}
+
 	function navigate(next: TransactionFilters) {
 		const q = filtersToParams(next, page.url.searchParams).toString();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- same page, only the query changes
@@ -130,7 +188,7 @@
 <div class="flex flex-col gap-4">
 	<Card.Root class="rounded-2xl border-none shadow-sm">
 		<Card.Content>
-			<form class="grid gap-3 sm:grid-cols-[1fr_1fr_1.5fr_auto] sm:items-end" onsubmit={apply}>
+			<form class="grid gap-3 sm:grid-cols-[1fr_1fr_1.5fr_auto_auto] sm:items-end" onsubmit={apply}>
 				<div class="grid grid-cols-2 gap-3 sm:contents">
 					<div class="grid gap-1.5">
 						<Label for="f-from">{t('tx.filter.from')}</Label>
@@ -154,6 +212,10 @@
 						{/each}
 					</select>
 				</div>
+				<label class="flex items-center gap-2 pb-2 text-sm font-medium">
+					<input type="checkbox" bind:checked={draft.uncategorised} />
+					{t('tx.filter.uncategorised')}
+				</label>
 				<div class="flex gap-2">
 					<Button type="submit">{t('tx.filter.apply')}</Button>
 					{#if isFiltered(filters)}
@@ -176,48 +238,99 @@
 		{/if}
 	</div>
 	{#if rows.length > 0}
+		<div class="flex flex-wrap items-center gap-2">
+			{#if selecting}
+				<span class="text-sm font-medium" aria-live="polite">
+					{t('tx.select.count', { count: selected.size })}
+				</span>
+				<label class="sr-only" for="select-category">{t('tx.select.category')}</label>
+				<select id="select-category" class={[SELECT_CLASS, 'sm:max-w-64']} bind:value={setCategory}>
+					<option value="">{t('review.pick')}</option>
+					{#each categories as g (g.householdId ?? '')}
+						<optgroup label={g.label}>
+							{#each g.options as c (c.id)}
+								<option value={c.id}>{'  '.repeat(c.depth)}{optionLabel(c)}</option>
+							{/each}
+						</optgroup>
+					{/each}
+				</select>
+				{#if ownChoices > 0}
+					<label class="flex items-center gap-2 text-sm">
+						<input type="checkbox" bind:checked={replaceUser} />
+						{t('tx.select.replaceUser', { count: ownChoices })}
+					</label>
+				{/if}
+				<Button disabled={applying || !setCategory || selected.size === 0} onclick={applyCategory}>
+					{t('tx.select.apply')}
+				</Button>
+				<Button variant="ghost" onclick={stopSelecting}>{t('common.cancel')}</Button>
+				<p class="w-full text-xs text-muted-foreground">{t('tx.select.hint')}</p>
+			{:else}
+				<Button variant="outline" onclick={() => (selecting = true)}>{t('tx.select.start')}</Button>
+			{/if}
+		</div>
 		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
 			{#each rows as tx (tx.id)}
 				{@const amount = minorOf(tx.amount)}
-				<a
-					href={resolve('/(app)/transactions/[transactionId]', { transactionId: tx.id })}
-					class="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/60"
-				>
-					<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-						<span class="truncate font-medium">
-							{tx.description || t('tx.noDescription')}
-						</span>
-						<span class="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-							<span class="shrink-0">{formatDate(tx.date + 'T00:00:00')}</span>
-							{#if !accountId && accountById.has(tx.accountId)}
-								<span>·</span>
-								<AccountBadge account={accountById.get(tx.accountId)!} />
-							{/if}
-							{#if tx.categoryId && categoryName.has(tx.categoryId)}
-								<span class="truncate">· {categoryName.get(tx.categoryId)}</span>
-							{/if}
-						</span>
-						<span class="flex flex-wrap gap-1">
-							{#if tx.transferId}<Badge variant="outline">{t('tx.transfer')}</Badge>{/if}
-							{#if tx.shared}<Badge variant="secondary">{t('tx.shared')}</Badge>{/if}
-							{#if tx.personalChargeUserId}
-								<Badge variant="outline">
-									{memberNames[tx.personalChargeUserId]
-										? t('tx.personalChargeOf', { name: memberNames[tx.personalChargeUserId] })
-										: t('tx.personalCharge')}
-								</Badge>
-							{/if}
-						</span>
-					</div>
-					<span
-						class={[
-							'font-medium tabular-nums',
-							amount > 0n && 'text-emerald-600 dark:text-emerald-400'
-						]}
+				<div class="flex items-center transition-colors hover:bg-muted/60">
+					{#if selecting}
+						<label class="py-3 pl-5">
+							<span class="sr-only">
+								{t('tx.select.row', { description: tx.description || t('tx.noDescription') })}
+							</span>
+							<input
+								type="checkbox"
+								disabled={!!tx.transferId ||
+									(!selected.has(tx.id) && selected.size >= MAX_RUN_LINES)}
+								checked={selected.has(tx.id)}
+								onchange={(e) =>
+									e.currentTarget.checked ? selected.add(tx.id) : selected.delete(tx.id)}
+							/>
+						</label>
+					{/if}
+					<a
+						href={resolve('/(app)/transactions/[transactionId]', { transactionId: tx.id })}
+						class="flex min-w-0 flex-1 items-center gap-3 px-5 py-3"
 					>
-						{formatMoney(amount, tx.amount.currency)}
-					</span>
-				</a>
+						<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+							<span class="truncate font-medium">
+								{tx.description || t('tx.noDescription')}
+							</span>
+							<span class="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+								<span class="shrink-0">{formatDate(tx.date + 'T00:00:00')}</span>
+								{#if !accountId && accountById.has(tx.accountId)}
+									<span>·</span>
+									<AccountBadge account={accountById.get(tx.accountId)!} />
+								{/if}
+								{#if tx.categoryId && categoryName.has(tx.categoryId)}
+									<span class="truncate">· {categoryName.get(tx.categoryId)}</span>
+								{/if}
+							</span>
+							<span class="flex flex-wrap gap-1">
+								{#if tx.transferId}<Badge variant="outline">{t('tx.transfer')}</Badge>{/if}
+								{#if tx.categoryId && tx.categorySource && tx.categorySource !== 'user'}
+									<Badge variant="outline">{t(`review.source.${tx.categorySource}`)}</Badge>
+								{/if}
+								{#if tx.shared}<Badge variant="secondary">{t('tx.shared')}</Badge>{/if}
+								{#if tx.personalChargeUserId}
+									<Badge variant="outline">
+										{memberNames[tx.personalChargeUserId]
+											? t('tx.personalChargeOf', { name: memberNames[tx.personalChargeUserId] })
+											: t('tx.personalCharge')}
+									</Badge>
+								{/if}
+							</span>
+						</div>
+						<span
+							class={[
+								'font-medium tabular-nums',
+								amount > 0n && 'text-emerald-600 dark:text-emerald-400'
+							]}
+						>
+							{formatMoney(amount, tx.amount.currency)}
+						</span>
+					</a>
+				</div>
 			{/each}
 		</Card.Root>
 	{/if}

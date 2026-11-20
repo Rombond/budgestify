@@ -1164,6 +1164,17 @@ paths:
           schema:
             type: string
             maxLength: 191
+        - name: merchantKey
+          in: query
+          description: Only lines of this Merchant (`merchantKey` of a Transaction).
+          schema:
+            type: string
+            maxLength: 191
+        - name: uncategorised
+          in: query
+          description: When true, only lines with no category that are not Transfer legs.
+          schema:
+            type: boolean
         - name: from
           in: query
           description: First date included.
@@ -1390,7 +1401,9 @@ paths:
       summary: Run the rules on every uncategorised Transaction the current User can see
       description: |
         Lines that have a category, and Transfer legs, are never touched. Pages through every uncategorised line
-        (newest first, at most 100000 scanned per call). Each change is in the line's History.
+        (newest first, at most 100000 scanned per call). Each change is in the line's History. It is a Categorisation
+        run (mode `rules`): the result carries its id when something changed, so it can be undone. At most 5 runs
+        a minute per User (429 `rate_limited`).
       tags: [rules]
       responses:
         '200':
@@ -1399,6 +1412,154 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CategorisationRuleResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /categorisation/suggestions:
+    get:
+      operationId: listCategorySuggestions
+      summary: Uncategorised Transactions grouped by Merchant, each group with a Category suggestion
+      description: |
+        Groups the uncategorised Transactions the current User can see (Transfer legs excluded, lines with no
+        Merchant not listed) by category set (a Household's, or the User's personal one), Merchant and sign, the
+        largest first, at most 200. Suggestions learn only from lines the User can see, within the same category set
+        (another Member's private lines are never evidence). A suggestion is a proposal: nothing is applied.
+        Filtering on a Household the User is not a Member of is 404.
+      tags: [rules]
+      parameters:
+        - name: householdId
+          in: query
+          description: Only this Household's category set.
+          schema:
+            type: string
+            maxLength: 191
+        - name: countOnly
+          in: query
+          description: Only count the uncategorised lines (`groups` is then empty); cheap, for a badge.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: The groups, and how many uncategorised lines there are in all.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorySuggestions'
+        default:
+          $ref: '#/components/responses/Error'
+  /categorisation/suggest:
+    get:
+      operationId: suggestCategory
+      summary: Suggest a category for a Transaction being typed
+      description: |
+        The description decides the Merchant, the Account the category set (a joint Account's Household, otherwise
+        the personal set, or the Household named by `householdId`), the sign of `amount` inflow or outflow.
+        404 for an Account or Household the User cannot see.
+      tags: [rules]
+      parameters:
+        - name: description
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 500
+        - name: accountId
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 191
+        - name: amount
+          in: query
+          description: The signed amount in minor units (only its sign is used); negative is an outflow.
+          schema:
+            type: string
+            pattern: '^-?[0-9]{1,18}$'
+        - name: householdId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+      responses:
+        '200':
+          description: The ranking.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorySuggestResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /categorisation/runs:
+    get:
+      operationId: listCategorisationRuns
+      summary: The current User's recent Categorisation runs, newest first
+      description: The last 50 runs, none older than 90 days. Runs of other Users are never listed.
+      tags: [rules]
+      responses:
+        '200':
+          description: The runs.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategorisationRun'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createCategorisationRun
+      summary: Categorise Transactions in bulk, as one run that can be undone
+      description: |
+        Modes: `groups` (the uncategorised lines of Merchant groups, each with a chosen category), `lines` (the
+        given lines, one category), `suggestions` (every group whose best Category suggestion reaches
+        `minConfidence`; groups flagged `possibleTransfer` are never included) and `rules` (the Categorisation
+        rules, as `POST /categorisation-rules/apply`). A line is only ever given a category of its own set (its
+        Household's, or the User's personal one); a `householdId` confines the run to that Household and makes a
+        personal category invalid. Every mode only fills empty categories, except `lines`: there `replaceAutomatic`
+        also replaces a category of an automatic source and `replaceUser` one a User set (the explicit flag of a
+        multi-select "set category"); both flags are 400 in the other modes. Categories written by `groups`,
+        `lines` and `suggestions` have source `user` (the User chose or accepted them). Pages of 1000 lines per
+        write transaction; a run stops after 100 full pages (`truncated`: run again). `rules` and `suggestions`
+        are limited to 5 a minute per User, `groups` and `lines` to 120 (429 `rate_limited`). No run is recorded
+        when nothing changed (`runId` absent).
+      tags: [rules]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategorisationRunInput'
+      responses:
+        '200':
+          description: What the run did.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorisationRunResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /categorisation/runs/{runId}/undo:
+    parameters:
+      - name: runId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 191
+    post:
+      operationId: undoCategorisationRun
+      summary: Put back the lines of a Categorisation run
+      description: |
+        Only the User who ran it can undo it (404 otherwise); 409 when already undone. A line is reverted only while
+        it is as the run left it; one edited since is kept (`keptChanged`). Due items the run settled for reverted
+        lines are unmatched. Each revert is in the line's History.
+      tags: [rules]
+      responses:
+        '200':
+          description: What was put back.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorisationUndoResult'
         default:
           $ref: '#/components/responses/Error'
   /categorisation-rules/{ruleId}:
@@ -2508,6 +2669,24 @@ paths:
                 $ref: '#/components/schemas/SyncResult'
         default:
           $ref: '#/components/responses/Error'
+  /connections/{connectionId}/refresh:
+    parameters:
+      - $ref: '#/components/parameters/ConnectionId'
+    post:
+      operationId: refreshConnection
+      summary: Schedule a full re-sync of the connection's history
+      description: |
+        Replays the whole history from the provider's first cursor in the background, a bounded number of pages
+        per 15-minute tick (the connection shows `resyncing` until it ends), so lines imported earlier get the
+        merchant and category details the provider reports. Idempotent: lines are matched by their provider id,
+        nothing is imported twice, the regular sync cursor is not moved. 409 `conflict` while an account is not
+        mapped, 409 `relink_required`, same ownership rules as a sync.
+      tags: [connections]
+      responses:
+        '202':
+          description: The re-sync is scheduled.
+        default:
+          $ref: '#/components/responses/Error'
   /securities:
     get:
       operationId: listSecurities
@@ -3078,6 +3257,9 @@ components:
           description: |
             Their most common reason: currency_mismatch, deleted_by_user, zero_amount, bad_date, unmapped_account,
             adopted_deleted.
+        resyncing:
+          type: boolean
+          description: A full re-sync of the history is under way (see `refreshConnection`).
         createdAt:
           type: string
           format: date-time
@@ -4073,6 +4255,18 @@ components:
           description: A joint-Account line marked as a Personal charge of this Member (they owe it back).
         categoryId:
           type: string
+        merchantKey:
+          type: string
+          description: The normalised counterparty of the description (the Merchant); absent when it has no letter.
+        merchant:
+          type: string
+          description: The Merchant written for people ("Couche Tard"); absent when `merchantKey` is.
+        categorySource:
+          type: string
+          enum: [user, rule, learned, connector, builtin]
+          description: |
+            Where the category came from; absent when the line has no category. A category typed or accepted by a
+            User is `user` and is never replaced by an automatic source.
         note:
           type: string
         tags:
@@ -4286,6 +4480,94 @@ components:
         updatedAt:
           type: string
           format: date-time
+    CategorySuggestion:
+      type: object
+      additionalProperties: false
+      required: [categoryId, source, confidence, reason]
+      properties:
+        categoryId:
+          type: string
+        source:
+          type: string
+          enum: [learned, connector, builtin]
+          description: The Category source it would be stored with if applied automatically.
+        confidence:
+          type: integer
+          minimum: 0
+          maximum: 100
+        reason:
+          type: string
+          enum: [merchant_history, connector_history, connector_category, known_merchant, similar_merchant]
+    CategorySuggestionGroup:
+      type: object
+      additionalProperties: false
+      required: [merchantKey, merchant, sign, count, totals, from, to, samples, alternatives, possibleTransfer]
+      properties:
+        householdId:
+          type: string
+          description: The Household whose categories apply; absent for the User's personal set.
+        merchantKey:
+          type: string
+        merchant:
+          type: string
+          description: The Merchant written for people.
+        sign:
+          type: string
+          enum: [in, out]
+        count:
+          type: integer
+        totals:
+          type: array
+          description: Signed sum of the group's lines, one per currency.
+          items:
+            $ref: '#/components/schemas/Money'
+        from:
+          $ref: '#/components/schemas/Date'
+        to:
+          $ref: '#/components/schemas/Date'
+        samples:
+          type: array
+          description: Up to 3 of the newest lines.
+          items:
+            $ref: '#/components/schemas/Transaction'
+        suggestion:
+          $ref: '#/components/schemas/CategorySuggestion'
+        alternatives:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategorySuggestion'
+        possibleTransfer:
+          type: boolean
+          description: The connector says these look like moves between the User's own Accounts; no category is suggested.
+    CategorySuggestions:
+      type: object
+      additionalProperties: false
+      required: [uncategorised, groups]
+      properties:
+        uncategorised:
+          type: integer
+          description: Uncategorised lines the User sees (Transfer legs excluded), grouped or not.
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategorySuggestionGroup'
+    CategorySuggestResult:
+      type: object
+      additionalProperties: false
+      required: [alternatives, possibleTransfer]
+      properties:
+        merchantKey:
+          type: string
+        merchant:
+          type: string
+        suggestion:
+          $ref: '#/components/schemas/CategorySuggestion'
+        alternatives:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategorySuggestion'
+        possibleTransfer:
+          type: boolean
     RuleSign:
       type: string
       enum: [any, in, out]
@@ -4346,11 +4628,119 @@ components:
       additionalProperties: false
       required: [categorised, settled]
       properties:
+        runId:
+          type: string
+          description: The run to undo; absent when nothing changed.
         categorised:
           type: integer
         settled:
           type: integer
           description: Due items matched by rules that name a Recurring charge.
+    CategorisationRunGroup:
+      type: object
+      additionalProperties: false
+      required: [merchantKey, sign, categoryId]
+      properties:
+        merchantKey:
+          type: string
+          maxLength: 191
+        sign:
+          type: string
+          enum: [in, out]
+        categoryId:
+          type: string
+          maxLength: 191
+    CategorisationRunInput:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [groups, lines, suggestions, rules]
+        householdId:
+          type: string
+          maxLength: 191
+          description: Confine the run to this Household's lines and categories (404 for a non-Member).
+        groups:
+          type: array
+          maxItems: 100
+          description: For mode `groups`.
+          items:
+            $ref: '#/components/schemas/CategorisationRunGroup'
+        transactionIds:
+          type: array
+          maxItems: 500
+          description: For mode `lines`.
+          items:
+            type: string
+            maxLength: 191
+        categoryId:
+          type: string
+          maxLength: 191
+          description: For mode `lines`.
+        minConfidence:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: For mode `suggestions`; 0 when absent.
+        replaceAutomatic:
+          type: boolean
+          description: Mode `lines` only; may replace a category of an automatic source.
+        replaceUser:
+          type: boolean
+          description: Mode `lines` only; may also replace a category a User set.
+    CategorisationRunResult:
+      type: object
+      additionalProperties: false
+      required: [categorised, settled, skipped]
+      properties:
+        runId:
+          type: string
+          description: The run to undo; absent when nothing changed.
+        categorised:
+          type: integer
+        settled:
+          type: integer
+        skipped:
+          type: integer
+          description: Lines looked at and left alone (a User's category, another category set, a Transfer leg, not found).
+        truncated:
+          type: boolean
+          description: The run stopped at its bound and more lines may be left; run again.
+    CategorisationRun:
+      type: object
+      additionalProperties: false
+      required: [id, mode, createdAt, categorised, settled, skipped]
+      properties:
+        id:
+          type: string
+        mode:
+          type: string
+          enum: [groups, lines, suggestions, rules]
+        householdId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        undoneAt:
+          type: string
+          format: date-time
+        categorised:
+          type: integer
+        settled:
+          type: integer
+        skipped:
+          type: integer
+    CategorisationUndoResult:
+      type: object
+      additionalProperties: false
+      required: [reverted, keptChanged]
+      properties:
+        reverted:
+          type: integer
+        keptChanged:
+          type: integer
     RecurringCharge:
       type: object
       additionalProperties: false

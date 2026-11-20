@@ -695,6 +695,34 @@ func TestUnlinkingRestoresTheCategoriesLinkingCleared(t *testing.T) {
 	if got := f.get(leg.ID).CategoryID; got != food {
 		t.Fatalf("imported leg category = %q, want the rule's", got)
 	}
+	if got := f.get(typed.ID).CategorySource; got != "user" {
+		t.Fatalf("typed leg source = %q, want user", got)
+	}
+	if got := f.get(leg.ID).CategorySource; got != "rule" {
+		t.Fatalf("imported leg source = %q, want rule", got)
+	}
+}
+
+func TestImportedLinesCategorisedByARuleHaveSourceRuleAndNoSourceWithoutCategory(t *testing.T) {
+	f := newFixture(t)
+	chq := f.account("ann", "", "Everyday")
+	food := ok[ledger.Category](t)(f.led.CreateCategory(ctx, "ann", ledger.CategoryInput{Name: "Food"})).ID
+	ok[ledger.Rule](t)(f.led.CreateRule(ctx, "ann", ledger.RuleInput{Name: "Coffee", Contains: "coffee", CategoryID: food}))
+	c := f.connect("ann", "item-s", chq.ID)
+	f.bank.Added("item-s", tx("s1", "chq", -700, "2026-11-01", "COFFEE"), tx("s2", "chq", -900, "2026-11-01", "GARAGE"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	for _, l := range f.lines("ann", chq.ID) {
+		switch l.Description {
+		case "COFFEE":
+			if l.CategorySource != "rule" {
+				t.Fatalf("coffee source = %q", l.CategorySource)
+			}
+		case "GARAGE":
+			if l.CategoryID != "" || l.CategorySource != "" {
+				t.Fatalf("garage = %+v", l)
+			}
+		}
+	}
 }
 
 // A row made by another connector (the server was switched) is left alone: no sync, map, delete or update link.
@@ -733,5 +761,22 @@ func TestOtherConnectorRowsAreUntouched(t *testing.T) {
 	}
 	if err := f.svc.Delete(ctx, "ann", c.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestImportedLinesGetAMerchantKeyAndAModifiedDescriptionUpdatesIt(t *testing.T) {
+	f := newFixture(t)
+	chq := f.account("ann", "", "Everyday")
+	c := f.connect("ann", "item-m", chq.ID)
+	f.bank.Added("item-m", tx("m1", "chq", -700, "2026-11-01", "SQ *BLUE BOTTLE COFFEE #12"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if got := f.lines("ann", chq.ID)[0].MerchantKey; got != "BLUE BOTTLE COFFEE" {
+		t.Fatalf("key = %q", got)
+	}
+	f.advance(2 * time.Minute)
+	f.bank.Modified("item-m", tx("m1", "chq", -700, "2026-11-01", "TST* LA PETITE BOUCHERIE"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if got := f.lines("ann", chq.ID)[0].MerchantKey; got != "LA PETITE BOUCHERIE" {
+		t.Fatalf("key after modify = %q", got)
 	}
 }

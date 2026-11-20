@@ -160,3 +160,23 @@ func TestErrorsMapToConnectorErrors(t *testing.T) {
 		t.Fatal("unknown env accepted")
 	}
 }
+
+func TestSyncDecodesMerchantAndPersonalFinanceCategory(t *testing.T) {
+	f, c := newFake(t)
+	f.answers["/transactions/sync"] = file(t, "transactions_sync_enriched.json")
+	p, err := c.Sync(context.Background(), "access-1", "")
+	if err != nil || len(p.Added) != 2 {
+		t.Fatalf("sync = %+v, %v", p, err)
+	}
+	if _, deprecated := f.got["/transactions/sync"]["options"]; deprecated {
+		t.Fatalf("the deprecated include_personal_finance_category option is sent: %v", f.got["/transactions/sync"])
+	}
+	a := p.Added[0]
+	if a.MerchantName != "IGA" || a.MerchantEntityID != "ent-iga" || a.CategoryPrimary != "FOOD_AND_DRINK" ||
+		a.CategoryDetailed != "FOOD_AND_DRINK_GROCERIES" || a.CategoryConfidence != "VERY_HIGH" || a.CategoryVersion != "v2" || a.Description != "IGA EXTRA MARCHE 8421 LAVAL QC" {
+		t.Fatalf("added[0] = %+v", a)
+	}
+	if b := p.Added[1]; b.MerchantName != "" || b.CategoryPrimary != "" || b.CategoryConfidence != "" {
+		t.Fatalf("added[1] = %+v", b)
+	}
+}

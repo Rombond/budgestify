@@ -1076,9 +1076,116 @@ export interface paths {
         /**
          * Run the rules on every uncategorised Transaction the current User can see
          * @description Lines that have a category, and Transfer legs, are never touched. Pages through every uncategorised line
-         *     (newest first, at most 100000 scanned per call). Each change is in the line's History.
+         *     (newest first, at most 100000 scanned per call). Each change is in the line's History. It is a Categorisation
+         *     run (mode `rules`): the result carries its id when something changed, so it can be undone. At most 5 runs
+         *     a minute per User (429 `rate_limited`).
          */
         post: operations["applyCategorisationRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categorisation/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Uncategorised Transactions grouped by Merchant, each group with a Category suggestion
+         * @description Groups the uncategorised Transactions the current User can see (Transfer legs excluded, lines with no
+         *     Merchant not listed) by category set (a Household's, or the User's personal one), Merchant and sign, the
+         *     largest first, at most 200. Suggestions learn only from lines the User can see, within the same category set
+         *     (another Member's private lines are never evidence). A suggestion is a proposal: nothing is applied.
+         *     Filtering on a Household the User is not a Member of is 404.
+         */
+        get: operations["listCategorySuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categorisation/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest a category for a Transaction being typed
+         * @description The description decides the Merchant, the Account the category set (a joint Account's Household, otherwise
+         *     the personal set, or the Household named by `householdId`), the sign of `amount` inflow or outflow.
+         *     404 for an Account or Household the User cannot see.
+         */
+        get: operations["suggestCategory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categorisation/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The current User's recent Categorisation runs, newest first
+         * @description The last 50 runs, none older than 90 days. Runs of other Users are never listed.
+         */
+        get: operations["listCategorisationRuns"];
+        put?: never;
+        /**
+         * Categorise Transactions in bulk, as one run that can be undone
+         * @description Modes: `groups` (the uncategorised lines of Merchant groups, each with a chosen category), `lines` (the
+         *     given lines, one category), `suggestions` (every group whose best Category suggestion reaches
+         *     `minConfidence`; groups flagged `possibleTransfer` are never included) and `rules` (the Categorisation
+         *     rules, as `POST /categorisation-rules/apply`). A line is only ever given a category of its own set (its
+         *     Household's, or the User's personal one); a `householdId` confines the run to that Household and makes a
+         *     personal category invalid. Every mode only fills empty categories, except `lines`: there `replaceAutomatic`
+         *     also replaces a category of an automatic source and `replaceUser` one a User set (the explicit flag of a
+         *     multi-select "set category"); both flags are 400 in the other modes. Categories written by `groups`,
+         *     `lines` and `suggestions` have source `user` (the User chose or accepted them). Pages of 1000 lines per
+         *     write transaction; a run stops after 100 full pages (`truncated`: run again). `rules` and `suggestions`
+         *     are limited to 5 a minute per User, `groups` and `lines` to 120 (429 `rate_limited`). No run is recorded
+         *     when nothing changed (`runId` absent).
+         */
+        post: operations["createCategorisationRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categorisation/runs/{runId}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put back the lines of a Categorisation run
+         * @description Only the User who ran it can undo it (404 otherwise); 409 when already undone. A line is reverted only while
+         *     it is as the run left it; one edited since is kept (`keptChanged`). Due items the run settled for reverted
+         *     lines are unmatched. Each revert is in the line's History.
+         */
+        post: operations["undoCategorisationRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2008,6 +2115,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/connections/{connectionId}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Schedule a full re-sync of the connection's history
+         * @description Replays the whole history from the provider's first cursor in the background, a bounded number of pages
+         *     per 15-minute tick (the connection shows `resyncing` until it ends), so lines imported earlier get the
+         *     merchant and category details the provider reports. Idempotent: lines are matched by their provider id,
+         *     nothing is imported twice, the regular sync cursor is not moved. 409 `conflict` while an account is not
+         *     mapped, 409 `relink_required`, same ownership rules as a sync.
+         */
+        post: operations["refreshConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/securities": {
         parameters: {
             query?: never;
@@ -2287,6 +2420,8 @@ export interface components {
              *     adopted_deleted.
              */
             skipReason?: string;
+            /** @description A full re-sync of the history is under way (see `refreshConnection`). */
+            resyncing?: boolean;
             /** Format: date-time */
             createdAt: string;
             accounts: components["schemas"]["BankConnectionAccount"][];
@@ -2807,6 +2942,16 @@ export interface components {
             /** @description A joint-Account line marked as a Personal charge of this Member (they owe it back). */
             personalChargeUserId?: string;
             categoryId?: string;
+            /** @description The normalised counterparty of the description (the Merchant); absent when it has no letter. */
+            merchantKey?: string;
+            /** @description The Merchant written for people ("Couche Tard"); absent when `merchantKey` is. */
+            merchant?: string;
+            /**
+             * @description Where the category came from; absent when the line has no category. A category typed or accepted by a
+             *     User is `user` and is never replaced by an automatic source.
+             * @enum {string}
+             */
+            categorySource?: "user" | "rule" | "learned" | "connector" | "builtin";
             note: string;
             tags: string[];
             /** @description Set on both legs of a Transfer. */
@@ -2927,6 +3072,49 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        CategorySuggestion: {
+            categoryId: string;
+            /**
+             * @description The Category source it would be stored with if applied automatically.
+             * @enum {string}
+             */
+            source: "learned" | "connector" | "builtin";
+            confidence: number;
+            /** @enum {string} */
+            reason: "merchant_history" | "connector_history" | "connector_category" | "known_merchant" | "similar_merchant";
+        };
+        CategorySuggestionGroup: {
+            /** @description The Household whose categories apply; absent for the User's personal set. */
+            householdId?: string;
+            merchantKey: string;
+            /** @description The Merchant written for people. */
+            merchant: string;
+            /** @enum {string} */
+            sign: "in" | "out";
+            count: number;
+            /** @description Signed sum of the group's lines, one per currency. */
+            totals: components["schemas"]["Money"][];
+            from: components["schemas"]["Date"];
+            to: components["schemas"]["Date"];
+            /** @description Up to 3 of the newest lines. */
+            samples: components["schemas"]["Transaction"][];
+            suggestion?: components["schemas"]["CategorySuggestion"];
+            alternatives: components["schemas"]["CategorySuggestion"][];
+            /** @description The connector says these look like moves between the User's own Accounts; no category is suggested. */
+            possibleTransfer: boolean;
+        };
+        CategorySuggestions: {
+            /** @description Uncategorised lines the User sees (Transfer legs excluded), grouped or not. */
+            uncategorised: number;
+            groups: components["schemas"]["CategorySuggestionGroup"][];
+        };
+        CategorySuggestResult: {
+            merchantKey?: string;
+            merchant?: string;
+            suggestion?: components["schemas"]["CategorySuggestion"];
+            alternatives: components["schemas"]["CategorySuggestion"][];
+            possibleTransfer: boolean;
+        };
         /**
          * @description `in` is an inflow (positive amount), `out` an outflow.
          * @enum {string}
@@ -2952,9 +3140,62 @@ export interface components {
             ruleIds: string[];
         };
         CategorisationRuleResult: {
+            /** @description The run to undo; absent when nothing changed. */
+            runId?: string;
             categorised: number;
             /** @description Due items matched by rules that name a Recurring charge. */
             settled: number;
+        };
+        CategorisationRunGroup: {
+            merchantKey: string;
+            /** @enum {string} */
+            sign: "in" | "out";
+            categoryId: string;
+        };
+        CategorisationRunInput: {
+            /** @enum {string} */
+            mode: "groups" | "lines" | "suggestions" | "rules";
+            /** @description Confine the run to this Household's lines and categories (404 for a non-Member). */
+            householdId?: string;
+            /** @description For mode `groups`. */
+            groups?: components["schemas"]["CategorisationRunGroup"][];
+            /** @description For mode `lines`. */
+            transactionIds?: string[];
+            /** @description For mode `lines`. */
+            categoryId?: string;
+            /** @description For mode `suggestions`; 0 when absent. */
+            minConfidence?: number;
+            /** @description Mode `lines` only; may replace a category of an automatic source. */
+            replaceAutomatic?: boolean;
+            /** @description Mode `lines` only; may also replace a category a User set. */
+            replaceUser?: boolean;
+        };
+        CategorisationRunResult: {
+            /** @description The run to undo; absent when nothing changed. */
+            runId?: string;
+            categorised: number;
+            settled: number;
+            /** @description Lines looked at and left alone (a User's category, another category set, a Transfer leg, not found). */
+            skipped: number;
+            /** @description The run stopped at its bound and more lines may be left; run again. */
+            truncated?: boolean;
+        };
+        CategorisationRun: {
+            id: string;
+            /** @enum {string} */
+            mode: "groups" | "lines" | "suggestions" | "rules";
+            householdId?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            undoneAt?: string;
+            categorised: number;
+            settled: number;
+            skipped: number;
+        };
+        CategorisationUndoResult: {
+            reverted: number;
+            keptChanged: number;
         };
         RecurringCharge: {
             id: string;
@@ -4906,6 +5147,10 @@ export interface operations {
                 accountId?: string;
                 householdId?: string;
                 categoryId?: string;
+                /** @description Only lines of this Merchant (`merchantKey` of a Transaction). */
+                merchantKey?: string;
+                /** @description When true, only lines with no category that are not Transfer legs. */
+                uncategorised?: boolean;
                 /** @description First date included. */
                 from?: components["schemas"]["Date"];
                 /** @description Last date included. */
@@ -5161,6 +5406,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategorisationRuleResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCategorySuggestions: {
+        parameters: {
+            query?: {
+                /** @description Only this Household's category set. */
+                householdId?: string;
+                /** @description Only count the uncategorised lines (`groups` is then empty); cheap, for a badge. */
+                countOnly?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups, and how many uncategorised lines there are in all. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorySuggestions"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    suggestCategory: {
+        parameters: {
+            query: {
+                description: string;
+                accountId: string;
+                /** @description The signed amount in minor units (only its sign is used); negative is an outflow. */
+                amount?: string;
+                householdId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ranking. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorySuggestResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listCategorisationRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationRun"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createCategorisationRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategorisationRunInput"];
+            };
+        };
+        responses: {
+            /** @description What the run did. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationRunResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    undoCategorisationRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was put back. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationUndoResult"];
                 };
             };
             default: components["responses"]["Error"];
@@ -6511,6 +6878,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SyncResult"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    refreshConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The re-sync is scheduled. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

@@ -50,6 +50,10 @@ func connectionJSON(c connections.Connection) BankConnection {
 	out := BankConnection{Id: c.ID, InstitutionName: c.InstitutionName, Status: BankConnectionStatus(c.Status),
 		ErrorCode: ptr(c.ErrorCode), CreatedAt: c.CreatedAt, Accounts: []BankConnectionAccount{}, Skipped: c.Skipped,
 		SkipReason: ptr(c.SkipReason)}
+	if c.Resyncing {
+		t := true
+		out.Resyncing = &t
+	}
 	if !c.LastSyncAt.IsZero() {
 		t := c.LastSyncAt
 		out.LastSyncAt = &t
@@ -171,6 +175,19 @@ func (s Server) MapConnectionAccounts(ctx context.Context, req MapConnectionAcco
 		return MapConnectionAccountsdefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
 	return MapConnectionAccounts200JSONResponse(connectionJSON(conn)), nil
+}
+
+// RefreshConnection schedules a full re-sync of the connection's history.
+func (s Server) RefreshConnection(ctx context.Context, req RefreshConnectionRequestObject) (RefreshConnectionResponseObject, error) {
+	c, err := s.connsOrErr()
+	if err == nil {
+		err = c.Refresh(ctx, actor(ctx), req.ConnectionId)
+	}
+	if err != nil {
+		code, body, err := connError(err)
+		return RefreshConnectiondefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return RefreshConnection202Response{}, nil
 }
 
 // SyncConnection imports the connection's changes now.

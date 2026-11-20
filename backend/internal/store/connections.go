@@ -15,6 +15,8 @@ type BankConnectionRow struct {
 	LastSyncAt, LastAttemptAt                                  int64
 	Skipped                                                    int
 	SkipReason                                                 string
+	FullResync                                                 bool   // a full re-sync is scheduled (ADR 0016)
+	ResyncCursor                                               string // where its next step resumes
 	CreatedAt, UpdatedAt                                       int64
 	Accounts                                                   []BankAccountRow
 }
@@ -131,7 +133,7 @@ func anys(ss []string) []any {
 }
 
 const connCols = `id, user_id, provider, item_id, access_token, institution_name, status, error_code, cursor,
-	last_sync_at, last_attempt_at, skipped, skip_reason, created_at, updated_at`
+	last_sync_at, last_attempt_at, skipped, skip_reason, created_at, updated_at, full_resync, resync_cursor`
 
 func (s *Store) bankConnections(ctx context.Context, where string, args ...any) ([]BankConnectionRow, error) {
 	rows, err := s.read.QueryContext(ctx, `SELECT `+connCols+` FROM bank_connections `+where+` ORDER BY created_at, id`, args...)
@@ -142,7 +144,7 @@ func (s *Store) bankConnections(ctx context.Context, where string, args ...any) 
 	for rows.Next() {
 		var c BankConnectionRow
 		if err := rows.Scan(&c.ID, &c.UserID, &c.Provider, &c.ItemID, &c.AccessToken, &c.InstitutionName, &c.Status,
-			&c.ErrorCode, &c.Cursor, &c.LastSyncAt, &c.LastAttemptAt, &c.Skipped, &c.SkipReason, &c.CreatedAt, &c.UpdatedAt); err != nil {
+			&c.ErrorCode, &c.Cursor, &c.LastSyncAt, &c.LastAttemptAt, &c.Skipped, &c.SkipReason, &c.CreatedAt, &c.UpdatedAt, &c.FullResync, &c.ResyncCursor); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -228,6 +230,28 @@ func (l Ledger) SetBankConnectionSynced(ctx context.Context, id, cursor, institu
 	return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET cursor = ?, institution_name = ?, status = 'ok',
 		error_code = '', last_sync_at = ?, last_attempt_at = ?, skipped = ?, skip_reason = ?, updated_at = ? WHERE id = ?`,
 		cursor, institution, now, now, skipped, reason, now, id))
+}
+
+// ScheduleFullResync asks for a full re-sync from the first cursor (restarting one already under way).
+func (s *Store) ScheduleFullResync(ctx context.Context, id string, now int64) error {
+	return s.LedgerWrite(ctx, func(l Ledger) error {
+		return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET full_resync = ?, resync_cursor = '', updated_at = ?
+			WHERE id = ?`, true, now, id))
+	})
+}
+
+// SetResyncProgress records, inside the step's import transaction, where the next step of a full re-sync
+// resumes; done ends it. The connection's own cursor is untouched.
+func (l Ledger) SetResyncProgress(ctx context.Context, id, cursor string, done bool, now int64) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET full_resync = ?, resync_cursor = ?, updated_at = ?
+		WHERE id = ?`, !done, cursor, now, id))
+}
+
+// ResetResyncCursor restarts a full re-sync from the first cursor (the provider's data changed under it).
+func (s *Store) ResetResyncCursor(ctx context.Context, id string) error {
+	return s.LedgerWrite(ctx, func(l Ledger) error {
+		return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET resync_cursor = '' WHERE id = ?`, id))
+	})
 }
 
 // DeleteBankConnection deletes a connection and its account mappings (imported Transactions stay; their

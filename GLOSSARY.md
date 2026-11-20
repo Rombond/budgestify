@@ -47,6 +47,11 @@ Domain language for Budgestify. No implementation details here.
 | **Settlement** | A payment that clears a Member balance. Marked paid by the debtor, confirmed by the creditor (or shown by a Transaction on the creditor's Account), or cancelled while only paid. Paid and confirmed ones count; cancelled ones do not. | refund |
 | **Categorisation rule** | A condition on a Transaction (description text, Account, sign, amount range) that sets its category when it has none and may settle a Due item of a Recurring charge. Owned by a Household or a User; the first matching rule by priority wins. | auto-category |
 | **Transfer detection** | Recognising, when a Connector imports a line, that it is the other leg of a line on another of the User's Accounts, and linking both as a Transfer. | — |
+| **Merchant** | The normalised counterparty name of a Transaction, derived from its description (or the connector's merchant name): the same shop gives the same Merchant whatever the bank's wording. | payee, vendor |
+| **Category source** | Where a Transaction's category came from: User (typed or accepted by a User), Categorisation rule, learned from past Transactions, the Connector, or built-in knowledge. A User's choice is never replaced by an automatic source. | origin |
+| **Category suggestion** | A proposed category for a Transaction or a group of them, with its source, a confidence from 0 to 100 and a reason. Not applied until a User accepts it (or a later auto-apply setting allows it). | auto-category |
+| **Categorisation run** | One bulk change of categories, recorded so it can be undone as a whole. | batch |
+| **Recurring charge suggestion** | A Recurring charge proposed from past Transactions of the same Merchant that repeat at a regular period; created only when a User accepts it. | detected subscription |
 | **Cap** | An optional monthly limit on a category, covering its whole subtree. No rollover. | envelope, budget |
 | **Coherence alert** | A warning that the Caps of a category's nearest capped subcategories (no capped category in between) add up to more than its own Cap. Uncapped subcategories are looked through, not counted. | — |
 | **Connector** | An automatic source of Transactions: aggregator (Plaid), direct API or file import. | sync, integration |

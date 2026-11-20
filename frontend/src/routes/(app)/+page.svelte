@@ -5,6 +5,7 @@
 	import DueCard from '#lib/components/app/home/due-card.svelte';
 	import NetworthCard from '#lib/components/app/home/networth-card.svelte';
 	import LtlCard from '#lib/components/app/home/ltl-card.svelte';
+	import ReviewCard from '#lib/components/app/home/review-card.svelte';
 	import RecentCard from '#lib/components/app/home/recent-card.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDate } from '#lib/i18n/format.js';
@@ -71,6 +72,7 @@
 		<div class="lg:col-span-2"><CashflowCard {householdId} {month} /></div>
 		<DueCard {householdId} {today} userId={data.user.id} />
 		<CapsCard {householdId} {month} userId={data.user.id} />
+		<ReviewCard {householdId} />
 		<div class="lg:col-span-2"><RecentCard {householdId} /></div>
 	</div>
 {:else}

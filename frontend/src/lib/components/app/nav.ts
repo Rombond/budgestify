@@ -17,6 +17,7 @@ import TagsIcon from '@lucide/svelte/icons/tags';
 import BellIcon from '@lucide/svelte/icons/bell';
 import ShieldIcon from '@lucide/svelte/icons/shield';
 import UserCogIcon from '@lucide/svelte/icons/user-cog';
+import ListChecksIcon from '@lucide/svelte/icons/list-checks';
 import TicketIcon from '@lucide/svelte/icons/ticket';
 import type { Key } from '#lib/i18n/index.svelte.js';
 
@@ -62,6 +63,7 @@ export function isActive(entry: NavEntry, pathname: string): boolean {
 type SidebarRoute =
 	| '/(app)'
 	| '/(app)/transactions'
+	| '/(app)/transactions/review'
 	| '/(app)/accounts'
 	| '/(app)/cashflow'
 	| '/(app)/budget'
@@ -102,6 +104,12 @@ export const SIDEBAR: SidebarGroup[] = [
 				route: '/(app)/transactions',
 				label: 'nav.transactions',
 				icon: ArrowLeftRightIcon
+			},
+			{
+				href: '/transactions/review',
+				route: '/(app)/transactions/review',
+				label: 'nav.review',
+				icon: ListChecksIcon
 			},
 			{ href: '/accounts', route: '/(app)/accounts', label: 'nav.accounts', icon: LandmarkIcon },
 			{ href: '/cashflow', route: '/(app)/cashflow', label: 'nav.cashflow', icon: WorkflowIcon },
@@ -213,5 +221,8 @@ export function sidebarFor(isAdmin: boolean): SidebarGroup[] {
 
 /** Whether pathname belongs to the sidebar item. */
 export function isItemActive(item: Pick<SidebarItem, 'href'>, pathname: string): boolean {
-	return item.href === '/' ? pathname === '/' : under(item.href, pathname);
+	if (item.href === '/') return pathname === '/';
+	// the review screen is under /transactions but has its own entry
+	if (item.href === '/transactions' && under('/transactions/review', pathname)) return false;
+	return under(item.href, pathname);
 }

@@ -34,6 +34,7 @@ type lineSnapshot struct {
 	OwnerUserID          string       `json:"ownerUserId,omitempty"`
 	PersonalChargeUserID string       `json:"personalChargeUserId,omitempty"`
 	CategoryID           string       `json:"categoryId,omitempty"`
+	CategorySource       string       `json:"categorySource,omitempty"` // absent in v1 entries written before ADR 0016
 	Note                 string       `json:"note"`
 	Tags                 []string     `json:"tags"`
 	TransferID           string       `json:"transferId,omitempty"`
@@ -49,7 +50,7 @@ func lineSnap(r store.TransactionRow) lineSnapshot {
 	}
 	return lineSnapshot{V: 1, AccountID: r.AccountID, Amount: amt, Date: r.Date, Description: r.Description,
 		HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, PersonalChargeUserID: r.ChargedUserID,
-		CategoryID: r.CategoryID, Note: r.Note, Tags: tags, TransferID: r.TransferID, Rate: r.Rate, DeletedAt: r.DeletedAt}
+		CategoryID: r.CategoryID, CategorySource: r.CategorySource, Note: r.Note, Tags: tags, TransferID: r.TransferID, Rate: r.Rate, DeletedAt: r.DeletedAt}
 }
 
 // accountSnapshot is the stored form of an Account in the audit trail (same rules as lineSnapshot).

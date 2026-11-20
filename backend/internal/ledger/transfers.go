@@ -241,12 +241,12 @@ func (s *Service) unlinkLegs(ctx context.Context, sc scope, legs []store.Transac
 			return err
 		}
 		if before.CategoryID == "" {
-			cat, err := s.clearedByLink(ctx, sc, before)
+			cat, source, err := s.clearedByLink(ctx, sc, before)
 			if err != nil {
 				return err
 			}
 			if cat != "" {
-				after.CategoryID = cat
+				after.CategoryID, after.CategorySource = cat, source
 				if err := sc.l.UpdateTransaction(ctx, after); err != nil {
 					return err
 				}
@@ -262,10 +262,10 @@ func (s *Service) unlinkLegs(ctx context.Context, sc scope, legs []store.Transac
 // clearedByLink is the category the audit trail shows t had just before it became a leg of its Transfer (cleared
 // by import-time detection), "" when none or when that category no longer exists. A manually recorded Transfer's
 // legs never had one.
-func (s *Service) clearedByLink(ctx context.Context, sc scope, t store.TransactionRow) (string, error) {
+func (s *Service) clearedByLink(ctx context.Context, sc scope, t store.TransactionRow) (string, string, error) {
 	entries, err := sc.l.Audit(ctx, "transaction", t.ID) // newest first
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for _, e := range entries {
 		var after, before lineSnapshot
@@ -273,24 +273,28 @@ func (s *Service) clearedByLink(ctx context.Context, sc scope, t store.Transacti
 			continue
 		}
 		if e.Before == "" {
-			return "", nil // created as a leg
+			return "", "", nil // created as a leg
 		}
 		if json.Unmarshal([]byte(e.Before), &before) != nil {
-			return "", nil
+			return "", "", nil
 		}
 		if before.TransferID == t.TransferID {
 			continue // a later change of a line that already was a leg (a provider update of its description)
 		}
 		if before.CategoryID == "" {
-			return "", nil
+			return "", "", nil
 		}
 		if _, err := sc.l.Category(ctx, before.CategoryID); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
-				return "", nil
+				return "", "", nil
 			}
-			return "", err
+			return "", "", err
 		}
-		return before.CategoryID, nil
+		source := before.CategorySource // absent in entries written before ADR 0016: a User's, the safe reading
+		if source == "" {
+			source = store.SourceUser
+		}
+		return before.CategoryID, source, nil
 	}
-	return "", nil
+	return "", "", nil
 }

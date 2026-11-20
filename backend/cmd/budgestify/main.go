@@ -151,6 +151,7 @@ func serve() error {
 	defer loops.Wait()
 	defer cancelLoops()
 	loops.Go(func() { alertLoop(loopCtx, notifySvc) })
+	loops.Go(func() { rekeyMerchants(loopCtx, led) })
 	if cfg.FXFetch {
 		client := fxhttp.NewClient()
 		fxSvc := fx.New(st, fx.Options{Sources: []fx.Source{fxhttp.BoC{Client: client}, fxhttp.ECB{Client: client}}})
@@ -370,6 +371,22 @@ func syncAll(ctx context.Context, c *connections.Service) {
 	}()
 	if err := c.SyncAll(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("sync bank connections", "err", err)
+	}
+}
+
+// rekeyMerchants recomputes the stored Merchant keys once at start when the normaliser changed; a panic is logged.
+func rekeyMerchants(ctx context.Context, led *ledger.Service) {
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("merchant re-key panicked", "panic", r)
+		}
+	}()
+	n, err := led.RekeyMerchants(ctx)
+	switch {
+	case err != nil && ctx.Err() == nil:
+		slog.Error("re-key merchants", "err", err)
+	case n > 0:
+		slog.Info("merchant keys recomputed", "changed", n)
 	}
 }
 

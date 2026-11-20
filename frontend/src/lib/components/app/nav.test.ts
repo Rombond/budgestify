@@ -9,6 +9,7 @@ describe('sidebar', () => {
 			expect.arrayContaining([
 				'/',
 				'/transactions',
+				'/transactions/review',
 				'/accounts',
 				'/cashflow',
 				'/budget',
@@ -49,5 +50,13 @@ describe('sidebar', () => {
 		expect(isItemActive({ href: '/' }, '/accounts')).toBe(false);
 		expect(isItemActive({ href: '/accounts' }, '/accounts/abc')).toBe(true);
 		expect(isItemActive({ href: '/more/sharing' }, '/more/balances')).toBe(false);
+	});
+});
+
+describe('review entry', () => {
+	it('is active on its own page, not on Transactions', () => {
+		expect(isItemActive({ href: '/transactions/review' }, '/transactions/review')).toBe(true);
+		expect(isItemActive({ href: '/transactions' }, '/transactions/review')).toBe(false);
+		expect(isItemActive({ href: '/transactions' }, '/transactions/abc')).toBe(true);
 	});
 });

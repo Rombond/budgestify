@@ -3,10 +3,12 @@ package ledger
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/Rombond/budgestify/backend/internal/merchant"
 	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
@@ -33,6 +35,9 @@ type Transaction struct {
 	OwnerUserID          string
 	PersonalChargeUserID string
 	CategoryID           string
+	MerchantKey          string // the Merchant key of the description
+	Merchant             string // the key written for people
+	CategorySource       string // user, rule, learned, connector or builtin; empty when uncategorised
 	Note                 string
 	Tags                 []string
 	TransferID           string
@@ -73,9 +78,13 @@ type Filter struct {
 	AccountID   string
 	HouseholdID string
 	CategoryID  string
-	From, To    Date // inclusive
-	Cursor      string
-	Limit       int
+	// MerchantKey keeps only lines with this Merchant key; Uncategorised only lines with no category that are
+	// not Transfer legs.
+	MerchantKey   string
+	Uncategorised bool
+	From, To      Date // inclusive
+	Cursor        string
+	Limit         int
 }
 
 // Page is one page of Transactions, newest first. NextCursor is "" on the last page.
@@ -88,7 +97,7 @@ func transactionOf(r store.TransactionRow) Transaction {
 	amt, _ := money.New(r.AmountMinor, r.Currency) // validated on write
 	t := Transaction{ID: r.ID, AccountID: r.AccountID, Amount: amt, Date: Date(r.Date), Description: r.Description,
 		HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, PersonalChargeUserID: r.ChargedUserID,
-		CategoryID: r.CategoryID, Note: r.Note, Tags: r.Tags, TransferID: r.TransferID, Rate: r.Rate,
+		CategoryID: r.CategoryID, CategorySource: r.CategorySource, MerchantKey: r.MerchantKey, Merchant: merchant.Label(r.MerchantKey), Note: r.Note, Tags: r.Tags, TransferID: r.TransferID, Rate: r.Rate,
 		CreatedBy: r.CreatedBy, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 	if t.Tags == nil {
 		t.Tags = []string{}
@@ -217,9 +226,18 @@ func (s *Service) row(ctx context.Context, sc scope, in TransactionInput, before
 			return r, invalid("categoryId: not a category of this line's household (or personal set)")
 		}
 	}
+	// a typed category is the User's; an unchanged one keeps its source
+	source := ""
+	if in.CategoryID != "" {
+		source = store.SourceUser
+		if before != nil && before.CategoryID == in.CategoryID && before.CategorySource != "" {
+			source = before.CategorySource
+		}
+	}
 	return store.TransactionRow{AccountID: acc.ID, AmountMinor: in.Amount.Minor(), Currency: acc.Currency,
 		Date: string(in.Date), Description: in.Description, HouseholdID: household, OwnerUserID: owner,
-		ChargedUserID: charge, CategoryID: in.CategoryID, Note: in.Note, Tags: tags}, nil
+		ChargedUserID: charge, CategoryID: in.CategoryID, CategorySource: source, MerchantKey: merchant.Key(in.Description),
+		Note: in.Note, Tags: tags}, nil
 }
 
 // personalCharge is the line's Personal charge after in (see TransactionInput), checked only when it changes.
@@ -265,7 +283,7 @@ func (s *Service) Record(ctx context.Context, actor string, in TransactionInput)
 			return err
 		}
 		if rule != nil {
-			row.CategoryID = rule.CategoryID
+			row.CategoryID, row.CategorySource = rule.CategoryID, store.SourceRule
 		}
 		if err := sc.l.InsertTransaction(ctx, row); err != nil {
 			return err
@@ -308,6 +326,17 @@ func (s *Service) Update(ctx context.Context, actor, id string, in TransactionIn
 			return err
 		}
 		row.ID, row.CreatedBy, row.CreatedAt, row.UpdatedAt = before.ID, before.CreatedBy, before.CreatedAt, s.now().Unix()
+		if row.Description == before.Description {
+			row.MerchantKey = before.MerchantKey // may come from the Connector's merchant name
+		} else {
+			name := ""
+			if d, err := sc.l.TransactionDetails(ctx, before.ID); err == nil {
+				name = d.MerchantName // the Connector's merchant name still decides the key of an imported line
+			} else if !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+			row.MerchantKey = merchant.KeyFor(row.Description, name)
+		}
 		if err := sc.l.UpdateTransaction(ctx, row); err != nil {
 			return err
 		}
@@ -363,6 +392,7 @@ func (s *Service) Delete(ctx context.Context, actor, id string) error {
 func query(ctx context.Context, sc scope, f Filter) (store.TransactionFilter, error) {
 	q := sc.filter()
 	q.AccountID, q.HouseholdID, q.CategoryID, q.From, q.To = f.AccountID, f.HouseholdID, f.CategoryID, string(f.From), string(f.To)
+	q.MerchantKey, q.Uncategorised = f.MerchantKey, f.Uncategorised
 	if (f.From != "" && !f.From.valid()) || (f.To != "" && !f.To.valid()) {
 		return q, invalid("date range")
 	}

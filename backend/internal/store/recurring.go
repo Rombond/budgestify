@@ -174,7 +174,7 @@ const dueCols = `d.charge_id, d.date, COALESCE(d.transaction_id, ''), d.skipped,
 	COALESCE(t.date, ''), COALESCE(t.description, ''), COALESCE(t.household_id, ''), COALESCE(t.owner_user_id, ''),
 	COALESCE(t.charged_user_id, ''), COALESCE(t.category_id, ''), COALESCE(t.note, ''), COALESCE(t.tags, '[]'),
 	COALESCE(t.transfer_id, ''), COALESCE(t.rate, ''), COALESCE(t.created_by, ''), COALESCE(t.created_at, 0),
-	COALESCE(t.updated_at, 0), COALESCE(t.deleted_at, 0)`
+	COALESCE(t.updated_at, 0), COALESCE(t.deleted_at, 0), COALESCE(t.category_source, ''), COALESCE(t.merchant_key, '')`
 
 const dueFrom = ` FROM due_items d LEFT JOIN transactions t ON t.id = d.transaction_id`
 
@@ -185,7 +185,7 @@ func scanDue(row interface{ Scan(...any) error }) (DueItemRow, error) {
 	err := row.Scan(&d.ChargeID, &d.Date, &d.TransactionID, &d.Skipped, &d.UpdatedBy, &d.UpdatedAt,
 		&t.ID, &t.AccountID, &t.AmountMinor, &t.Currency, &t.Date, &t.Description, &t.HouseholdID, &t.OwnerUserID,
 		&t.ChargedUserID, &t.CategoryID, &t.Note, &tags, &t.TransferID, &t.Rate, &t.CreatedBy, &t.CreatedAt,
-		&t.UpdatedAt, &t.DeletedAt)
+		&t.UpdatedAt, &t.DeletedAt, &t.CategorySource, &t.MerchantKey)
 	if err != nil {
 		return d, one(err)
 	}

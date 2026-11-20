@@ -45,6 +45,8 @@ const (
 	maxPages = 200
 	// maxRestarts bounds restarts after the data changed during pagination.
 	maxRestarts = 3
+	// DefaultResyncPages bounds one step of a full re-sync (500 changes a page): the rest resumes on the next tick.
+	DefaultResyncPages = 10
 	// MaxConnections caps one User's connections.
 	MaxConnections = 20
 )
@@ -91,6 +93,7 @@ type Connection struct {
 	SkipReason string
 	CreatedAt  time.Time
 	Accounts   []BankAccount
+	Resyncing  bool // a full re-sync is under way
 }
 
 // BankAccount is one provider account of a connection: mapped (AccountID), ignored, or not decided yet.
@@ -125,7 +128,9 @@ type SyncResult struct {
 // Options configure the Service.
 type Options struct {
 	Provider string // "plaid" (default) or "fake"
-	Now      func() time.Time
+	// ResyncPages is the pages one full re-sync step reads (DefaultResyncPages when 0).
+	ResyncPages int
+	Now         func() time.Time
 }
 
 // Service is the Bank connections service.
@@ -135,6 +140,7 @@ type Service struct {
 	conn     connector.Connector
 	box      *secretbox.Box
 	provider string
+	resync   int
 	now      func() time.Time
 	mu       sync.Mutex
 	busy     map[string]bool // connections syncing: a manual and the periodic sync never interleave cursors
@@ -150,7 +156,10 @@ func New(st *store.Store, led *ledger.Service, conn connector.Connector, box *se
 	if o.Provider == "" {
 		o.Provider = "plaid"
 	}
-	return &Service{st: st, led: led, conn: conn, box: box, provider: o.Provider, now: o.Now, busy: map[string]bool{},
+	if o.ResyncPages <= 0 {
+		o.ResyncPages = DefaultResyncPages
+	}
+	return &Service{st: st, led: led, conn: conn, box: box, provider: o.Provider, resync: o.ResyncPages, now: o.Now, busy: map[string]bool{},
 		syncs: newWindow(SyncsPerWindow, RateWindow), links: newWindow(LinksPerWindow, RateWindow)}
 }
 
@@ -202,7 +211,8 @@ func (s *Service) unlock(id string) {
 
 func connectionOf(r store.BankConnectionRow) Connection {
 	c := Connection{ID: r.ID, InstitutionName: r.InstitutionName, Status: r.Status, ErrorCode: r.ErrorCode,
-		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), Accounts: []BankAccount{}, Skipped: r.Skipped, SkipReason: r.SkipReason}
+		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), Accounts: []BankAccount{}, Skipped: r.Skipped, SkipReason: r.SkipReason,
+		Resyncing: r.FullResync}
 	if r.LastSyncAt != 0 {
 		c.LastSyncAt = time.Unix(r.LastSyncAt, 0).UTC()
 	}
@@ -602,6 +612,9 @@ func (s *Service) SyncAll(ctx context.Context) error {
 			continue
 		}
 		unreadableWait := r.ErrorCode == TokenUnreadable && r.LastAttemptAt > s.now().Add(-unreadableRetry).Unix()
+		if r.FullResync && r.Status != StatusLoginRequired && !unreadableWait && !undecided(r.Accounts) {
+			s.resyncStep(ctx, r)
+		}
 		if r.LastAttemptAt > due || r.Status == StatusLoginRequired || unreadableWait || undecided(r.Accounts) {
 			continue
 		}
@@ -617,6 +630,38 @@ func (s *Service) SyncAll(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// resyncStep runs one bounded step of a connection's full re-sync (at most Options.ResyncPages pages, within
+// SyncTimeout); the next tick resumes where it stopped. Failures are recorded like a sync's and logged.
+func (s *Service) resyncStep(ctx context.Context, r store.BankConnectionRow) {
+	if !s.lock(r.ID) {
+		return
+	}
+	defer s.unlock(r.ID)
+	cctx, cancel := context.WithTimeout(ctx, SyncTimeout)
+	defer cancel()
+	_, err := s.run(cctx, r, true)
+	switch {
+	case errors.Is(err, connector.ErrCursorReset):
+		_ = s.st.ResetResyncCursor(context.WithoutCancel(ctx), r.ID)
+	case err != nil && ctx.Err() == nil && !errors.Is(err, ledger.ErrConflict):
+		slog.Info("bank connection re-sync failed", "connection", r.ID, "err", err)
+	}
+}
+
+// Refresh schedules a full re-sync of one of actor's connections: its whole history is replayed from the first
+// cursor in the background, bounded steps at a time, so lines imported before details were kept get them. Needs
+// a connection ready to sync (ErrConflict while an account is not decided).
+func (s *Service) Refresh(ctx context.Context, actor, id string) error {
+	r, err := s.ownActive(ctx, actor, id)
+	if err != nil {
+		return err
+	}
+	if undecided(r.Accounts) {
+		return fmt.Errorf("%w: decide where every account of the connection goes first", ledger.ErrConflict)
+	}
+	return s.st.ScheduleFullResync(ctx, id, s.now().Unix())
 }
 
 func undecided(accs []store.BankAccountRow) bool {
@@ -635,7 +680,17 @@ func (e fromProvider) Unwrap() error { return e.error }
 
 // sync runs one sync of a locked connection and records its outcome.
 func (s *Service) sync(ctx context.Context, r store.BankConnectionRow) (ledger.ImportResult, error) {
-	res, err := s.syncLocked(ctx, r)
+	return s.run(ctx, r, false)
+}
+
+// run is sync, or with resync one bounded step of the connection's full re-sync.
+func (s *Service) run(ctx context.Context, r store.BankConnectionRow, resync bool) (ledger.ImportResult, error) {
+	res, err := s.syncLocked(ctx, r, resync)
+	if resync {
+		// a re-sync is housekeeping: its failure never marks the connection (status, error, attempt time); the next
+		// tick resumes, and the ordinary sync reports a real problem on its own
+		return res, err
+	}
 	now := s.now().Unix()
 	var pe fromProvider
 	var te *ledger.TargetsError
@@ -675,7 +730,7 @@ func (s *Service) sync(ctx context.Context, r store.BankConnectionRow) (ledger.I
 	return res, providerError("sync", err)
 }
 
-func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow) (ledger.ImportResult, error) {
+func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, resync bool) (ledger.ImportResult, error) {
 	tok, err := s.token(ctx, r)
 	if err != nil {
 		return ledger.ImportResult{}, err
@@ -707,7 +762,16 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow) (le
 	var lines []ledger.ImportedLine
 	var removed []string
 	pre := map[string]int{}
-	cursor, restarts := r.Cursor, 0
+	start := r.Cursor
+	if resync {
+		start = r.ResyncCursor
+	}
+	// a provider that forgets a cursor restarts the history; a re-sync always replays from the very first cursor
+	restartAt := start
+	if resync {
+		restartAt = ""
+	}
+	cursor, restarts, more := start, 0, false
 	for pages := 0; ; pages++ {
 		if pages == maxPages {
 			return ledger.ImportResult{}, fromProvider{&connector.Error{Code: "TOO_MANY_PAGES"}}
@@ -715,7 +779,7 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow) (le
 		page, err := s.conn.Sync(ctx, tok, cursor)
 		if errors.Is(err, connector.ErrCursorReset) && restarts < maxRestarts {
 			restarts++
-			cursor, lines, removed, pages, pre = r.Cursor, nil, nil, -1, map[string]int{}
+			cursor, lines, removed, pages, pre = restartAt, nil, nil, -1, map[string]int{}
 			continue
 		}
 		if err != nil {
@@ -731,19 +795,24 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow) (le
 				continue
 			}
 			lines = append(lines, ledger.ImportedLine{ExternalID: s.provider + ":" + t.ID, AccountID: acc,
-				Amount: t.Amount, Date: ledger.Date(t.Date), Description: t.Description})
+				Amount: t.Amount, Date: ledger.Date(t.Date), Description: t.Description, MerchantName: t.MerchantName,
+				MerchantEntityID: t.MerchantEntityID, CategoryPrimary: t.CategoryPrimary,
+				CategoryDetailed: t.CategoryDetailed, CategoryConfidence: t.CategoryConfidence, CategoryVersion: t.CategoryVersion})
 		}
 		for _, id := range page.Removed {
 			removed = append(removed, s.provider+":"+id)
 		}
-		cursor = page.NextCursor
-		if !page.HasMore {
+		cursor, more = page.NextCursor, page.HasMore
+		if !page.HasMore || (resync && pages+1 == s.resync) {
 			break
 		}
 	}
 	institution := clip(accs.InstitutionName, 191)
 	return s.led.Import(ctx, ledger.ImportBatch{Owner: r.UserID, ConnectionID: r.ID, Targets: targets, Lines: lines,
-		Removed: removed, PreSkipped: pre, Commit: func(l store.Ledger, res ledger.ImportResult) error {
+		Removed: removed, PreSkipped: pre, DetailsOnly: resync, Commit: func(l store.Ledger, res ledger.ImportResult) error {
+			if resync { // the lines are applied together with where the next step resumes; the cursor stays
+				return l.SetResyncProgress(ctx, r.ID, cursor, !more, s.now().Unix())
+			}
 			n, reason := res.SkippedTotal()
 			return l.SetBankConnectionSynced(ctx, r.ID, cursor, institution, n, reason, s.now().Unix())
 		}})

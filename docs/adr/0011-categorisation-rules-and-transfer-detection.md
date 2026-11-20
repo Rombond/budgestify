@@ -53,3 +53,7 @@ unrelated lines, which then count as income and spending.
 - A personal Account's imported lines are outside any Household, so only personal rules apply to them; Household
   rules fire on joint Accounts and on lines recorded in a Household.
 - `ImportResult` and the sync response gain `categorised`, `settled` and `transfers`.
+
+## Amendment (2026-11-20, ADR 0016)
+- A Transaction now records its Category source; a rule writes source `rule`, and no automatic path replaces `user`.
+- Rules gain a Merchant condition and bulk applications become undoable Categorisation runs, later slices of ADR 0016.

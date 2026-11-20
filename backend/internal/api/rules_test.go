@@ -69,3 +69,87 @@ func TestCategorisationRulesOverHTTP(t *testing.T) {
 	e.expect(e.do(ann, "DELETE", v1+"/categorisation-rules/"+second, nil), 404, "not_found")
 	e.expect(e.do(ann, "DELETE", v1+"/transactions/"+r.list[0].(map[string]any)["id"].(string)+"/transfer-link", nil), 404, "not_found")
 }
+
+func TestCategorySuggestionsOverHTTP(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	v1 := "/api/v1"
+	r := e.do(ann, "POST", v1+"/accounts", map[string]any{"name": "Mine", "type": "checking", "currency": "EUR", "openingBalance": eurJSON("0")})
+	acc := r.body["id"].(string)
+	r = e.do(ann, "POST", v1+"/categories", map[string]any{"name": "Coffee"})
+	coffee := r.body["id"].(string)
+	post := func(desc, cat string) map[string]any {
+		b := map[string]any{"accountId": acc, "amount": eurJSON("-450"), "date": "2026-11-02", "description": desc}
+		if cat != "" {
+			b["categoryId"] = cat
+		}
+		r := e.do(ann, "POST", v1+"/transactions", b)
+		e.expect(r, 201, "")
+		return r.body
+	}
+	for i := 0; i < 2; i++ {
+		post("SQ *BLUE BOTTLE", coffee)
+	}
+	if b := post("Blue Bottle #4", ""); b["merchantKey"] != "BLUE BOTTLE" || b["merchant"] != "Blue Bottle" || b["categorySource"] != nil {
+		t.Fatalf("line = %v", b)
+	}
+	r = e.do(ann, "GET", v1+"/categorisation/suggestions", nil)
+	e.expect(r, 200, "")
+	groups := r.body["groups"].([]any)
+	if r.body["uncategorised"] != float64(1) || len(groups) != 1 {
+		t.Fatalf("suggestions = %v", r.body)
+	}
+	g := groups[0].(map[string]any)
+	s := g["suggestion"].(map[string]any)
+	if g["merchantKey"] != "BLUE BOTTLE" || g["sign"] != "out" || s["categoryId"] != coffee || s["source"] != "learned" || s["reason"] != "merchant_history" {
+		t.Fatalf("group = %v", g)
+	}
+	r = e.do(ann, "GET", v1+"/categorisation/suggest?accountId="+acc+"&amount=-100&description=blue+bottle+coffee", nil)
+	e.expect(r, 200, "")
+	if sg, _ := r.body["suggestion"].(map[string]any); r.body["merchantKey"] != "BLUE BOTTLE COFFEE" || sg == nil || sg["reason"] != "similar_merchant" {
+		t.Fatalf("suggest = %v", r.body) // a longer name of a known Merchant: the prefix guess
+	}
+	r = e.do(ann, "GET", v1+"/categorisation/suggest?accountId="+acc+"&amount=-100&description=Blue+Bottle", nil)
+	if s, _ := r.body["suggestion"].(map[string]any); s == nil || s["categoryId"] != coffee {
+		t.Fatalf("suggest = %v", r.body)
+	}
+	e.expect(e.do(bob, "GET", v1+"/categorisation/suggest?accountId="+acc+"&description=x", nil), 404, "not_found")
+	e.expect(e.do(ann, "GET", v1+"/categorisation/suggest?accountId="+acc, nil), 400, "")
+	e.expect(e.do(ann, "GET", v1+"/categorisation/suggestions?householdId=nope", nil), 404, "not_found")
+
+	r = e.do(ann, "GET", v1+"/categorisation/suggestions?countOnly=true", nil)
+	e.expect(r, 200, "")
+	if r.body["uncategorised"] != float64(1) || len(r.body["groups"].([]any)) != 0 {
+		t.Fatalf("countOnly = %v", r.body)
+	}
+	e.expect(e.do(ann, "POST", v1+"/categorisation/runs", map[string]any{"mode": "rules", "replaceUser": true}), 400, "bad_request")
+
+	// runs: accept the group, list, undo
+	run := map[string]any{"mode": "groups", "groups": []map[string]any{{"merchantKey": "BLUE BOTTLE", "sign": "out", "categoryId": coffee}}}
+	r = e.do(ann, "POST", v1+"/categorisation/runs", run)
+	e.expect(r, 200, "")
+	runID, _ := r.body["runId"].(string)
+	if runID == "" || r.body["categorised"] != float64(1) || r.body["skipped"] != float64(0) {
+		t.Fatalf("run = %v", r.body)
+	}
+	r = e.do(ann, "POST", v1+"/categorisation/runs", run)
+	if _, has := r.body["runId"]; has || r.body["categorised"] != float64(0) {
+		t.Fatalf("empty run = %v", r.body)
+	}
+	e.expect(e.do(ann, "POST", v1+"/categorisation/runs", map[string]any{"mode": "groups"}), 400, "bad_request")
+	e.expect(e.do(bob, "POST", v1+"/categorisation/runs/"+runID+"/undo", nil), 404, "not_found")
+	r = e.do(ann, "GET", v1+"/categorisation/runs", nil)
+	e.expect(r, 200, "")
+	if len(r.list) != 1 || r.list[0].(map[string]any)["id"] != runID || r.list[0].(map[string]any)["undoneAt"] != nil {
+		t.Fatalf("runs = %v", r.list)
+	}
+	r = e.do(ann, "POST", v1+"/categorisation/runs/"+runID+"/undo", nil)
+	e.expect(r, 200, "")
+	if r.body["reverted"] != float64(1) || r.body["keptChanged"] != float64(0) {
+		t.Fatalf("undo = %v", r.body)
+	}
+	e.expect(e.do(ann, "POST", v1+"/categorisation/runs/"+runID+"/undo", nil), 409, "conflict")
+	for i := 0; i < 5; i++ { // 429 after 5 scans (rules, suggestions) a minute; the group runs above did not count
+		e.expect(e.do(ann, "POST", v1+"/categorisation/runs", map[string]any{"mode": "rules"}), 200, "")
+	}
+	e.expect(e.do(ann, "POST", v1+"/categorisation/runs", map[string]any{"mode": "rules"}), 429, "rate_limited")
+}

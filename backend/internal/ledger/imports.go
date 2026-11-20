@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Rombond/budgestify/backend/internal/merchant"
 	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
@@ -40,6 +41,14 @@ type ImportedLine struct {
 	Amount      money.Amount
 	Date        Date
 	Description string
+	// Connector enrichment (ADR 0016), "" when none: kept in transaction_details, never in the History.
+	MerchantName, MerchantEntityID                        string
+	CategoryPrimary, CategoryDetailed, CategoryConfidence string
+	CategoryVersion                                       string
+}
+
+func (in ImportedLine) hasDetails() bool {
+	return in.MerchantName != "" || in.MerchantEntityID != "" || in.CategoryPrimary != "" || in.CategoryDetailed != ""
 }
 
 // ImportBatch is one sync's changes for one connection.
@@ -48,6 +57,9 @@ type ImportedLine struct {
 //   - Lines on another Account than a Target are skipped; so are updates and removals of known lines that sit on
 //     an Account that is no longer a Target.
 //   - PreSkipped are lines the caller already left out (by reason), added to the result.
+//   - DetailsOnly is a replay of past history (a full re-sync): a known ExternalID only gets its Connector details
+//     (no field update, no History, no updated_at), Removed ids are ignored, and an unknown line is never imported,
+//     adopted or linked (new lines belong to the ordinary sync), so a User's edit survives a replay.
 //   - Commit runs in the same transaction after the lines (the connection's new cursor): all or nothing.
 type ImportBatch struct {
 	Owner, ConnectionID string
@@ -55,6 +67,7 @@ type ImportBatch struct {
 	Lines               []ImportedLine
 	Removed             []string
 	PreSkipped          map[string]int
+	DetailsOnly         bool
 	Commit              func(store.Ledger, ImportResult) error
 }
 
@@ -147,11 +160,19 @@ func (s *Service) Import(ctx context.Context, b ImportBatch) (ImportResult, erro
 				res.Skipped[SkipCurrency]++
 				continue
 			}
-			if err := s.importLine(ctx, sc, imp, b.ConnectionID, acc, in, now, &res); err != nil {
+			if !b.DetailsOnly {
+				if err := s.importLine(ctx, sc, imp, b.ConnectionID, acc, in, now, &res); err != nil {
+					return err
+				}
+			}
+			if err := saveDetails(ctx, l, acc.ID, in, now); err != nil {
 				return err
 			}
 		}
 		for _, id := range b.Removed {
+			if b.DetailsOnly {
+				break
+			}
 			before, err := l.TransactionByExternalID(ctx, id)
 			if errors.Is(err, store.ErrNotFound) {
 				continue // never imported (a pending line)
@@ -211,6 +232,33 @@ func ordered(lines []ImportedLine) []ImportedLine {
 	return out
 }
 
+// saveDetails stores the Connector's enrichment of an imported line (new, modified, unchanged or adopted) and
+// lets its merchant name decide the Merchant key. No History: it is not a change of the line.
+func saveDetails(ctx context.Context, l store.Ledger, accountID string, in ImportedLine, now int64) error {
+	if !in.hasDetails() {
+		return nil
+	}
+	t, err := l.TransactionByExternalID(ctx, in.ExternalID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if t.DeletedAt != 0 || t.AccountID != accountID {
+		return nil
+	}
+	if err := l.UpsertTransactionDetails(ctx, store.TransactionDetailsRow{TransactionID: t.ID, MerchantName: in.MerchantName,
+		MerchantEntityID: in.MerchantEntityID, CategoryPrimary: in.CategoryPrimary, CategoryDetailed: in.CategoryDetailed,
+		CategoryConfidence: in.CategoryConfidence, CategoryVersion: in.CategoryVersion, UpdatedAt: now}); err != nil {
+		return err
+	}
+	if key := merchant.KeyFor(t.Description, in.MerchantName); key != t.MerchantKey {
+		return l.SetMerchantKey(ctx, t.ID, key)
+	}
+	return nil
+}
+
 func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connID string, acc store.AccountRow, in ImportedLine, now int64, res *ImportResult) error {
 	l := sc.l
 	desc := truncate(in.Description, 500)
@@ -227,7 +275,7 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 			return err
 		}
 		row := store.TransactionRow{ID: newID(), AccountID: acc.ID, AmountMinor: in.Amount.Minor(),
-			Currency: acc.Currency, Date: string(in.Date), Description: desc, Tags: []string{},
+			Currency: acc.Currency, Date: string(in.Date), Description: desc, MerchantKey: merchant.KeyFor(desc, in.MerchantName), Tags: []string{},
 			CreatedAt: now, UpdatedAt: now, ExternalID: in.ExternalID, ConnectionID: connID}
 		if acc.HouseholdID != "" {
 			row.HouseholdID = acc.HouseholdID
@@ -239,7 +287,7 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 			return err
 		}
 		if rule != nil {
-			row.CategoryID = rule.CategoryID
+			row.CategoryID, row.CategorySource = rule.CategoryID, store.SourceRule
 		}
 		if err := l.InsertTransaction(ctx, row); err != nil {
 			return err
@@ -292,6 +340,7 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 		}
 		after := before
 		after.AmountMinor, after.Date, after.Description, after.UpdatedAt = in.Amount.Minor(), string(in.Date), desc, now
+		after.MerchantKey = merchant.KeyFor(desc, in.MerchantName)
 		if err := l.UpdateTransaction(ctx, after); err != nil {
 			return err
 		}
@@ -557,7 +606,7 @@ func (s *Service) linkTransfer(ctx context.Context, sc scope, im *importer, row 
 	id := newID()
 	for _, before := range []store.TransactionRow{other, row} {
 		after := before
-		after.TransferID, after.CategoryID, after.UpdatedAt = id, "", now
+		after.TransferID, after.CategoryID, after.CategorySource, after.UpdatedAt = id, "", "", now
 		if err := sc.l.SetTransferID(ctx, after.ID, id, now); err != nil {
 			return false, err
 		}

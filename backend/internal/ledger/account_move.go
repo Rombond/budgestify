@@ -149,6 +149,9 @@ func (s *Service) MoveAccount(ctx context.Context, actor, id, householdID string
 			after := l
 			after.UpdatedAt = now
 			after.CategoryID = mapped[l.CategoryID]
+			if after.CategoryID == "" {
+				after.CategorySource = ""
+			}
 			if householdID != "" {
 				after.HouseholdID, after.OwnerUserID = householdID, ""
 			} else {

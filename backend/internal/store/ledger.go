@@ -67,6 +67,8 @@ type TransactionRow struct {
 	OwnerUserID          string
 	ChargedUserID        string // Personal charge of this Member ("" for none)
 	CategoryID, Note     string
+	MerchantKey          string // internal/merchant.Key of Description
+	CategorySource       string // where CategoryID came from (see SourceUser...); "" when it has no category
 	Tags                 []string
 	TransferID, Rate     string
 	CreatedBy            string
@@ -551,7 +553,7 @@ func (l Ledger) RevokeInvitationsBy(ctx context.Context, householdID, inviterID 
 
 const txCols = `id, account_id, amount_minor, currency, date, description, COALESCE(household_id, ''),
 	COALESCE(owner_user_id, ''), COALESCE(charged_user_id, ''), COALESCE(category_id, ''), note, tags, COALESCE(transfer_id, ''), COALESCE(rate, ''),
-	COALESCE(created_by, ''), created_at, updated_at, COALESCE(deleted_at, 0)`
+	COALESCE(created_by, ''), created_at, updated_at, COALESCE(deleted_at, 0), COALESCE(category_source, ''), merchant_key`
 
 // scanTx scans txCols, then extra.
 func scanTx(row interface{ Scan(...any) error }, extra ...any) (TransactionRow, error) {
@@ -559,7 +561,7 @@ func scanTx(row interface{ Scan(...any) error }, extra ...any) (TransactionRow, 
 	var tags string
 	err := row.Scan(append([]any{&t.ID, &t.AccountID, &t.AmountMinor, &t.Currency, &t.Date, &t.Description, &t.HouseholdID,
 		&t.OwnerUserID, &t.ChargedUserID, &t.CategoryID, &t.Note, &tags, &t.TransferID, &t.Rate, &t.CreatedBy, &t.CreatedAt,
-		&t.UpdatedAt, &t.DeletedAt}, extra...)...)
+		&t.UpdatedAt, &t.DeletedAt, &t.CategorySource, &t.MerchantKey}, extra...)...)
 	if err != nil {
 		return t, one(err)
 	}
@@ -577,9 +579,9 @@ func tagsJSON(tags []string) string {
 func (l Ledger) InsertTransaction(ctx context.Context, t TransactionRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO transactions (id, account_id, amount_minor, currency, date,
 		description, household_id, owner_user_id, charged_user_id, category_id, note, tags, transfer_id, rate, created_by,
-		created_at, updated_at, external_id, connection_id) VALUES (`+placeholders(19)+`)`, t.ID, t.AccountID, t.AmountMinor, t.Currency, t.Date,
+		created_at, updated_at, external_id, connection_id, category_source, merchant_key) VALUES (`+placeholders(21)+`)`, t.ID, t.AccountID, t.AmountMinor, t.Currency, t.Date,
 		t.Description, nullable(t.HouseholdID), nullable(t.OwnerUserID), nullable(t.ChargedUserID), nullable(t.CategoryID), t.Note, tagsJSON(t.Tags),
-		nullable(t.TransferID), nullable(t.Rate), nullable(t.CreatedBy), t.CreatedAt, t.UpdatedAt, nullable(t.ExternalID), nullable(t.ConnectionID))
+		nullable(t.TransferID), nullable(t.Rate), nullable(t.CreatedBy), t.CreatedAt, t.UpdatedAt, nullable(t.ExternalID), nullable(t.ConnectionID), categorySource(t), t.MerchantKey)
 	return err
 }
 
@@ -587,9 +589,30 @@ func (l Ledger) InsertTransaction(ctx context.Context, t TransactionRow) error {
 func (l Ledger) UpdateTransaction(ctx context.Context, t TransactionRow) error {
 	return affected(l.q.ExecContext(ctx, `UPDATE transactions SET account_id = ?, amount_minor = ?, currency = ?,
 		date = ?, description = ?, household_id = ?, owner_user_id = ?, charged_user_id = ?, category_id = ?, note = ?,
-		tags = ?, updated_at = ?, deleted_at = ? WHERE id = ?`, t.AccountID, t.AmountMinor, t.Currency, t.Date,
+		tags = ?, updated_at = ?, deleted_at = ?, category_source = ?, merchant_key = ? WHERE id = ?`, t.AccountID, t.AmountMinor, t.Currency, t.Date,
 		t.Description, nullable(t.HouseholdID), nullable(t.OwnerUserID), nullable(t.ChargedUserID), nullable(t.CategoryID), t.Note, tagsJSON(t.Tags),
-		t.UpdatedAt, nullableInt(t.DeletedAt), t.ID))
+		t.UpdatedAt, nullableInt(t.DeletedAt), categorySource(t), t.MerchantKey, t.ID))
+}
+
+// Category sources (ADR 0016).
+const (
+	SourceUser      = "user"
+	SourceRule      = "rule"
+	SourceLearned   = "learned"
+	SourceConnector = "connector"
+	SourceBuiltin   = "builtin"
+)
+
+// categorySource is the value stored: NULL without a category, and 'user' for a category written without a source
+// (the safe reading: an automatic source is never assumed).
+func categorySource(t TransactionRow) any {
+	switch {
+	case t.CategoryID == "":
+		return nil
+	case t.CategorySource == "":
+		return SourceUser
+	}
+	return t.CategorySource
 }
 
 func nullableInt(v int64) any {
@@ -649,7 +672,12 @@ type TransactionFilter struct {
 	CategoryID         string
 	// Uncategorised keeps only lines with no category that are not Transfer legs.
 	Uncategorised bool
-	From, To      string // civil dates, inclusive; "" for open
+	// MerchantKey keeps only lines with this Merchant key.
+	MerchantKey string
+	// PersonalOnly keeps only lines outside any Household; Sign ("in" or "out") only inflows or outflows.
+	PersonalOnly bool
+	Sign         string
+	From, To     string // civil dates, inclusive; "" for open
 	// AfterDate/AfterID: the last row of the previous page ("" for the first page).
 	AfterDate, AfterID string
 	Limit              int // 0: no limit
@@ -688,45 +716,68 @@ func (l Ledger) SpendingRows(ctx context.Context, f TransactionFilter) ([]Spendi
 
 // query is the SQL selecting cols of the Transactions matching f, and its arguments.
 func (f TransactionFilter) query(cols string) (string, []any) {
-	vis := `owner_user_id = ?`
+	where, args := f.where()
+	q := `SELECT ` + cols + ` FROM transactions WHERE ` + where
+	q += ` ORDER BY date DESC, id DESC`
+	if f.Limit > 0 {
+		q += ` LIMIT ?`
+		args = append(args, f.Limit)
+	}
+	return q, args
+}
+
+// where is the condition (no WHERE keyword) matching f's visibility and filters, with its arguments. Paging
+// (AfterDate/AfterID) is part of it; ordering and Limit are not.
+func (f TransactionFilter) where() (string, []any) { return f.whereAs("") }
+
+// whereAs is where with every column prefixed by alias ("t." when the table is joined).
+func (f TransactionFilter) whereAs(p string) (string, []any) {
+	vis := `` + p + `owner_user_id = ?`
 	args := []any{f.OwnerUserID}
 	if len(f.SharedHouseholdIDs) > 0 {
-		vis += ` OR (owner_user_id IS NULL AND household_id IN (` + placeholders(len(f.SharedHouseholdIDs)) + `))`
+		vis += ` OR (` + p + `owner_user_id IS NULL AND ` + p + `household_id IN (` + placeholders(len(f.SharedHouseholdIDs)) + `))`
 		for _, h := range f.SharedHouseholdIDs {
 			args = append(args, h)
 		}
 	}
-	q := `SELECT ` + cols + ` FROM transactions WHERE deleted_at IS NULL AND (` + vis + `)`
+	q := `` + p + `deleted_at IS NULL AND (` + vis + `)`
 	add := func(cond string, v any) {
 		q += ` AND ` + cond
 		args = append(args, v)
 	}
 	if f.AccountID != "" {
-		add(`account_id = ?`, f.AccountID)
+		add(``+p+`account_id = ?`, f.AccountID)
 	}
 	if f.HouseholdID != "" {
-		add(`household_id = ?`, f.HouseholdID)
+		add(``+p+`household_id = ?`, f.HouseholdID)
+	}
+	if f.PersonalOnly {
+		q += ` AND ` + p + `household_id IS NULL`
 	}
 	if f.CategoryID != "" {
-		add(`category_id = ?`, f.CategoryID)
+		add(``+p+`category_id = ?`, f.CategoryID)
+	}
+	if f.MerchantKey != "" {
+		add(``+p+`merchant_key = ?`, f.MerchantKey)
+	}
+	switch f.Sign {
+	case "in":
+		q += ` AND ` + p + `amount_minor > 0`
+	case "out":
+		q += ` AND ` + p + `amount_minor < 0`
 	}
 	if f.Uncategorised {
-		q += ` AND category_id IS NULL AND transfer_id IS NULL`
+		q += ` AND ` + p + `category_id IS NULL AND ` + p + `transfer_id IS NULL`
 	}
 	if f.From != "" {
-		add(`date >= ?`, f.From)
+		add(``+p+`date >= ?`, f.From)
 	}
 	if f.To != "" {
-		add(`date <= ?`, f.To)
+		add(``+p+`date <= ?`, f.To)
 	}
 	if f.AfterID != "" {
-		q += ` AND (date < ? OR (date = ? AND id < ?))`
+		q += ` AND (` + p + `date < ? OR (` + p + `date = ? AND ` + p + `id < ?))`
 		args = append(args, f.AfterDate, f.AfterDate, f.AfterID)
-	}
-	q += ` ORDER BY date DESC, id DESC`
-	if f.Limit > 0 {
-		q += ` LIMIT ?`
-		args = append(args, f.Limit)
 	}
 	return q, args
 }

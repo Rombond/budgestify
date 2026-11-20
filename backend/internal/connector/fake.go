@@ -74,6 +74,19 @@ func (f *Fake) queue(itemID, kind string, txs []Transaction) {
 	}
 }
 
+// Replace rewrites the queued changes of the transaction tx.ID in place, as if the provider now reported it
+// differently (more details) for its history: later syncs from the start, and only those, see the new version.
+func (f *Fake) Replace(itemID string, tx Transaction) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	log := f.items[itemID].log
+	for i := range log {
+		if log[i].tx.ID == tx.ID {
+			log[i].tx = tx
+		}
+	}
+}
+
 // Fail makes every call on the Item return err (nil clears it).
 func (f *Fake) Fail(itemID string, err error) {
 	f.mu.Lock()

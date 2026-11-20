@@ -55,6 +55,12 @@ type Transaction struct {
 	Date          string
 	Description   string
 	Pending       bool
+	// Provider's enrichment, "" when it gave none (ADR 0016): the merchant it recognised and its category guess.
+	// Plaid: merchant_name, merchant_entity_id, personal_finance_category primary / detailed / confidence_level
+	// (VERY_HIGH, HIGH, MEDIUM, LOW).
+	MerchantName, MerchantEntityID                        string
+	CategoryPrimary, CategoryDetailed, CategoryConfidence string
+	CategoryVersion                                       string // taxonomy version of the category, when reported
 	// Unsupported is why the adapter cannot give this line a ledger amount (SkipNoCurrency, SkipInexact): such a
 	// line is only counted as skipped. Amount is then the zero value.
 	Unsupported string

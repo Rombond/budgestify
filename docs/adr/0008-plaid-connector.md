@@ -115,3 +115,7 @@ real API. Webhooks would need a public URL; `/transactions/sync` with a cursor i
   imported twice. A line whose description or date the bank changed beyond the matching rule imports again.
 - Plaid's categories and merchant data are not stored yet (Categorisation rules come later).
 - Each self-hosted instance needs its own Plaid keys.
+
+## Amendment (2026-11-20, ADR 0016)
+- "Plaid's categories and merchant data are not stored yet" is superseded: ADR 0016 stores the merchant name and
+  category details per Transaction, and allows one full re-sync of existing connections (owner decision e).

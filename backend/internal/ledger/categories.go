@@ -328,7 +328,7 @@ func (s *Service) DeleteCategory(ctx context.Context, actor, id string) error {
 		now := s.now().Unix()
 		for _, before := range lines {
 			after := before
-			after.CategoryID, after.UpdatedAt = "", now
+			after.CategoryID, after.CategorySource, after.UpdatedAt = "", "", now
 			if err := sc.l.UpdateTransaction(ctx, after); err != nil {
 				return err
 			}

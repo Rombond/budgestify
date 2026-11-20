@@ -71,10 +71,8 @@ type RuleInput struct {
 	ChargeID    string
 }
 
-// ApplyResult counts what ApplyRules changed: lines categorised, and Due items settled by a rule's charge.
-type ApplyResult struct {
-	Categorised, Settled int
-}
+// ApplyResult is what ApplyRules did (see RunResult).
+type ApplyResult = RunResult
 
 func categorisationRule(r store.RuleRow) Rule {
 	out := Rule{ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Position: r.Position,
@@ -369,29 +367,29 @@ func (b *ruleBook) pick(ctx context.Context, t store.TransactionRow) (*store.Rul
 	return nil, nil
 }
 
-// settleDue matches the stored line t to the open Due item of the rule's charge nearest to its date, within the
-// charge's grace period either side. It does nothing (and reports false) when the charge is gone, archived, or
-// t is not matchable to it, or when no such Due item is open.
-func (s *Service) settleDue(ctx context.Context, sc scope, t store.TransactionRow, chargeID string) (bool, error) {
+// settleDueOn matches the stored line t to the open Due item of the rule's charge nearest to its date, within the
+// charge's grace period either side. It does nothing (and returns no date) when the charge is gone, archived, or
+// t is not matchable to it, or when no such Due item is open. It returns the date of the Due item it settled.
+func (s *Service) settleDueOn(ctx context.Context, sc scope, t store.TransactionRow, chargeID string) (string, error) {
 	c, err := sc.l.RecurringCharge(ctx, chargeID)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && (c.DeletedAt != 0 || c.Archived || !matchable(t, c))) {
-		return false, nil
+		return "", nil
 	}
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	d, ok := civil(Date(t.Date))
 	if !ok {
-		return false, nil
+		return "", nil
 	}
 	if _, err := sc.l.DueItemOfTransaction(ctx, t.ID); err == nil {
-		return false, nil
+		return "", nil
 	} else if !errors.Is(err, store.ErrNotFound) {
-		return false, err
+		return "", err
 	}
 	dates, err := schedule.Occurrences(ruleOf(c), d.AddDays(-c.GraceDays), d.AddDays(c.GraceDays))
 	if err != nil {
-		return false, nil
+		return "", nil
 	}
 	sort.SliceStable(dates, func(i, j int) bool {
 		a, b := dates[i].DaysUntil(d), dates[j].DaysUntil(d)
@@ -407,95 +405,33 @@ func (s *Service) settleDue(ctx context.Context, sc scope, t store.TransactionRo
 		stored, err := sc.l.DueItem(ctx, c.ID, od.String())
 		switch {
 		case errors.Is(err, store.ErrNotFound):
-			return true, s.putDue(ctx, sc, c, nil, store.DueItemRow{ChargeID: c.ID, Date: od.String(), TransactionID: t.ID}, "match")
+			return od.String(), s.putDue(ctx, sc, c, nil, store.DueItemRow{ChargeID: c.ID, Date: od.String(), TransactionID: t.ID}, "match")
 		case err != nil:
-			return false, err
+			return "", err
 		case !stored.Skipped && !matched(&stored, c): // a stale link: free to take
-			return true, s.putDue(ctx, sc, c, &stored, store.DueItemRow{ChargeID: c.ID, Date: od.String(), TransactionID: t.ID}, "match")
+			return od.String(), s.putDue(ctx, sc, c, &stored, store.DueItemRow{ChargeID: c.ID, Date: od.String(), TransactionID: t.ID}, "match")
 		}
 	}
-	return false, nil
+	return "", nil
+}
+
+// settleDue is settleDueOn reporting whether a Due item was settled.
+func (s *Service) settleDue(ctx context.Context, sc scope, t store.TransactionRow, chargeID string) (bool, error) {
+	d, err := s.settleDueOn(ctx, sc, t, chargeID)
+	return d != "" && err == nil, err
 }
 
 // applyPage is how many lines ApplyRules reads at a time; applyMaxPages bounds one call (applyPage * applyMaxPages
 // lines scanned, so lines no rule matches never starve older ones within that bound).
 var applyPage = 1000
 
+var applyMaxPages = 100
+
 const (
-	applyMaxPages = 100
 	// appliesPerWindow calls of ApplyRules per User per appliesWindow (ErrRateLimited beyond), in memory.
 	appliesPerWindow = 5
-	appliesWindow    = time.Minute
+	// editsPerWindow runs of the interactive modes (groups, lines) per User per appliesWindow: ordinary review
+	// clicks, far above what a person does, only a guard against a loop.
+	editsPerWindow = 120
+	appliesWindow  = time.Minute
 )
-
-// ApplyRules runs the rules on the uncategorised lines the actor can see, newest first, paging through all of them
-// (up to 100 pages of 1000 per call). A line takes the first matching rule of its owner; lines with a category
-// are never touched, so applying twice changes nothing more. Each change has an audit row by the actor. Each page
-// is its own write transaction, so a long run never holds the database for long; a failure keeps the pages
-// already committed. A User may call it 5 times a minute (ErrRateLimited).
-func (s *Service) ApplyRules(ctx context.Context, actor string) (ApplyResult, error) {
-	var res ApplyResult
-	release, ok := s.applies.reserve(actor, s.now())
-	if !ok {
-		return res, ErrRateLimited
-	}
-	var after struct{ date, id string }
-	for page := 0; page < applyMaxPages; page++ {
-		more := false
-		err := s.write(ctx, actor, func(sc scope) error {
-			q := sc.filter()
-			q.Uncategorised, q.Limit = true, applyPage
-			q.AfterDate, q.AfterID = after.date, after.id
-			rows, err := sc.l.Transactions(ctx, q)
-			if err != nil {
-				return err
-			}
-			book, now := newRuleBook(sc.l), s.now().Unix()
-			var pageRes ApplyResult
-			for _, before := range rows {
-				if err := s.applyTo(ctx, sc, book, before, now, &pageRes); err != nil {
-					return err
-				}
-			}
-			res.Categorised, res.Settled = res.Categorised+pageRes.Categorised, res.Settled+pageRes.Settled
-			if more = len(rows) == applyPage; more {
-				after.date, after.id = rows[len(rows)-1].Date, rows[len(rows)-1].ID
-			}
-			return nil
-		})
-		if err != nil {
-			if page == 0 {
-				release() // nothing was done: the attempt does not count
-			}
-			return res, err
-		}
-		if !more {
-			break
-		}
-	}
-	return res, nil
-}
-
-func (s *Service) applyTo(ctx context.Context, sc scope, book *ruleBook, before store.TransactionRow, now int64, res *ApplyResult) error {
-	rule, err := book.pick(ctx, before)
-	if err != nil || rule == nil {
-		return err
-	}
-	after := before
-	after.CategoryID, after.UpdatedAt = rule.CategoryID, now
-	if err := sc.l.UpdateTransaction(ctx, after); err != nil {
-		return err
-	}
-	if err := s.audit(ctx, sc, "transaction", after.ID, "update", lineSnap(before), lineSnap(after)); err != nil {
-		return err
-	}
-	res.Categorised++
-	if rule.ChargeID != "" {
-		ok, err := s.settleDue(ctx, sc, after, rule.ChargeID)
-		if ok {
-			res.Settled++
-		}
-		return err
-	}
-	return nil
-}

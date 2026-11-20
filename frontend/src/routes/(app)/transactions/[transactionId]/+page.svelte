@@ -23,6 +23,8 @@
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
+	import { signOf, similarLines } from '#lib/ledger/review.js';
+	import { announceRun, createRun } from '#lib/ledger/runs.js';
 	import { prefillQuery } from '#lib/ledger/rules.js';
 	import { session } from '#lib/session.svelte.js';
 	import type { PageProps } from './$types';
@@ -84,6 +86,7 @@
 		const id = params.transactionId;
 		let stale = false;
 		tx = null;
+		similar = null;
 		error = '';
 		void load(id, () => stale);
 		return () => {
@@ -130,9 +133,55 @@
 		}
 	}
 
-	function saved(updated: Transaction) {
+	// after a new category: offer it to the other uncategorised lines of the same Merchant
+	let similar = $state<{ count: number; more: boolean; line: Transaction } | null>(null);
+	const SIMILAR_LIMIT = 200;
+
+	async function saved(updated: Transaction) {
 		toast.success(t('tx.saved'));
+		if (updated.categoryId && updated.categoryId !== tx?.categoryId && updated.merchantKey) {
+			const res = await request(
+				api.GET('/transactions', {
+					params: {
+						query: {
+							merchantKey: updated.merchantKey,
+							uncategorised: true,
+							limit: SIMILAR_LIMIT,
+							...(updated.householdId ? { householdId: updated.householdId } : {})
+						}
+					}
+				})
+			);
+			if (res.ok) {
+				const count = similarLines(res.data.transactions, updated).length;
+				if (count > 0) {
+					similar = { count, more: !!res.data.nextCursor, line: updated };
+					return;
+				}
+			}
+		}
 		back(updated.accountId);
+	}
+
+	async function applySimilar() {
+		if (!similar) return;
+		const line = similar.line;
+		busy = true;
+		actionError = '';
+		const res = await createRun({
+			mode: 'groups',
+			groups: [
+				{ merchantKey: line.merchantKey!, sign: signOf(line.amount), categoryId: line.categoryId! }
+			]
+		});
+		busy = false;
+		if (!res.ok) {
+			actionError = res.message;
+			return;
+		}
+		announceRun(res.data, () => {});
+		similar = null;
+		back(line.accountId);
 	}
 
 	async function unlink() {
@@ -182,6 +231,28 @@
 
 {#if tx}
 	<div class="flex flex-col gap-6">
+		{#if similar}
+			<Card.Root
+				class="rounded-2xl border-none shadow-sm"
+				role="region"
+				aria-labelledby="similar-q"
+			>
+				<Card.Content class="flex flex-col gap-3">
+					<p id="similar-q" class="font-medium">
+						{similar.more
+							? t('tx.similar.questionMore', { count: similar.count })
+							: t('tx.similar.question', { count: similar.count })}
+					</p>
+					<FormError message={actionError} />
+					<div class="flex gap-2">
+						<Button disabled={busy} onclick={applySimilar}>{t('tx.similar.apply')}</Button>
+						<Button variant="ghost" disabled={busy} onclick={() => back(similar!.line.accountId)}>
+							{t('tx.similar.no')}
+						</Button>
+					</div>
+				</Card.Content>
+			</Card.Root>
+		{/if}
 		<Card.Root class="rounded-2xl border-none shadow-sm">
 			<Card.Content class="flex flex-col gap-4">
 				{#if tx.transferId}
