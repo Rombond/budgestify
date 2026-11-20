@@ -143,3 +143,17 @@ func TestFXFetchDefaultsOnAndAcceptsOnOrOff(t *testing.T) {
 		t.Error("BUDGESTIFY_FX_FETCH=maybe accepted")
 	}
 }
+
+func TestPricesEnv(t *testing.T) {
+	t.Setenv("BUDGESTIFY_ENV_FILE", filepath.Join(t.TempDir(), "none"))
+	for value, want := range map[string]string{"": "off", "fake": "fake", "OFF": "off", "yahoo": "yahoo"} {
+		t.Setenv("BUDGESTIFY_PRICES", value)
+		if c, err := Load(); err != nil || c.Prices != want {
+			t.Errorf("BUDGESTIFY_PRICES=%q: %q, %v; want %q", value, c.Prices, err, want)
+		}
+	}
+	t.Setenv("BUDGESTIFY_PRICES", "bloomberg")
+	if _, err := Load(); err == nil {
+		t.Error("BUDGESTIFY_PRICES=bloomberg accepted")
+	}
+}

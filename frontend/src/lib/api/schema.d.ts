@@ -1961,6 +1961,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/securities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the shared catalogue of Securities
+         * @description Securities are shared by every User. `q` matches the start of a symbol or any part of a name, ignoring
+         *     case (wildcards are literal); without it the first 50 by symbol are listed. At most 50.
+         */
+        get: operations["listSecurities"];
+        put?: never;
+        /**
+         * Add a Security to the catalogue
+         * @description 409 `conflict` when the symbol already exists in that currency. The symbol is stored upper-case.
+         */
+        post: operations["createSecurity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/securities/{securityId}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                securityId: components["parameters"]["SecurityId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The Price history of a Security, oldest first
+         * @description Daily Prices fetched by the server for held Securities (none for a cash Security). Prices reveal what is
+         *     held, so only a Security with an Operation in an Account the current User can see is answered: 404
+         *     otherwise, as for an unknown one.
+         */
+        get: operations["listSecurityPrices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{accountId}/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The Operations of an investment Account the current User can see, oldest first
+         * @description 404 for an Account the User cannot see, 400 for one that is not an investment Account.
+         */
+        get: operations["listOperations"];
+        put?: never;
+        /**
+         * Record an Operation on an investment Account (its User, or any Member for a joint Account)
+         * @description Positions are recomputed from the Operations. 409 `conflict` when a sale would exceed what is held. A
+         *     buy or sale's `amount` is computed (quantity × price, half to even) and must not be sent; the other kinds
+         *     (except split) need a positive `amount`. With a Security, amounts are in its currency (400
+         *     `currency_mismatch` otherwise); without one, in the Account's. The date cannot be in the future.
+         */
+        post: operations["createOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{accountId}/operations/{operationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+                operationId: components["parameters"]["OperationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace an Operation
+         * @description Same rules as creating; 409 `conflict` when the history would no longer add up.
+         */
+        put: operations["updateOperation"];
+        post?: never;
+        /**
+         * Delete an Operation
+         * @description 409 `conflict` when later sales depended on it.
+         */
+        delete: operations["deleteOperation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{accountId}/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The Positions of an investment Account, valued
+         * @description Valued on `date` (default today; a later date is today) with the latest Price on or before it (else the
+         *     price of the latest buy or sale, else 1 for cash), converted into the Reference currency at the rate of
+         *     that day: the Household's for a joint Account (a different `currency` is 400); for a personal Account
+         *     `currency`, else that of the User's first Household, else CAD. A Position with no Price or no rate is
+         *     listed without that value and counted in `incomplete`, never guessed.
+         */
+        get: operations["getAccountPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every investment Account of the User's personal tree, or of a Household's, valued
+         * @description Without `householdId`: the User's personal Accounts. With it: the joint Accounts of that Household (404
+         *     unless a Member), never its Members' personal Accounts. Valuation rules as for an Account.
+         */
+        get: operations["getPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contribution-room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The current User's Contribution room for a year (TFSA, RRSP, FHSA)
+         * @description The limit is entered by hand. Used is the sum of the year's contributions to the User's own personal
+         *     Accounts of that kind, converted into the limit's currency at each contribution's date; contributions with
+         *     no rate are counted in `unconverted`, not in `used`.
+         */
+        get: operations["getContributionRoom"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contribution-room/{subtype}/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subtype: components["schemas"]["RoomSubtype"];
+                year: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the current User's limit for an Account kind and year */
+        put: operations["setContributionRoom"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Net worth (assets + investments − liabilities) of the User's personal tree, or of a Household's
+         * @description Without `householdId`: the User's personal Accounts, in `currency` (else the currency of their first
+         *     Household, else CAD). With it: the Household's joint Accounts in its Reference currency (404 unless a
+         *     Member). Liabilities are the negative balances of credit card, loan and line of credit Accounts; an
+         *     investment Account counts as its valued Positions, or as its balance while it has no buy, sale or split.
+         *     Archived Accounts are left out. Accounts missing a Price or a rate are in `incompleteAccountIds`.
+         */
+        get: operations["getNetWorth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/net-worth/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Net worth over time, oldest first
+         * @description One point per day or per month end between `from` (default a year before `to`) and `to` (default today),
+         *     plus `to` itself. A past day with a daily snapshot uses it; any other day, and today, is computed from the
+         *     ledger as it is now. At most 92 points for `day` and 120 for `month` (400 `too_many_items`).
+         */
+        get: operations["getNetWorthHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3031,6 +3271,129 @@ export interface components {
             delta: components["schemas"]["ForecastTotals"][];
             ignoredChargeIds: string[];
         };
+        /** @description A non-negative exact decimal as text ("12.5", never a float), at most 12 decimals. */
+        Decimal: string;
+        /** @enum {string} */
+        SecurityKind: "stock" | "etf" | "fund" | "crypto" | "cash";
+        Security: {
+            id: string;
+            symbol: string;
+            name: string;
+            currency: string;
+            kind: components["schemas"]["SecurityKind"];
+        };
+        SecurityInput: {
+            symbol: string;
+            name: string;
+            currency: string;
+            kind: components["schemas"]["SecurityKind"];
+        };
+        /** @description What one unit was worth on a date, in the Security's currency. */
+        SecurityPrice: {
+            date: components["schemas"]["Date"];
+            price: components["schemas"]["Decimal"];
+            /** @description A provider name, `operation` (the latest buy or sale) or `cash`. */
+            source: string;
+        };
+        /** @enum {string} */
+        OperationKind: "buy" | "sell" | "dividend" | "interest" | "fee" | "contribution" | "withdrawal" | "split";
+        Operation: {
+            id: string;
+            accountId: string;
+            securityId?: string;
+            kind: components["schemas"]["OperationKind"];
+            date: components["schemas"]["Date"];
+            quantity?: components["schemas"]["Decimal"];
+            price?: components["schemas"]["Decimal"];
+            amount: components["schemas"]["Money"];
+            fees: components["schemas"]["Money"];
+            externalId?: string;
+        };
+        /**
+         * @description `quantity` and `price` are for buy and sell (and `quantity` is the ratio of a split: 2 for 2-for-1);
+         *     `securityId` is required for buy, sell, dividend and split and refused for contribution and withdrawal;
+         *     `fees` only for buy and sell.
+         */
+        OperationInput: {
+            kind: components["schemas"]["OperationKind"];
+            date: components["schemas"]["Date"];
+            securityId?: string;
+            quantity?: components["schemas"]["Decimal"];
+            price?: components["schemas"]["Decimal"];
+            amount?: components["schemas"]["Money"];
+            fees?: components["schemas"]["Money"];
+        };
+        /**
+         * @description `costBasis`, `realized`, `value` and `gain` are in the Security's currency; `referenceValue` and
+         *     `referenceGain` in the valuation's currency (the gain is the reference value minus the cost basis
+         *     converted at the same rate). `value` and `gain` are missing without a Price, the reference ones also
+         *     without a rate. `simpleReturn` is gain / cost basis, a decimal ratio to 4 places (0.4925 = 49.25 %),
+         *     missing for a zero cost basis.
+         */
+        PositionValue: {
+            security: components["schemas"]["Security"];
+            quantity: components["schemas"]["Decimal"];
+            costBasis: components["schemas"]["Money"];
+            realized: components["schemas"]["Money"];
+            price?: components["schemas"]["SecurityPrice"];
+            value?: components["schemas"]["Money"];
+            gain?: components["schemas"]["Money"];
+            referenceValue?: components["schemas"]["Money"];
+            referenceGain?: components["schemas"]["Money"];
+            simpleReturn?: string;
+        };
+        /** @description Totals count only the Positions that could be valued and converted; `incomplete` counts the others. */
+        Valuation: {
+            accountId: string;
+            accountName: string;
+            currency: string;
+            asOf: components["schemas"]["Date"];
+            positions: components["schemas"]["PositionValue"][];
+            value: components["schemas"]["Money"];
+            cost: components["schemas"]["Money"];
+            gain: components["schemas"]["Money"];
+            simpleReturn?: string;
+            incomplete: number;
+        };
+        Portfolio: {
+            currency: string;
+            asOf: components["schemas"]["Date"];
+            accounts: components["schemas"]["Valuation"][];
+            value: components["schemas"]["Money"];
+            cost: components["schemas"]["Money"];
+            gain: components["schemas"]["Money"];
+            simpleReturn?: string;
+            incomplete: number;
+        };
+        /** @enum {string} */
+        RoomSubtype: "tfsa" | "rrsp" | "fhsa";
+        RoomLimitInput: {
+            limit: components["schemas"]["Money"];
+        };
+        /**
+         * @description `status`: `unset` (no limit entered), `ok` (room left), `full` (used exactly), `over`. `remaining` is
+         *     limit − used, negative when over.
+         */
+        RoomStatus: {
+            subtype: components["schemas"]["RoomSubtype"];
+            year: number;
+            limit?: components["schemas"]["Money"];
+            used: components["schemas"]["Money"];
+            remaining?: components["schemas"]["Money"];
+            /** @enum {string} */
+            status: "unset" | "ok" | "full" | "over";
+            unconverted: number;
+        };
+        NetWorth: {
+            currency: string;
+            date: components["schemas"]["Date"];
+            assets: components["schemas"]["Money"];
+            investments: components["schemas"]["Money"];
+            /** @description Shown positive; it is subtracted in `total`. */
+            liabilities: components["schemas"]["Money"];
+            total: components["schemas"]["Money"];
+            incompleteAccountIds: string[];
+        };
     };
     responses: {
         /** @description Any error. Clients branch on `code`; `message` is for logs and is never localised. */
@@ -3048,6 +3411,15 @@ export interface components {
         DeviceId: string;
         HouseholdId: string;
         AccountId: string;
+        SecurityId: string;
+        OperationId: string;
+        /** @description Value on this date (default today; a later date is today). */
+        PortfolioDate: components["schemas"]["Date"];
+        /**
+         * @description Reference currency of a personal tree (default: that of the User's first Household, else CAD). A
+         *     Household is always in its own Reference currency (a different one is 400).
+         */
+        PortfolioCurrency: string;
         HouseholdInvitationId: string;
         TransactionId: string;
         RuleId: string;
@@ -6001,6 +6373,362 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSecurities: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Securities, by symbol. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Security"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createSecurity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecurityInput"];
+            };
+        };
+        responses: {
+            /** @description The new Security. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Security"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSecurityPrices: {
+        parameters: {
+            query?: {
+                /** @description First date included. */
+                from?: components["schemas"]["Date"];
+                /** @description Last date included. */
+                to?: components["schemas"]["Date"];
+            };
+            header?: never;
+            path: {
+                securityId: components["parameters"]["SecurityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Prices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityPrice"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listOperations: {
+        parameters: {
+            query?: {
+                securityId?: string;
+                from?: components["schemas"]["Date"];
+                to?: components["schemas"]["Date"];
+            };
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationInput"];
+            };
+        };
+        responses: {
+            /** @description The new Operation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+                operationId: components["parameters"]["OperationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OperationInput"];
+            };
+        };
+        responses: {
+            /** @description The updated Operation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+                operationId: components["parameters"]["OperationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAccountPortfolio: {
+        parameters: {
+            query?: {
+                /** @description Value on this date (default today; a later date is today). */
+                date?: components["parameters"]["PortfolioDate"];
+                /**
+                 * @description Reference currency of a personal tree (default: that of the User's first Household, else CAD). A
+                 *     Household is always in its own Reference currency (a different one is 400).
+                 */
+                currency?: components["parameters"]["PortfolioCurrency"];
+            };
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The valuation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Valuation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPortfolio: {
+        parameters: {
+            query?: {
+                /** @description A Household the User is a Member of; omitted for the User's personal tree. */
+                householdId?: components["parameters"]["BudgetHouseholdId"];
+                /** @description Value on this date (default today; a later date is today). */
+                date?: components["parameters"]["PortfolioDate"];
+                /**
+                 * @description Reference currency of a personal tree (default: that of the User's first Household, else CAD). A
+                 *     Household is always in its own Reference currency (a different one is 400).
+                 */
+                currency?: components["parameters"]["PortfolioCurrency"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The portfolio. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Portfolio"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getContributionRoom: {
+        parameters: {
+            query: {
+                year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per kind, tfsa, rrsp, fhsa. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomStatus"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setContributionRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subtype: components["schemas"]["RoomSubtype"];
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoomLimitInput"];
+            };
+        };
+        responses: {
+            /** @description The new status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomStatus"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getNetWorth: {
+        parameters: {
+            query?: {
+                /** @description A Household the User is a Member of; omitted for the User's personal tree. */
+                householdId?: components["parameters"]["BudgetHouseholdId"];
+                /** @description Value on this date (default today; a later date is today). */
+                date?: components["parameters"]["PortfolioDate"];
+                /**
+                 * @description Reference currency of a personal tree (default: that of the User's first Household, else CAD). A
+                 *     Household is always in its own Reference currency (a different one is 400).
+                 */
+                currency?: components["parameters"]["PortfolioCurrency"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Net worth. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetWorth"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getNetWorthHistory: {
+        parameters: {
+            query?: {
+                /** @description A Household the User is a Member of; omitted for the User's personal tree. */
+                householdId?: components["parameters"]["BudgetHouseholdId"];
+                from?: components["schemas"]["Date"];
+                to?: components["schemas"]["Date"];
+                interval?: "day" | "month";
+                /**
+                 * @description Reference currency of a personal tree (default: that of the User's first Household, else CAD). A
+                 *     Household is always in its own Reference currency (a different one is 400).
+                 */
+                currency?: components["parameters"]["PortfolioCurrency"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Points. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetWorth"][];
                 };
             };
             default: components["responses"]["Error"];

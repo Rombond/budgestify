@@ -14,6 +14,7 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/connections"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/notify"
+	"github.com/Rombond/budgestify/backend/internal/portfolio"
 )
 
 // Version is the server build version, set at build time with -ldflags "-X ...api.Version=vX.Y.Z".
@@ -27,6 +28,7 @@ type Server struct {
 	auth       *auth.Service
 	ledger     *ledger.Service
 	notify     *notify.Service
+	portfolio  *portfolio.Service
 	conns      *connections.Service
 	trustProxy bool
 }
@@ -38,6 +40,8 @@ type Options struct {
 	Auth *auth.Service
 	// Ledger serves Households, Accounts, Categories, Transactions and Transfers.
 	Ledger *ledger.Service
+	// Portfolio serves Securities, Operations, Positions, Contribution room and Net worth.
+	Portfolio *portfolio.Service
 	// Notify serves Web Push subscriptions, preferences and test notifications.
 	Notify *notify.Service
 	// Connections serves Bank connections; nil when the server has no Plaid configuration or secret key
@@ -58,7 +62,7 @@ func (Server) GetHealth(context.Context, GetHealthRequestObject) (GetHealthRespo
 // Every request goes through the CSRF check and session lookup; operations not listed in publicOperations
 // answer 401 without a session.
 func NewHandler(o Options) http.Handler {
-	srv := Server{auth: o.Auth, ledger: o.Ledger, notify: o.Notify, conns: o.Connections, trustProxy: o.TrustProxy}
+	srv := Server{auth: o.Auth, ledger: o.Ledger, notify: o.Notify, portfolio: o.Portfolio, conns: o.Connections, trustProxy: o.TrustProxy}
 	validate, err := newValidator()
 	if err != nil {
 		panic(err) // the embedded spec is generated with the code: broken only by a bad build

@@ -53,5 +53,13 @@ Domain language for Budgestify. No implementation details here.
 | **Bank connection** | A User's link to one bank login through an aggregator Connector. Each of its bank accounts is mapped to an Account, or ignored; its Transactions are imported from then on. | item, link |
 | **Position** | A holding of one security in an investment Account (quantity, cost basis). | — |
 | **Net worth** | Assets + investments − liabilities, tracked over time. | — |
+| **Security** | Something that can be held in an investment Account and has a price: a stock, ETF, fund, cryptocurrency or cash. Has a symbol, a name and one currency. Shared by every User. | ticker, asset, instrument |
+| **Operation** | A dated event on an investment Account: buy, sell, dividend, interest, fee, contribution, withdrawal or split. Positions come from Operations, never the other way round. | trade, order |
+| **Cost basis** | What a Position cost to build, fees included, at average cost: a sale removes its share of it proportionally. | book value |
+| **Price** | What one unit of a Security was worth on a date, in the Security's currency. A Position is valued at the latest Price on or before the date asked. | quote |
+| **Portfolio** | The Positions of an Account, or of all the investment Accounts of a User or a Household, valued in a Reference currency, with unrealised gain and simple return. | holdings |
+| **Unrealised gain** | A Position's value minus its Cost basis. Simple return is that gain divided by the Cost basis. | paper profit |
+| **Contribution room** | The yearly limit, entered by hand, of what a User may put into a registered Account kind (TFSA, RRSP, FHSA), and what is left once the year's contributions are counted. | allowance |
+| **Net worth snapshot** | The Net worth of a User or a Household on a day, kept so its history can be drawn. | — |
 | **Notification channel** | An extra place a User receives alerts besides the browser's Web Push: an ntfy topic, a Telegram chat, or the User's native app devices (through the server's Push relay). Each is the User's own and can be turned off. | integration, webhook |
 | **Push relay** | A self-hosted service the server Admin configures, that forwards alerts to native apps' devices. | gateway |

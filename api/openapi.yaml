@@ -2460,6 +2460,343 @@ paths:
                 $ref: '#/components/schemas/SyncResult'
         default:
           $ref: '#/components/responses/Error'
+  /securities:
+    get:
+      operationId: listSecurities
+      summary: Search the shared catalogue of Securities
+      description: |
+        Securities are shared by every User. `q` matches the start of a symbol or any part of a name, ignoring
+        case (wildcards are literal); without it the first 50 by symbol are listed. At most 50.
+      tags: [portfolio]
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: Securities, by symbol.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Security'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createSecurity
+      summary: Add a Security to the catalogue
+      description: 409 `conflict` when the symbol already exists in that currency. The symbol is stored upper-case.
+      tags: [portfolio]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecurityInput'
+      responses:
+        '201':
+          description: The new Security.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Security'
+        default:
+          $ref: '#/components/responses/Error'
+  /securities/{securityId}/prices:
+    parameters:
+      - $ref: '#/components/parameters/SecurityId'
+    get:
+      operationId: listSecurityPrices
+      summary: The Price history of a Security, oldest first
+      description: |
+        Daily Prices fetched by the server for held Securities (none for a cash Security). Prices reveal what is
+        held, so only a Security with an Operation in an Account the current User can see is answered: 404
+        otherwise, as for an unknown one.
+      tags: [portfolio]
+      parameters:
+        - name: from
+          in: query
+          description: First date included.
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: to
+          in: query
+          description: Last date included.
+          schema:
+            $ref: '#/components/schemas/Date'
+      responses:
+        '200':
+          description: Prices.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SecurityPrice'
+        default:
+          $ref: '#/components/responses/Error'
+  /accounts/{accountId}/operations:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    get:
+      operationId: listOperations
+      summary: The Operations of an investment Account the current User can see, oldest first
+      description: 404 for an Account the User cannot see, 400 for one that is not an investment Account.
+      tags: [portfolio]
+      parameters:
+        - name: securityId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+        - name: from
+          in: query
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: to
+          in: query
+          schema:
+            $ref: '#/components/schemas/Date'
+      responses:
+        '200':
+          description: Operations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Operation'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createOperation
+      summary: Record an Operation on an investment Account (its User, or any Member for a joint Account)
+      description: |
+        Positions are recomputed from the Operations. 409 `conflict` when a sale would exceed what is held. A
+        buy or sale's `amount` is computed (quantity × price, half to even) and must not be sent; the other kinds
+        (except split) need a positive `amount`. With a Security, amounts are in its currency (400
+        `currency_mismatch` otherwise); without one, in the Account's. The date cannot be in the future.
+      tags: [portfolio]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationInput'
+      responses:
+        '201':
+          description: The new Operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+        default:
+          $ref: '#/components/responses/Error'
+  /accounts/{accountId}/operations/{operationId}:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+      - $ref: '#/components/parameters/OperationId'
+    put:
+      operationId: updateOperation
+      summary: Replace an Operation
+      description: Same rules as creating; 409 `conflict` when the history would no longer add up.
+      tags: [portfolio]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OperationInput'
+      responses:
+        '200':
+          description: The updated Operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteOperation
+      summary: Delete an Operation
+      description: 409 `conflict` when later sales depended on it.
+      tags: [portfolio]
+      responses:
+        '204':
+          description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
+  /accounts/{accountId}/portfolio:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    get:
+      operationId: getAccountPortfolio
+      summary: The Positions of an investment Account, valued
+      description: |
+        Valued on `date` (default today; a later date is today) with the latest Price on or before it (else the
+        price of the latest buy or sale, else 1 for cash), converted into the Reference currency at the rate of
+        that day: the Household's for a joint Account (a different `currency` is 400); for a personal Account
+        `currency`, else that of the User's first Household, else CAD. A Position with no Price or no rate is
+        listed without that value and counted in `incomplete`, never guessed.
+      tags: [portfolio]
+      parameters:
+        - $ref: '#/components/parameters/PortfolioDate'
+        - $ref: '#/components/parameters/PortfolioCurrency'
+      responses:
+        '200':
+          description: The valuation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Valuation'
+        default:
+          $ref: '#/components/responses/Error'
+  /portfolio:
+    get:
+      operationId: getPortfolio
+      summary: Every investment Account of the User's personal tree, or of a Household's, valued
+      description: |
+        Without `householdId`: the User's personal Accounts. With it: the joint Accounts of that Household (404
+        unless a Member), never its Members' personal Accounts. Valuation rules as for an Account.
+      tags: [portfolio]
+      parameters:
+        - $ref: '#/components/parameters/BudgetHouseholdId'
+        - $ref: '#/components/parameters/PortfolioDate'
+        - $ref: '#/components/parameters/PortfolioCurrency'
+      responses:
+        '200':
+          description: The portfolio.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Portfolio'
+        default:
+          $ref: '#/components/responses/Error'
+  /contribution-room:
+    get:
+      operationId: getContributionRoom
+      summary: The current User's Contribution room for a year (TFSA, RRSP, FHSA)
+      description: |
+        The limit is entered by hand. Used is the sum of the year's contributions to the User's own personal
+        Accounts of that kind, converted into the limit's currency at each contribution's date; contributions with
+        no rate are counted in `unconverted`, not in `used`.
+      tags: [portfolio]
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1900
+            maximum: 2200
+      responses:
+        '200':
+          description: One entry per kind, tfsa, rrsp, fhsa.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoomStatus'
+        default:
+          $ref: '#/components/responses/Error'
+  /contribution-room/{subtype}/{year}:
+    parameters:
+      - name: subtype
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/RoomSubtype'
+      - name: year
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1900
+          maximum: 2200
+    put:
+      operationId: setContributionRoom
+      summary: Set the current User's limit for an Account kind and year
+      tags: [portfolio]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoomLimitInput'
+      responses:
+        '200':
+          description: The new status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomStatus'
+        default:
+          $ref: '#/components/responses/Error'
+  /net-worth:
+    get:
+      operationId: getNetWorth
+      summary: Net worth (assets + investments − liabilities) of the User's personal tree, or of a Household's
+      description: |
+        Without `householdId`: the User's personal Accounts, in `currency` (else the currency of their first
+        Household, else CAD). With it: the Household's joint Accounts in its Reference currency (404 unless a
+        Member). Liabilities are the negative balances of credit card, loan and line of credit Accounts; an
+        investment Account counts as its valued Positions, or as its balance while it has no buy, sale or split.
+        Archived Accounts are left out. Accounts missing a Price or a rate are in `incompleteAccountIds`.
+      tags: [portfolio]
+      parameters:
+        - $ref: '#/components/parameters/BudgetHouseholdId'
+        - $ref: '#/components/parameters/PortfolioDate'
+        - $ref: '#/components/parameters/PortfolioCurrency'
+      responses:
+        '200':
+          description: The Net worth.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NetWorth'
+        default:
+          $ref: '#/components/responses/Error'
+  /net-worth/history:
+    get:
+      operationId: getNetWorthHistory
+      summary: Net worth over time, oldest first
+      description: |
+        One point per day or per month end between `from` (default a year before `to`) and `to` (default today),
+        plus `to` itself. A past day with a daily snapshot uses it; any other day, and today, is computed from the
+        ledger as it is now. At most 92 points for `day` and 120 for `month` (400 `too_many_items`).
+      tags: [portfolio]
+      parameters:
+        - $ref: '#/components/parameters/BudgetHouseholdId'
+        - name: from
+          in: query
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: to
+          in: query
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: interval
+          in: query
+          schema:
+            type: string
+            enum: [day, month]
+            default: month
+        - $ref: '#/components/parameters/PortfolioCurrency'
+      responses:
+        '200':
+          description: Points.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NetWorth'
+        default:
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     session:
@@ -2495,6 +2832,35 @@ components:
       schema:
         type: string
         maxLength: 191
+    SecurityId:
+      name: securityId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
+    OperationId:
+      name: operationId
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 191
+    PortfolioDate:
+      name: date
+      in: query
+      description: Value on this date (default today; a later date is today).
+      schema:
+        $ref: '#/components/schemas/Date'
+    PortfolioCurrency:
+      name: currency
+      in: query
+      description: |
+        Reference currency of a personal tree (default: that of the User's first Household, else CAD). A
+        Household is always in its own Reference currency (a different one is 400).
+      schema:
+        type: string
+        pattern: '^[A-Z]{3}$'
     HouseholdInvitationId:
       name: invitationId
       in: path
@@ -4702,6 +5068,248 @@ components:
           items:
             $ref: '#/components/schemas/ForecastTotals'
         ignoredChargeIds:
+          type: array
+          items:
+            type: string
+    Decimal:
+      type: string
+      description: A non-negative exact decimal as text ("12.5", never a float), at most 12 decimals.
+      pattern: '^(0|[1-9][0-9]{0,14})(\.[0-9]{1,12})?$'
+    SecurityKind:
+      type: string
+      enum: [stock, etf, fund, crypto, cash]
+    Security:
+      type: object
+      additionalProperties: false
+      required: [id, symbol, name, currency, kind]
+      properties:
+        id:
+          type: string
+        symbol:
+          type: string
+        name:
+          type: string
+        currency:
+          type: string
+        kind:
+          $ref: '#/components/schemas/SecurityKind'
+    SecurityInput:
+      type: object
+      additionalProperties: false
+      required: [symbol, name, currency, kind]
+      properties:
+        symbol:
+          type: string
+          minLength: 1
+          maxLength: 32
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        kind:
+          $ref: '#/components/schemas/SecurityKind'
+    SecurityPrice:
+      type: object
+      additionalProperties: false
+      required: [date, price, source]
+      description: What one unit was worth on a date, in the Security's currency.
+      properties:
+        date:
+          $ref: '#/components/schemas/Date'
+        price:
+          $ref: '#/components/schemas/Decimal'
+        source:
+          type: string
+          description: A provider name, `operation` (the latest buy or sale) or `cash`.
+    OperationKind:
+      type: string
+      enum: [buy, sell, dividend, interest, fee, contribution, withdrawal, split]
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [id, accountId, kind, date, amount, fees]
+      properties:
+        id:
+          type: string
+        accountId:
+          type: string
+        securityId:
+          type: string
+        kind:
+          $ref: '#/components/schemas/OperationKind'
+        date:
+          $ref: '#/components/schemas/Date'
+        quantity:
+          $ref: '#/components/schemas/Decimal'
+        price:
+          $ref: '#/components/schemas/Decimal'
+        amount:
+          $ref: '#/components/schemas/Money'
+        fees:
+          $ref: '#/components/schemas/Money'
+        externalId:
+          type: string
+    OperationInput:
+      type: object
+      additionalProperties: false
+      required: [kind, date]
+      description: |
+        `quantity` and `price` are for buy and sell (and `quantity` is the ratio of a split: 2 for 2-for-1);
+        `securityId` is required for buy, sell, dividend and split and refused for contribution and withdrawal;
+        `fees` only for buy and sell.
+      properties:
+        kind:
+          $ref: '#/components/schemas/OperationKind'
+        date:
+          $ref: '#/components/schemas/Date'
+        securityId:
+          type: string
+          maxLength: 191
+        quantity:
+          $ref: '#/components/schemas/Decimal'
+        price:
+          $ref: '#/components/schemas/Decimal'
+        amount:
+          $ref: '#/components/schemas/Money'
+        fees:
+          $ref: '#/components/schemas/Money'
+    PositionValue:
+      type: object
+      additionalProperties: false
+      required: [security, quantity, costBasis, realized]
+      description: |
+        `costBasis`, `realized`, `value` and `gain` are in the Security's currency; `referenceValue` and
+        `referenceGain` in the valuation's currency (the gain is the reference value minus the cost basis
+        converted at the same rate). `value` and `gain` are missing without a Price, the reference ones also
+        without a rate. `simpleReturn` is gain / cost basis, a decimal ratio to 4 places (0.4925 = 49.25 %),
+        missing for a zero cost basis.
+      properties:
+        security:
+          $ref: '#/components/schemas/Security'
+        quantity:
+          $ref: '#/components/schemas/Decimal'
+        costBasis:
+          $ref: '#/components/schemas/Money'
+        realized:
+          $ref: '#/components/schemas/Money'
+        price:
+          $ref: '#/components/schemas/SecurityPrice'
+        value:
+          $ref: '#/components/schemas/Money'
+        gain:
+          $ref: '#/components/schemas/Money'
+        referenceValue:
+          $ref: '#/components/schemas/Money'
+        referenceGain:
+          $ref: '#/components/schemas/Money'
+        simpleReturn:
+          type: string
+    Valuation:
+      type: object
+      additionalProperties: false
+      required: [accountId, accountName, currency, asOf, positions, value, cost, gain, incomplete]
+      description: Totals count only the Positions that could be valued and converted; `incomplete` counts the others.
+      properties:
+        accountId:
+          type: string
+        accountName:
+          type: string
+        currency:
+          type: string
+        asOf:
+          $ref: '#/components/schemas/Date'
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PositionValue'
+        value:
+          $ref: '#/components/schemas/Money'
+        cost:
+          $ref: '#/components/schemas/Money'
+        gain:
+          $ref: '#/components/schemas/Money'
+        simpleReturn:
+          type: string
+        incomplete:
+          type: integer
+    Portfolio:
+      type: object
+      additionalProperties: false
+      required: [currency, asOf, accounts, value, cost, gain, incomplete]
+      properties:
+        currency:
+          type: string
+        asOf:
+          $ref: '#/components/schemas/Date'
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Valuation'
+        value:
+          $ref: '#/components/schemas/Money'
+        cost:
+          $ref: '#/components/schemas/Money'
+        gain:
+          $ref: '#/components/schemas/Money'
+        simpleReturn:
+          type: string
+        incomplete:
+          type: integer
+    RoomSubtype:
+      type: string
+      enum: [tfsa, rrsp, fhsa]
+    RoomLimitInput:
+      type: object
+      additionalProperties: false
+      required: [limit]
+      properties:
+        limit:
+          $ref: '#/components/schemas/Money'
+    RoomStatus:
+      type: object
+      additionalProperties: false
+      required: [subtype, year, used, status, unconverted]
+      description: |
+        `status`: `unset` (no limit entered), `ok` (room left), `full` (used exactly), `over`. `remaining` is
+        limit − used, negative when over.
+      properties:
+        subtype:
+          $ref: '#/components/schemas/RoomSubtype'
+        year:
+          type: integer
+        limit:
+          $ref: '#/components/schemas/Money'
+        used:
+          $ref: '#/components/schemas/Money'
+        remaining:
+          $ref: '#/components/schemas/Money'
+        status:
+          type: string
+          enum: [unset, ok, full, over]
+        unconverted:
+          type: integer
+    NetWorth:
+      type: object
+      additionalProperties: false
+      required: [currency, date, assets, investments, liabilities, total, incompleteAccountIds]
+      properties:
+        currency:
+          type: string
+        date:
+          $ref: '#/components/schemas/Date'
+        assets:
+          $ref: '#/components/schemas/Money'
+        investments:
+          $ref: '#/components/schemas/Money'
+        liabilities:
+          $ref: '#/components/schemas/Money'
+          description: Shown positive; it is subtracted in `total`.
+        total:
+          $ref: '#/components/schemas/Money'
+        incompleteAccountIds:
           type: array
           items:
             type: string

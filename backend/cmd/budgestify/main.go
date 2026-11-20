@@ -32,6 +32,8 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/fx/fxhttp"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/notify"
+	"github.com/Rombond/budgestify/backend/internal/portfolio"
+	"github.com/Rombond/budgestify/backend/internal/portfolio/yahoo"
 	"github.com/Rombond/budgestify/backend/internal/secretbox"
 	"github.com/Rombond/budgestify/backend/internal/store"
 	"github.com/Rombond/budgestify/backend/internal/web"
@@ -156,6 +158,18 @@ func serve() error {
 	} else {
 		slog.Info("exchange rate fetch off: BUDGESTIFY_FX_FETCH=off")
 	}
+	var priceProvider portfolio.PriceProvider
+	switch cfg.Prices {
+	case "yahoo":
+		priceProvider = yahoo.NewClient()
+	case "fake":
+		slog.Warn("security prices are INVENTED by the fake development provider (BUDGESTIFY_PRICES=fake)")
+		priceProvider = portfolio.DevPrices()
+	default:
+		slog.Info("security prices fetch off (BUDGESTIFY_PRICES=yahoo turns it on; it sends the held symbols to Yahoo Finance)")
+	}
+	portfolioSvc := portfolio.New(st, led, portfolio.Options{Prices: priceProvider})
+	loops.Go(func() { portfolioLoop(loopCtx, portfolioSvc) })
 	conns, err := bankConnections(cfg, led, st, box)
 	if err != nil {
 		return err
@@ -166,7 +180,7 @@ func serve() error {
 
 	srv := &http.Server{
 		Addr: cfg.Addr,
-		Handler: newRouter(api.Options{TrustProxy: cfg.TrustProxy, Auth: authSvc, Ledger: led, Notify: notifySvc,
+		Handler: newRouter(api.Options{TrustProxy: cfg.TrustProxy, Auth: authSvc, Ledger: led, Portfolio: portfolioSvc, Notify: notifySvc,
 			Connections: conns}, cfg.PlaidConnectHost()),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -241,6 +255,35 @@ func fxLoop(ctx context.Context, f *fx.Service) {
 			if err := f.Refresh(ctx); err != nil && ctx.Err() == nil {
 				slog.Error("fetch exchange rates", "err", err)
 				wait = fx.RetryInterval
+			}
+		}()
+	}
+}
+
+// portfolioLoop refreshes the Prices of held Securities and takes the day's Net worth snapshots a minute after
+// start, then every portfolio.RefreshInterval; a failure is logged and retried sooner, a panic is never fatal.
+func portfolioLoop(ctx context.Context, p *portfolio.Service) {
+	wait := time.Minute
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = portfolio.RefreshInterval
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					slog.Error("portfolio job panicked", "panic", r)
+				}
+			}()
+			if err := p.RefreshPrices(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("fetch security prices", "err", err)
+				wait = portfolio.RetryInterval
+			}
+			if err := p.Snapshot(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("net worth snapshot", "err", err)
+				wait = portfolio.RetryInterval
 			}
 		}()
 	}

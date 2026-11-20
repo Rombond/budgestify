@@ -28,6 +28,7 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/connector"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/notify"
+	"github.com/Rombond/budgestify/backend/internal/portfolio"
 	"github.com/Rombond/budgestify/backend/internal/secretbox"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
@@ -59,6 +60,9 @@ type env struct {
 	// bank is the fake aggregator behind Bank connections; conns the service (for SyncAll)
 	bank  *connector.Fake
 	conns *connections.Service
+	// prices is the fake provider behind the portfolio, which is the service (for RefreshPrices, Snapshot)
+	prices    *portfolio.FakePrices
+	portfolio *portfolio.Service
 }
 
 // newEnv runs the real API router on a temp SQLite store. With oidc, a fake identity provider is configured.
@@ -122,7 +126,10 @@ func newEnvWith(t *testing.T, cfg envCfg) *env {
 	if cfg.noConnections {
 		e.conns = nil
 	}
-	h = api.NewHandler(api.Options{Auth: auth.New(st, opts), Ledger: led, Notify: e.notify, Connections: e.conns,
+	e.prices = portfolio.NewFakePrices()
+	e.prices.Now = e.clock.now
+	e.portfolio = portfolio.New(st, led, portfolio.Options{Prices: e.prices, Now: e.clock.now})
+	h = api.NewHandler(api.Options{Auth: auth.New(st, opts), Ledger: led, Portfolio: e.portfolio, Notify: e.notify, Connections: e.conns,
 		TrustProxy: cfg.trustProxy})
 	return e
 }

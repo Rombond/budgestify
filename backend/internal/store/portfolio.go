@@ -1,0 +1,466 @@
+package store
+
+import (
+	"context"
+	"strings"
+)
+
+// Portfolio and net worth (ADR 0014): securities, investment operations, positions, prices, contribution room
+// and net worth snapshots. internal/portfolio owns the rules.
+
+// SecurityRow is a row of securities.
+type SecurityRow struct {
+	ID, Symbol, Name, Currency, Kind, CreatedBy string
+	CreatedAt                                   int64
+}
+
+const securityCols = `id, symbol, name, currency, kind, COALESCE(created_by, ''), created_at`
+
+func scanSecurity(row interface{ Scan(...any) error }) (SecurityRow, error) {
+	var s SecurityRow
+	err := row.Scan(&s.ID, &s.Symbol, &s.Name, &s.Currency, &s.Kind, &s.CreatedBy, &s.CreatedAt)
+	return s, one(err)
+}
+
+func (l Ledger) querySecurities(ctx context.Context, q string, args ...any) ([]SecurityRow, error) {
+	rows, err := l.q.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []SecurityRow
+	for rows.Next() {
+		s, err := scanSecurity(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// InsertSecurity adds a Security (a unique violation on (symbol, currency) is the caller's to detect first).
+func (l Ledger) InsertSecurity(ctx context.Context, s SecurityRow) error {
+	_, err := l.q.ExecContext(ctx, `INSERT INTO securities (id, symbol, name, currency, kind, created_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, s.ID, s.Symbol, s.Name, s.Currency, s.Kind, nullable(s.CreatedBy), s.CreatedAt)
+	return err
+}
+
+// Security reads a Security by id.
+func (l Ledger) Security(ctx context.Context, id string) (SecurityRow, error) {
+	return scanSecurity(l.q.QueryRowContext(ctx, `SELECT `+securityCols+` FROM securities WHERE id = ?`, id))
+}
+
+// SecurityBySymbol reads the Security of a symbol and currency.
+func (l Ledger) SecurityBySymbol(ctx context.Context, symbol, currency string) (SecurityRow, error) {
+	return scanSecurity(l.q.QueryRowContext(ctx, `SELECT `+securityCols+` FROM securities WHERE symbol = ? AND currency = ?`, symbol, currency))
+}
+
+// SearchSecurities lists Securities whose symbol starts with, or whose name contains, q (all when empty).
+func (l Ledger) SearchSecurities(ctx context.Context, q string, limit int) ([]SecurityRow, error) {
+	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToLower(q))
+	return l.querySecurities(ctx, `SELECT `+securityCols+` FROM securities WHERE ? = '' OR lower(symbol) LIKE ? ESCAPE '\'
+		OR lower(name) LIKE ? ESCAPE '\' ORDER BY symbol, currency LIMIT ?`, q, esc+"%", "%"+esc+"%", limit)
+}
+
+// HeldSecurities lists the Securities with at least one live Operation, by symbol.
+func (l Ledger) HeldSecurities(ctx context.Context) ([]SecurityRow, error) {
+	return l.querySecurities(ctx, `SELECT `+securityCols+` FROM securities WHERE id IN (SELECT security_id FROM
+		investment_operations WHERE security_id IS NOT NULL AND deleted_at IS NULL) ORDER BY symbol, currency`)
+}
+
+// --- Operations
+
+// OperationRow is a row of investment_operations; DeletedAt 0 means not deleted. Quantity and Price are "" for none.
+type OperationRow struct {
+	ID, AccountID, SecurityID, Kind, Date, Quantity, Price, Currency, ExternalID, CreatedBy string
+	AmountMinor, FeesMinor, CreatedAt, UpdatedAt, DeletedAt                                 int64
+}
+
+const operationCols = `id, account_id, COALESCE(security_id, ''), kind, date, COALESCE(quantity, ''), COALESCE(price, ''),
+	amount_minor, fees_minor, currency, COALESCE(external_id, ''), COALESCE(created_by, ''), created_at, updated_at, COALESCE(deleted_at, 0)`
+
+func scanOperation(row interface{ Scan(...any) error }) (OperationRow, error) {
+	var o OperationRow
+	err := row.Scan(&o.ID, &o.AccountID, &o.SecurityID, &o.Kind, &o.Date, &o.Quantity, &o.Price, &o.AmountMinor,
+		&o.FeesMinor, &o.Currency, &o.ExternalID, &o.CreatedBy, &o.CreatedAt, &o.UpdatedAt, &o.DeletedAt)
+	return o, one(err)
+}
+
+func (l Ledger) InsertOperation(ctx context.Context, o OperationRow) error {
+	_, err := l.q.ExecContext(ctx, `INSERT INTO investment_operations (id, account_id, security_id, kind, date, quantity,
+		price, amount_minor, fees_minor, currency, external_id, created_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, o.ID, o.AccountID, nullable(o.SecurityID), o.Kind, o.Date,
+		nullable(o.Quantity), nullable(o.Price), o.AmountMinor, o.FeesMinor, o.Currency, nullable(o.ExternalID),
+		nullable(o.CreatedBy), o.CreatedAt, o.UpdatedAt)
+	return err
+}
+
+// UpdateOperation rewrites everything but the id, Account, external id and creator.
+func (l Ledger) UpdateOperation(ctx context.Context, o OperationRow) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE investment_operations SET security_id = ?, kind = ?, date = ?,
+		quantity = ?, price = ?, amount_minor = ?, fees_minor = ?, currency = ?, updated_at = ? WHERE id = ?`,
+		nullable(o.SecurityID), o.Kind, o.Date, nullable(o.Quantity), nullable(o.Price), o.AmountMinor, o.FeesMinor,
+		o.Currency, o.UpdatedAt, o.ID))
+}
+
+func (l Ledger) SoftDeleteOperation(ctx context.Context, id string, now int64) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE investment_operations SET deleted_at = ?, updated_at = ? WHERE id = ?
+		AND deleted_at IS NULL`, now, now, id))
+}
+
+// Operation reads an Operation, deleted or not.
+func (l Ledger) Operation(ctx context.Context, id string) (OperationRow, error) {
+	return scanOperation(l.q.QueryRowContext(ctx, `SELECT `+operationCols+` FROM investment_operations WHERE id = ?`, id))
+}
+
+// HasExternalOperation reports whether the Account already has an Operation (deleted or not) with this external id.
+func (l Ledger) HasExternalOperation(ctx context.Context, accountID, externalID string) (bool, error) {
+	var n int
+	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM investment_operations WHERE account_id = ? AND external_id = ?`,
+		accountID, externalID).Scan(&n)
+	return n > 0, err
+}
+
+// OperationFilter narrows Operations; zero fields do not filter. Dates are inclusive.
+type OperationFilter struct {
+	AccountIDs []string
+	SecurityID string
+	From, To   string
+	Kind       string
+}
+
+// Operations lists live Operations by date, then creation (the replay order).
+func (l Ledger) Operations(ctx context.Context, f OperationFilter) ([]OperationRow, error) {
+	if len(f.AccountIDs) == 0 {
+		return nil, nil
+	}
+	q, args := `SELECT `+operationCols+` FROM investment_operations WHERE deleted_at IS NULL AND account_id IN (`+
+		placeholders(len(f.AccountIDs))+`)`, []any{}
+	for _, a := range f.AccountIDs {
+		args = append(args, a)
+	}
+	add := func(cond, v string) {
+		if v != "" {
+			q += " AND " + cond
+			args = append(args, v)
+		}
+	}
+	add("security_id = ?", f.SecurityID)
+	add("date >= ?", f.From)
+	add("date <= ?", f.To)
+	add("kind = ?", f.Kind)
+	rows, err := l.q.QueryContext(ctx, q+` ORDER BY date, created_at, id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []OperationRow
+	for rows.Next() {
+		o, err := scanOperation(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// --- Positions
+
+// PositionRow is a row of positions.
+type PositionRow struct {
+	AccountID, SecurityID, Quantity, Currency string
+	CostBasisMinor, RealizedMinor, UpdatedAt  int64
+}
+
+// ReplacePositions makes the positions of an Account exactly rows.
+func (l Ledger) ReplacePositions(ctx context.Context, accountID string, rows []PositionRow) error {
+	if _, err := l.q.ExecContext(ctx, `DELETE FROM positions WHERE account_id = ?`, accountID); err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if _, err := l.q.ExecContext(ctx, `INSERT INTO positions (account_id, security_id, quantity, cost_basis_minor,
+			realized_minor, currency, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, accountID, r.SecurityID, r.Quantity,
+			r.CostBasisMinor, r.RealizedMinor, r.Currency, r.UpdatedAt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Positions lists the stored positions of an Account, by security id.
+func (l Ledger) Positions(ctx context.Context, accountID string) ([]PositionRow, error) {
+	rows, err := l.q.QueryContext(ctx, `SELECT account_id, security_id, quantity, cost_basis_minor, realized_minor,
+		currency, updated_at FROM positions WHERE account_id = ? ORDER BY security_id`, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []PositionRow
+	for rows.Next() {
+		var p PositionRow
+		if err := rows.Scan(&p.AccountID, &p.SecurityID, &p.Quantity, &p.CostBasisMinor, &p.RealizedMinor, &p.Currency, &p.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// --- Prices
+
+// PriceRow is a row of security_prices.
+type PriceRow struct {
+	SecurityID, Date, Price, Source string
+}
+
+// PutPrices inserts or replaces prices.
+func (l Ledger) PutPrices(ctx context.Context, rows []PriceRow) error {
+	for _, r := range rows {
+		if _, err := l.q.ExecContext(ctx, `INSERT INTO security_prices (security_id, date, price, source) VALUES (?, ?, ?, ?)
+			ON CONFLICT (security_id, date) DO UPDATE SET price = excluded.price, source = excluded.source`,
+			r.SecurityID, r.Date, r.Price, r.Source); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PriceOnOrBefore is the latest price on or before date (ErrNotFound when none).
+func (l Ledger) PriceOnOrBefore(ctx context.Context, securityID, date string) (PriceRow, error) {
+	var p PriceRow
+	err := l.q.QueryRowContext(ctx, `SELECT security_id, date, price, source FROM security_prices
+		WHERE security_id = ? AND date <= ? ORDER BY date DESC LIMIT 1`, securityID, date).Scan(&p.SecurityID, &p.Date, &p.Price, &p.Source)
+	return p, one(err)
+}
+
+// Prices lists prices from..to (inclusive; "" for open), oldest first.
+func (l Ledger) Prices(ctx context.Context, securityID, from, to string) ([]PriceRow, error) {
+	rows, err := l.q.QueryContext(ctx, `SELECT security_id, date, price, source FROM security_prices WHERE security_id = ?
+		AND (? = '' OR date >= ?) AND (? = '' OR date <= ?) ORDER BY date`, securityID, from, from, to, to)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []PriceRow
+	for rows.Next() {
+		var p PriceRow
+		if err := rows.Scan(&p.SecurityID, &p.Date, &p.Price, &p.Source); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// LatestPriceDate is the date of the newest stored price of a Security ("" when none).
+func (l Ledger) LatestPriceDate(ctx context.Context, securityID string) (string, error) {
+	var d *string
+	err := l.q.QueryRowContext(ctx, `SELECT max(date) FROM security_prices WHERE security_id = ?`, securityID).Scan(&d)
+	if d == nil {
+		return "", err
+	}
+	return *d, err
+}
+
+// --- Contribution room
+
+// RoomRow is a row of contribution_room.
+type RoomRow struct {
+	UserID, Subtype, Currency string
+	Year                      int
+	LimitMinor, UpdatedAt     int64
+}
+
+// PutRoom inserts or replaces a yearly limit.
+func (l Ledger) PutRoom(ctx context.Context, r RoomRow) error {
+	_, err := l.q.ExecContext(ctx, `INSERT INTO contribution_room (user_id, subtype, year, limit_minor, currency, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, subtype, year) DO UPDATE SET limit_minor = excluded.limit_minor,
+		currency = excluded.currency, updated_at = excluded.updated_at`, r.UserID, r.Subtype, r.Year, r.LimitMinor, r.Currency, r.UpdatedAt)
+	return err
+}
+
+// Room is the limit of a User's subtype and year (ErrNotFound when none was entered).
+func (l Ledger) Room(ctx context.Context, userID, subtype string, year int) (RoomRow, error) {
+	var r RoomRow
+	err := l.q.QueryRowContext(ctx, `SELECT user_id, subtype, year, limit_minor, currency, updated_at FROM contribution_room
+		WHERE user_id = ? AND subtype = ? AND year = ?`, userID, subtype, year).Scan(&r.UserID, &r.Subtype, &r.Year, &r.LimitMinor, &r.Currency, &r.UpdatedAt)
+	return r, one(err)
+}
+
+// Rooms lists the limits of a User for a year, by subtype.
+func (l Ledger) Rooms(ctx context.Context, userID string, year int) ([]RoomRow, error) {
+	rows, err := l.q.QueryContext(ctx, `SELECT user_id, subtype, year, limit_minor, currency, updated_at FROM contribution_room
+		WHERE user_id = ? AND year = ? ORDER BY subtype`, userID, year)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []RoomRow
+	for rows.Next() {
+		var r RoomRow
+		if err := rows.Scan(&r.UserID, &r.Subtype, &r.Year, &r.LimitMinor, &r.Currency, &r.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// --- Net worth
+
+// BalanceRow is an Account's balance on a date: its opening balance plus its live Transactions up to then.
+type BalanceRow struct {
+	AccountID, Currency string
+	Minor               int64
+}
+
+// AccountBalances is the balance of each Account on date (inclusive).
+func (l Ledger) AccountBalances(ctx context.Context, accountIDs []string, date string) ([]BalanceRow, error) {
+	if len(accountIDs) == 0 {
+		return nil, nil
+	}
+	args := []any{date}
+	for _, a := range accountIDs {
+		args = append(args, a)
+	}
+	rows, err := l.q.QueryContext(ctx, `SELECT a.id, a.currency, a.opening_balance_minor + COALESCE((SELECT SUM(t.amount_minor)
+		FROM transactions t WHERE t.account_id = a.id AND t.deleted_at IS NULL AND t.date <= ?), 0)
+		FROM accounts a WHERE a.id IN (`+placeholders(len(accountIDs))+`) ORDER BY a.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []BalanceRow
+	for rows.Next() {
+		var b BalanceRow
+		if err := rows.Scan(&b.AccountID, &b.Currency, &b.Minor); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// SnapshotRow is a row of net_worth_snapshots.
+type SnapshotRow struct {
+	Scope, ScopeID, Date, Currency                  string
+	AssetsMinor, InvestmentsMinor, LiabilitiesMinor int64
+	CreatedAt                                       int64
+}
+
+// PutSnapshot inserts or replaces the snapshot of a scope and day.
+func (l Ledger) PutSnapshot(ctx context.Context, s SnapshotRow) error {
+	_, err := l.q.ExecContext(ctx, `INSERT INTO net_worth_snapshots (scope, scope_id, date, currency, assets_minor,
+		investments_minor, liabilities_minor, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (scope, scope_id, date) DO UPDATE SET currency = excluded.currency, assets_minor = excluded.assets_minor,
+		investments_minor = excluded.investments_minor, liabilities_minor = excluded.liabilities_minor, created_at = excluded.created_at`,
+		s.Scope, s.ScopeID, s.Date, s.Currency, s.AssetsMinor, s.InvestmentsMinor, s.LiabilitiesMinor, s.CreatedAt)
+	return err
+}
+
+// Snapshots lists the snapshots of a scope in a currency from..to inclusive, oldest first.
+func (l Ledger) Snapshots(ctx context.Context, scope, scopeID, currency, from, to string) ([]SnapshotRow, error) {
+	rows, err := l.q.QueryContext(ctx, `SELECT scope, scope_id, date, currency, assets_minor, investments_minor,
+		liabilities_minor, created_at FROM net_worth_snapshots WHERE scope = ? AND scope_id = ? AND currency = ?
+		AND date >= ? AND date <= ? ORDER BY date`, scope, scopeID, currency, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []SnapshotRow
+	for rows.Next() {
+		var s SnapshotRow
+		if err := rows.Scan(&s.Scope, &s.ScopeID, &s.Date, &s.Currency, &s.AssetsMinor, &s.InvestmentsMinor, &s.LiabilitiesMinor, &s.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// UserIDs lists every User id.
+func (l Ledger) UserIDs(ctx context.Context) ([]string, error) {
+	return l.strings(ctx, `SELECT id FROM users ORDER BY id`)
+}
+
+// HouseholdIDs lists every Household id.
+func (l Ledger) HouseholdIDs(ctx context.Context) ([]string, error) {
+	return l.strings(ctx, `SELECT id FROM households ORDER BY id`)
+}
+
+func (l Ledger) strings(ctx context.Context, q string) ([]string, error) {
+	rows, err := l.q.QueryContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// SecurityInAccounts reports whether a live Operation on the Security exists in any of the Accounts.
+func (l Ledger) SecurityInAccounts(ctx context.Context, accountIDs []string, securityID string) (bool, error) {
+	if len(accountIDs) == 0 {
+		return false, nil
+	}
+	args := []any{securityID}
+	for _, a := range accountIDs {
+		args = append(args, a)
+	}
+	var n int
+	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM investment_operations WHERE security_id = ? AND deleted_at IS NULL
+		AND account_id IN (`+placeholders(len(accountIDs))+`)`, args...).Scan(&n)
+	return n > 0, err
+}
+
+// ContributionOperations lists the live contribution Operations of a User's own personal Accounts of a kind in
+// from..to, whatever the state of those Accounts (archived or deleted ones still count).
+func (l Ledger) ContributionOperations(ctx context.Context, userID, subtype, from, to string) ([]OperationRow, error) {
+	rows, err := l.q.QueryContext(ctx, `SELECT `+operationCols+` FROM investment_operations WHERE deleted_at IS NULL
+		AND kind = 'contribution' AND date >= ? AND date <= ? AND account_id IN (SELECT id FROM accounts
+		WHERE owner_user_id = ? AND type = 'investment' AND investment_subtype = ?) ORDER BY date, created_at, id`,
+		from, to, userID, subtype)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []OperationRow
+	for rows.Next() {
+		o, err := scanOperation(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// LastTradeOnOrBefore is the latest buy or sale of a Security in the Accounts on or before date (ErrNotFound when none).
+func (l Ledger) LastTradeOnOrBefore(ctx context.Context, accountIDs []string, securityID, date string) (OperationRow, error) {
+	if len(accountIDs) == 0 {
+		return OperationRow{}, ErrNotFound
+	}
+	args := []any{securityID, date}
+	for _, a := range accountIDs {
+		args = append(args, a)
+	}
+	return scanOperation(l.q.QueryRowContext(ctx, `SELECT `+operationCols+` FROM investment_operations WHERE security_id = ?
+		AND deleted_at IS NULL AND kind IN ('buy', 'sell') AND price IS NOT NULL AND date <= ? AND account_id IN (`+
+		placeholders(len(accountIDs))+`) ORDER BY date DESC, created_at DESC, id DESC LIMIT 1`, args...))
+}
+
+// CountSecuritiesBy counts the Securities a User created at or after since (unix seconds).
+func (l Ledger) CountSecuritiesBy(ctx context.Context, userID string, since int64) (int, error) {
+	var n int
+	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM securities WHERE created_by = ? AND created_at >= ?`, userID, since).Scan(&n)
+	return n, err
+}

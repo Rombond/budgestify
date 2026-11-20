@@ -52,6 +52,10 @@ type Config struct {
 	// the Bank of Canada and the ECB on or off (ADR 0012). Off, only the rates already stored and the Households'
 	// forced rates are used.
 	FXFetch bool
+	// Prices, from BUDGESTIFY_PRICES (off | yahoo | fake, default off), picks where the daily Prices of held
+	// Securities come from (ADR 0014): Yahoo Finance's public chart endpoint (no key), an in-memory development
+	// provider with invented Prices, or none (Prices then come from the Operations only).
+	Prices string
 }
 
 // Secret is the key sources: at most one of KeyFile (BUDGESTIFY_SECRET_KEY_FILE), Key (BUDGESTIFY_SECRET_KEY,
@@ -148,6 +152,12 @@ func Load() (Config, error) {
 	case "off", "false", "0":
 	default:
 		return Config{}, errors.New("BUDGESTIFY_FX_FETCH must be on or off")
+	}
+	switch p := strings.ToLower(getenv("BUDGESTIFY_PRICES", "off")); p {
+	case "yahoo", "fake", "off":
+		c.Prices = p
+	default:
+		return Config{}, errors.New("BUDGESTIFY_PRICES must be yahoo, fake or off")
 	}
 	if c.Plaid.Env != "sandbox" && c.Plaid.Env != "production" {
 		return Config{}, errors.New("PLAID_ENV must be sandbox or production")

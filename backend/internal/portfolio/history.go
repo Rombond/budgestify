@@ -1,0 +1,88 @@
+package portfolio
+
+import (
+	"context"
+	"sort"
+
+	"github.com/Rombond/budgestify/backend/internal/store"
+)
+
+// history preloads what valuing a tree on many dates needs (every Operation up to the last date, each Security's
+// Prices, once), so a Net worth history replays in memory instead of querying per point.
+type history struct {
+	l      store.Ledger
+	rows   map[string][]store.OperationRow // by Account, in replay order
+	ops    map[string][]Operation
+	secs   map[string]store.SecurityRow
+	prices map[string][]store.PriceRow
+}
+
+func newHistory(ctx context.Context, l store.Ledger, accountIDs []string, to string) (*history, error) {
+	h := &history{l: l, rows: map[string][]store.OperationRow{}, ops: map[string][]Operation{}, secs: map[string]store.SecurityRow{},
+		prices: map[string][]store.PriceRow{}}
+	rows, err := l.Operations(ctx, store.OperationFilter{AccountIDs: accountIDs, To: to})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		h.rows[r.AccountID] = append(h.rows[r.AccountID], r)
+		h.ops[r.AccountID] = append(h.ops[r.AccountID], operationOf(r))
+	}
+	return h, nil
+}
+
+// holdings are the Holdings of an Account on asOf.
+func (h *history) holdings(accountID, asOf string) ([]Holding, error) {
+	ops := h.ops[accountID]
+	n := sort.Search(len(ops), func(i int) bool { return ops[i].Date > asOf })
+	return Replay(ops[:n])
+}
+
+// traded reports whether the Account has a buy, sale or split on or before asOf.
+func (h *history) traded(accountID, asOf string) bool {
+	for _, o := range h.ops[accountID] {
+		if o.Date > asOf {
+			return false
+		}
+		if o.Kind == Buy || o.Kind == Sell || o.Kind == Split {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *history) security(ctx context.Context, id string) (store.SecurityRow, error) {
+	if s, ok := h.secs[id]; ok {
+		return s, nil
+	}
+	s, err := h.l.Security(ctx, id)
+	if err == nil {
+		h.secs[id] = s
+	}
+	return s, err
+}
+
+// price is priceOn from the preloaded data.
+func (h *history) price(ctx context.Context, sec store.SecurityRow, accountID, asOf string) (Price, bool, error) {
+	ps, ok := h.prices[sec.ID]
+	if !ok {
+		var err error
+		if ps, err = h.l.Prices(ctx, sec.ID, "", ""); err != nil {
+			return Price{}, false, err
+		}
+		h.prices[sec.ID] = ps
+	}
+	if n := sort.Search(len(ps), func(i int) bool { return ps[i].Date > asOf }); n > 0 {
+		return Price{Date: ps[n-1].Date, Price: ps[n-1].Price, Source: ps[n-1].Source}, true, nil
+	}
+	rows := h.rows[accountID]
+	for i := len(rows) - 1; i >= 0; i-- {
+		if r := rows[i]; r.SecurityID == sec.ID && r.Date <= asOf && r.Price != "" && (r.Kind == string(Buy) || r.Kind == string(Sell)) {
+			return Price{Date: r.Date, Price: r.Price, Source: SourceOperation}, true, nil
+		}
+	}
+	if sec.Kind == KindCash {
+		return Price{Date: asOf, Price: "1", Source: SourceCash}, true, nil
+	}
+	return Price{}, false, nil
+}

@@ -1,0 +1,252 @@
+package portfolio
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/shopspring/decimal"
+
+	"github.com/Rombond/budgestify/backend/internal/ledger"
+	"github.com/Rombond/budgestify/backend/internal/money"
+	"github.com/Rombond/budgestify/backend/internal/store"
+)
+
+// PositionValue is a Position valued on a date. Value and Gain are in the Security's currency (nil when the
+// Security has no Price); ValueRef and GainRef in the Reference currency (nil without a Price or a rate).
+// Return is gain / cost basis (a decimal ratio rounded to 4 places, nil for a zero cost basis).
+type PositionValue struct {
+	Security  Security
+	Quantity  string
+	CostBasis money.Amount
+	Realized  money.Amount
+	Price     *Price
+	Value     *money.Amount
+	Gain      *money.Amount
+	ValueRef  *money.Amount
+	GainRef   *money.Amount
+	Return    *string
+}
+
+// Valuation is an Account's open Positions valued on AsOf in Currency (the Reference currency). Value, Cost and
+// Gain only count Positions that could be valued and converted; Incomplete counts those that could not.
+type Valuation struct {
+	AccountID, AccountName, Currency, AsOf string
+	Positions                              []PositionValue
+	Value, Cost, Gain                      money.Amount
+	Return                                 *string
+	Incomplete                             int
+}
+
+// Portfolio is the Valuations of every investment Account of a tree, and their totals.
+type Portfolio struct {
+	Currency, AsOf    string
+	Accounts          []Valuation
+	Value, Cost, Gain money.Amount
+	Return            *string
+	Incomplete        int
+}
+
+func ratio(gain, cost money.Amount) *string {
+	if cost.Minor() <= 0 {
+		return nil
+	}
+	r := decimal.NewFromInt(gain.Minor()).Div(decimal.NewFromInt(cost.Minor())).Round(4).String()
+	return &r
+}
+
+// holdingsAt are the Holdings of an Account on asOf: the stored Positions when asOf is not in the past, else
+// the Operations up to asOf replayed.
+func (s *Service) holdingsAt(ctx context.Context, l store.Ledger, accountID, asOf string) ([]Holding, error) {
+	if asOf >= s.today() {
+		rows, err := l.Positions(ctx, accountID)
+		out := make([]Holding, 0, len(rows))
+		for _, r := range rows {
+			q, qerr := decimal.NewFromString(r.Quantity)
+			basis, berr := money.New(r.CostBasisMinor, r.Currency)
+			real, rerr := money.New(r.RealizedMinor, r.Currency)
+			if qerr != nil || berr != nil || rerr != nil {
+				return nil, fmt.Errorf("stored position %s/%s is corrupt", r.AccountID, r.SecurityID)
+			}
+			out = append(out, Holding{SecurityID: r.SecurityID, Quantity: q, CostBasis: basis, Realized: real})
+		}
+		return out, err
+	}
+	rows, err := l.Operations(ctx, store.OperationFilter{AccountIDs: []string{accountID}, To: asOf})
+	if err != nil {
+		return nil, err
+	}
+	ops := make([]Operation, len(rows))
+	for i, r := range rows {
+		ops[i] = operationOf(r)
+	}
+	return Replay(ops)
+}
+
+func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *converter, hist *history, a acct, asOf string) (Valuation, error) {
+	v := Valuation{AccountID: a.ID, AccountName: a.Name, Currency: conv.ref, AsOf: asOf, Positions: []PositionValue{},
+		Value: zero(conv.ref), Cost: zero(conv.ref), Gain: zero(conv.ref)}
+	var hs []Holding
+	var err error
+	if hist != nil {
+		hs, err = hist.holdings(a.ID, asOf)
+	} else {
+		hs, err = s.holdingsAt(ctx, l, a.ID, asOf)
+	}
+	if err != nil {
+		return v, err
+	}
+	for _, hd := range hs {
+		if !hd.Quantity.IsPositive() {
+			continue
+		}
+		var sec store.SecurityRow
+		if hist != nil {
+			sec, err = hist.security(ctx, hd.SecurityID)
+		} else {
+			sec, err = l.Security(ctx, hd.SecurityID)
+		}
+		if err != nil {
+			return v, err
+		}
+		pv := PositionValue{Security: securityOf(sec), Quantity: hd.Quantity.String(), CostBasis: hd.CostBasis, Realized: hd.Realized}
+		var price Price
+		var ok bool
+		if hist != nil {
+			price, ok, err = hist.price(ctx, sec, a.ID, asOf)
+		} else {
+			price, ok, err = priceOn(ctx, l, sec, []string{a.ID}, asOf)
+		}
+		if err != nil {
+			return v, err
+		}
+		if !ok {
+			v.Incomplete++
+			v.Positions = append(v.Positions, pv)
+			continue
+		}
+		pd, err := decimal.NewFromString(price.Price)
+		if err != nil {
+			return v, fmt.Errorf("stored price of %s is corrupt", sec.Symbol)
+		}
+		gross := hd.Quantity.Mul(pd)
+		val, err := amountOf(gross, sec.Currency)
+		if err != nil {
+			return v, wrapMoney(err)
+		}
+		gain, err := val.Sub(hd.CostBasis)
+		if err != nil {
+			return v, wrapMoney(err)
+		}
+		pv.Price, pv.Value, pv.Gain, pv.Return = &price, &val, &gain, ratio(gain, hd.CostBasis)
+		rate, ok, err := conv.rate(sec.Currency, asOf)
+		if err != nil {
+			return v, err
+		}
+		if !ok {
+			v.Incomplete++
+			v.Positions = append(v.Positions, pv)
+			continue
+		}
+		minor, err := roundMinor(gross.Mul(rate), conv.ref)
+		if err != nil {
+			return v, wrapMoney(err)
+		}
+		valRef, _ := money.New(minor, conv.ref)
+		costRef, err := hd.CostBasis.Convert(rate, conv.ref)
+		if err != nil {
+			return v, wrapMoney(err)
+		}
+		gainRef, err := valRef.Sub(costRef)
+		if err != nil {
+			return v, wrapMoney(err)
+		}
+		pv.ValueRef, pv.GainRef = &valRef, &gainRef
+		if v.Value, err = v.Value.Add(valRef); err != nil {
+			return v, wrapMoney(err)
+		}
+		if v.Cost, err = v.Cost.Add(costRef); err != nil {
+			return v, wrapMoney(err)
+		}
+		if v.Gain, err = v.Gain.Add(gainRef); err != nil {
+			return v, wrapMoney(err)
+		}
+		v.Positions = append(v.Positions, pv)
+	}
+	v.Return = ratio(v.Gain, v.Cost)
+	return v, nil
+}
+
+func (s *Service) valueDate(asOf string) (string, error) {
+	if asOf == "" {
+		return s.today(), nil
+	}
+	if !validDate(asOf) {
+		return "", invalid("date: YYYY-MM-DD")
+	}
+	if asOf > s.today() {
+		return s.today(), nil
+	}
+	return asOf, nil
+}
+
+// AccountPortfolio values the Positions of one investment Account the actor can see on asOf ("" = today).
+// currency is the Reference currency: a joint Account's Household's (a different one is refused); for a
+// personal Account optional (see Portfolio).
+func (s *Service) AccountPortfolio(ctx context.Context, actor, accountID, asOf, currency string) (Valuation, error) {
+	a, err := s.investmentAccount(ctx, actor, accountID)
+	if err != nil {
+		return Valuation{}, err
+	}
+	asOf, err = s.valueDate(asOf)
+	if err != nil {
+		return Valuation{}, err
+	}
+	t, err := s.treeOf(ctx, actor, a.HouseholdID, currency)
+	if err != nil {
+		return Valuation{}, err
+	}
+	l := s.st.LedgerRead()
+	return s.valueAccount(ctx, l, newConverter(ctx, l, t.householdID, t.currency, s.today()), nil, a, asOf)
+}
+
+// Portfolio values every investment Account of a tree on asOf: the actor's personal Accounts (householdID ""),
+// or the joint Accounts of one of their Households. The personal Reference currency is currency, else that of
+// the User's first Household (by name), else CAD.
+func (s *Service) Portfolio(ctx context.Context, actor, householdID, asOf, currency string) (Portfolio, error) {
+	asOf, err := s.valueDate(asOf)
+	if err != nil {
+		return Portfolio{}, err
+	}
+	t, err := s.treeOf(ctx, actor, householdID, currency)
+	if err != nil {
+		return Portfolio{}, err
+	}
+	return s.portfolioOf(ctx, s.st.LedgerRead(), t, asOf)
+}
+
+func (s *Service) portfolioOf(ctx context.Context, l store.Ledger, t tree, asOf string) (Portfolio, error) {
+	conv := newConverter(ctx, l, t.householdID, t.currency, s.today())
+	p := Portfolio{Currency: t.currency, AsOf: asOf, Accounts: []Valuation{}, Value: zero(t.currency), Cost: zero(t.currency), Gain: zero(t.currency)}
+	for _, a := range t.accounts {
+		if a.Type != string(ledger.Investment) {
+			continue
+		}
+		v, err := s.valueAccount(ctx, l, conv, nil, a, asOf)
+		if err != nil {
+			return p, err
+		}
+		p.Accounts = append(p.Accounts, v)
+		p.Incomplete += v.Incomplete
+		if p.Value, err = p.Value.Add(v.Value); err != nil {
+			return p, wrapMoney(err)
+		}
+		if p.Cost, err = p.Cost.Add(v.Cost); err != nil {
+			return p, wrapMoney(err)
+		}
+		if p.Gain, err = p.Gain.Add(v.Gain); err != nil {
+			return p, wrapMoney(err)
+		}
+	}
+	p.Return = ratio(p.Gain, p.Cost)
+	return p, nil
+}
