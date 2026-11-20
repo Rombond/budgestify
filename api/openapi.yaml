@@ -1795,6 +1795,102 @@ paths:
                 $ref: '#/components/schemas/Cashflow'
         default:
           $ref: '#/components/responses/Error'
+  /reports/spending-by-category:
+    get:
+      operationId: getSpendingByCategory
+      summary: A Household's spending and income by category, month by month
+      description: |
+        Over `from`..`to` (at most 60 months), per month: income, spending and each category's own amount and
+        subtree total (a category with nothing of its own but a busy subtree is listed with `own` zero). Covers
+        the Household's Shared lines in its Reference currency, each line converted at the rate of its own date
+        (ADR 0012); Transfers are excluded and the Spending rule applies (ADR 0004). Private lines, the caller's
+        too, are never included. Lines with no rate are listed in `unconverted` and counted nowhere. Any Member
+        may read it.
+      tags: [reports]
+      parameters:
+        - $ref: '#/components/parameters/ReportHouseholdId'
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '200':
+          description: The months.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpendingReport'
+        default:
+          $ref: '#/components/responses/Error'
+  /reports/planned-vs-actual:
+    get:
+      operationId: getPlannedVsActual
+      summary: What Recurring charges and Caps plan against what happened, month by month
+      description: |
+        Planned is the Due items of the Household's active Recurring charges that fall in each month (income and
+        expense, per category and rolled up) and its Caps (monthly, the same every month: Caps have no history).
+        The plan of an expense category is at least its charges' and, where it has a Cap, at least the Cap. Actual
+        is the Shared lines under the Spending rule, as in `getSpendingByCategory`. Amounts in another currency
+        are converted at the rate of the line's date (planned: of the month's last day); those with no rate are
+        in `unconverted`. Any Member may read it.
+      tags: [reports]
+      parameters:
+        - $ref: '#/components/parameters/ReportHouseholdId'
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '200':
+          description: The months.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlannedVsActualReport'
+        default:
+          $ref: '#/components/responses/Error'
+  /reports/savings:
+    get:
+      operationId: getSavings
+      summary: Income minus spending per month, for the Household and each Member
+      description: |
+        The Household's figures are its Shared lines. A Member's `shared` figures are their share of those lines
+        by the lines' Split rules (income lines too; a Personal charge is the charged Member's alone). `personal`
+        is the caller's own private lines of this Household and appears only on the caller's own row: other
+        Members' private lines are never reported, so their `total` is their `shared` share. Shared lines whose
+        Split rule cannot be resolved count for the Household only and are listed in `unattributed`. Transfers
+        are excluded; amounts are in the Reference currency. Any Member may read it.
+      tags: [reports]
+      parameters:
+        - $ref: '#/components/parameters/ReportHouseholdId'
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '200':
+          description: The months.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavingsReport'
+        default:
+          $ref: '#/components/responses/Error'
+  /reports/savings-rate:
+    get:
+      operationId: getSavingsRate
+      summary: Savings over income per month, for the Household and each Member
+      description: |
+        The same scope and rules as `getSavings`, reduced to the rate: savings divided by income to four
+        decimals (negative when spending is higher), absent when income is zero.
+      tags: [reports]
+      parameters:
+        - $ref: '#/components/parameters/ReportHouseholdId'
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '200':
+          description: The months.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavingsRateReport'
+        default:
+          $ref: '#/components/responses/Error'
   /budget/scenarios:
     get:
       operationId: listScenarios
@@ -2453,6 +2549,30 @@ components:
       in: query
       required: true
       description: The month, YYYY-MM (1900 to 2200).
+      schema:
+        type: string
+        pattern: '^(19[0-9]{2}|2[01][0-9]{2}|2200)-(0[1-9]|1[0-2])$'
+    ReportHouseholdId:
+      name: householdId
+      in: query
+      required: true
+      description: A Household the User is a Member of.
+      schema:
+        type: string
+        maxLength: 191
+    ReportFrom:
+      name: from
+      in: query
+      required: true
+      description: The first month, YYYY-MM (1900 to 2200).
+      schema:
+        type: string
+        pattern: '^(19[0-9]{2}|2[01][0-9]{2}|2200)-(0[1-9]|1[0-2])$'
+    ReportTo:
+      name: to
+      in: query
+      required: true
+      description: The last month, YYYY-MM, not before `from` and at most 60 months after it.
       schema:
         type: string
         pattern: '^(19[0-9]{2}|2[01][0-9]{2}|2200)-(0[1-9]|1[0-2])$'
@@ -4094,6 +4214,231 @@ components:
           description: Income and spending in another currency with no rate to convert it, counted nowhere.
           items:
             $ref: '#/components/schemas/CashflowSkipped'
+    ReportSkipped:
+      type: object
+      additionalProperties: false
+      required: [month, planned, amount]
+      properties:
+        month:
+          type: string
+        categoryId:
+          type: string
+          description: Absent when uncategorised.
+        planned:
+          type: boolean
+          description: True for a planned amount (a Due item), false for a line.
+        amount:
+          $ref: '#/components/schemas/Money'
+    ReportCategoryAmount:
+      type: object
+      additionalProperties: false
+      required: [kind, own, total]
+      properties:
+        categoryId:
+          type: string
+          description: Absent when uncategorised.
+        kind:
+          type: string
+          enum: [expense, income]
+        own:
+          $ref: '#/components/schemas/Money'
+        total:
+          $ref: '#/components/schemas/Money'
+          description: The category and its whole subtree.
+    SpendingReportMonth:
+      type: object
+      additionalProperties: false
+      required: [month, income, expenses, categories]
+      properties:
+        month:
+          type: string
+        income:
+          $ref: '#/components/schemas/Money'
+        expenses:
+          $ref: '#/components/schemas/Money'
+        categories:
+          type: array
+          description: Income first, then expense; biggest `total` first.
+          items:
+            $ref: '#/components/schemas/ReportCategoryAmount'
+    SpendingReport:
+      type: object
+      additionalProperties: false
+      required: [currency, months, unconverted]
+      properties:
+        currency:
+          type: string
+          description: The Household's Reference currency.
+        months:
+          type: array
+          description: Every month of the range, oldest first, empty ones included.
+          items:
+            $ref: '#/components/schemas/SpendingReportMonth'
+        unconverted:
+          type: array
+          description: Net income or spending in a currency with no rate, per month, category and currency; counted nowhere.
+          items:
+            $ref: '#/components/schemas/ReportSkipped'
+    PlanRow:
+      type: object
+      additionalProperties: false
+      required: [kind, plannedOwn, planned, actualOwn, actual]
+      properties:
+        categoryId:
+          type: string
+          description: Absent when uncategorised.
+        kind:
+          type: string
+          enum: [expense, income]
+        plannedOwn:
+          $ref: '#/components/schemas/Money'
+          description: What the category's own Recurring charges expect.
+        planned:
+          $ref: '#/components/schemas/Money'
+          description: The plan of the whole subtree, at least its charges and, with a Cap, at least the Cap.
+        cap:
+          $ref: '#/components/schemas/Money'
+          description: The category's monthly Cap; absent without one.
+        actualOwn:
+          $ref: '#/components/schemas/Money'
+        actual:
+          $ref: '#/components/schemas/Money'
+          description: The whole subtree.
+    PlannedVsActualMonth:
+      type: object
+      additionalProperties: false
+      required: [month, plannedIncome, actualIncome, plannedExpenses, actualExpenses, rows]
+      properties:
+        month:
+          type: string
+        plannedIncome:
+          $ref: '#/components/schemas/Money'
+        actualIncome:
+          $ref: '#/components/schemas/Money'
+        plannedExpenses:
+          $ref: '#/components/schemas/Money'
+        actualExpenses:
+          $ref: '#/components/schemas/Money'
+        rows:
+          type: array
+          description: Income first, then expense; biggest `planned` first.
+          items:
+            $ref: '#/components/schemas/PlanRow'
+    PlannedVsActualReport:
+      type: object
+      additionalProperties: false
+      required: [currency, months, unconverted]
+      properties:
+        currency:
+          type: string
+        months:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlannedVsActualMonth'
+        unconverted:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportSkipped'
+    SavingsFlow:
+      type: object
+      additionalProperties: false
+      required: [income, expenses, savings]
+      properties:
+        income:
+          $ref: '#/components/schemas/Money'
+        expenses:
+          $ref: '#/components/schemas/Money'
+        savings:
+          $ref: '#/components/schemas/Money'
+          description: Income minus expenses, negative when spending is higher.
+        rate:
+          type: string
+          description: Savings over income to four decimals ("0.3333"); absent when income is zero.
+    MemberSavings:
+      type: object
+      additionalProperties: false
+      required: [memberId, name, shared, total]
+      properties:
+        memberId:
+          type: string
+        name:
+          type: string
+        shared:
+          $ref: '#/components/schemas/SavingsFlow'
+        personal:
+          $ref: '#/components/schemas/SavingsFlow'
+          description: The caller's own private lines; present on the caller's row only.
+        total:
+          $ref: '#/components/schemas/SavingsFlow'
+          description: "`shared` plus `personal`."
+    SavingsMonth:
+      type: object
+      additionalProperties: false
+      required: [month, household, members]
+      properties:
+        month:
+          type: string
+        household:
+          $ref: '#/components/schemas/SavingsFlow'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberSavings'
+    SavingsReport:
+      type: object
+      additionalProperties: false
+      required: [currency, months, unattributed, unconverted]
+      properties:
+        currency:
+          type: string
+        months:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavingsMonth'
+        unattributed:
+          type: array
+          description: Ids of the Shared lines no Member's share could be computed for.
+          items:
+            type: string
+        unconverted:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportSkipped'
+    SavingsRateMember:
+      type: object
+      additionalProperties: false
+      required: [memberId, name]
+      properties:
+        memberId:
+          type: string
+        name:
+          type: string
+        rate:
+          type: string
+          description: The Member's total savings over total income; absent when income is zero.
+    SavingsRateMonth:
+      type: object
+      additionalProperties: false
+      required: [month, members]
+      properties:
+        month:
+          type: string
+        rate:
+          type: string
+          description: The Household's savings rate; absent when its income is zero.
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavingsRateMember'
+    SavingsRateReport:
+      type: object
+      additionalProperties: false
+      required: [months]
+      properties:
+        months:
+          type: array
+          items:
+            $ref: '#/components/schemas/SavingsRateMonth'
     LeftToLive:
       type: object
       additionalProperties: false

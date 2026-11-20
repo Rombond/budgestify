@@ -1381,6 +1381,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/spending-by-category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A Household's spending and income by category, month by month
+         * @description Over `from`..`to` (at most 60 months), per month: income, spending and each category's own amount and
+         *     subtree total (a category with nothing of its own but a busy subtree is listed with `own` zero). Covers
+         *     the Household's Shared lines in its Reference currency, each line converted at the rate of its own date
+         *     (ADR 0012); Transfers are excluded and the Spending rule applies (ADR 0004). Private lines, the caller's
+         *     too, are never included. Lines with no rate are listed in `unconverted` and counted nowhere. Any Member
+         *     may read it.
+         */
+        get: operations["getSpendingByCategory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/planned-vs-actual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Recurring charges and Caps plan against what happened, month by month
+         * @description Planned is the Due items of the Household's active Recurring charges that fall in each month (income and
+         *     expense, per category and rolled up) and its Caps (monthly, the same every month: Caps have no history).
+         *     The plan of an expense category is at least its charges' and, where it has a Cap, at least the Cap. Actual
+         *     is the Shared lines under the Spending rule, as in `getSpendingByCategory`. Amounts in another currency
+         *     are converted at the rate of the line's date (planned: of the month's last day); those with no rate are
+         *     in `unconverted`. Any Member may read it.
+         */
+        get: operations["getPlannedVsActual"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/savings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Income minus spending per month, for the Household and each Member
+         * @description The Household's figures are its Shared lines. A Member's `shared` figures are their share of those lines
+         *     by the lines' Split rules (income lines too; a Personal charge is the charged Member's alone). `personal`
+         *     is the caller's own private lines of this Household and appears only on the caller's own row: other
+         *     Members' private lines are never reported, so their `total` is their `shared` share. Shared lines whose
+         *     Split rule cannot be resolved count for the Household only and are listed in `unattributed`. Transfers
+         *     are excluded; amounts are in the Reference currency. Any Member may read it.
+         */
+        get: operations["getSavings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/savings-rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Savings over income per month, for the Household and each Member
+         * @description The same scope and rules as `getSavings`, reduced to the rate: savings divided by income to four
+         *     decimals (negative when spending is higher), absent when income is zero.
+         */
+        get: operations["getSavingsRate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/budget/scenarios": {
         parameters: {
             query?: never;
@@ -2711,6 +2807,111 @@ export interface components {
             /** @description Income and spending in another currency with no rate to convert it, counted nowhere. */
             unconverted: components["schemas"]["CashflowSkipped"][];
         };
+        ReportSkipped: {
+            month: string;
+            /** @description Absent when uncategorised. */
+            categoryId?: string;
+            /** @description True for a planned amount (a Due item), false for a line. */
+            planned: boolean;
+            amount: components["schemas"]["Money"];
+        };
+        ReportCategoryAmount: {
+            /** @description Absent when uncategorised. */
+            categoryId?: string;
+            /** @enum {string} */
+            kind: "expense" | "income";
+            own: components["schemas"]["Money"];
+            /** @description The category and its whole subtree. */
+            total: components["schemas"]["Money"];
+        };
+        SpendingReportMonth: {
+            month: string;
+            income: components["schemas"]["Money"];
+            expenses: components["schemas"]["Money"];
+            /** @description Income first, then expense; biggest `total` first. */
+            categories: components["schemas"]["ReportCategoryAmount"][];
+        };
+        SpendingReport: {
+            /** @description The Household's Reference currency. */
+            currency: string;
+            /** @description Every month of the range, oldest first, empty ones included. */
+            months: components["schemas"]["SpendingReportMonth"][];
+            /** @description Net income or spending in a currency with no rate, per month, category and currency; counted nowhere. */
+            unconverted: components["schemas"]["ReportSkipped"][];
+        };
+        PlanRow: {
+            /** @description Absent when uncategorised. */
+            categoryId?: string;
+            /** @enum {string} */
+            kind: "expense" | "income";
+            /** @description What the category's own Recurring charges expect. */
+            plannedOwn: components["schemas"]["Money"];
+            /** @description The plan of the whole subtree, at least its charges and, with a Cap, at least the Cap. */
+            planned: components["schemas"]["Money"];
+            /** @description The category's monthly Cap; absent without one. */
+            cap?: components["schemas"]["Money"];
+            actualOwn: components["schemas"]["Money"];
+            /** @description The whole subtree. */
+            actual: components["schemas"]["Money"];
+        };
+        PlannedVsActualMonth: {
+            month: string;
+            plannedIncome: components["schemas"]["Money"];
+            actualIncome: components["schemas"]["Money"];
+            plannedExpenses: components["schemas"]["Money"];
+            actualExpenses: components["schemas"]["Money"];
+            /** @description Income first, then expense; biggest `planned` first. */
+            rows: components["schemas"]["PlanRow"][];
+        };
+        PlannedVsActualReport: {
+            currency: string;
+            months: components["schemas"]["PlannedVsActualMonth"][];
+            unconverted: components["schemas"]["ReportSkipped"][];
+        };
+        SavingsFlow: {
+            income: components["schemas"]["Money"];
+            expenses: components["schemas"]["Money"];
+            /** @description Income minus expenses, negative when spending is higher. */
+            savings: components["schemas"]["Money"];
+            /** @description Savings over income to four decimals ("0.3333"); absent when income is zero. */
+            rate?: string;
+        };
+        MemberSavings: {
+            memberId: string;
+            name: string;
+            shared: components["schemas"]["SavingsFlow"];
+            /** @description The caller's own private lines; present on the caller's row only. */
+            personal?: components["schemas"]["SavingsFlow"];
+            /** @description `shared` plus `personal`. */
+            total: components["schemas"]["SavingsFlow"];
+        };
+        SavingsMonth: {
+            month: string;
+            household: components["schemas"]["SavingsFlow"];
+            members: components["schemas"]["MemberSavings"][];
+        };
+        SavingsReport: {
+            currency: string;
+            months: components["schemas"]["SavingsMonth"][];
+            /** @description Ids of the Shared lines no Member's share could be computed for. */
+            unattributed: string[];
+            unconverted: components["schemas"]["ReportSkipped"][];
+        };
+        SavingsRateMember: {
+            memberId: string;
+            name: string;
+            /** @description The Member's total savings over total income; absent when income is zero. */
+            rate?: string;
+        };
+        SavingsRateMonth: {
+            month: string;
+            /** @description The Household's savings rate; absent when its income is zero. */
+            rate?: string;
+            members: components["schemas"]["SavingsRateMember"][];
+        };
+        SavingsRateReport: {
+            months: components["schemas"]["SavingsRateMonth"][];
+        };
         LeftToLive: {
             month: string;
             /** @description By currency code. */
@@ -2858,6 +3059,12 @@ export interface components {
         BudgetHouseholdId: string;
         /** @description The month, YYYY-MM (1900 to 2200). */
         BudgetMonth: string;
+        /** @description A Household the User is a Member of. */
+        ReportHouseholdId: string;
+        /** @description The first month, YYYY-MM (1900 to 2200). */
+        ReportFrom: string;
+        /** @description The last month, YYYY-MM, not before `from` and at most 60 months after it. */
+        ReportTo: string;
         ScenarioId: string;
         CategoryId: string;
         ConnectionId: string;
@@ -4965,6 +5172,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Cashflow"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSpendingByCategory: {
+        parameters: {
+            query: {
+                /** @description A Household the User is a Member of. */
+                householdId: components["parameters"]["ReportHouseholdId"];
+                /** @description The first month, YYYY-MM (1900 to 2200). */
+                from: components["parameters"]["ReportFrom"];
+                /** @description The last month, YYYY-MM, not before `from` and at most 60 months after it. */
+                to: components["parameters"]["ReportTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The months. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingReport"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPlannedVsActual: {
+        parameters: {
+            query: {
+                /** @description A Household the User is a Member of. */
+                householdId: components["parameters"]["ReportHouseholdId"];
+                /** @description The first month, YYYY-MM (1900 to 2200). */
+                from: components["parameters"]["ReportFrom"];
+                /** @description The last month, YYYY-MM, not before `from` and at most 60 months after it. */
+                to: components["parameters"]["ReportTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The months. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannedVsActualReport"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSavings: {
+        parameters: {
+            query: {
+                /** @description A Household the User is a Member of. */
+                householdId: components["parameters"]["ReportHouseholdId"];
+                /** @description The first month, YYYY-MM (1900 to 2200). */
+                from: components["parameters"]["ReportFrom"];
+                /** @description The last month, YYYY-MM, not before `from` and at most 60 months after it. */
+                to: components["parameters"]["ReportTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The months. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavingsReport"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSavingsRate: {
+        parameters: {
+            query: {
+                /** @description A Household the User is a Member of. */
+                householdId: components["parameters"]["ReportHouseholdId"];
+                /** @description The first month, YYYY-MM (1900 to 2200). */
+                from: components["parameters"]["ReportFrom"];
+                /** @description The last month, YYYY-MM, not before `from` and at most 60 months after it. */
+                to: components["parameters"]["ReportTo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The months. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavingsRateReport"];
                 };
             };
             default: components["responses"]["Error"];

@@ -389,6 +389,23 @@ func (sc scope) balances(ctx context.Context, householdID string) (Balances, err
 // someone who had left by then makes the line unresolved.
 func (in *incomes) lineMovement(ctx context.Context, l store.SharingLineRow, def SplitRule, people []person, byID map[string]person,
 	guests map[string]bool, abs, total money.Amount, payer, charged string) (split.Movement, error) {
+	sr, ps, err := in.lineRule(ctx, l, def, people, byID, guests, charged)
+	if err != nil {
+		return split.Movement{}, err
+	}
+	ls, err := divide(sr, abs, ps, total)
+	if err != nil {
+		return split.Movement{}, err
+	}
+	if charged != "" {
+		return split.PersonalCharge(split.MemberID(charged), ls.total, ls.shares)
+	}
+	return split.SharedExpense{Payer: split.MemberID(payer), Total: ls.total, Shares: ls.shares}.Movement()
+}
+
+// lineRule is the split rule that applies to a line and the people it divides between (see lineMovement).
+func (in *incomes) lineRule(ctx context.Context, l store.SharingLineRow, def SplitRule, people []person, byID map[string]person,
+	guests map[string]bool, charged string) (split.Rule, []string, error) {
 	all := presentOn(people, l.Date, l.ChangedAt)
 	rule := def
 	var limit []string
@@ -400,7 +417,7 @@ func (in *incomes) lineMovement(ctx context.Context, l store.SharingLineRow, def
 			}
 		}
 		if len(limit) == 0 {
-			return split.Movement{}, split.ErrNoParticipants
+			return split.Rule{}, nil, split.ErrNoParticipants
 		}
 	} else {
 		for _, js := range []string{l.RuleJSON, l.ChargeRuleJSON} {
@@ -409,7 +426,7 @@ func (in *incomes) lineMovement(ctx context.Context, l store.SharingLineRow, def
 			}
 			r, err := parseRule(js)
 			if err != nil {
-				return split.Movement{}, split.ErrInvalidRule
+				return split.Rule{}, nil, split.ErrInvalidRule
 			}
 			rule = r
 			break
@@ -418,28 +435,21 @@ func (in *incomes) lineMovement(ctx context.Context, l store.SharingLineRow, def
 	if limit == nil { // a restricted default only keeps the Members of its date, so it is checked below
 		for _, id := range rule.named() {
 			if p, ok := byID[id]; !ok || !p.presentOn(l.Date, l.ChangedAt) {
-				return split.Movement{}, split.ErrInvalidRule
+				return split.Rule{}, nil, split.ErrInvalidRule
 			}
 		}
 	}
 	ps := rule.participants(all, limit)
 	sr, err := in.splitRule(ctx, rule, ps, guests, Month(l.Date[:7]))
 	if err != nil {
-		return split.Movement{}, err
+		return sr, nil, err
 	}
 	if limit != nil {
 		if sr, err = split.Restrict(sr, memberIDs(ps)); err != nil {
-			return split.Movement{}, err
+			return sr, nil, err
 		}
 	}
-	ls, err := divide(sr, abs, ps, total)
-	if err != nil {
-		return split.Movement{}, err
-	}
-	if charged != "" {
-		return split.PersonalCharge(split.MemberID(charged), ls.total, ls.shares)
-	}
-	return split.SharedExpense{Payer: split.MemberID(payer), Total: ls.total, Shares: ls.shares}.Movement()
+	return sr, ps, nil
 }
 
 // payer0 is who paid a line or owes it (the Personal charge), "" when no one.

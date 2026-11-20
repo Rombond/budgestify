@@ -32,6 +32,9 @@ Domain language for Budgestify. No implementation details here.
 | **Scenario** | A copy of the plan with changed assumptions. Never touches real data. Exactly one is active. | simulation |
 | **Baseline** | The starting numbers of a month a Scenario is compared with, per category and income: the real numbers (actuals) for a past or the current month; for a future month the median of each category over the last complete months, or numbers entered by hand. | — |
 | **Left over** | In a Scenario comparison, a month's income minus spending (not Left to live: no Monthly-equivalent amounts). | — |
+| **Savings** | A month's income minus spending (Transfers excluded), for the Household's Shared lines or for one Member: their share of Shared lines plus, for themselves only, their own private lines. Negative when spending is higher. Not Left to live: no Monthly-equivalent amounts. | — |
+| **Savings rate** | Savings divided by income for a month. Empty when income is zero. | — |
+| **Planned vs actual** | A month's Due items of Recurring charges and Caps set against the Transactions that happened, per category. | budget vs actual |
 | **Reference currency** | The currency a Household aggregates in. | base currency |
 | **Exchange rate** | Units of one currency per unit of another on a date, an exact decimal, from the Bank of Canada (CAD pairs) or the ECB (EUR pairs), or crossed through CAD or EUR. A weekend or holiday takes the latest earlier one. Converts a line into the Reference currency. | fx rate (in UI and docs) |
 | **Forced rate** | An exchange rate a Household admin sets by hand for one currency into the Reference currency; it overrides the automatic ones for every date. | manual rate, override |
