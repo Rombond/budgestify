@@ -32,14 +32,15 @@
 		options: CategoryOption[];
 		category: string;
 		busy: boolean;
-		/** `ids` is set when some lines were unticked: only those are categorised. */
-		onaccept: (ids: string[] | null) => void;
+		/** `ids` is set when some lines were unticked: only those are categorised. `always`: also create a rule. */
+		onaccept: (ids: string[] | null, always: boolean) => void;
 		onskip: () => void;
 	} = $props();
 
 	const LIST_LIMIT = 200;
 
 	let expanded = $state(false);
+	let always = $state(false);
 	let lines = $state<Transaction[] | null>(null);
 	let loadError = $state('');
 	const unticked = new SvelteSet<string>();
@@ -83,7 +84,7 @@
 					unticked
 				)
 			: null;
-		onaccept(ids);
+		onaccept(ids, always);
 	}
 
 	const nothingTicked = $derived(!!lines && lines.length > 0 && unticked.size === lines.length);
@@ -149,6 +150,11 @@
 				<Badge variant="outline">{t('review.noSuggestion')}</Badge>
 			{/if}
 		</div>
+
+		<label class="flex items-center gap-2 text-sm">
+			<input type="checkbox" bind:checked={always} disabled={busy} />
+			{t('review.always')}
+		</label>
 
 		<div class="flex flex-wrap items-center gap-2">
 			<Button disabled={busy || !category || nothingTicked} onclick={accept}>

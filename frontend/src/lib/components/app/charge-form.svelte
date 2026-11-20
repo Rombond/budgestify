@@ -25,7 +25,7 @@
 		type RecurringCharge,
 		type Schedule
 	} from '#lib/ledger/recurring.js';
-	import { request } from '#lib/ledger/request.js';
+	import { request, type Result } from '#lib/ledger/request.js';
 
 	type ChargeInput = components['schemas']['RecurringChargeInput'];
 	const UNITS: Schedule['unit'][] = ['day', 'week', 'month', 'year'];
@@ -34,6 +34,9 @@
 	let {
 		accounts,
 		charge,
+		draft,
+		submitter,
+		submitLabel,
 		mayRestructure = true,
 		onsaved
 	}: {
@@ -41,6 +44,11 @@
 		accounts: Account[];
 		/** The charge to edit; absent to create one. */
 		charge?: RecurringCharge;
+		/** Starting values of a new charge (a suggestion the User edits). */
+		draft?: RecurringCharge;
+		/** Sends the new charge somewhere else than `POST /recurring-charges`. */
+		submitter?: (body: ChargeInput) => Promise<Result<RecurringCharge>>;
+		submitLabel?: string;
 		/**
 		 * Whether the User may change the Account, `shared` or Household of the charge: its owner, or the creator of
 		 * a Shared one (ADR 0004). Otherwise those stay as they are.
@@ -51,7 +59,7 @@
 
 	// the form starts from the props once; it does not follow later changes of them
 	const start = (() => {
-		const c = charge;
+		const c = charge ?? draft;
 		const minor = c ? minorOf(c.amount) : 0n;
 		const s = c?.schedule;
 		return {
@@ -202,14 +210,16 @@
 			}
 		}
 		busy = true;
-		const res = charge
-			? await request(
-					api.PUT('/recurring-charges/{chargeId}', {
-						params: { path: { chargeId: charge.id } },
-						body
-					})
-				)
-			: await request(api.POST('/recurring-charges', { body }));
+		const res = submitter
+			? await submitter(body)
+			: charge
+				? await request(
+						api.PUT('/recurring-charges/{chargeId}', {
+							params: { path: { chargeId: charge.id } },
+							body
+						})
+					)
+				: await request(api.POST('/recurring-charges', { body }));
 		busy = false;
 		if (res.ok) onsaved(res.data);
 		else error = res.message;
@@ -420,6 +430,6 @@
 	{/if}
 
 	<Button type="submit" disabled={busy}>
-		{charge ? t('common.save') : t('recurring.create')}
+		{submitLabel ?? (charge ? t('common.save') : t('recurring.create'))}
 	</Button>
 </form>

@@ -5,9 +5,9 @@ import "context"
 // RunRow is a row of categorisation_runs. HouseholdID "" is a run over the actor's personal set (or over every
 // set they see); UndoneAt 0 means not undone.
 type RunRow struct {
-	ID, ActorID, HouseholdID, Mode string
-	CreatedAt, UndoneAt            int64
-	Categorised, Settled, Skipped  int
+	ID, ActorID, HouseholdID, Mode, Kind string
+	CreatedAt, UndoneAt                  int64
+	Categorised, Settled, Skipped        int
 }
 
 // RunLineRow is what a run did to one line. Stamp is the line's updated_at right after the run wrote it.
@@ -26,8 +26,8 @@ const (
 )
 
 func (l Ledger) InsertRun(ctx context.Context, r RunRow) error {
-	_, err := l.q.ExecContext(ctx, `INSERT INTO categorisation_runs (id, actor_id, household_id, mode, created_at, categorised,
-		settled, skipped) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, r.ID, r.ActorID, nullable(r.HouseholdID), r.Mode, r.CreatedAt,
+	_, err := l.q.ExecContext(ctx, `INSERT INTO categorisation_runs (id, actor_id, household_id, mode, kind, created_at, categorised,
+		settled, skipped) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.ID, r.ActorID, nullable(r.HouseholdID), r.Mode, r.Kind, r.CreatedAt,
 		r.Categorised, r.Settled, r.Skipped)
 	return err
 }
@@ -50,11 +50,11 @@ func (l Ledger) InsertRunLine(ctx context.Context, r RunLineRow) error {
 	return err
 }
 
-const runCols = `id, actor_id, COALESCE(household_id, ''), mode, created_at, COALESCE(undone_at, 0), categorised, settled, skipped`
+const runCols = `id, actor_id, COALESCE(household_id, ''), mode, kind, created_at, COALESCE(undone_at, 0), categorised, settled, skipped`
 
 func scanRun(row interface{ Scan(...any) error }) (RunRow, error) {
 	var r RunRow
-	err := row.Scan(&r.ID, &r.ActorID, &r.HouseholdID, &r.Mode, &r.CreatedAt, &r.UndoneAt, &r.Categorised, &r.Settled, &r.Skipped)
+	err := row.Scan(&r.ID, &r.ActorID, &r.HouseholdID, &r.Mode, &r.Kind, &r.CreatedAt, &r.UndoneAt, &r.Categorised, &r.Settled, &r.Skipped)
 	return r, one(err)
 }
 

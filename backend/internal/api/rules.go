@@ -12,13 +12,13 @@ import (
 
 func ruleJSON(r ledger.Rule) CategorisationRule {
 	return CategorisationRule{Id: r.ID, HouseholdId: ptr(r.HouseholdID), OwnerUserId: ptr(r.OwnerUserID), Name: r.Name,
-		Position: r.Position, Contains: ptr(r.Contains), StartsWith: ptr(r.StartsWith), AccountId: ptr(r.AccountID),
+		Position: r.Position, Contains: ptr(r.Contains), StartsWith: ptr(r.StartsWith), MerchantKey: ptr(r.MerchantKey), AccountId: ptr(r.AccountID),
 		Sign: RuleSign(r.Sign), AmountMin: r.AmountMin, AmountMax: r.AmountMax, CategoryId: r.CategoryID,
 		ChargeId: ptr(r.ChargeID), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 }
 
 func ruleInput(b *CategorisationRuleInput) ledger.RuleInput {
-	in := ledger.RuleInput{HouseholdID: str(b.HouseholdId), Name: b.Name, Contains: str(b.Contains), StartsWith: str(b.StartsWith),
+	in := ledger.RuleInput{HouseholdID: str(b.HouseholdId), Name: b.Name, Contains: str(b.Contains), StartsWith: str(b.StartsWith), MerchantKey: str(b.MerchantKey),
 		AccountID: str(b.AccountId), AmountMin: b.AmountMin, AmountMax: b.AmountMax, CategoryID: b.CategoryId, ChargeID: str(b.ChargeId)}
 	if b.Sign != nil {
 		in.Sign = ledger.Sign(*b.Sign)
@@ -172,6 +172,10 @@ func runJSON(r ledger.Run) CategorisationRun {
 	if r.UndoneAt != nil {
 		out.UndoneAt = r.UndoneAt
 	}
+	if r.Kind != "" {
+		k := CategorisationRunKind(r.Kind)
+		out.Kind = &k
+	}
 	return out
 }
 
@@ -188,7 +192,7 @@ func (s Server) CreateCategorisationRun(ctx context.Context, req CreateCategoris
 	}
 	if b.Groups != nil {
 		for _, g := range *b.Groups {
-			in.Groups = append(in.Groups, ledger.RunGroupInput{MerchantKey: g.MerchantKey, Sign: string(g.Sign), CategoryID: g.CategoryId})
+			in.Groups = append(in.Groups, ledger.RunGroupInput{MerchantKey: g.MerchantKey, Sign: string(g.Sign), CategoryID: g.CategoryId, CreateRule: flag(g.CreateRule)})
 		}
 	}
 	res, err := s.ledger.Run(ctx, actor(ctx), in)
@@ -196,7 +200,7 @@ func (s Server) CreateCategorisationRun(ctx context.Context, req CreateCategoris
 		code, body, err := ledgerError(err)
 		return CreateCategorisationRundefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
-	return CreateCategorisationRun200JSONResponse{RunId: ptr(res.RunID), Categorised: res.Categorised, Settled: res.Settled, Skipped: res.Skipped, Truncated: ptrBool(res.Truncated)}, nil
+	return CreateCategorisationRun200JSONResponse{RunId: ptr(res.RunID), Categorised: res.Categorised, Settled: res.Settled, Skipped: res.Skipped, Truncated: ptrBool(res.Truncated), RulesCreated: &res.RulesCreated, RulesFailed: &res.RulesFailed}, nil
 }
 
 // ListCategorisationRuns lists the User's recent runs.
@@ -224,3 +228,64 @@ func (s Server) UndoCategorisationRun(ctx context.Context, req UndoCategorisatio
 }
 
 func ptrBool(b bool) *bool { return &b }
+
+// PreviewCategorisationRule says what conditions would match.
+func (s Server) PreviewCategorisationRule(ctx context.Context, req PreviewCategorisationRuleRequestObject) (PreviewCategorisationRuleResponseObject, error) {
+	b := req.Body
+	in := ledger.RuleInput{HouseholdID: str(b.HouseholdId), Contains: str(b.Contains), StartsWith: str(b.StartsWith),
+		MerchantKey: str(b.MerchantKey), AccountID: str(b.AccountId), AmountMin: b.AmountMin, AmountMax: b.AmountMax}
+	if b.Sign != nil {
+		in.Sign = ledger.Sign(*b.Sign)
+	}
+	p, err := s.ledger.PreviewRule(ctx, actor(ctx), in)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return PreviewCategorisationRuledefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	samples := make([]Transaction, 0, len(p.Samples))
+	for _, t := range p.Samples {
+		samples = append(samples, transactionJSON(t))
+	}
+	return PreviewCategorisationRule200JSONResponse{Matches: p.Matches, Uncategorised: p.Uncategorised, Samples: samples,
+		Truncated: ptrBool(p.Truncated)}, nil
+}
+
+// ListSuggestedRules lists the rules the User could create from their past choices.
+func (s Server) ListSuggestedRules(ctx context.Context, req ListSuggestedRulesRequestObject) (ListSuggestedRulesResponseObject, error) {
+	rs, err := s.ledger.SuggestedRules(ctx, actor(ctx), str(req.Params.HouseholdId))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListSuggestedRulesdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := make(ListSuggestedRules200JSONResponse, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, SuggestedRule{HouseholdId: ptr(r.HouseholdID), MerchantKey: r.MerchantKey, Merchant: r.Merchant,
+			Sign: SuggestedRuleSign(r.Sign), CategoryId: r.CategoryID, Count: r.Count, Agreement: r.Agreement, Uncategorised: r.Uncategorised})
+	}
+	return out, nil
+}
+
+func settingsJSON(s ledger.CategorisationSettings) CategorisationSettings {
+	return CategorisationSettings{HouseholdId: ptr(s.HouseholdID), AutoApply: CategorisationSettingsAutoApply(s.AutoApply)}
+}
+
+// GetCategorisationSettings reads the auto-apply setting of one owner.
+func (s Server) GetCategorisationSettings(ctx context.Context, req GetCategorisationSettingsRequestObject) (GetCategorisationSettingsResponseObject, error) {
+	res, err := s.ledger.CategorisationSettings(ctx, actor(ctx), str(req.Params.HouseholdId))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return GetCategorisationSettingsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return GetCategorisationSettings200JSONResponse(settingsJSON(res)), nil
+}
+
+// SetCategorisationSettings changes it.
+func (s Server) SetCategorisationSettings(ctx context.Context, req SetCategorisationSettingsRequestObject) (SetCategorisationSettingsResponseObject, error) {
+	res, err := s.ledger.SetCategorisationSettings(ctx, actor(ctx), ledger.CategorisationSettings{HouseholdID: str(req.Params.HouseholdId),
+		AutoApply: ledger.AutoApply(req.Body.AutoApply)})
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return SetCategorisationSettingsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return SetCategorisationSettings200JSONResponse(settingsJSON(res)), nil
+}

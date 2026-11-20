@@ -71,7 +71,11 @@
 					{#each runs as r (r.id)}
 						<li class="flex items-center justify-between gap-3 py-3">
 							<div class="flex min-w-0 flex-col gap-0.5">
-								<span class="font-medium">{t(`review.runs.mode.${r.mode}`)}</span>
+								<span class="font-medium">
+									{r.kind === 'match_past'
+										? t('review.runs.kind.matchPast')
+										: t(`review.runs.mode.${r.mode}`)}
+								</span>
 								<span class="text-sm">{t('review.done', { count: r.categorised })}</span>
 								<span class="text-xs text-muted-foreground">
 									{when(r)}{#if r.undoneAt}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import ReviewGroup from '#lib/components/app/review-group.svelte';
@@ -10,6 +11,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { formatMoney } from '#lib/i18n/format.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import { hasMerchantRule } from '#lib/ledger/rules.js';
 	import { loadCategoryGroups, type CategoryGroup } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { minorOf } from '#lib/ledger/money.js';
@@ -22,11 +24,18 @@
 		chosenCategory,
 		chunk,
 		groupKey,
+		groupRule,
 		runGroup,
 		splitGroups,
 		type SuggestionGroup
 	} from '#lib/ledger/review.js';
-	import { announceRuns, createRun, type RunInput, type RunResult } from '#lib/ledger/runs.js';
+	import {
+		announceRuns,
+		createMerchantRule,
+		createRun,
+		type RunInput,
+		type RunResult
+	} from '#lib/ledger/runs.js';
 
 	let suggestions = $state<{ uncategorised: number; groups: SuggestionGroup[] } | null>(null);
 	let categories = $state<CategoryGroup[]>([]);
@@ -120,9 +129,29 @@
 
 	const run = (body: RunInput) => runAll([body]);
 
-	function acceptGroup(g: SuggestionGroup, ids: string[] | null) {
+	async function acceptGroup(g: SuggestionGroup, ids: string[] | null, always: boolean) {
 		const categoryId = chosenCategory(g, picks);
 		if (!categoryId) return;
+		if (ids && always) {
+			// a `lines` run cannot create a rule: it is its own request
+			const existing = await request(
+				api.GET('/categorisation-rules', {
+					params: { query: g.householdId ? { householdId: g.householdId } : {} }
+				})
+			);
+			// the personal list also holds the Households' rules: only this set's decide
+			const same = existing.ok
+				? existing.data.filter((r) => (r.householdId ?? '') === (g.householdId ?? ''))
+				: [];
+			if (!hasMerchantRule(same, g.merchantKey, g.sign)) {
+				const made = await createMerchantRule(groupRule(g, categoryId));
+				if (!made.ok) {
+					error = made.message;
+					return;
+				}
+				toast.success(t('review.ruleCreated', { count: 1 }));
+			}
+		}
 		return run(
 			ids
 				? {
@@ -133,7 +162,7 @@
 					}
 				: {
 						mode: 'groups',
-						groups: [runGroup(g, categoryId)],
+						groups: [runGroup(g, categoryId, always)],
 						...(householdId ? { householdId } : {})
 					}
 		);
@@ -219,7 +248,7 @@
 					options={optionsOf(g)}
 					bind:category={() => chosenCategory(g, picks), (v) => (picks[groupKey(g)] = v)}
 					{busy}
-					onaccept={(ids) => acceptGroup(g, ids)}
+					onaccept={(ids, always) => acceptGroup(g, ids, always)}
 					onskip={() => skipped.add(groupKey(g))}
 				/>
 			{/key}

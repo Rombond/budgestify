@@ -16,6 +16,13 @@ export function createRun(body: RunInput): Promise<Result<RunResult>> {
 	return request(api.POST('/categorisation/runs', { body }));
 }
 
+/** Creates a rule "this Merchant goes to this category" (for a group accepted line by line). */
+export function createMerchantRule(
+	body: components['schemas']['CategorisationRuleInput']
+): Promise<Result<components['schemas']['CategorisationRule']>> {
+	return request(api.POST('/categorisation-rules', { body }));
+}
+
 export function undoRun(runId: string): Promise<Result<UndoResult>> {
 	return request(api.POST('/categorisation/runs/{runId}/undo', { params: { path: { runId } } }));
 }
@@ -38,15 +45,23 @@ export function announceRuns(results: RunResult[], onundone: () => void): void {
 	const categorised = results.reduce((n, r) => n + r.categorised, 0);
 	const skipped = results.reduce((n, r) => n + r.skipped, 0);
 	const truncated = results.some((r) => r.truncated);
+	const rules = results.reduce((n, r) => n + (r.rulesCreated ?? 0), 0);
+	const rulesFailed = results.reduce((n, r) => n + (r.rulesFailed ?? 0), 0);
 	const ids = results.flatMap((r) => (r.runId ? [r.runId] : []));
 	if (ids.length === 0 || categorised === 0) {
-		toast.info(t('review.nothing', { skipped }));
+		if (rulesFailed > 0) toast.error(t('review.ruleFailed'));
+		toast.info(
+			t('review.nothing', { skipped }) +
+				(rules > 0 ? ' ' + t('review.ruleCreated', { count: rules }) : '')
+		);
 		return;
 	}
 	let message =
 		skipped > 0
 			? t('review.done.skipped', { count: categorised, skipped })
 			: t('review.done', { count: categorised });
+	if (rules > 0) message += ' ' + t('review.ruleCreated', { count: rules });
+	if (rulesFailed > 0) message += ' ' + t('review.ruleFailed');
 	if (truncated) message += ' ' + t('review.truncated');
 	toast.success(message, {
 		duration: UNDO_TOAST_MS,

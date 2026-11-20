@@ -75,9 +75,25 @@ export function chosenCategory(g: SuggestionGroup, picks: Record<string, string>
 	return key in picks ? picks[key] : (g.suggestion?.categoryId ?? '');
 }
 
-/** The body entry of a `groups` run for one group. */
-export function runGroup(g: SuggestionGroup, categoryId: string): RunGroup {
-	return { merchantKey: g.merchantKey, sign: g.sign, categoryId };
+/** The body entry of a `groups` run for one group; `always` also asks for the rule "this Merchant goes there". */
+export function runGroup(g: SuggestionGroup, categoryId: string, always = false): RunGroup {
+	return always
+		? { merchantKey: g.merchantKey, sign: g.sign, categoryId, createRule: true }
+		: { merchantKey: g.merchantKey, sign: g.sign, categoryId };
+}
+
+/** The rule "always" stands for, for a group accepted line by line (a `lines` run cannot create one). */
+export function groupRule(
+	g: Pick<SuggestionGroup, 'householdId' | 'merchantKey' | 'merchant' | 'sign'>,
+	categoryId: string
+): components['schemas']['CategorisationRuleInput'] {
+	return {
+		name: g.merchant,
+		merchantKey: g.merchantKey,
+		sign: g.sign,
+		categoryId,
+		...(g.householdId ? { householdId: g.householdId } : {})
+	};
 }
 
 /**

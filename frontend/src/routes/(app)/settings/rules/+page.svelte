@@ -15,7 +15,13 @@
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
-	import { accountFitsRule, moveRule, prefillOf, type Rule } from '#lib/ledger/rules.js';
+	import {
+		accountFitsRule,
+		moveRule,
+		prefillOf,
+		type Rule,
+		type SuggestedRule
+	} from '#lib/ledger/rules.js';
 	import { session } from '#lib/session.svelte.js';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
@@ -26,6 +32,8 @@
 	let accounts = $state<Account[]>([]);
 	let categories = $state<CategoryOption[]>([]);
 	let charges = $state<Charge[]>([]);
+	let suggested = $state<SuggestedRule[]>([]);
+	let autoApply = $state<'off' | 'high'>('off');
 	let loaded = $state(false);
 	let error = $state('');
 	let actionError = $state('');
@@ -49,7 +57,7 @@
 	let confirming = $state<string | null>(null);
 
 	async function load(householdId: string | undefined, isStale: () => boolean) {
-		const [list, accs, cats, chs] = await Promise.all([
+		const [list, accs, cats, chs, sugg, settings] = await Promise.all([
 			request(
 				api.GET('/categorisation-rules', { params: { query: householdId ? { householdId } : {} } })
 			),
@@ -57,6 +65,16 @@
 			loadCategories(householdId),
 			request(
 				api.GET('/recurring-charges', { params: { query: householdId ? { householdId } : {} } })
+			),
+			request(
+				api.GET('/categorisation-rules/suggestions', {
+					params: { query: householdId ? { householdId } : {} }
+				})
+			),
+			request(
+				api.GET('/categorisation/settings', {
+					params: { query: householdId ? { householdId } : {} }
+				})
 			)
 		]);
 		if (isStale()) return;
@@ -74,6 +92,11 @@
 					(c) => !c.archived && (householdId ? c.householdId === householdId : c.ownerUserId === me)
 				)
 			: [];
+		// without a Household the API also suggests the Households' rules: this page shows one owner's
+		suggested = sugg.ok
+			? sugg.data.filter((s) => (s.householdId ?? '') === (householdId ?? ''))
+			: [];
+		autoApply = settings.ok ? settings.data.autoApply : 'off';
 		loaded = true;
 	}
 
@@ -97,11 +120,17 @@
 	);
 	const accountName = $derived(new Map(accounts.map((a) => [a.id, a.name])));
 
+	/** A Merchant key written for people (the key is upper-case: "HYDRO QUEBEC" -> "Hydro Quebec"). */
+	const merchantLabel = (key: string) =>
+		key.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+
 	/** "contains “x” · money out · up to 50,00 € → Food" */
 	function summary(r: Rule): string {
 		const parts: string[] = [];
 		if (r.contains) parts.push(t('rules.summary.contains', { text: r.contains }));
 		if (r.startsWith) parts.push(t('rules.summary.startsWith', { text: r.startsWith }));
+		if (r.merchantKey)
+			parts.push(t('rules.summary.merchant', { merchant: merchantLabel(r.merchantKey) }));
 		if (r.accountId)
 			parts.push(t('rules.summary.account', { account: accountName.get(r.accountId) ?? '…' }));
 		if (r.sign !== 'any') parts.push(t(`rules.summary.${r.sign}`));
@@ -156,6 +185,47 @@
 		}
 		toast.success(t('rules.deleted'));
 		rules = rules.filter((r) => r.id !== id);
+	}
+
+	async function setAutoApply(on: boolean): Promise<boolean> {
+		busy = true;
+		actionError = '';
+		const res = await request(
+			api.PUT('/categorisation/settings', {
+				params: { query: ownerId ? { householdId: ownerId } : {} },
+				body: { autoApply: on ? 'high' : 'off' }
+			})
+		);
+		busy = false;
+		if (res.ok) {
+			autoApply = res.data.autoApply;
+			toast.success(t('rules.auto.saved'));
+		} else actionError = res.message;
+		return res.ok;
+	}
+
+	async function createSuggested(s: SuggestedRule) {
+		busy = true;
+		actionError = '';
+		const res = await request(
+			api.POST('/categorisation-rules', {
+				body: {
+					name: s.merchant,
+					merchantKey: s.merchantKey,
+					sign: s.sign,
+					categoryId: s.categoryId,
+					...(s.householdId ? { householdId: s.householdId } : {})
+				}
+			})
+		);
+		busy = false;
+		if (!res.ok) {
+			actionError = res.message;
+			return;
+		}
+		toast.success(t('rules.created'));
+		rules = [...rules, res.data];
+		suggested = suggested.filter((x) => x !== s);
 	}
 
 	async function apply() {
@@ -219,6 +289,58 @@
 				<Button variant="outline" disabled={busy} onclick={apply}>{t('rules.apply')}</Button>
 			</div>
 			<p class="-mt-4 text-xs text-muted-foreground">{t('rules.applyHint')}</p>
+		{/if}
+
+		{#if !editing}
+			<Card.Root class="rounded-2xl border-none shadow-sm">
+				<Card.Content class="flex flex-col gap-1">
+					<label class="flex items-center gap-2 font-medium">
+						<input
+							type="checkbox"
+							checked={autoApply === 'high'}
+							disabled={busy}
+							onchange={async (e) => {
+								const box = e.currentTarget;
+								// a refused change puts the box back as the server has it
+								if (!(await setAutoApply(box.checked))) box.checked = autoApply === 'high';
+							}}
+						/>
+						{t('rules.auto.label')}
+					</label>
+					<p class="text-sm text-muted-foreground">
+						{household ? t('rules.auto.hintHousehold') : t('rules.auto.hint')}
+					</p>
+				</Card.Content>
+			</Card.Root>
+		{/if}
+
+		{#if suggested.length > 0 && !editing}
+			<section class="space-y-3" aria-labelledby="rules-suggested">
+				<h2 id="rules-suggested" class="text-lg font-semibold">{t('rules.suggested.title')}</h2>
+				<p class="text-sm text-muted-foreground">{t('rules.suggested.hint')}</p>
+				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+					{#each suggested as s (`${s.householdId ?? ''}|${s.merchantKey}|${s.sign}`)}
+						<div class="flex items-center justify-between gap-3 px-4 py-3">
+							<div class="min-w-0">
+								<p class="truncate font-medium">{s.merchant}</p>
+								<p class="text-sm text-muted-foreground">
+									{t('rules.suggested.detail', {
+										count: s.count,
+										percent: s.agreement,
+										category: categoryName.get(s.categoryId) ?? '…'
+									})}
+									{#if s.uncategorised > 0}
+										· {t('rules.suggested.waiting', { count: s.uncategorised })}
+									{/if}
+								</p>
+							</div>
+							<Button size="sm" disabled={busy} onclick={() => createSuggested(s)}>
+								{t('rules.suggested.create')}
+							</Button>
+						</div>
+					{/each}
+				</Card.Root>
+			</section>
 		{/if}
 
 		{#if rules.length === 0}

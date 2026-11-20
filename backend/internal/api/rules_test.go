@@ -153,3 +153,66 @@ func TestCategorySuggestionsOverHTTP(t *testing.T) {
 	}
 	e.expect(e.do(ann, "POST", v1+"/categorisation/runs", map[string]any{"mode": "rules"}), 429, "rate_limited")
 }
+
+func TestMerchantRulesPreviewAndAlwaysOverHTTP(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	v1 := "/api/v1"
+	r := e.do(ann, "POST", v1+"/accounts", map[string]any{"name": "Mine", "type": "checking", "currency": "EUR", "openingBalance": eurJSON("0")})
+	acc := r.body["id"].(string)
+	r = e.do(ann, "POST", v1+"/categories", map[string]any{"name": "Food"})
+	food := r.body["id"].(string)
+	for i := 0; i < 2; i++ {
+		e.expect(e.do(ann, "POST", v1+"/transactions", map[string]any{"accountId": acc, "amount": eurJSON("-450"), "date": "2026-11-02", "description": "IGA #12"}), 201, "")
+	}
+
+	r = e.do(ann, "POST", v1+"/categorisation-rules/preview", map[string]any{"merchantKey": "iga", "sign": "out"})
+	e.expect(r, 200, "")
+	if r.body["matches"] != float64(2) || r.body["uncategorised"] != float64(2) || len(r.body["samples"].([]any)) != 2 {
+		t.Fatalf("preview = %v", r.body)
+	}
+	e.expect(e.do(ann, "POST", v1+"/categorisation-rules/preview", map[string]any{}), 400, "bad_request")
+	e.expect(e.do(ann, "POST", v1+"/categorisation-rules/preview", map[string]any{"householdId": "nope", "merchantKey": "iga"}), 404, "not_found")
+
+	r = e.do(ann, "POST", v1+"/categorisation/runs", map[string]any{"mode": "groups",
+		"groups": []any{map[string]any{"merchantKey": "IGA", "sign": "out", "categoryId": food, "createRule": true}}})
+	e.expect(r, 200, "")
+	if r.body["categorised"] != float64(2) || r.body["rulesCreated"] != float64(1) {
+		t.Fatalf("run = %v", r.body)
+	}
+	r = e.do(ann, "GET", v1+"/categorisation-rules", nil)
+	if len(r.list) != 1 || r.list[0].(map[string]any)["merchantKey"] != "IGA" {
+		t.Fatalf("rules = %v", r.list)
+	}
+	r = e.do(ann, "GET", v1+"/categorisation-rules/suggestions", nil)
+	e.expect(r, 200, "")
+	if len(r.list) != 0 {
+		t.Fatalf("suggested = %v", r.list)
+	}
+	r = e.do(bob, "GET", v1+"/categorisation-rules/suggestions", nil)
+	e.expect(r, 200, "")
+}
+
+func TestCategorisationSettingsOverHTTP(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	v1 := "/api/v1"
+	r := e.do(ann, "GET", v1+"/categorisation/settings", nil)
+	e.expect(r, 200, "")
+	if r.body["autoApply"] != "off" {
+		t.Fatalf("default = %v", r.body)
+	}
+	r = e.do(ann, "POST", v1+"/households", map[string]any{"name": "Home", "referenceCurrency": "EUR"})
+	hh := r.body["id"].(string)
+	e.expect(e.do(ann, "PUT", v1+"/categorisation/settings", map[string]any{"autoApply": "high"}), 200, "")
+	e.expect(e.do(ann, "PUT", v1+"/categorisation/settings?householdId="+hh, map[string]any{"autoApply": "high"}), 200, "")
+	e.expect(e.do(ann, "PUT", v1+"/categorisation/settings", map[string]any{"autoApply": "always"}), 400, "")
+	r = e.do(ann, "GET", v1+"/categorisation/settings?householdId="+hh, nil)
+	if r.body["autoApply"] != "high" || r.body["householdId"] != hh {
+		t.Fatalf("household = %v", r.body)
+	}
+	// bob's own setting is untouched, and he cannot read or change ann's household's
+	if r = e.do(bob, "GET", v1+"/categorisation/settings", nil); r.body["autoApply"] != "off" {
+		t.Fatalf("bob = %v", r.body)
+	}
+	e.expect(e.do(bob, "GET", v1+"/categorisation/settings?householdId="+hh, nil), 404, "not_found")
+	e.expect(e.do(bob, "PUT", v1+"/categorisation/settings?householdId="+hh, map[string]any{"autoApply": "off"}), 404, "not_found")
+}

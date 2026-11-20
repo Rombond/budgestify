@@ -1418,6 +1418,58 @@ paths:
                   $ref: '#/components/schemas/CategorisationRule'
         default:
           $ref: '#/components/responses/Error'
+  /categorisation-rules/preview:
+    post:
+      operationId: previewCategorisationRule
+      summary: What a rule's conditions would match, before saving it
+      description: |
+        Evaluates the conditions (same validation as a rule; no category or name needed) on the live Transactions of
+        the rule's set that the User can see: that Household's lines with `householdId` (404 for a non-Member), the
+        User's personal lines otherwise. Transfer legs are not counted. `matches` is every matching line,
+        `uncategorised` those a rule could fill, `samples` a few of them; `truncated` when the scan stopped at its
+        bound (20000 lines). At most 30 previews a minute per User (429 `rate_limited`).
+      tags: [rules]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategorisationRulePreviewInput'
+      responses:
+        '200':
+          description: The preview.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorisationRulePreview'
+        default:
+          $ref: '#/components/responses/Error'
+  /categorisation-rules/suggestions:
+    get:
+      operationId: listSuggestedRules
+      summary: Rules the User could create from how they categorised past Transactions
+      description: |
+        A Merchant (per sign) whose categorised lines number at least 5, with at least 90% in one category, that no
+        rule of the same set already names. Learned only from lines the User can see, per category set. Nothing is
+        created: the client creates the rule with `POST /categorisation-rules`. Largest first, at most 20.
+      tags: [rules]
+      parameters:
+        - name: householdId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+      responses:
+        '200':
+          description: The suggested rules.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SuggestedRule'
+        default:
+          $ref: '#/components/responses/Error'
   /categorisation-rules/apply:
     post:
       operationId: applyCategorisationRules
@@ -1509,6 +1561,55 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CategorySuggestResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /categorisation/settings:
+    parameters:
+      - name: householdId
+        in: query
+        schema:
+          type: string
+          maxLength: 191
+    get:
+      operationId: getCategorisationSettings
+      summary: The auto-apply setting of the User's personal lines, or of a Household
+      description: |
+        With `householdId`, that Household's setting (404 for a non-Member); otherwise the User's own, for their
+        personal lines. Off until someone changes it.
+      tags: [rules]
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorisationSettings'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: setCategorisationSettings
+      summary: Change the auto-apply setting
+      description: |
+        `high`: when a bank connection imports a new line that no rule categorised, the best Category suggestion is
+        written on it if its confidence is 90 or more (source `learned`, `connector` or `builtin`, never over a
+        category a User set, never for a possible Transfer). Any Member may change a Household's setting, and it then
+        applies to every Member's imports into the Household's joint Accounts; the User who last changed it is
+        recorded. Every
+        automatic write is in the line's History and can be corrected like any category.
+      tags: [rules]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategorisationSettingsInput'
+      responses:
+        '200':
+          description: The settings now in force.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorisationSettings'
         default:
           $ref: '#/components/responses/Error'
   /categorisation/runs:
@@ -1693,6 +1794,82 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RecurringCharge'
+        default:
+          $ref: '#/components/responses/Error'
+  /recurring-charges/suggestions:
+    get:
+      operationId: listChargeSuggestions
+      summary: Recurring charges proposed from the User's past Transactions
+      description: |
+        Merchants whose past Transactions repeat at a regular period (weekly, every two weeks, monthly, quarterly,
+        yearly: at least 3 occurrences, 2 for yearly, at least 75% of the gaps fitting, not ended). Only lines the
+        User can see count; lines that settle a Due item, Transfer legs, Shared and private lines of a Household
+        and different Accounts are never mixed. A suggestion the User dismissed is not listed. Nothing is created:
+        accept one with `POST /recurring-charges/suggestions/accept`. With `householdId`, only that Household
+        (404 for a non-Member).
+      tags: [recurring]
+      parameters:
+        - name: householdId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+      responses:
+        '200':
+          description: The suggestions, the latest series first (at most 50).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChargeSuggestion'
+        default:
+          $ref: '#/components/responses/Error'
+  /recurring-charges/suggestions/accept:
+    post:
+      operationId: acceptChargeSuggestion
+      summary: Create the Recurring charge of a suggestion, optionally with its rule and past matches
+      description: |
+        Creates `charge` (what the User edited; same rules as `POST /recurring-charges`). With `createRule`, also a
+        Categorisation rule "this Merchant and sign" into the charge's category (400 without a category) that
+        settles the charge's Due items, unless the set already has that very rule; a charge that is the User's alone
+        inside a Household has no rule set (400 before anything is written). The charge, its rule and the
+        suggestion's accepted mark are written together, all or nothing. With `matchPast`, the past
+        Transactions of the Merchant, sign and Account settle the Due items they fit, as one Categorisation run
+        (`runId`, kind `match_past`) that can be undone with `POST /categorisation/runs/{runId}/undo`: it only
+        unmatches them. That run commits on its own: if it fails the answer is still 201 with `matchFailed` and the
+        charge. Limited like the interactive runs (429 `rate_limited`).
+      tags: [recurring]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptChargeSuggestionInput'
+      responses:
+        '201':
+          description: What was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptChargeSuggestionResult'
+        default:
+          $ref: '#/components/responses/Error'
+  /recurring-charges/suggestions/dismiss:
+    post:
+      operationId: dismissChargeSuggestion
+      summary: Hide a Recurring charge suggestion for good
+      description: Per User and per `scope`. 404 for an Account the User cannot see. An accepted suggestion is hidden by itself while its charge exists.
+      tags: [recurring]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DismissChargeSuggestionInput'
+      responses:
+        '204':
+          description: Dismissed.
         default:
           $ref: '#/components/responses/Error'
   /recurring-charges/{chargeId}:
@@ -4585,6 +4762,9 @@ components:
         startsWith:
           type: string
           description: The description starts with this text, case-insensitively.
+        merchantKey:
+          type: string
+          description: The line's Merchant key equals this (exact match).
         accountId:
           type: string
         sign:
@@ -4715,6 +4895,10 @@ components:
         startsWith:
           type: string
           maxLength: 191
+        merchantKey:
+          type: string
+          maxLength: 191
+          description: The Merchant is exactly this (normalised on save); the line's Merchant key must equal it.
         accountId:
           type: string
           maxLength: 191
@@ -4733,6 +4917,93 @@ components:
         chargeId:
           type: string
           maxLength: 191
+    CategorisationRulePreviewInput:
+      type: object
+      additionalProperties: false
+      properties:
+        householdId:
+          type: string
+          maxLength: 191
+          description: The Household whose lines are scanned; omitted is the User's personal lines.
+        contains:
+          type: string
+          maxLength: 191
+        startsWith:
+          type: string
+          maxLength: 191
+        merchantKey:
+          type: string
+          maxLength: 191
+          description: The Merchant is exactly this (normalised on save); the line's Merchant key must equal it.
+        accountId:
+          type: string
+          maxLength: 191
+        sign:
+          $ref: '#/components/schemas/RuleSign'
+        amountMin:
+          $ref: '#/components/schemas/Money'
+        amountMax:
+          $ref: '#/components/schemas/Money'
+    CategorisationRulePreview:
+      type: object
+      additionalProperties: false
+      required: [matches, uncategorised, samples]
+      properties:
+        matches:
+          type: integer
+        uncategorised:
+          type: integer
+        samples:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transaction'
+        truncated:
+          type: boolean
+    SuggestedRule:
+      type: object
+      additionalProperties: false
+      required: [merchantKey, merchant, sign, categoryId, count, agreement, uncategorised]
+      properties:
+        householdId:
+          type: string
+          description: Absent for a personal rule.
+        merchantKey:
+          type: string
+        merchant:
+          type: string
+        sign:
+          type: string
+          enum: [in, out]
+        categoryId:
+          type: string
+        count:
+          type: integer
+          description: Categorised lines of this Merchant.
+        agreement:
+          type: integer
+          description: Percent of them in `categoryId`.
+        uncategorised:
+          type: integer
+          description: Lines of this Merchant still without a category.
+    CategorisationSettings:
+      type: object
+      additionalProperties: false
+      required: [autoApply]
+      properties:
+        householdId:
+          type: string
+          description: Absent for the User's personal set.
+        autoApply:
+          type: string
+          enum: [off, high]
+    CategorisationSettingsInput:
+      type: object
+      additionalProperties: false
+      required: [autoApply]
+      properties:
+        autoApply:
+          type: string
+          enum: [off, high]
     CategorisationRuleOrder:
       type: object
       additionalProperties: false
@@ -4774,6 +5045,11 @@ components:
         categoryId:
           type: string
           maxLength: 191
+        createRule:
+          type: boolean
+          description: |
+            Also create the rule "this Merchant and sign go to this category" ("always") in the category's set,
+            unless that set already has that very rule or is full.
     CategorisationRunInput:
       type: object
       additionalProperties: false
@@ -4832,6 +5108,12 @@ components:
         truncated:
           type: boolean
           description: The run stopped at its bound and more lines may be left; run again.
+        rulesCreated:
+          type: integer
+          description: Rules created by groups that asked for `createRule`.
+        rulesFailed:
+          type: integer
+          description: Groups that asked for `createRule` whose rule could not be created (their lines were categorised).
     CategorisationRun:
       type: object
       additionalProperties: false
@@ -4842,6 +5124,10 @@ components:
         mode:
           type: string
           enum: [groups, lines, suggestions, rules]
+        kind:
+          type: string
+          enum: [match_past]
+          description: Set for the run that matched past Transactions to the Due items of an accepted Recurring charge suggestion (it changes no category; undoing it unmatches them).
         householdId:
           type: string
         createdAt:
@@ -4902,6 +5188,114 @@ components:
         updatedAt:
           type: string
           format: date-time
+    ChargeSuggestion:
+      type: object
+      additionalProperties: false
+      required: [scope, shared, merchantKey, merchant, sign, accountId, amount, amountFixed, schedule, nextStart, graceDays, occurrences, from, to, pastLines]
+      properties:
+        scope:
+          type: string
+          description: Which set of lines it comes from (opaque), send it back to accept or dismiss.
+        householdId:
+          type: string
+          description: The Household the lines were recorded in; absent for personal lines.
+        shared:
+          type: boolean
+          description: The lines are Shared (the charge would be Shared with `householdId`).
+        merchantKey:
+          type: string
+        merchant:
+          type: string
+          description: The Merchant written for people, offered as the charge's name.
+        sign:
+          type: string
+          enum: [in, out]
+        accountId:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        amountFixed:
+          type: boolean
+          description: Every line had this amount; otherwise it is the median.
+        categoryId:
+          type: string
+          description: The category most of the lines have.
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+          description: Anchored on the first line (the day of month most lines had), so that past lines fit its Due items.
+        nextStart:
+          type: string
+          description: The start date to use instead when the past lines are not matched, the next Due item after the last line.
+        graceDays:
+          type: integer
+        occurrences:
+          type: integer
+        from:
+          type: string
+          description: Date of the first line.
+        to:
+          type: string
+          description: Date of the last line.
+        pastLines:
+          type: integer
+          description: Lines of the series; at most this many can be matched to the charge's Due items.
+    AcceptChargeSuggestionInput:
+      type: object
+      additionalProperties: false
+      required: [scope, merchantKey, sign, accountId, charge]
+      properties:
+        scope:
+          type: string
+          maxLength: 191
+        merchantKey:
+          type: string
+          maxLength: 191
+        sign:
+          type: string
+          enum: [in, out]
+        accountId:
+          type: string
+          maxLength: 191
+        charge:
+          $ref: '#/components/schemas/RecurringChargeInput'
+        matchPast:
+          type: boolean
+        createRule:
+          type: boolean
+    AcceptChargeSuggestionResult:
+      type: object
+      additionalProperties: false
+      required: [charge, matched, ruleCreated]
+      properties:
+        matchFailed:
+          type: boolean
+          description: The charge (and rule) were created but matching the past lines failed; Due items can be matched by hand.
+        charge:
+          $ref: '#/components/schemas/RecurringCharge'
+        runId:
+          type: string
+          description: The run to undo; absent when no past line was matched.
+        matched:
+          type: integer
+        ruleCreated:
+          type: boolean
+    DismissChargeSuggestionInput:
+      type: object
+      additionalProperties: false
+      required: [scope, merchantKey, sign, accountId]
+      properties:
+        scope:
+          type: string
+          maxLength: 191
+        merchantKey:
+          type: string
+          maxLength: 191
+        sign:
+          type: string
+          enum: [in, out]
+        accountId:
+          type: string
+          maxLength: 191
     RecurringChargeInput:
       type: object
       additionalProperties: false

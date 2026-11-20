@@ -331,19 +331,25 @@ func (s *Service) chargeRow(ctx context.Context, sc scope, in RecurringChargeInp
 // CreateRecurringCharge creates a Recurring charge.
 func (s *Service) CreateRecurringCharge(ctx context.Context, actor string, in RecurringChargeInput) (RecurringCharge, error) {
 	var row store.RecurringChargeRow
-	err := s.write(ctx, actor, func(sc scope) error {
-		var err error
-		if row, err = s.chargeRow(ctx, sc, in, nil); err != nil {
-			return err
-		}
-		now := s.now().Unix()
-		row.ID, row.CreatedBy, row.CreatedAt, row.UpdatedAt = newID(), actor, now, now
-		if err := sc.l.InsertRecurringCharge(ctx, row); err != nil {
-			return err
-		}
-		return s.audit(ctx, sc, "recurring_charge", row.ID, "create", nil, chargeSnap(row))
+	err := s.write(ctx, actor, func(sc scope) (err error) {
+		row, err = s.insertCharge(ctx, sc, actor, in)
+		return err
 	})
 	return chargeOf(row), err
+}
+
+// insertCharge is CreateRecurringCharge inside a write scope.
+func (s *Service) insertCharge(ctx context.Context, sc scope, actor string, in RecurringChargeInput) (store.RecurringChargeRow, error) {
+	row, err := s.chargeRow(ctx, sc, in, nil)
+	if err != nil {
+		return row, err
+	}
+	now := s.now().Unix()
+	row.ID, row.CreatedBy, row.CreatedAt, row.UpdatedAt = newID(), actor, now, now
+	if err := sc.l.InsertRecurringCharge(ctx, row); err != nil {
+		return row, err
+	}
+	return row, s.audit(ctx, sc, "recurring_charge", row.ID, "create", nil, chargeSnap(row))
 }
 
 // RecurringCharge is one Recurring charge actor can see (not deleted).

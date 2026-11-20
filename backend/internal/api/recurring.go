@@ -201,3 +201,43 @@ func (s Server) ListDueItemSuggestions(ctx context.Context, req ListDueItemSugge
 	}
 	return out, nil
 }
+
+// ListChargeSuggestions proposes Recurring charges from past Transactions.
+func (s Server) ListChargeSuggestions(ctx context.Context, req ListChargeSuggestionsRequestObject) (ListChargeSuggestionsResponseObject, error) {
+	rs, err := s.ledger.ChargeSuggestions(ctx, actor(ctx), str(req.Params.HouseholdId))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListChargeSuggestionsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := make(ListChargeSuggestions200JSONResponse, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, ChargeSuggestion{Scope: r.Scope, NextStart: string(r.Next), HouseholdId: ptr(r.HouseholdID), Shared: r.Shared, MerchantKey: r.MerchantKey, Merchant: r.Merchant,
+			Sign: ChargeSuggestionSign(r.Sign), AccountId: r.AccountID, Amount: r.Amount, AmountFixed: r.Fixed, CategoryId: ptr(r.CategoryID),
+			Schedule: scheduleJSON(r.Rule), GraceDays: r.GraceDays, Occurrences: r.Occurrences, From: string(r.First), To: string(r.Last),
+			PastLines: r.PastLines})
+	}
+	return out, nil
+}
+
+// AcceptChargeSuggestion creates the charge of a suggestion.
+func (s Server) AcceptChargeSuggestion(ctx context.Context, req AcceptChargeSuggestionRequestObject) (AcceptChargeSuggestionResponseObject, error) {
+	b := req.Body
+	res, err := s.ledger.AcceptChargeSuggestion(ctx, actor(ctx), ledger.AcceptChargeInput{Scope: b.Scope, MerchantKey: b.MerchantKey, Sign: string(b.Sign),
+		AccountID: b.AccountId, Charge: chargeInput(&b.Charge), MatchPast: flag(b.MatchPast), CreateRule: flag(b.CreateRule)})
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return AcceptChargeSuggestiondefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return AcceptChargeSuggestion201JSONResponse{Charge: chargeJSON(res.Charge), RunId: ptr(res.RunID), Matched: res.Matched,
+		RuleCreated: res.RuleCreated, MatchFailed: ptrBool(res.MatchFailed)}, nil
+}
+
+// DismissChargeSuggestion hides a suggestion.
+func (s Server) DismissChargeSuggestion(ctx context.Context, req DismissChargeSuggestionRequestObject) (DismissChargeSuggestionResponseObject, error) {
+	b := req.Body
+	if err := s.ledger.DismissChargeSuggestion(ctx, actor(ctx), b.Scope, b.MerchantKey, string(b.Sign), b.AccountId); err != nil {
+		code, body, err := ledgerError(err)
+		return DismissChargeSuggestiondefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return DismissChargeSuggestion204Response{}, nil
+}

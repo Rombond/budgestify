@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Rombond/budgestify/backend/internal/categorise"
 	"github.com/Rombond/budgestify/backend/internal/merchant"
 	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/store"
@@ -148,7 +149,7 @@ func (s *Service) Import(ctx context.Context, b ImportBatch) (ImportResult, erro
 		}
 		sc := scope{l: l, actor: ConnectorActor, roles: map[string]Role{}, today: isoDay(s.now())}
 		now := s.now().Unix()
-		imp := &importer{book: newRuleBook(l), owner: owner, categorised: map[string]bool{}}
+		imp := &importer{book: newRuleBook(l), owner: owner, auto: newAutoApplier(owner), categorised: map[string]bool{}}
 		for _, in := range ordered(b.Lines) {
 			acc, ok := accounts[in.AccountID]
 			switch {
@@ -298,6 +299,19 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 		}
 		if rule != nil {
 			row.CategoryID, row.CategorySource = rule.CategoryID, store.SourceRule
+		} else {
+			sign := "out"
+			if row.AmountMinor > 0 {
+				sign = "in"
+			}
+			sug, err := imp.auto.suggest(ctx, row.HouseholdID, categorise.Query{MerchantKey: row.MerchantKey, Sign: sign,
+				Primary: in.CategoryPrimary, Detailed: in.CategoryDetailed, Confidence: in.CategoryConfidence})
+			if err != nil {
+				return err
+			}
+			if sug != nil {
+				row.CategoryID, row.CategorySource = sug.CategoryID, sug.Source
+			}
 		}
 		if err := l.InsertTransaction(ctx, row); err != nil {
 			return err
@@ -313,10 +327,10 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 			}
 			return err
 		}
-		if rule != nil {
+		if row.CategoryID != "" {
 			res.Categorised++
 			imp.categorised[row.ID] = true
-			if rule.ChargeID != "" {
+			if rule != nil && rule.ChargeID != "" {
 				ok, err := s.settleDue(ctx, sc, row, rule.ChargeID)
 				if ok {
 					res.Settled++
@@ -526,6 +540,7 @@ func (s *Service) PrepareTargets(ctx context.Context, actor string, ts []Target,
 // importer is what one Import call keeps across its lines.
 type importer struct {
 	book  *ruleBook
+	auto  *autoApplier
 	owner scope // the connection's User
 	pool  []string
 	known bool

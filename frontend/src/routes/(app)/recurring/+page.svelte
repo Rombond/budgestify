@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/client.js';
+	import ChargeSuggestions from '#lib/components/app/charge-suggestions.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { ruleText } from '#lib/components/app/rule-text.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -17,12 +18,15 @@
 	let charges = $state<RecurringCharge[] | null>(null);
 	let error = $state('');
 	let includeArchived = $state(false);
+	// bumped after a suggestion is accepted, to reload the list
+	let version = $state(0);
 
 	// the picked Household's charges, or every visible charge in the personal view
 	$effect(() => {
 		if (!households.loaded) return;
 		const householdId = households.selected?.id;
 		const archived = includeArchived;
+		void version;
 		let stale = false;
 		charges = null;
 		error = '';
@@ -54,6 +58,8 @@
 		<Button href={resolve('/(app)/recurring/new')}>{t('recurring.new')}</Button>
 	</div>
 </header>
+
+<ChargeSuggestions onaccepted={() => version++} />
 
 <label class="mb-4 flex items-center gap-2 text-sm">
 	<input type="checkbox" bind:checked={includeArchived} />

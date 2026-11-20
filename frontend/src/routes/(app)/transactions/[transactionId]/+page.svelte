@@ -135,6 +135,7 @@
 
 	// after a new category: offer it to the other uncategorised lines of the same Merchant
 	let similar = $state<{ count: number; more: boolean; line: Transaction } | null>(null);
+	let always = $state(false);
 	const SIMILAR_LIMIT = 200;
 
 	async function saved(updated: Transaction) {
@@ -171,7 +172,12 @@
 		const res = await createRun({
 			mode: 'groups',
 			groups: [
-				{ merchantKey: line.merchantKey!, sign: signOf(line.amount), categoryId: line.categoryId! }
+				{
+					merchantKey: line.merchantKey!,
+					sign: signOf(line.amount),
+					categoryId: line.categoryId!,
+					...(always ? { createRule: true } : {})
+				}
 			]
 		});
 		busy = false;
@@ -243,6 +249,10 @@
 							? t('tx.similar.questionMore', { count: similar.count })
 							: t('tx.similar.question', { count: similar.count })}
 					</p>
+					<label class="flex items-center gap-2 text-sm">
+						<input type="checkbox" bind:checked={always} disabled={busy} />
+						{t('review.always')}
+					</label>
 					<FormError message={actionError} />
 					<div class="flex gap-2">
 						<Button disabled={busy} onclick={applySimilar}>{t('tx.similar.apply')}</Button>

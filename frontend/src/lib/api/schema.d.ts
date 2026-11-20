@@ -1091,6 +1091,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/categorisation-rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a rule's conditions would match, before saving it
+         * @description Evaluates the conditions (same validation as a rule; no category or name needed) on the live Transactions of
+         *     the rule's set that the User can see: that Household's lines with `householdId` (404 for a non-Member), the
+         *     User's personal lines otherwise. Transfer legs are not counted. `matches` is every matching line,
+         *     `uncategorised` those a rule could fill, `samples` a few of them; `truncated` when the scan stopped at its
+         *     bound (20000 lines). At most 30 previews a minute per User (429 `rate_limited`).
+         */
+        post: operations["previewCategorisationRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categorisation-rules/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rules the User could create from how they categorised past Transactions
+         * @description A Merchant (per sign) whose categorised lines number at least 5, with at least 90% in one category, that no
+         *     rule of the same set already names. Learned only from lines the User can see, per category set. Nothing is
+         *     created: the client creates the rule with `POST /categorisation-rules`. Largest first, at most 20.
+         */
+        get: operations["listSuggestedRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/categorisation-rules/apply": {
         parameters: {
             query?: never;
@@ -1153,6 +1199,38 @@ export interface paths {
          */
         get: operations["suggestCategory"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categorisation/settings": {
+        parameters: {
+            query?: {
+                householdId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The auto-apply setting of the User's personal lines, or of a Household
+         * @description With `householdId`, that Household's setting (404 for a non-Member); otherwise the User's own, for their
+         *     personal lines. Off until someone changes it.
+         */
+        get: operations["getCategorisationSettings"];
+        /**
+         * Change the auto-apply setting
+         * @description `high`: when a bank connection imports a new line that no rule categorised, the best Category suggestion is
+         *     written on it if its confidence is 90 or more (source `learned`, `connector` or `builtin`, never over a
+         *     category a User set, never for a possible Transfer). Any Member may change a Household's setting, and it then
+         *     applies to every Member's imports into the Household's joint Accounts; the User who last changed it is
+         *     recorded. Every
+         *     automatic write is in the line's History and can be corrected like any category.
+         */
+        put: operations["setCategorisationSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1286,6 +1364,79 @@ export interface paths {
          *     for its Shared charges, holds at most 1000 charges (409 `conflict`).
          */
         post: operations["createRecurringCharge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recurring-charges/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recurring charges proposed from the User's past Transactions
+         * @description Merchants whose past Transactions repeat at a regular period (weekly, every two weeks, monthly, quarterly,
+         *     yearly: at least 3 occurrences, 2 for yearly, at least 75% of the gaps fitting, not ended). Only lines the
+         *     User can see count; lines that settle a Due item, Transfer legs, Shared and private lines of a Household
+         *     and different Accounts are never mixed. A suggestion the User dismissed is not listed. Nothing is created:
+         *     accept one with `POST /recurring-charges/suggestions/accept`. With `householdId`, only that Household
+         *     (404 for a non-Member).
+         */
+        get: operations["listChargeSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recurring-charges/suggestions/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create the Recurring charge of a suggestion, optionally with its rule and past matches
+         * @description Creates `charge` (what the User edited; same rules as `POST /recurring-charges`). With `createRule`, also a
+         *     Categorisation rule "this Merchant and sign" into the charge's category (400 without a category) that
+         *     settles the charge's Due items, unless the set already has that very rule; a charge that is the User's alone
+         *     inside a Household has no rule set (400 before anything is written). The charge, its rule and the
+         *     suggestion's accepted mark are written together, all or nothing. With `matchPast`, the past
+         *     Transactions of the Merchant, sign and Account settle the Due items they fit, as one Categorisation run
+         *     (`runId`, kind `match_past`) that can be undone with `POST /categorisation/runs/{runId}/undo`: it only
+         *     unmatches them. That run commits on its own: if it fails the answer is still 201 with `matchFailed` and the
+         *     charge. Limited like the interactive runs (429 `rate_limited`).
+         */
+        post: operations["acceptChargeSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/recurring-charges/suggestions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide a Recurring charge suggestion for good
+         * @description Per User and per `scope`. 404 for an Account the User cannot see. An accepted suggestion is hidden by itself while its charge exists.
+         */
+        post: operations["dismissChargeSuggestion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3176,6 +3327,8 @@ export interface components {
             contains?: string;
             /** @description The description starts with this text, case-insensitively. */
             startsWith?: string;
+            /** @description The line's Merchant key equals this (exact match). */
+            merchantKey?: string;
             accountId?: string;
             sign: components["schemas"]["RuleSign"];
             amountMin?: components["schemas"]["Money"];
@@ -3242,6 +3395,8 @@ export interface components {
             name: string;
             contains?: string;
             startsWith?: string;
+            /** @description The Merchant is exactly this (normalised on save); the line's Merchant key must equal it. */
+            merchantKey?: string;
             accountId?: string;
             sign?: components["schemas"]["RuleSign"];
             /** @description Lower bound of the absolute amount (not negative); the line must be in this currency. */
@@ -3250,6 +3405,49 @@ export interface components {
             amountMax?: components["schemas"]["Money"];
             categoryId: string;
             chargeId?: string;
+        };
+        CategorisationRulePreviewInput: {
+            /** @description The Household whose lines are scanned; omitted is the User's personal lines. */
+            householdId?: string;
+            contains?: string;
+            startsWith?: string;
+            /** @description The Merchant is exactly this (normalised on save); the line's Merchant key must equal it. */
+            merchantKey?: string;
+            accountId?: string;
+            sign?: components["schemas"]["RuleSign"];
+            amountMin?: components["schemas"]["Money"];
+            amountMax?: components["schemas"]["Money"];
+        };
+        CategorisationRulePreview: {
+            matches: number;
+            uncategorised: number;
+            samples: components["schemas"]["Transaction"][];
+            truncated?: boolean;
+        };
+        SuggestedRule: {
+            /** @description Absent for a personal rule. */
+            householdId?: string;
+            merchantKey: string;
+            merchant: string;
+            /** @enum {string} */
+            sign: "in" | "out";
+            categoryId: string;
+            /** @description Categorised lines of this Merchant. */
+            count: number;
+            /** @description Percent of them in `categoryId`. */
+            agreement: number;
+            /** @description Lines of this Merchant still without a category. */
+            uncategorised: number;
+        };
+        CategorisationSettings: {
+            /** @description Absent for the User's personal set. */
+            householdId?: string;
+            /** @enum {string} */
+            autoApply: "off" | "high";
+        };
+        CategorisationSettingsInput: {
+            /** @enum {string} */
+            autoApply: "off" | "high";
         };
         CategorisationRuleOrder: {
             householdId?: string;
@@ -3267,6 +3465,11 @@ export interface components {
             /** @enum {string} */
             sign: "in" | "out";
             categoryId: string;
+            /**
+             * @description Also create the rule "this Merchant and sign go to this category" ("always") in the category's set,
+             *     unless that set already has that very rule or is full.
+             */
+            createRule?: boolean;
         };
         CategorisationRunInput: {
             /** @enum {string} */
@@ -3295,11 +3498,20 @@ export interface components {
             skipped: number;
             /** @description The run stopped at its bound and more lines may be left; run again. */
             truncated?: boolean;
+            /** @description Rules created by groups that asked for `createRule`. */
+            rulesCreated?: number;
+            /** @description Groups that asked for `createRule` whose rule could not be created (their lines were categorised). */
+            rulesFailed?: number;
         };
         CategorisationRun: {
             id: string;
             /** @enum {string} */
             mode: "groups" | "lines" | "suggestions" | "rules";
+            /**
+             * @description Set for the run that matched past Transactions to the Due items of an accepted Recurring charge suggestion (it changes no category; undoing it unmatches them).
+             * @enum {string}
+             */
+            kind?: "match_past";
             householdId?: string;
             /** Format: date-time */
             createdAt: string;
@@ -3332,6 +3544,63 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        ChargeSuggestion: {
+            /** @description Which set of lines it comes from (opaque), send it back to accept or dismiss. */
+            scope: string;
+            /** @description The Household the lines were recorded in; absent for personal lines. */
+            householdId?: string;
+            /** @description The lines are Shared (the charge would be Shared with `householdId`). */
+            shared: boolean;
+            merchantKey: string;
+            /** @description The Merchant written for people, offered as the charge's name. */
+            merchant: string;
+            /** @enum {string} */
+            sign: "in" | "out";
+            accountId: string;
+            amount: components["schemas"]["Money"];
+            /** @description Every line had this amount; otherwise it is the median. */
+            amountFixed: boolean;
+            /** @description The category most of the lines have. */
+            categoryId?: string;
+            /** @description Anchored on the first line (the day of month most lines had), so that past lines fit its Due items. */
+            schedule: components["schemas"]["Schedule"];
+            /** @description The start date to use instead when the past lines are not matched, the next Due item after the last line. */
+            nextStart: string;
+            graceDays: number;
+            occurrences: number;
+            /** @description Date of the first line. */
+            from: string;
+            /** @description Date of the last line. */
+            to: string;
+            /** @description Lines of the series; at most this many can be matched to the charge's Due items. */
+            pastLines: number;
+        };
+        AcceptChargeSuggestionInput: {
+            scope: string;
+            merchantKey: string;
+            /** @enum {string} */
+            sign: "in" | "out";
+            accountId: string;
+            charge: components["schemas"]["RecurringChargeInput"];
+            matchPast?: boolean;
+            createRule?: boolean;
+        };
+        AcceptChargeSuggestionResult: {
+            /** @description The charge (and rule) were created but matching the past lines failed; Due items can be matched by hand. */
+            matchFailed?: boolean;
+            charge: components["schemas"]["RecurringCharge"];
+            /** @description The run to undo; absent when no past line was matched. */
+            runId?: string;
+            matched: number;
+            ruleCreated: boolean;
+        };
+        DismissChargeSuggestionInput: {
+            scope: string;
+            merchantKey: string;
+            /** @enum {string} */
+            sign: "in" | "out";
+            accountId: string;
         };
         RecurringChargeInput: {
             name: string;
@@ -5550,6 +5819,54 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    previewCategorisationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategorisationRulePreviewInput"];
+            };
+        };
+        responses: {
+            /** @description The preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationRulePreview"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSuggestedRules: {
+        parameters: {
+            query?: {
+                householdId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suggested rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestedRule"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     applyCategorisationRules: {
         parameters: {
             query?: never;
@@ -5619,6 +5936,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategorySuggestResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCategorisationSettings: {
+        parameters: {
+            query?: {
+                householdId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationSettings"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setCategorisationSettings: {
+        parameters: {
+            query?: {
+                householdId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategorisationSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description The settings now in force. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationSettings"];
                 };
             };
             default: components["responses"]["Error"];
@@ -5811,6 +6178,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RecurringCharge"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listChargeSuggestions: {
+        parameters: {
+            query?: {
+                householdId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suggestions, the latest series first (at most 50). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChargeSuggestion"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    acceptChargeSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptChargeSuggestionInput"];
+            };
+        };
+        responses: {
+            /** @description What was created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptChargeSuggestionResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    dismissChargeSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissChargeSuggestionInput"];
+            };
+        };
+        responses: {
+            /** @description Dismissed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

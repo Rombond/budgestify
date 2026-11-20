@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { accountFitsRule, hasCondition, moveRule, prefillOf, prefillQuery } from './rules.js';
+import {
+	accountFitsRule,
+	hasCondition,
+	hasMerchantRule,
+	moveRule,
+	prefillOf,
+	prefillQuery
+} from './rules.js';
 
 describe('moveRule', () => {
 	it('swaps with the neighbour and stops at the ends', () => {
@@ -22,6 +29,8 @@ describe('hasCondition', () => {
 		expect(hasCondition({ contains: '  ', sign: 'any' })).toBe(false);
 		expect(hasCondition({ sign: 'out' })).toBe(true);
 		expect(hasCondition({ accountId: 'a' })).toBe(true);
+		expect(hasCondition({ merchantKey: 'IGA' })).toBe(true);
+		expect(hasCondition({ merchantKey: ' ' })).toBe(false);
 		expect(hasCondition({ amountMax: { minor: '1', currency: 'EUR' } })).toBe(true);
 	});
 });
@@ -66,5 +75,16 @@ describe('accountFitsRule', () => {
 		expect(new URLSearchParams(prefillQuery(tx, { ownerUserId: 'u' }, 'u')).has('accountId')).toBe(
 			false
 		);
+	});
+});
+
+describe('hasMerchantRule', () => {
+	const rule = { merchantKey: 'IGA', sign: 'out' as const };
+	it('finds the very rule, whatever the case, or one for any sign', () => {
+		expect(hasMerchantRule([rule], 'iga', 'out')).toBe(true);
+		expect(hasMerchantRule([rule], 'IGA', 'in')).toBe(false);
+		expect(hasMerchantRule([{ ...rule, sign: 'any' }], 'IGA', 'in')).toBe(true);
+		expect(hasMerchantRule([{ ...rule, contains: 'x' }], 'IGA', 'out')).toBe(false);
+		expect(hasMerchantRule([], 'IGA', 'out')).toBe(false);
 	});
 });

@@ -8,13 +8,14 @@ import (
 	"time"
 
 	"github.com/Rombond/budgestify/backend/internal/matching"
+	"github.com/Rombond/budgestify/backend/internal/merchant"
 	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/schedule"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
 // Categorisation rules (ADR 0011). A rule is owned like a Category: by a Household (its Members share it) or by
-// one User (personal). Its conditions are plain, case-insensitive text (contains, starts with), an Account, the
+// one User (personal). Its conditions are plain, case-insensitive text (contains, starts with), a Merchant (exact key), an Account, the
 // sign and a bound on the absolute amount; its action sets the category of a line and, optionally, settles the
 // nearest open Due item of a Recurring charge with it. The rules of an owner are tried in position order, the
 // first match wins. A rule only ever fills an empty category: a category a User set is never overwritten, and
@@ -44,6 +45,7 @@ type Rule struct {
 	Position    int
 	Contains    string
 	StartsWith  string
+	MerchantKey string
 	AccountID   string
 	Sign        Sign
 	AmountMin   *money.Amount
@@ -63,6 +65,7 @@ type RuleInput struct {
 	Name        string
 	Contains    string
 	StartsWith  string
+	MerchantKey string // exact Merchant (normalised on save)
 	AccountID   string
 	Sign        Sign
 	AmountMin   *money.Amount
@@ -76,7 +79,7 @@ type ApplyResult = RunResult
 
 func categorisationRule(r store.RuleRow) Rule {
 	out := Rule{ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Position: r.Position,
-		Contains: r.Contains, StartsWith: r.StartsWith, AccountID: r.AccountID, Sign: Sign(r.Sign), CategoryID: r.CategoryID,
+		Contains: r.Contains, StartsWith: r.StartsWith, MerchantKey: r.MerchantKey, AccountID: r.AccountID, Sign: Sign(r.Sign), CategoryID: r.CategoryID,
 		ChargeID: r.ChargeID, CreatedBy: r.CreatedBy, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 	bound := func(v *int64) *money.Amount {
 		if v == nil {
@@ -93,7 +96,7 @@ func categorisationRule(r store.RuleRow) Rule {
 }
 
 func matchingRule(r store.RuleRow) matching.Rule {
-	return matching.Rule{ID: r.ID, Contains: r.Contains, StartsWith: r.StartsWith, AccountID: r.AccountID, Sign: r.Sign,
+	return matching.Rule{ID: r.ID, Contains: r.Contains, StartsWith: r.StartsWith, MerchantKey: r.MerchantKey, AccountID: r.AccountID, Sign: r.Sign,
 		AmountCurrency: r.AmountCurrency, MinMinor: r.MinMinor, MaxMinor: r.MaxMinor}
 }
 
@@ -111,28 +114,31 @@ func (sc scope) rule(ctx context.Context, id string) (store.RuleRow, error) {
 
 // ruleRow checks in and builds the row (owner, id, position and stamps are left to the caller). owner/household
 // are the rule's, already checked.
-func (s *Service) ruleRow(ctx context.Context, sc scope, in RuleInput, household, owner string) (store.RuleRow, error) {
+func (s *Service) ruleRow(ctx context.Context, sc scope, in RuleInput, household, owner string, conditionsOnly bool) (store.RuleRow, error) {
 	var r store.RuleRow
 	name := strings.TrimSpace(in.Name)
 	contains, starts := strings.TrimSpace(in.Contains), strings.TrimSpace(in.StartsWith)
+	mkey := merchant.Key(strings.TrimSpace(in.MerchantKey))
 	sign := in.Sign
 	if sign == "" {
 		sign = SignAny
 	}
 	switch {
-	case name == "" || !validText(name, 191):
+	case (name == "" && !conditionsOnly) || !validText(name, 191):
 		return r, invalid("name")
 	case !validText(contains, 191):
 		return r, invalid("contains")
 	case !validText(starts, 191):
 		return r, invalid("startsWith")
+	case strings.TrimSpace(in.MerchantKey) != "" && mkey == "":
+		return r, invalid("merchantKey: no letter")
 	case sign != SignAny && sign != SignIn && sign != SignOut:
 		return r, invalid("sign")
-	case in.CategoryID == "":
+	case in.CategoryID == "" && !conditionsOnly:
 		return r, invalid("categoryId: required")
 	}
 	row := store.RuleRow{HouseholdID: household, OwnerUserID: owner, Name: name, Contains: contains, StartsWith: starts,
-		AccountID: in.AccountID, Sign: string(sign), CategoryID: in.CategoryID, ChargeID: in.ChargeID}
+		MerchantKey: mkey, AccountID: in.AccountID, Sign: string(sign), CategoryID: in.CategoryID, ChargeID: in.ChargeID}
 	for _, b := range []struct {
 		a   *money.Amount
 		dst **int64
@@ -168,6 +174,9 @@ func (s *Service) ruleRow(ctx context.Context, sc scope, in RuleInput, household
 			return r, invalid("accountId: not an account of this rule's household (or personal set)")
 		}
 	}
+	if conditionsOnly {
+		return row, nil
+	}
 	c, err := sc.category(ctx, in.CategoryID)
 	if err != nil {
 		return r, err
@@ -191,33 +200,40 @@ func (s *Service) ruleRow(ctx context.Context, sc scope, in RuleInput, household
 // otherwise); any Member may manage it, as Shared Recurring charges.
 func (s *Service) CreateRule(ctx context.Context, actor string, in RuleInput) (Rule, error) {
 	var row store.RuleRow
-	err := s.write(ctx, actor, func(sc scope) error {
-		household, owner := in.HouseholdID, ""
-		if household == "" {
-			owner = actor
-		} else if err := sc.member(household); err != nil {
-			return err
-		}
-		var err error
-		if row, err = s.ruleRow(ctx, sc, in, household, owner); err != nil {
-			return err
-		}
-		existing, err := sc.l.RulesOf(ctx, owner, household)
-		if err != nil {
-			return err
-		}
-		if len(existing) >= MaxRules {
-			return conflict("too many rules (at most %d)", MaxRules)
-		}
-		now := s.now().Unix()
-		pos := 0
-		for _, e := range existing {
-			pos = max(pos, e.Position+1)
-		}
-		row.ID, row.Position, row.CreatedBy, row.CreatedAt, row.UpdatedAt = newID(), pos, actor, now, now
-		return sc.l.InsertRule(ctx, row)
+	err := s.write(ctx, actor, func(sc scope) (err error) {
+		row, err = s.insertRule(ctx, sc, actor, in)
+		return err
 	})
 	return categorisationRule(row), err
+}
+
+// insertRule is CreateRule inside a write scope.
+func (s *Service) insertRule(ctx context.Context, sc scope, actor string, in RuleInput) (store.RuleRow, error) {
+	var row store.RuleRow
+	household, owner := in.HouseholdID, ""
+	if household == "" {
+		owner = actor
+	} else if err := sc.member(household); err != nil {
+		return row, err
+	}
+	row, err := s.ruleRow(ctx, sc, in, household, owner, false)
+	if err != nil {
+		return row, err
+	}
+	existing, err := sc.l.RulesOf(ctx, owner, household)
+	if err != nil {
+		return row, err
+	}
+	if len(existing) >= MaxRules {
+		return row, conflict("too many rules (at most %d)", MaxRules)
+	}
+	now := s.now().Unix()
+	pos := 0
+	for _, e := range existing {
+		pos = max(pos, e.Position+1)
+	}
+	row.ID, row.Position, row.CreatedBy, row.CreatedAt, row.UpdatedAt = newID(), pos, actor, now, now
+	return row, sc.l.InsertRule(ctx, row)
 }
 
 // Rules lists the rules actor can see: with a householdID that Household's (ErrNotFound for a non-Member),
@@ -258,7 +274,7 @@ func (s *Service) UpdateRule(ctx context.Context, actor, id string, in RuleInput
 		if err != nil {
 			return err
 		}
-		if row, err = s.ruleRow(ctx, sc, in, before.HouseholdID, before.OwnerUserID); err != nil {
+		if row, err = s.ruleRow(ctx, sc, in, before.HouseholdID, before.OwnerUserID, false); err != nil {
 			return err
 		}
 		row.ID, row.Position, row.CreatedBy, row.CreatedAt, row.UpdatedAt = before.ID, before.Position, before.CreatedBy, before.CreatedAt, s.now().Unix()
@@ -355,7 +371,7 @@ func (b *ruleBook) pick(ctx context.Context, t store.TransactionRow) (*store.Rul
 	for i, r := range rows {
 		rules[i] = matchingRule(r)
 	}
-	m, ok := matching.Apply(rules, matching.Line{Description: t.Description, Minor: t.AmountMinor, Currency: t.Currency, AccountID: t.AccountID})
+	m, ok := matching.Apply(rules, matching.Line{Description: t.Description, MerchantKey: t.MerchantKey, Minor: t.AmountMinor, Currency: t.Currency, AccountID: t.AccountID})
 	if !ok {
 		return nil, nil
 	}
@@ -434,4 +450,6 @@ const (
 	// clicks, far above what a person does, only a guard against a loop.
 	editsPerWindow = 120
 	appliesWindow  = time.Minute
+	// previewsPerWindow rule previews per User per appliesWindow: a live preview while typing, each a bounded scan.
+	previewsPerWindow = 30
 )

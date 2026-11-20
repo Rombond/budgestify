@@ -135,10 +135,10 @@ func TestSuggestionsNeverLearnFromAnotherMembersPrivateLines(t *testing.T) {
 	if r.Suggestion != nil || len(r.Alternatives) != 0 {
 		t.Fatalf("suggest leaked: %+v", r)
 	}
-	// ann sees her own history
+	// a Household's set learns from Shared lines only, ann's own included: her private lines teach nobody
 	r = must[ledger.SuggestionResult](t)(f.l.Suggest(ctx, "ann", ledger.SuggestInput{Description: "SECRET CLUB", AccountID: annOwn.ID, Minor: -500, HouseholdID: h.ID}))
-	if r.Suggestion == nil || r.Suggestion.CategoryID != annCat {
-		t.Fatalf("ann's suggestion = %+v", r)
+	if r.Suggestion != nil {
+		t.Fatalf("ann's private lines in the Household taught its set: %+v", r)
 	}
 	// a non-Member cannot ask for the Household, nor use its Account
 	if _, err := f.l.Suggestions(ctx, "cid", h.ID); !errors.Is(err, ledger.ErrNotFound) {

@@ -16,10 +16,19 @@
 		toMoney
 	} from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
-	import { hasCondition, type Rule, type RuleInput, type RuleSign } from '#lib/ledger/rules.js';
+	import {
+		hasCondition,
+		type Rule,
+		type RuleInput,
+		type RulePreview,
+		type RuleSign
+	} from '#lib/ledger/rules.js';
+	import { formatDate, formatMoney } from '#lib/i18n/format.js';
 	import type { components } from '#lib/api/schema.js';
 
 	type Charge = components['schemas']['RecurringCharge'];
+
+	const PREVIEW_DELAY_MS = 400;
 
 	let {
 		rule,
@@ -43,7 +52,7 @@
 		/** Currency offered when nothing else decides it. */
 		currencyHint?: string;
 		/** Starting conditions of a new rule (from a transaction). */
-		prefill?: { contains: string; accountId: string; sign: RuleSign }; // householdId is the page's business
+		prefill?: { contains: string; accountId: string; sign: RuleSign; merchantKey?: string }; // householdId is the page's business
 		onsaved: (r: Rule) => void;
 		oncancel: () => void;
 	} = $props();
@@ -59,6 +68,7 @@
 			name: rule?.name ?? '',
 			contains: rule?.contains ?? prefill?.contains ?? '',
 			startsWith: rule?.startsWith ?? '',
+			merchantKey: rule?.merchantKey ?? prefill?.merchantKey ?? '',
 			accountId:
 				[rule?.accountId, prefill?.accountId].find(
 					(id) => id && accounts.some((a) => a.id === id)
@@ -76,30 +86,64 @@
 	let error = $state('');
 	let busy = $state(false);
 
-	async function submit(e: SubmitEvent) {
-		e.preventDefault();
-		error = '';
-		const name = form.name.trim() || form.contains.trim() || form.startsWith.trim();
-		if (!name) return void (error = t('rules.error.name'));
-		if (!form.categoryId) return void (error = t('rules.error.category'));
-		const body: RuleInput = { name, categoryId: form.categoryId, sign: form.sign };
+	type Conditions = Pick<
+		RuleInput,
+		'contains' | 'startsWith' | 'merchantKey' | 'accountId' | 'sign' | 'amountMin' | 'amountMax'
+	>;
+
+	/** The conditions the form holds, or why they cannot be sent yet. */
+	function conditions(): { ok: true; body: Conditions } | { ok: false; message: string } {
+		const body: Conditions = { sign: form.sign };
 		if (form.contains.trim()) body.contains = form.contains.trim();
 		if (form.startsWith.trim()) body.startsWith = form.startsWith.trim();
+		if (form.merchantKey.trim()) body.merchantKey = form.merchantKey.trim();
 		if (form.accountId) body.accountId = form.accountId;
-		if (form.chargeId) body.chargeId = form.chargeId;
 		const bounds = [form.min.trim(), form.max.trim()];
 		if (bounds.some(Boolean)) {
-			if (!form.currency) return void (error = t('rules.error.currency'));
+			if (!form.currency) return { ok: false, message: t('rules.error.currency') };
 			const [min, max] = bounds.map((b) =>
 				b ? parseAmount(b, form.currency, decimalSeparator()) : undefined
 			);
-			if (min === null || max === null || (min !== undefined && min < 0n))
-				return void (error = t('rules.error.amount'));
-			if (max !== undefined && (max < 0n || (min !== undefined && min > max)))
-				return void (error = t('rules.error.amount'));
+			const bad = { ok: false, message: t('rules.error.amount') } as const;
+			if (min === null || max === null || (min !== undefined && min < 0n)) return bad;
+			if (max !== undefined && (max < 0n || (min !== undefined && min > max))) return bad;
 			if (min !== undefined) body.amountMin = toMoney(min, form.currency);
 			if (max !== undefined) body.amountMax = toMoney(max, form.currency);
 		}
+		return { ok: true, body };
+	}
+
+	// the live preview: what the conditions match now, refreshed shortly after the last keystroke
+	let preview = $state<RulePreview | null>(null);
+	$effect(() => {
+		const c = conditions();
+		if (!c.ok || !hasCondition(c.body)) {
+			preview = null;
+			return;
+		}
+		const body = { ...c.body, ...(householdId ? { householdId } : {}) };
+		let stale = false;
+		const timer = setTimeout(async () => {
+			const res = await request(api.POST('/categorisation-rules/preview', { body }));
+			if (!stale) preview = res.ok ? res.data : null;
+		}, PREVIEW_DELAY_MS);
+		return () => {
+			stale = true;
+			clearTimeout(timer);
+		};
+	});
+
+	async function submit(e: SubmitEvent) {
+		e.preventDefault();
+		error = '';
+		const name =
+			form.name.trim() || form.contains.trim() || form.startsWith.trim() || form.merchantKey.trim();
+		if (!name) return void (error = t('rules.error.name'));
+		if (!form.categoryId) return void (error = t('rules.error.category'));
+		const c = conditions();
+		if (!c.ok) return void (error = c.message);
+		const body: RuleInput = { ...c.body, name, categoryId: form.categoryId };
+		if (form.chargeId) body.chargeId = form.chargeId;
 		if (!hasCondition(body)) return void (error = t('rules.error.condition'));
 		if (!rule && householdId) body.householdId = householdId;
 		busy = true;
@@ -131,6 +175,19 @@
 		<div class="grid gap-2">
 			<Label for="rule-starts">{t('rules.field.startsWith')}</Label>
 			<Input id="rule-starts" maxlength={191} autocomplete="off" bind:value={form.startsWith} />
+		</div>
+		<div class="grid gap-2 sm:col-span-2">
+			<Label for="rule-merchant">{t('rules.field.merchant')}</Label>
+			<Input
+				id="rule-merchant"
+				maxlength={191}
+				autocomplete="off"
+				aria-describedby="rule-merchant-hint"
+				bind:value={form.merchantKey}
+			/>
+			<p id="rule-merchant-hint" class="text-xs text-muted-foreground">
+				{t('rules.merchantHint')}
+			</p>
 		</div>
 		<div class="grid gap-2">
 			<Label for="rule-account">{t('rules.field.account')}</Label>
@@ -184,6 +241,35 @@
 				{/each}
 			</select>
 			<p id="rule-amount-hint" class="text-xs text-muted-foreground">{t('rules.amountHint')}</p>
+		</div>
+	{/if}
+
+	{#if preview}
+		<div class="rounded-lg border px-3 py-2 text-sm" aria-live="polite">
+			<p class="font-medium">
+				{t('rules.preview.matches', { count: preview.matches })}
+				{#if preview.matches > 0}
+					· {t('rules.preview.uncategorised', { count: preview.uncategorised })}
+				{/if}
+			</p>
+			{#if preview.truncated}
+				<p class="text-xs text-muted-foreground">{t('rules.preview.truncated')}</p>
+			{/if}
+			{#if preview.samples.length > 0}
+				<ul class="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
+					{#each preview.samples as s (s.id)}
+						<li class="flex justify-between gap-2">
+							<span class="truncate">{s.description || t('tx.noDescription')}</span>
+							<span class="shrink-0 tabular-nums">
+								{formatDate(s.date + 'T00:00:00')} · {formatMoney(
+									minorOf(s.amount),
+									s.amount.currency
+								)}
+							</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		</div>
 	{/if}
 

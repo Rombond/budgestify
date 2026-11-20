@@ -24,6 +24,8 @@ func (s *Service) RekeyMerchants(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	changed, after := 0, ""
+	// votes[old][new]: what the lines that had the old key got from the current normaliser
+	votes := map[string]map[string]int{}
 	for {
 		more := false
 		err := s.st.LedgerWrite(ctx, func(l store.Ledger) error {
@@ -32,7 +34,14 @@ func (s *Service) RekeyMerchants(ctx context.Context) (int, error) {
 				return err
 			}
 			for _, r := range rows {
-				if key := merchant.KeyFor(r.Description, r.MerchantName); key != r.MerchantKey {
+				key := merchant.KeyFor(r.Description, r.MerchantName)
+				if r.MerchantKey != "" && key != "" {
+					if votes[r.MerchantKey] == nil {
+						votes[r.MerchantKey] = map[string]int{}
+					}
+					votes[r.MerchantKey][key]++
+				}
+				if key != r.MerchantKey {
 					if err := l.SetMerchantKey(ctx, r.ID, key); err != nil {
 						return err
 					}
@@ -52,6 +61,48 @@ func (s *Service) RekeyMerchants(ctx context.Context) (int, error) {
 		}
 	}
 	return changed, s.st.LedgerWrite(ctx, func(l store.Ledger) error {
+		// what names a Merchant (rules, suggestion marks) follows the lines: an old key becomes what most of its lines
+		// got, else what the normaliser makes of the key itself
+		rename := func(old string) string {
+			best, n := "", 0
+			for k, c := range votes[old] {
+				if c > n || (c == n && k < best) {
+					best, n = k, c
+				}
+			}
+			if best == "" {
+				best = merchant.Key(old)
+			}
+			return best
+		}
+		rules, err := l.MerchantRuleKeys(ctx)
+		if err != nil {
+			return err
+		}
+		for id, key := range rules {
+			if nk := rename(key); nk != key && nk != "" {
+				if err := l.SetRuleMerchantKey(ctx, id, nk); err != nil {
+					return err
+				}
+			}
+		}
+		marks, err := l.AllChargeMarks(ctx)
+		if err != nil {
+			return err
+		}
+		for _, m := range marks {
+			nk := rename(m.MerchantKey)
+			if nk == "" || nk == m.MerchantKey {
+				continue
+			}
+			if err := l.DeleteChargeMark(ctx, m); err != nil {
+				return err
+			}
+			m.MerchantKey = nk
+			if err := l.PutChargeMark(ctx, m); err != nil {
+				return err
+			}
+		}
 		return l.SetDerivedVersion(ctx, derivedMerchant, merchant.Version, s.now().Unix())
 	})
 }

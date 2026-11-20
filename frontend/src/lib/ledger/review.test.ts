@@ -5,6 +5,7 @@ import {
 	chunk,
 	chosenCategory,
 	groupKey,
+	groupRule,
 	runGroup,
 	signOf,
 	similarLines,
@@ -143,5 +144,29 @@ describe('similar lines', () => {
 		];
 		expect(similarLines(lines, line).map((l) => l.id)).toEqual(['l2']);
 		expect(similarLines(lines, { ...line, householdId: 'h1' }).map((l) => l.id)).toEqual(['l4']);
+	});
+});
+
+describe('always (a rule for the Merchant)', () => {
+	it('asks the run for a rule only when ticked', () => {
+		const g = group({ merchantKey: 'IGA' });
+		expect(runGroup(g, 'c1')).toEqual({ merchantKey: 'IGA', sign: 'out', categoryId: 'c1' });
+		expect(runGroup(g, 'c1', true)).toEqual({
+			merchantKey: 'IGA',
+			sign: 'out',
+			categoryId: 'c1',
+			createRule: true
+		});
+	});
+	it('builds the rule of a group in the groups own set', () => {
+		expect(groupRule(group({ merchantKey: 'IGA', merchant: 'Iga' }), 'c1')).toEqual({
+			name: 'Iga',
+			merchantKey: 'IGA',
+			sign: 'out',
+			categoryId: 'c1'
+		});
+		expect(
+			groupRule(group({ merchantKey: 'IGA', merchant: 'Iga', householdId: 'h1', sign: 'in' }), 'c1')
+		).toMatchObject({ householdId: 'h1', sign: 'in' });
 	});
 });

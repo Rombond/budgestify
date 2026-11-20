@@ -8,6 +8,7 @@ type RuleRow struct {
 	ID, HouseholdID, OwnerUserID, Name string
 	Position                           int
 	Contains, StartsWith, AccountID    string
+	MerchantKey                        string // exact Merchant condition, "" for none
 	Sign, AmountCurrency               string
 	MinMinor, MaxMinor                 *int64
 	CategoryID, ChargeID, CreatedBy    string
@@ -15,22 +16,22 @@ type RuleRow struct {
 }
 
 const ruleCols = `id, COALESCE(household_id, ''), COALESCE(owner_user_id, ''), name, position, contains, starts_with,
-	COALESCE(account_id, ''), sign, amount_currency, min_minor, max_minor, category_id, COALESCE(charge_id, ''),
+	COALESCE(account_id, ''), merchant_key, sign, amount_currency, min_minor, max_minor, category_id, COALESCE(charge_id, ''),
 	COALESCE(created_by, ''), created_at, updated_at`
 
 func scanRule(row interface{ Scan(...any) error }) (RuleRow, error) {
 	var r RuleRow
 	err := row.Scan(&r.ID, &r.HouseholdID, &r.OwnerUserID, &r.Name, &r.Position, &r.Contains, &r.StartsWith, &r.AccountID,
-		&r.Sign, &r.AmountCurrency, &r.MinMinor, &r.MaxMinor, &r.CategoryID, &r.ChargeID, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt)
+		&r.MerchantKey, &r.Sign, &r.AmountCurrency, &r.MinMinor, &r.MaxMinor, &r.CategoryID, &r.ChargeID, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt)
 	return r, one(err)
 }
 
 func (l Ledger) InsertRule(ctx context.Context, r RuleRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO categorisation_rules (id, household_id, owner_user_id, name, position, contains,
-		starts_with, account_id, sign, amount_currency, min_minor, max_minor, category_id, charge_id, created_by, created_at,
-		updated_at) VALUES (`+placeholders(17)+`)`,
+		starts_with, account_id, merchant_key, sign, amount_currency, min_minor, max_minor, category_id, charge_id, created_by, created_at,
+		updated_at) VALUES (`+placeholders(18)+`)`,
 		r.ID, nullable(r.HouseholdID), nullable(r.OwnerUserID), r.Name, r.Position, r.Contains, r.StartsWith,
-		nullable(r.AccountID), r.Sign, r.AmountCurrency, r.MinMinor, r.MaxMinor, r.CategoryID, nullable(r.ChargeID),
+		nullable(r.AccountID), r.MerchantKey, r.Sign, r.AmountCurrency, r.MinMinor, r.MaxMinor, r.CategoryID, nullable(r.ChargeID),
 		nullable(r.CreatedBy), r.CreatedAt, r.UpdatedAt)
 	return err
 }
@@ -38,14 +39,37 @@ func (l Ledger) InsertRule(ctx context.Context, r RuleRow) error {
 // UpdateRule writes every field but the id, the owner, the position and the creation stamps.
 func (l Ledger) UpdateRule(ctx context.Context, r RuleRow) error {
 	return affected(l.q.ExecContext(ctx, `UPDATE categorisation_rules SET name = ?, contains = ?, starts_with = ?,
-		account_id = ?, sign = ?, amount_currency = ?, min_minor = ?, max_minor = ?, category_id = ?, charge_id = ?,
-		updated_at = ? WHERE id = ?`, r.Name, r.Contains, r.StartsWith, nullable(r.AccountID), r.Sign, r.AmountCurrency,
+		account_id = ?, merchant_key = ?, sign = ?, amount_currency = ?, min_minor = ?, max_minor = ?, category_id = ?, charge_id = ?,
+		updated_at = ? WHERE id = ?`, r.Name, r.Contains, r.StartsWith, nullable(r.AccountID), r.MerchantKey, r.Sign, r.AmountCurrency,
 		r.MinMinor, r.MaxMinor, r.CategoryID, nullable(r.ChargeID), r.UpdatedAt, r.ID))
 }
 
 func (l Ledger) SetRulePosition(ctx context.Context, id string, position int, now int64) error {
 	return affected(l.q.ExecContext(ctx, `UPDATE categorisation_rules SET position = ?, updated_at = ? WHERE id = ?`,
 		position, now, id))
+}
+
+// MerchantRuleKeys lists the id and Merchant key of every rule that has a Merchant condition.
+func (l Ledger) MerchantRuleKeys(ctx context.Context) (map[string]string, error) {
+	rows, err := l.q.QueryContext(ctx, `SELECT id, merchant_key FROM categorisation_rules WHERE merchant_key <> ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, key string
+		if err := rows.Scan(&id, &key); err != nil {
+			return nil, err
+		}
+		out[id] = key
+	}
+	return out, rows.Err()
+}
+
+// SetRuleMerchantKey rewrites a rule's Merchant condition (a derived value: no updated_at change).
+func (l Ledger) SetRuleMerchantKey(ctx context.Context, id, key string) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE categorisation_rules SET merchant_key = ? WHERE id = ?`, key, id))
 }
 
 func (l Ledger) DeleteRule(ctx context.Context, id string) error {

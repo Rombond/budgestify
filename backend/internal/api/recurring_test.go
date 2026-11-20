@@ -187,3 +187,38 @@ func TestProvisionFromOverHTTPSpreadsALeftToLiveCharge(t *testing.T) {
 		t.Errorf("after clearing, November charges = %q", got)
 	}
 }
+
+func TestChargeSuggestionsOverHTTP(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	v1 := "/api/v1"
+	r := e.do(ann, "POST", v1+"/accounts", map[string]any{"name": "Mine", "type": "checking", "currency": "EUR", "openingBalance": eurJSON("0")})
+	acc := r.body["id"].(string)
+	for _, d := range []string{"2026-07-05", "2026-08-05", "2026-09-05", "2026-10-05", "2026-11-05"} {
+		e.expect(e.do(ann, "POST", v1+"/transactions", map[string]any{"accountId": acc, "amount": eurJSON("-1699"), "date": d, "description": "NETFLIX"}), 201, "")
+	}
+	r = e.do(ann, "GET", v1+"/recurring-charges/suggestions", nil)
+	e.expect(r, 200, "")
+	if len(r.list) != 1 {
+		t.Fatalf("suggestions = %v", r.list)
+	}
+	s := r.list[0].(map[string]any)
+	if s["merchantKey"] != "NETFLIX" || s["amountFixed"] != true || s["pastLines"] != float64(5) || s["schedule"].(map[string]any)["unit"] != "month" {
+		t.Fatalf("suggestion = %v", s)
+	}
+	if r = e.do(bob, "GET", v1+"/recurring-charges/suggestions", nil); len(r.list) != 0 {
+		t.Fatalf("bob sees %v", r.list)
+	}
+
+	body := map[string]any{"scope": s["scope"], "merchantKey": "NETFLIX", "sign": "out", "accountId": acc, "matchPast": true,
+		"charge": map[string]any{"name": "Streaming", "amount": s["amount"], "accountId": acc, "schedule": s["schedule"], "graceDays": s["graceDays"]}}
+	r = e.do(ann, "POST", v1+"/recurring-charges/suggestions/accept", body)
+	e.expect(r, 201, "")
+	if r.body["matched"] != float64(5) || r.body["runId"] == nil || r.body["ruleCreated"] != false {
+		t.Fatalf("accept = %v", r.body)
+	}
+	body["createRule"] = true
+	e.expect(e.do(ann, "POST", v1+"/recurring-charges/suggestions/accept", body), 400, "bad_request")
+
+	e.expect(e.do(bob, "POST", v1+"/recurring-charges/suggestions/dismiss", map[string]any{"scope": "personal", "merchantKey": "X", "sign": "out", "accountId": acc}), 404, "not_found")
+	e.expect(e.do(ann, "POST", v1+"/recurring-charges/suggestions/dismiss", map[string]any{"scope": "personal", "merchantKey": "X", "sign": "out", "accountId": acc}), 204, "")
+}

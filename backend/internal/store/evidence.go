@@ -13,12 +13,14 @@ type LearnedRow struct {
 const learnedSources = `category_source IN ('user', 'rule')`
 
 // LearnedMerchants counts, per category set and Merchant key, the categorised lines matching f's visibility
-// (never Transfer legs), only those a User or a rule categorised.
+// (never Transfer legs), only those a User or a rule categorised. A Household's set learns from its Shared lines
+// only: a Member's own line recorded in the Household is theirs alone (ADR 0004), not evidence for the others.
 func (l Ledger) LearnedMerchants(ctx context.Context, f TransactionFilter) ([]LearnedRow, error) {
 	where, args := f.where()
 	return l.learned(ctx, `SELECT COALESCE(household_id, ''), merchant_key, category_id, CASE WHEN amount_minor > 0 THEN 'in' ELSE 'out' END,
 		count(*) FROM transactions
 		WHERE `+where+` AND `+learnedSources+` AND category_id IS NOT NULL AND transfer_id IS NULL AND merchant_key <> ''
+		AND (household_id IS NULL OR owner_user_id IS NULL)
 		GROUP BY household_id, merchant_key, category_id, CASE WHEN amount_minor > 0 THEN 'in' ELSE 'out' END`, args)
 }
 
@@ -29,7 +31,7 @@ func (l Ledger) LearnedConnector(ctx context.Context, f TransactionFilter) ([]Le
 		CASE WHEN t.amount_minor > 0 THEN 'in' ELSE 'out' END, count(*)
 		FROM transactions t JOIN transaction_details d ON d.transaction_id = t.id
 		WHERE `+where+` AND t.`+learnedSources+` AND t.category_id IS NOT NULL AND t.transfer_id IS NULL
-		AND d.category_detailed <> '' GROUP BY t.household_id, d.category_detailed, t.category_id,
+		AND (t.household_id IS NULL OR t.owner_user_id IS NULL) AND d.category_detailed <> '' GROUP BY t.household_id, d.category_detailed, t.category_id,
 		CASE WHEN t.amount_minor > 0 THEN 'in' ELSE 'out' END`, args)
 }
 

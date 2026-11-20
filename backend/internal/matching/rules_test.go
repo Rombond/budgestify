@@ -46,3 +46,25 @@ func TestARuleWithoutConditionMatchesNothingAndAccountIsACondition(t *testing.T)
 		t.Fatal("account did not match")
 	}
 }
+
+func TestAMerchantConditionIsAnExactMatchOnTheLinesKeyAndCountsAsACondition(t *testing.T) {
+	if !(matching.Rule{MerchantKey: "IGA"}).Constrains() {
+		t.Fatal("a merchant-only rule does not constrain")
+	}
+	r := matching.Rule{ID: "iga", MerchantKey: "IGA", Sign: matching.SignOut}
+	for name, c := range map[string]struct {
+		line matching.Line
+		want bool
+	}{
+		"same key":        {matching.Line{MerchantKey: "IGA", Minor: -500}, true},
+		"other key":       {matching.Line{MerchantKey: "IGA EXTRA", Minor: -500}, false},
+		"prefix is no":    {matching.Line{MerchantKey: "IG", Minor: -500}, false},
+		"case is exact":   {matching.Line{MerchantKey: "iga", Minor: -500}, false},
+		"no key on line":  {matching.Line{Minor: -500}, false},
+		"other condition": {matching.Line{MerchantKey: "IGA", Minor: 500}, false},
+	} {
+		if got := r.Matches(c.line); got != c.want {
+			t.Errorf("%s: got %v, want %v", name, got, c.want)
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Rombond/budgestify/backend/internal/merchant"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
@@ -41,6 +42,9 @@ type RunGroupInput struct {
 	MerchantKey string
 	Sign        string // in | out
 	CategoryID  string
+	// CreateRule also creates the rule "this Merchant and sign go to this category" ("always") in the category's
+	// set, unless that set already has that very rule or is full.
+	CreateRule bool
 }
 
 // RunInput describes a run. HouseholdID, when set, confines the run to that Household's lines and categories (a
@@ -60,6 +64,10 @@ type RunInput struct {
 	ReplaceUser bool
 }
 
+// RunKindMatchPast marks the run that matched past lines to the Due items of a charge just accepted from a
+// suggestion: it changes no category, its undo only unmatches those Due items.
+const RunKindMatchPast = "match_past"
+
 // RunResult counts what a run did. RunID is "" when it changed nothing (no run is recorded). Skipped counts lines
 // it looked at and left alone (a User's category, another category set, a Transfer leg, not found). Truncated:
 // the run stopped at its bound (100 full pages of 1000 lines, or the largest 200 suggestion groups) and more lines
@@ -68,11 +76,15 @@ type RunResult struct {
 	RunID                         string
 	Categorised, Settled, Skipped int
 	Truncated                     bool
+	// RulesCreated: rules the groups asked for (CreateRule) that were created.
+	RulesCreated int
+	// RulesFailed: groups that asked for a rule whose rule could not be created (the lines were categorised).
+	RulesFailed int
 }
 
 // Run is a recorded run.
 type Run struct {
-	ID, HouseholdID               string
+	ID, HouseholdID, Kind         string
 	Mode                          RunMode
 	CreatedAt                     time.Time
 	UndoneAt                      *time.Time
@@ -85,7 +97,7 @@ type UndoResult struct {
 }
 
 func runOf(r store.RunRow) Run {
-	out := Run{ID: r.ID, HouseholdID: r.HouseholdID, Mode: RunMode(r.Mode), CreatedAt: time.Unix(r.CreatedAt, 0).UTC(),
+	out := Run{ID: r.ID, HouseholdID: r.HouseholdID, Kind: r.Kind, Mode: RunMode(r.Mode), CreatedAt: time.Unix(r.CreatedAt, 0).UTC(),
 		Categorised: r.Categorised, Settled: r.Settled, Skipped: r.Skipped}
 	if r.UndoneAt != 0 {
 		t := time.Unix(r.UndoneAt, 0).UTC()
@@ -98,6 +110,7 @@ func runOf(r store.RunRow) Run {
 type runState struct {
 	actor, household string
 	mode             RunMode
+	kind             string
 	replaceAuto      bool
 	id               string
 	res              RunResult
@@ -118,15 +131,8 @@ func (s *Service) change(ctx context.Context, sc scope, st *runState, before sto
 	if err := s.audit(ctx, sc, "transaction", after.ID, "update", lineSnap(before), lineSnap(after)); err != nil {
 		return err
 	}
-	if st.id == "" {
-		id := newID()
-		if err := sc.l.InsertRun(ctx, store.RunRow{ID: id, ActorID: st.actor, HouseholdID: st.household, Mode: string(st.mode), CreatedAt: st.now}); err != nil {
-			return err
-		}
-		if err := sc.l.PruneRuns(ctx, st.actor, st.now-store.RunsKeptSeconds); err != nil {
-			return err
-		}
-		st.id = id
+	if err := s.startRun(ctx, sc, st); err != nil {
+		return err
 	}
 	line := store.RunLineRow{RunID: st.id, TransactionID: after.ID, BeforeCategoryID: before.CategoryID, BeforeSource: before.CategorySource,
 		AfterCategoryID: categoryID, AfterSource: src, Stamp: st.now}
@@ -142,6 +148,22 @@ func (s *Service) change(ctx context.Context, sc scope, st *runState, before sto
 		}
 	}
 	return sc.l.InsertRunLine(ctx, line)
+}
+
+// startRun records the run row with its first change.
+func (s *Service) startRun(ctx context.Context, sc scope, st *runState) error {
+	if st.id != "" {
+		return nil
+	}
+	id := newID()
+	if err := sc.l.InsertRun(ctx, store.RunRow{ID: id, ActorID: st.actor, HouseholdID: st.household, Mode: string(st.mode), Kind: st.kind, CreatedAt: st.now}); err != nil {
+		return err
+	}
+	if err := sc.l.PruneRuns(ctx, st.actor, st.now-store.RunsKeptSeconds); err != nil {
+		return err
+	}
+	st.id = id
+	return nil
 }
 
 // pages calls each on the lines of the filter q returns, newest first, one write transaction per page of
@@ -347,6 +369,14 @@ func (s *Service) Run(ctx context.Context, actor string, in RunInput) (RunResult
 			if err != nil {
 				break
 			}
+			if g.CreateRule {
+				// the lines are committed and undoable: a rule that fails must not hide the run
+				if made, rerr := s.alwaysRule(ctx, actor, cat, g); rerr != nil {
+					st.res.RulesFailed++
+				} else if made {
+					st.res.RulesCreated++
+				}
+			}
 		}
 	}
 	st.res.RunID, st.res.Truncated = st.id, st.truncated
@@ -485,13 +515,16 @@ func (s *Service) revert(ctx context.Context, sc scope, l store.RunLineRow, now 
 			return false, err
 		}
 	}
-	back := t
-	back.CategoryID, back.CategorySource, back.UpdatedAt = l.BeforeCategoryID, l.BeforeSource, now
-	if err := sc.l.UpdateTransaction(ctx, back); err != nil {
-		return false, err
-	}
-	if err := s.audit(ctx, sc, "transaction", t.ID, "update", lineSnap(t), lineSnap(back)); err != nil {
-		return false, err
+	// a run that left the category as it was (matching past lines) has nothing to put back on the line itself
+	if l.BeforeCategoryID != l.AfterCategoryID || l.BeforeSource != l.AfterSource {
+		back := t
+		back.CategoryID, back.CategorySource, back.UpdatedAt = l.BeforeCategoryID, l.BeforeSource, now
+		if err := sc.l.UpdateTransaction(ctx, back); err != nil {
+			return false, err
+		}
+		if err := s.audit(ctx, sc, "transaction", t.ID, "update", lineSnap(t), lineSnap(back)); err != nil {
+			return false, err
+		}
 	}
 	if l.SettledChargeID != "" {
 		d, err := sc.l.DueItem(ctx, l.SettledChargeID, l.SettledDate)
@@ -512,4 +545,32 @@ func (s *Service) revert(ctx context.Context, sc scope, l store.RunLineRow, now 
 		}
 	}
 	return true, nil
+}
+
+// alwaysRule creates the rule behind "always" for a group: its Merchant and sign into cat, in cat's set. It does
+// nothing (false) when the set already has a rule with exactly these conditions (whatever its category: the
+// older one wins anyway) or is full.
+func (s *Service) alwaysRule(ctx context.Context, actor string, cat store.CategoryRow, g RunGroupInput) (bool, error) {
+	made := false
+	err := s.write(ctx, actor, func(sc scope) error {
+		owner := ""
+		if cat.HouseholdID == "" {
+			owner = actor
+		}
+		existing, err := sc.l.RulesOf(ctx, owner, cat.HouseholdID)
+		if err != nil {
+			return err
+		}
+		if hasMerchantRule(existing, merchant.Key(g.MerchantKey), g.Sign) {
+			return nil
+		}
+		if len(existing) >= MaxRules {
+			return nil
+		}
+		_, err = s.insertRule(ctx, sc, actor, RuleInput{HouseholdID: cat.HouseholdID, Name: merchant.Label(g.MerchantKey),
+			MerchantKey: g.MerchantKey, Sign: Sign(g.Sign), CategoryID: cat.ID})
+		made = err == nil
+		return err
+	})
+	return made, err
 }

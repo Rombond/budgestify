@@ -3,7 +3,34 @@ import type { components } from '#lib/api/schema.js';
 
 export type Rule = components['schemas']['CategorisationRule'];
 export type RuleInput = components['schemas']['CategorisationRuleInput'];
+export type RulePreview = components['schemas']['CategorisationRulePreview'];
+export type SuggestedRule = components['schemas']['SuggestedRule'];
 export type RuleSign = components['schemas']['RuleSign'];
+
+/**
+ * Whether a rule with exactly "this Merchant and sign" exists in the list (the Merchant compared as the server
+ * stores it: upper-cased), or one with any sign: another would never win.
+ */
+export function hasMerchantRule(
+	rules: Pick<
+		Rule,
+		'merchantKey' | 'sign' | 'contains' | 'startsWith' | 'accountId' | 'amountMin' | 'amountMax'
+	>[],
+	merchantKey: string,
+	sign: 'in' | 'out'
+): boolean {
+	const key = merchantKey.trim().toUpperCase();
+	return rules.some(
+		(r) =>
+			r.merchantKey === key &&
+			(r.sign === sign || r.sign === 'any') &&
+			!r.contains &&
+			!r.startsWith &&
+			!r.accountId &&
+			!r.amountMin &&
+			!r.amountMax
+	);
+}
 
 /** The rule ids after moving the one at `index` up (-1) or down (+1); unchanged at either end. */
 export function moveRule(ids: string[], index: number, by: -1 | 1): string[] {
@@ -18,6 +45,7 @@ export function moveRule(ids: string[], index: number, by: -1 | 1): string[] {
 export function hasCondition(r: {
 	contains?: string;
 	startsWith?: string;
+	merchantKey?: string;
 	accountId?: string;
 	sign?: RuleSign;
 	amountMin?: unknown;
@@ -26,6 +54,7 @@ export function hasCondition(r: {
 	return Boolean(
 		r.contains?.trim() ||
 		r.startsWith?.trim() ||
+		r.merchantKey?.trim() ||
 		r.accountId ||
 		(r.sign && r.sign !== 'any') ||
 		r.amountMin ||

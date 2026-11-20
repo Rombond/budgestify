@@ -17,6 +17,7 @@ type Rule struct {
 	ID             string
 	Contains       string
 	StartsWith     string
+	MerchantKey    string // exact match on the line's Merchant key (internal/merchant)
 	AccountID      string
 	Sign           string
 	AmountCurrency string
@@ -27,6 +28,7 @@ type Rule struct {
 // Line is a Transaction as the rules see it.
 type Line struct {
 	Description string
+	MerchantKey string
 	Minor       int64
 	Currency    string
 	AccountID   string
@@ -34,7 +36,7 @@ type Line struct {
 
 // Constrains is true when the rule has at least one condition.
 func (r Rule) Constrains() bool {
-	return r.Contains != "" || r.StartsWith != "" || r.AccountID != "" || (r.Sign != "" && r.Sign != SignAny) ||
+	return r.Contains != "" || r.StartsWith != "" || r.MerchantKey != "" || r.AccountID != "" || (r.Sign != "" && r.Sign != SignAny) ||
 		r.MinMinor != nil || r.MaxMinor != nil
 }
 
@@ -48,6 +50,8 @@ func (r Rule) Matches(l Line) bool {
 	case r.Contains != "" && !strings.Contains(desc, strings.ToLower(r.Contains)):
 		return false
 	case r.StartsWith != "" && !strings.HasPrefix(strings.TrimSpace(desc), strings.ToLower(r.StartsWith)):
+		return false
+	case r.MerchantKey != "" && r.MerchantKey != l.MerchantKey:
 		return false
 	case r.AccountID != "" && r.AccountID != l.AccountID:
 		return false

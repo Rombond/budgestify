@@ -37,6 +37,33 @@ User, without leaking one User's lines to another (ADR 0004), and with every bul
   failures do not mark the connection. The taxonomy version Plaid reports is stored with the details; both v1 and
   v2 category keys are understood.
 
+- **Merchant rules** (2026-11-20). A rule may name a Merchant, matched exactly on the stored key (normalised when
+  saved, re-keyed with the lines). A rule only reaches the lines of its own set. "Always" in a groups run creates
+  that rule. A preview tells what conditions match before saving; a Merchant with at least 5 categorised lines, 90%
+  in one category and no rule is offered as a suggested rule (never created on its own).
+
+- **Auto-apply** (2026-11-20). A setting per owner, off by default: the User's for their personal lines, a
+  Household's for its lines. As with rules (ADR 0011), any Member may change a Household's setting; it then applies
+  to every Member's imports into the Household's joint Accounts, and the User who last changed it is recorded
+  (`updated_by`). Only a connector import of a new line, after the rules, with a suggestion of 90 or more that is
+  no possible Transfer; the source is learned, connector or builtin, so a User's category is never touched.
+- **Learning in a Household.** A Household's category set learns (suggestions, suggested rules, auto-apply) from
+  its Shared lines only: a Member's own line recorded in the Household belongs to them alone (ADR 0004) and is no
+  evidence for the others.
+- **Recurring charge suggestions** (2026-11-20). Detected from the lines the User may see, never from lines that
+  settle a Due item, Transfer legs, or lines on an Account the User cannot see; Shared, private and personal lines
+  are separate groups (the suggestion's scope). A group needs 3 dates (2 for yearly) with 75% of the gaps fitting
+  one period (weekly, every two weeks, monthly, quarterly 86-95 days, yearly) and 75% of the amounts within 20% of
+  the median; a series idle for two periods has ended. Semi-monthly series (the 1st and the 15th) are not
+  detected: a schedule rule has one anchor. The suggested rule is anchored on the first line, on the usual day of
+  the month, so that past lines fit its Due items; without matching the past it starts at the next due date. Grace
+  is the worst deviation, at least 3 days and under half a period. Accepting writes the charge, its optional rule
+  and an `accepted` mark in one transaction (a charge that is a Member's alone inside a Household has no rule set:
+  refused before anything is written); the suggestion stays hidden while that charge lives. Matching the past
+  lines is an undoable run of its own (mode groups, kind `match_past`) that changes no category: its undo only
+  unmatches. Dismissing is per User, per scope, Merchant, sign and Account; marks follow the Merchant when it is
+  re-keyed.
+
 ## Consequences
 - Delivered in slices: category source, Merchant normalisation, connector details, suggestion engine, runs, review
   screen, Merchant rules, auto-apply setting, Recurring charge suggestions.
