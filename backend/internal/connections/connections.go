@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/connector"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/money"
+	"github.com/Rombond/budgestify/backend/internal/portfolio"
 	"github.com/Rombond/budgestify/backend/internal/secretbox"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
@@ -49,6 +51,19 @@ const (
 	DefaultResyncPages = 10
 	// MaxConnections caps one User's connections.
 	MaxConnections = 20
+	// HoldingsInterval is how often the periodic sync refreshes a connection's Holdings snapshots (ADR 0017); a
+	// manual sync refreshes them every time. Connections waiting for a User's action (consent_required,
+	// not_supported) are not asked again periodically.
+	HoldingsInterval = 24 * time.Hour
+)
+
+// Investments statuses of a connection (ADR 0017), independent of its transaction status.
+const (
+	InvestmentsUnknown         = "unknown"
+	InvestmentsOK              = "ok"
+	InvestmentsConsentRequired = "consent_required"
+	InvestmentsNotSupported    = "not_supported"
+	InvestmentsError           = "error"
 )
 
 // Statuses of a connection.
@@ -79,6 +94,8 @@ var (
 	ErrAlreadyLinked = errors.New("account already linked to another bank connection")
 	// ErrSyncTimeout: the sync ran out of time; nothing was applied.
 	ErrSyncTimeout = errors.New("sync timed out")
+	// ErrInvestmentsUnavailable: Plaid Investments is not enabled for this server's Plaid client.
+	ErrInvestmentsUnavailable = errors.New("investments are not enabled for this Plaid client")
 	// ErrThrottled: the User asked too often (RateWindow).
 	ErrThrottled = errors.New("too many requests")
 )
@@ -94,6 +111,28 @@ type Connection struct {
 	CreatedAt  time.Time
 	Accounts   []BankAccount
 	Resyncing  bool // a full re-sync is under way
+	// Investments is the Plaid Investments state: Status (Investments*), the last failure's code, and when the
+	// last Holdings snapshot was applied (zero: never).
+	Investments Investments
+}
+
+// Investments is a connection's Plaid Investments state.
+type Investments struct {
+	// Enabled: the User opted in (EnableInvestments); holdings are never fetched before.
+	Enabled           bool
+	Status, ErrorCode string
+	SyncedAt          time.Time
+	// Skipped holdings of the last snapshot and their most common reason.
+	Skipped    int
+	SkipReason string
+}
+
+// HoldingsSink applies Holdings snapshots to investment Accounts (portfolio.Service). Nil switches the feature
+// off: connections then behave as before ADR 0017.
+type HoldingsSink interface {
+	ApplyHoldings(ctx context.Context, actor, connectionID, accountID string, hs []connector.Holding) (portfolio.HoldingsResult, error)
+	ReleaseHoldingsIn(ctx context.Context, l store.Ledger, connectionID string) error
+	ReleaseAccount(ctx context.Context, accountID string) error
 }
 
 // BankAccount is one provider account of a connection: mapped (AccountID), ignored, or not decided yet.
@@ -131,6 +170,8 @@ type Options struct {
 	// ResyncPages is the pages one full re-sync step reads (DefaultResyncPages when 0).
 	ResyncPages int
 	Now         func() time.Time
+	// Holdings receives Holdings snapshots (nil: investments are not imported).
+	Holdings HoldingsSink
 }
 
 // Service is the Bank connections service.
@@ -141,6 +182,7 @@ type Service struct {
 	box      *secretbox.Box
 	provider string
 	resync   int
+	holdings HoldingsSink
 	now      func() time.Time
 	mu       sync.Mutex
 	busy     map[string]bool // connections syncing: a manual and the periodic sync never interleave cursors
@@ -159,7 +201,7 @@ func New(st *store.Store, led *ledger.Service, conn connector.Connector, box *se
 	if o.ResyncPages <= 0 {
 		o.ResyncPages = DefaultResyncPages
 	}
-	return &Service{st: st, led: led, conn: conn, box: box, provider: o.Provider, resync: o.ResyncPages, now: o.Now, busy: map[string]bool{},
+	return &Service{st: st, led: led, conn: conn, box: box, provider: o.Provider, resync: o.ResyncPages, holdings: o.Holdings, now: o.Now, busy: map[string]bool{},
 		syncs: newWindow(SyncsPerWindow, RateWindow), links: newWindow(LinksPerWindow, RateWindow)}
 }
 
@@ -212,7 +254,11 @@ func (s *Service) unlock(id string) {
 func connectionOf(r store.BankConnectionRow) Connection {
 	c := Connection{ID: r.ID, InstitutionName: r.InstitutionName, Status: r.Status, ErrorCode: r.ErrorCode,
 		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), Accounts: []BankAccount{}, Skipped: r.Skipped, SkipReason: r.SkipReason,
-		Resyncing: r.FullResync}
+		Resyncing: r.FullResync, Investments: Investments{Enabled: r.InvestmentsEnabled, Status: r.InvestmentsStatus, ErrorCode: r.InvestmentsErrorCode,
+			Skipped: r.HoldingsSkipped, SkipReason: r.HoldingsSkipReason}}
+	if r.HoldingsSyncAt != 0 {
+		c.Investments.SyncedAt = time.Unix(r.HoldingsSyncAt, 0).UTC()
+	}
 	if r.LastSyncAt != 0 {
 		c.LastSyncAt = time.Unix(r.LastSyncAt, 0).UTC()
 	}
@@ -229,6 +275,8 @@ func providerError(op string, err error) error {
 		return ErrLoginRequired
 	case errors.Is(err, connector.ErrRateLimited):
 		return ErrRateLimited
+	case errors.Is(err, connector.ErrInvestmentsUnavailable):
+		return ErrInvestmentsUnavailable
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return err
 	}
@@ -248,6 +296,8 @@ func errorCode(err error) string {
 		return "ITEM_NOT_FOUND"
 	case errors.Is(err, connector.ErrCursorReset):
 		return "SYNC_RESTARTED_TOO_OFTEN"
+	case errors.Is(err, connector.ErrInvestmentsUnavailable):
+		return "INVALID_PRODUCT"
 	}
 	return "PROVIDER_UNREACHABLE"
 }
@@ -309,18 +359,22 @@ func (s *Service) LinkToken(ctx context.Context, actor string) (string, error) {
 	if !s.links.allow(actor, s.now()) {
 		return "", ErrThrottled
 	}
-	t, err := s.conn.LinkToken(ctx, actor, "")
+	t, err := s.conn.LinkToken(ctx, actor, "", connector.LinkOptions{})
 	if err != nil {
 		return "", providerError("link_token", err)
 	}
 	return t, nil
 }
 
-// UpdateLinkToken starts an update-mode link flow (log in to the bank again) for one of actor's connections.
-func (s *Service) UpdateLinkToken(ctx context.Context, actor, id string) (string, error) {
+// UpdateLinkToken starts an update-mode link flow for one of actor's connections: log in to the bank again, or
+// with addInvestments add the Investments consent to the same login (no new Item is ever created).
+func (s *Service) UpdateLinkToken(ctx context.Context, actor, id string, addInvestments bool) (string, error) {
 	r, err := s.ownActive(ctx, actor, id)
 	if err != nil {
 		return "", err
+	}
+	if addInvestments && s.holdings == nil {
+		return "", ErrInvestmentsUnavailable
 	}
 	if !s.links.allow(actor, s.now()) {
 		return "", ErrThrottled
@@ -332,7 +386,7 @@ func (s *Service) UpdateLinkToken(ctx context.Context, actor, id string) (string
 	if err != nil {
 		return "", err
 	}
-	t, err := s.conn.LinkToken(ctx, actor, tok)
+	t, err := s.conn.LinkToken(ctx, actor, tok, connector.LinkOptions{Investments: addInvestments})
 	if err != nil {
 		return "", providerError("link_token_update", err)
 	}
@@ -543,6 +597,7 @@ func (s *Service) MapAccounts(ctx context.Context, actor, id string, ms []Mappin
 	if err != nil {
 		return Connection{}, err
 	}
+	s.releaseUnmapped(ctx, id)
 	return s.Connection(ctx, actor, id)
 }
 
@@ -554,6 +609,10 @@ func (s *Service) Delete(ctx context.Context, actor, id string) error {
 	if err != nil {
 		return err
 	}
+	if !s.lock(id) { // a running sync (holdings included) finishes first: it must not feed an unlinked connection
+		return ErrBusy
+	}
+	defer s.unlock(id)
 	tok, err := s.token(ctx, r)
 	switch {
 	case errors.Is(err, secretbox.ErrOpen):
@@ -566,7 +625,13 @@ func (s *Service) Delete(ctx context.Context, actor, id string) error {
 			slog.Warn("bank connection deleted without revoking its provider login", "connection", id, "code", errorCode(err))
 		}
 	}
-	return s.st.DeleteBankConnection(ctx, id)
+	// Accounts fed by this connection go back to their Operations, in the deletion's own transaction
+	return s.st.DeleteBankConnection(ctx, id, func(l store.Ledger) error {
+		if s.holdings == nil {
+			return nil
+		}
+		return s.holdings.ReleaseHoldingsIn(ctx, l, id)
+	})
 }
 
 // Sync imports the changes of one of actor's connections, within SyncTimeout. ErrConflict while an account is not
@@ -591,6 +656,7 @@ func (s *Service) Sync(ctx context.Context, actor, id string) (SyncResult, error
 	if err != nil {
 		return SyncResult{}, err
 	}
+	s.syncHoldings(sctx, r)
 	c, err := s.Connection(ctx, actor, id)
 	return SyncResult{Connection: c, ImportResult: res}, err
 }
@@ -603,6 +669,7 @@ func (s *Service) SyncAll(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.sweepFeeds(ctx)
 	due := s.now().Add(-SyncInterval).Unix()
 	for _, r := range rows {
 		if ctx.Err() != nil {
@@ -616,6 +683,7 @@ func (s *Service) SyncAll(ctx context.Context) error {
 			s.resyncStep(ctx, r)
 		}
 		if r.LastAttemptAt > due || r.Status == StatusLoginRequired || unreadableWait || undecided(r.Accounts) {
+			s.holdingsDue(ctx, r, unreadableWait)
 			continue
 		}
 		if !s.lock(r.ID) {
@@ -628,6 +696,7 @@ func (s *Service) SyncAll(ctx context.Context) error {
 		if err != nil && ctx.Err() == nil && !errors.Is(err, ledger.ErrConflict) {
 			slog.Info("bank connection sync failed", "connection", r.ID, "err", err)
 		}
+		s.holdingsDue(ctx, r, unreadableWait)
 	}
 	return nil
 }
@@ -816,4 +885,213 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 			n, reason := res.SkippedTotal()
 			return l.SetBankConnectionSynced(ctx, r.ID, cursor, institution, n, reason, s.now().Unix())
 		}})
+}
+
+// holdingsDue refreshes the connection's Holdings snapshots when they are due: the User opted in, and
+// HoldingsInterval has passed since the last attempt. Never for a connection waiting for a login, a decision or a
+// readable token, nor for one whose institution has no investments data (not_supported waits for a manual sync).
+// A connection still lacking the consent (consent_required) is asked again once a day, in case the User has given
+// it since.
+func (s *Service) holdingsDue(ctx context.Context, r store.BankConnectionRow, unreadableWait bool) {
+	if s.holdings == nil || ctx.Err() != nil || unreadableWait || undecided(r.Accounts) {
+		return
+	}
+	cur, err := s.st.BankConnection(ctx, r.ID)
+	if err != nil || cur.Status == StatusLoginRequired || cur.ErrorCode == TokenUnreadable || !cur.InvestmentsEnabled {
+		return
+	}
+	if cur.InvestmentsStatus == InvestmentsNotSupported || cur.HoldingsAttemptAt > s.now().Add(-HoldingsInterval).Unix() {
+		return
+	}
+	if !s.lock(r.ID) {
+		return
+	}
+	defer s.unlock(r.ID)
+	cctx, cancel := context.WithTimeout(ctx, SyncTimeout)
+	defer cancel()
+	s.syncHoldings(cctx, cur)
+}
+
+// sweepFeeds releases the Accounts fed by a connection that no longer exists (an unlink interrupted before this
+// version made it atomic, or a restored database).
+func (s *Service) sweepFeeds(ctx context.Context) {
+	if s.holdings == nil {
+		return
+	}
+	fs, err := s.st.LedgerRead().OrphanFeeds(ctx)
+	if err != nil {
+		slog.Warn("list orphan holdings feeds", "err", err)
+		return
+	}
+	for _, f := range fs {
+		if err := s.holdings.ReleaseAccount(ctx, f.AccountID); err != nil {
+			slog.Warn("release an orphan holdings feed", "err", err)
+		}
+	}
+}
+
+// EnableInvestments records the User's opt-in once the update-mode link that adds the Investments consent has
+// finished, resets the Investments state and takes a first Holdings snapshot (within ManualSyncTimeout; a failure
+// there is only the Investments state). It creates no Item. ErrBusy while the connection syncs, ErrThrottled past
+// SyncsPerWindow.
+func (s *Service) EnableInvestments(ctx context.Context, actor, id string) (Connection, error) {
+	r, err := s.ownActive(ctx, actor, id)
+	if err != nil {
+		return Connection{}, err
+	}
+	if s.holdings == nil {
+		return Connection{}, ErrInvestmentsUnavailable
+	}
+	if !s.syncs.allow(actor, s.now()) {
+		return Connection{}, ErrThrottled
+	}
+	if !s.lock(id) {
+		return Connection{}, ErrBusy
+	}
+	defer s.unlock(id)
+	if err := s.st.EnableInvestments(ctx, id, s.now().Unix()); err != nil {
+		return Connection{}, err
+	}
+	hctx, cancel := context.WithTimeout(ctx, ManualSyncTimeout)
+	defer cancel()
+	s.syncHoldings(hctx, r)
+	return s.Connection(ctx, actor, id)
+}
+
+// investmentTargets are the connection's bank investment accounts that are mapped: provider id to Account id.
+func investmentTargets(r store.BankConnectionRow) map[string]string {
+	out := map[string]string{}
+	for _, a := range r.Accounts {
+		if a.Type == "investment" && a.AccountID != "" {
+			out[a.ExternalID] = a.AccountID
+		}
+	}
+	return out
+}
+
+// releaseUnmapped gives the Accounts this connection fed but no longer maps back to their Operations.
+func (s *Service) releaseUnmapped(ctx context.Context, id string) {
+	if s.holdings == nil {
+		return
+	}
+	r, err := s.st.BankConnection(ctx, id)
+	if err != nil {
+		return
+	}
+	fs, err := s.st.LedgerRead().FeedsOfConnection(ctx, id)
+	if err != nil {
+		slog.Warn("list holdings feeds", "connection", id, "err", err)
+		return
+	}
+	keep := map[string]bool{}
+	for _, aid := range investmentTargets(r) {
+		keep[aid] = true
+	}
+	for _, f := range fs {
+		if !keep[f.AccountID] {
+			if err := s.holdings.ReleaseAccount(ctx, f.AccountID); err != nil {
+				slog.Warn("release holdings of an unmapped account", "connection", id, "err", err)
+			}
+		}
+	}
+}
+
+// syncHoldings takes a Holdings snapshot of the connection's mapped investment accounts and applies it. It never
+// returns an error and never touches the connection's transaction status or attempt time: a failure is only
+// recorded as the Investments state (investments_status) and logged by code. Without a mapped investment
+// account the provider is not called.
+func (s *Service) syncHoldings(ctx context.Context, r store.BankConnectionRow) {
+	if s.holdings == nil || ctx.Err() != nil {
+		return
+	}
+	s.releaseUnmapped(ctx, r.ID)
+	cur, err := s.st.BankConnection(ctx, r.ID)
+	if err != nil {
+		return
+	}
+	targets := investmentTargets(cur)
+	if !cur.InvestmentsEnabled || len(targets) == 0 {
+		return // never before the User opted in, and never without a mapped investment account
+	}
+	bg := context.WithoutCancel(ctx)
+	now := s.now().Unix()
+	record := func(status, code string, synced bool) {
+		if err := s.st.SetInvestmentsState(bg, r.ID, status, code, now, synced); err != nil {
+			slog.Warn("record investments state", "connection", r.ID, "err", err)
+		}
+	}
+	tok, err := s.token(ctx, cur)
+	if err != nil {
+		return // the transaction sync reports an unreadable token
+	}
+	ext := make([]string, 0, len(targets))
+	for e := range targets {
+		ext = append(ext, e)
+	}
+	sort.Strings(ext)
+	snap, err := s.conn.Holdings(ctx, tok, ext)
+	switch {
+	case err == nil:
+	case errors.Is(err, connector.ErrConsentRequired):
+		record(InvestmentsConsentRequired, "ADDITIONAL_CONSENT_REQUIRED", false)
+		return
+	case errors.Is(err, connector.ErrProductsNotSupported):
+		record(InvestmentsNotSupported, "PRODUCTS_NOT_SUPPORTED", false)
+		return
+	case errors.Is(err, connector.ErrNotReady), errors.Is(err, connector.ErrRateLimited), ctx.Err() != nil:
+		return // transient: asked again at the next tick, state unchanged
+	default:
+		slog.Info("bank connection holdings failed", "connection", r.ID, "code", errorCode(err))
+		record(InvestmentsError, errorCode(err), false)
+		return
+	}
+	by := map[string][]connector.Holding{}
+	for _, h := range snap.Holdings {
+		by[h.AccountID] = append(by[h.AccountID], h)
+	}
+	failure := ""
+	skipped, reasons := 0, map[string]int{}
+	for _, e := range snap.AccountIDs {
+		aid, mapped := targets[e]
+		if !mapped {
+			continue
+		}
+		res, err := s.holdings.ApplyHoldings(ctx, cur.UserID, cur.ID, aid, by[e])
+		skipped += res.Skipped
+		for k, n := range res.Reasons {
+			reasons[k] += n
+		}
+		if err != nil {
+			slog.Info("apply holdings failed", "connection", r.ID, "err", err)
+			switch {
+			case errors.Is(err, portfolio.ErrConnectionGone):
+				return // unlinked or remapped meanwhile: nothing to record
+			case errors.Is(err, ledger.ErrTooManyItems):
+				failure = "TOO_MANY_HOLDINGS"
+			case errors.Is(err, ledger.ErrInvalid):
+				failure = "ACCOUNT_NOT_INVESTMENT"
+			case errors.Is(err, ledger.ErrConflict), errors.Is(err, ledger.ErrNotFound):
+				failure = "ACCOUNT_NOT_WRITABLE"
+			default:
+				failure = "APPLY_FAILED"
+			}
+		}
+	}
+	reason, most := "", 0
+	for k, n := range reasons {
+		if n > most || (n == most && k < reason) {
+			reason, most = k, n
+		}
+	}
+	if skipped > 0 {
+		slog.Info("holdings left out of a snapshot", "connection", r.ID, "count", skipped, "reasons", reasons)
+	}
+	if err := s.st.LedgerWrite(bg, func(l store.Ledger) error { return l.SetHoldingsSkipped(bg, r.ID, skipped, reason) }); err != nil {
+		slog.Warn("record skipped holdings", "connection", r.ID, "err", err)
+	}
+	if failure != "" {
+		record(InvestmentsError, failure, false)
+		return
+	}
+	record(InvestmentsOK, "", true)
 }

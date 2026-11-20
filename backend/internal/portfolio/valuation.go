@@ -2,7 +2,9 @@ package portfolio
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/shopspring/decimal"
 
@@ -25,6 +27,8 @@ type PositionValue struct {
 	ValueRef  *money.Amount
 	GainRef   *money.Amount
 	Return    *string
+	// CostUnknown: the Connector reported no cost: CostBasis is zero, and Gain, GainRef and Return are absent.
+	CostUnknown bool
 }
 
 // Valuation is an Account's open Positions valued on AsOf in Currency (the Reference currency). Value, Cost and
@@ -35,6 +39,11 @@ type Valuation struct {
 	Value, Cost, Gain                      money.Amount
 	Return                                 *string
 	Incomplete                             int
+	// Source of the Positions (ADR 0017): PositionsFromOperations, or PositionsFromConnector with the time of its
+	// snapshot and the latest price date it reported.
+	Source       string
+	SyncedAt     time.Time
+	SnapshotDate string
 }
 
 // Portfolio is the Valuations of every investment Account of a tree, and their totals.
@@ -57,19 +66,16 @@ func ratio(gain, cost money.Amount) *string {
 // holdingsAt are the Holdings of an Account on asOf: the stored Positions when asOf is not in the past, else
 // the Operations up to asOf replayed.
 func (s *Service) holdingsAt(ctx context.Context, l store.Ledger, accountID, asOf string) ([]Holding, error) {
-	if asOf >= s.today() {
-		rows, err := l.Positions(ctx, accountID)
-		out := make([]Holding, 0, len(rows))
-		for _, r := range rows {
-			q, qerr := decimal.NewFromString(r.Quantity)
-			basis, berr := money.New(r.CostBasisMinor, r.Currency)
-			real, rerr := money.New(r.RealizedMinor, r.Currency)
-			if qerr != nil || berr != nil || rerr != nil {
-				return nil, fmt.Errorf("stored position %s/%s is corrupt", r.AccountID, r.SecurityID)
-			}
-			out = append(out, Holding{SecurityID: r.SecurityID, Quantity: q, CostBasis: basis, Realized: real})
+	// the Connector's snapshot decides from the day the feed began (what it reports is the best known holdings
+	// since); before that, and for any other Account, Operations do
+	if f, err := l.Feed(ctx, accountID); err == nil {
+		if asOf >= f.FedSince {
+			return storedHoldings(ctx, l, accountID)
 		}
-		return out, err
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	} else if asOf >= s.today() {
+		return storedHoldings(ctx, l, accountID)
 	}
 	rows, err := l.Operations(ctx, store.OperationFilter{AccountIDs: []string{accountID}, To: asOf})
 	if err != nil {
@@ -82,11 +88,37 @@ func (s *Service) holdingsAt(ctx context.Context, l store.Ledger, accountID, asO
 	return Replay(ops)
 }
 
+// storedHoldings are the stored Positions of an Account.
+func storedHoldings(ctx context.Context, l store.Ledger, accountID string) ([]Holding, error) {
+	rows, err := l.Positions(ctx, accountID)
+	out := make([]Holding, 0, len(rows))
+	for _, r := range rows {
+		q, qerr := decimal.NewFromString(r.Quantity)
+		basis, berr := money.New(r.CostBasisMinor, r.Currency)
+		real, rerr := money.New(r.RealizedMinor, r.Currency)
+		if qerr != nil || berr != nil || rerr != nil {
+			return nil, fmt.Errorf("stored position %s/%s is corrupt", r.AccountID, r.SecurityID)
+		}
+		out = append(out, Holding{SecurityID: r.SecurityID, Quantity: q, CostBasis: basis, Realized: real, CostUnknown: r.CostUnknown})
+	}
+	return out, err
+}
+
 func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *converter, hist *history, a acct, asOf string) (Valuation, error) {
 	v := Valuation{AccountID: a.ID, AccountName: a.Name, Currency: conv.ref, AsOf: asOf, Positions: []PositionValue{},
 		Value: zero(conv.ref), Cost: zero(conv.ref), Gain: zero(conv.ref)}
 	var hs []Holding
 	var err error
+	v.Source = PositionsFromOperations
+	var fd store.FeedRow
+	if hist != nil {
+		fd = hist.feeds[a.ID]
+	} else if f, ferr := l.Feed(ctx, a.ID); ferr == nil {
+		fd = f
+	}
+	if fd.AccountID != "" {
+		v.Source, v.SyncedAt, v.SnapshotDate = PositionsFromConnector, time.Unix(fd.SyncedAt, 0).UTC(), fd.AsOf
+	}
 	if hist != nil {
 		hs, err = hist.holdings(a.ID, asOf)
 	} else {
@@ -96,7 +128,7 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 		return v, err
 	}
 	for _, hd := range hs {
-		if !hd.Quantity.IsPositive() {
+		if hd.Quantity.IsZero() { // closed; a negative one is an overdrawn cash balance, a liability
 			continue
 		}
 		var sec store.SecurityRow
@@ -108,7 +140,8 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 		if err != nil {
 			return v, err
 		}
-		pv := PositionValue{Security: securityOf(sec), Quantity: hd.Quantity.String(), CostBasis: hd.CostBasis, Realized: hd.Realized}
+		pv := PositionValue{Security: securityOf(sec), Quantity: hd.Quantity.String(), CostBasis: hd.CostBasis, Realized: hd.Realized,
+			CostUnknown: hd.CostUnknown}
 		var price Price
 		var ok bool
 		if hist != nil {
@@ -133,11 +166,16 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 		if err != nil {
 			return v, wrapMoney(err)
 		}
-		gain, err := val.Sub(hd.CostBasis)
-		if err != nil {
-			return v, wrapMoney(err)
+		pv.Price, pv.Value = &price, &val
+		// a Connector's cash counts in the value only: it costs what it is worth, so it says nothing of performance
+		noCost := hd.CostUnknown || (sec.Kind == KindCash && v.Source == PositionsFromConnector)
+		if !noCost {
+			gain, err := val.Sub(hd.CostBasis)
+			if err != nil {
+				return v, wrapMoney(err)
+			}
+			pv.Gain, pv.Return = &gain, ratio(gain, hd.CostBasis)
 		}
-		pv.Price, pv.Value, pv.Gain, pv.Return = &price, &val, &gain, ratio(gain, hd.CostBasis)
 		rate, ok, err := conv.rate(sec.Currency, asOf)
 		if err != nil {
 			return v, err
@@ -152,23 +190,26 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 			return v, wrapMoney(err)
 		}
 		valRef, _ := money.New(minor, conv.ref)
-		costRef, err := hd.CostBasis.Convert(rate, conv.ref)
-		if err != nil {
-			return v, wrapMoney(err)
-		}
-		gainRef, err := valRef.Sub(costRef)
-		if err != nil {
-			return v, wrapMoney(err)
-		}
-		pv.ValueRef, pv.GainRef = &valRef, &gainRef
+		pv.ValueRef = &valRef
 		if v.Value, err = v.Value.Add(valRef); err != nil {
 			return v, wrapMoney(err)
 		}
-		if v.Cost, err = v.Cost.Add(costRef); err != nil {
-			return v, wrapMoney(err)
-		}
-		if v.Gain, err = v.Gain.Add(gainRef); err != nil {
-			return v, wrapMoney(err)
+		if !noCost { // a position with no known cost (or Connector cash) adds to the value, never to the cost or the gain
+			costRef, err := hd.CostBasis.Convert(rate, conv.ref)
+			if err != nil {
+				return v, wrapMoney(err)
+			}
+			gainRef, err := valRef.Sub(costRef)
+			if err != nil {
+				return v, wrapMoney(err)
+			}
+			pv.GainRef = &gainRef
+			if v.Cost, err = v.Cost.Add(costRef); err != nil {
+				return v, wrapMoney(err)
+			}
+			if v.Gain, err = v.Gain.Add(gainRef); err != nil {
+				return v, wrapMoney(err)
+			}
 		}
 		v.Positions = append(v.Positions, pv)
 	}
@@ -274,7 +315,7 @@ func (s *Service) AccountValues(ctx context.Context, accounts []ledger.Account) 
 	}
 	today := s.today()
 	l := s.st.LedgerRead()
-	hist, err := newHistory(ctx, l, ids, today)
+	hist, err := newHistory(ctx, l, ids, today, today)
 	if err != nil {
 		return nil, err
 	}

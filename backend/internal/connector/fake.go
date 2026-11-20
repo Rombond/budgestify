@@ -18,7 +18,11 @@ type Fake struct {
 	public   map[string]string // public token → item id
 	// Calls records LinkToken (and update mode) requests, Removed the removed items.
 	LinkTokens []string
+	LinkOpts   []LinkOptions
 	Removed    []string
+	// HoldingsCalls counts Holdings requests (tests assert it is bounded).
+	HoldingsCalls int
+	linkFail      error
 }
 
 type fakeItem struct {
@@ -27,6 +31,12 @@ type fakeItem struct {
 	log         []change
 	fail        error
 	gone        bool
+	// Investments: consent is whether the Item may be asked for holdings; holdings the current snapshot;
+	// holdingsFail an error only Holdings returns; unsupported an institution without investments data.
+	consent      bool
+	unsupported  bool
+	holdings     HoldingsSnapshot
+	holdingsFail error
 }
 
 type change struct {
@@ -104,9 +114,12 @@ func (f *Fake) item(accessToken string) (*fakeItem, error) {
 }
 
 // LinkToken implements Connector.
-func (f *Fake) LinkToken(_ context.Context, userID, accessToken string) (string, error) {
+func (f *Fake) LinkToken(_ context.Context, userID, accessToken string, o LinkOptions) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.linkFail != nil {
+		return "", f.linkFail
+	}
 	if accessToken != "" {
 		if _, err := f.item(accessToken); err != nil && !errors.Is(err, ErrLoginRequired) {
 			return "", err
@@ -117,7 +130,77 @@ func (f *Fake) LinkToken(_ context.Context, userID, accessToken string) (string,
 		tok += "-update"
 	}
 	f.LinkTokens = append(f.LinkTokens, tok)
+	f.LinkOpts = append(f.LinkOpts, o)
 	return tok, nil
+}
+
+// FailLinkToken makes LinkToken return err (nil clears it).
+func (f *Fake) FailLinkToken(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.linkFail = err
+}
+
+// GrantInvestments gives the Item its Investments consent (as finishing an update-mode link would).
+func (f *Fake) GrantInvestments(itemID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.items[itemID].consent = true
+}
+
+// SetHoldings sets the Item's Holdings snapshot; accountIDs are the accounts it answers for.
+func (f *Fake) SetHoldings(itemID string, accountIDs []string, hs ...Holding) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.items[itemID].holdings = HoldingsSnapshot{AccountIDs: accountIDs, Holdings: hs}
+}
+
+// NoInvestments makes the Item's institution report PRODUCTS_NOT_SUPPORTED.
+func (f *Fake) NoInvestments(itemID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.items[itemID].unsupported = true
+}
+
+// FailHoldings makes only Holdings fail on the Item (nil clears it).
+func (f *Fake) FailHoldings(itemID string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.items[itemID].holdingsFail = err
+}
+
+// Holdings implements Connector.
+func (f *Fake) Holdings(_ context.Context, accessToken string, accountIDs []string) (HoldingsSnapshot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.HoldingsCalls++
+	it, err := f.item(accessToken)
+	switch {
+	case err != nil:
+		return HoldingsSnapshot{}, err
+	case it.unsupported:
+		return HoldingsSnapshot{}, ErrProductsNotSupported
+	case !it.consent:
+		return HoldingsSnapshot{}, ErrConsentRequired
+	case it.holdingsFail != nil:
+		return HoldingsSnapshot{}, it.holdingsFail
+	}
+	want := map[string]bool{}
+	for _, id := range accountIDs {
+		want[id] = true
+	}
+	var out HoldingsSnapshot
+	for _, id := range it.holdings.AccountIDs {
+		if len(want) == 0 || want[id] {
+			out.AccountIDs = append(out.AccountIDs, id)
+		}
+	}
+	for _, h := range it.holdings.Holdings {
+		if len(want) == 0 || want[h.AccountID] {
+			out.Holdings = append(out.Holdings, h)
+		}
+	}
+	return out, nil
 }
 
 // Exchange implements Connector.

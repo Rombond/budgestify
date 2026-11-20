@@ -30,6 +30,8 @@
 	let busy = $state(false);
 	let known = $state(new Map<string, Security>());
 
+	const fed = $derived(valuation?.positionsSource === 'connector');
+	const movesPositions = (op: Operation) => ['buy', 'sell', 'split'].includes(op.kind);
 	const editing = $derived(typeof mode === 'object' ? mode.edit : null);
 	const decimal = decimalSeparator();
 	const nameOf = (op: Operation) => op.security?.symbol ?? '';
@@ -119,7 +121,7 @@
 	<FormError message={error} />
 	{#if valuation === null}
 		<p class="text-sm text-muted-foreground" aria-live="polite">{t('common.loading')}</p>
-	{:else if valuation.positions.length === 0}
+	{:else if valuation.positions.length === 0 && !fed}
 		<p class="text-sm text-muted-foreground">{t('invest.noPositions')}</p>
 	{:else}
 		<dl class="grid grid-cols-1 gap-3 rounded-2xl bg-card p-4 shadow-sm sm:grid-cols-3">
@@ -166,6 +168,7 @@
 				{account}
 				{known}
 				{editing}
+				{fed}
 				onfound={remember}
 				ondone={async () => {
 					mode = 'closed';
@@ -199,14 +202,16 @@
 								{t('common.cancel')}
 							</Button>
 						{:else}
-							<Button
-								size="sm"
-								variant="ghost"
-								aria-label={t('invest.op.edit.row', { label: rowLabel(op) })}
-								onclick={() => (mode = { edit: op })}
-							>
-								{t('invest.op.edit')}
-							</Button>
+							{#if !(fed && movesPositions(op))}
+								<Button
+									size="sm"
+									variant="ghost"
+									aria-label={t('invest.op.edit.row', { label: rowLabel(op) })}
+									onclick={() => (mode = { edit: op })}
+								>
+									{t('invest.op.edit')}
+								</Button>
+							{/if}
 							<Button
 								size="sm"
 								variant="ghost"

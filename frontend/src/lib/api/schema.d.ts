@@ -2051,10 +2051,38 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start an update-mode link flow (log in to the bank again)
-         * @description For a connection in status `login_required`; sync it afterwards.
+         * Start an update-mode link flow (log in to the bank again, or add the Investments consent)
+         * @description For a connection in status `login_required`; sync it afterwards. With `addInvestments` the same login is
+         *     asked for the Plaid Investments consent (shown when `investments.status` is `consent_required`); no new
+         *     Item is created and no public token comes back: call `enableConnectionInvestments` once Link closes. 409
+         *     `investments_unavailable` when the Plaid client is not enabled for Investments.
          */
         post: operations["createUpdateLinkToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/connections/{connectionId}/investments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Opt in to Plaid Investments once the consent link has finished
+         * @description Call it after the update-mode link started with `addInvestments` ended successfully. It records the opt-in,
+         *     resets `investments.status` to `unknown` and takes a first Holdings snapshot (a failure there is only the
+         *     connection's `investments` state). Creates no Item. 409 `sync_in_progress`, 429 `rate_limited`, 409
+         *     `investments_unavailable` when the server's Plaid client cannot use Investments.
+         */
+        post: operations["enableConnectionInvestments"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2207,7 +2235,8 @@ export interface paths {
         put?: never;
         /**
          * Record an Operation on an investment Account (its User, or any Member for a joint Account)
-         * @description Positions are recomputed from the Operations. 409 `conflict` when a sale would exceed what is held. A
+         * @description Positions are recomputed from the Operations. 409 `conflict` when a sale would exceed what is held, or when
+         *     the Account's Positions come from its Bank connection and the Operation is a buy, sale or split. A
          *     buy or sale's `amount` is computed (quantity × price, half to even) and must not be sent; the other kinds
          *     (except split) need a positive `amount`. With a Security, amounts are in its currency (400
          *     `currency_mismatch` otherwise); without one, in the Account's. The date cannot be in the future.
@@ -2397,6 +2426,33 @@ export interface components {
         CreateConnectionRequest: {
             publicToken: string;
         };
+        UpdateLinkTokenRequest: {
+            /** @description Ask for the Investments consent too (default false). */
+            addInvestments?: boolean;
+        };
+        /**
+         * @description Plaid Investments for the connection. Holdings are fetched only once the User opted in (`enabled`, set by
+         *     `enableConnectionInvestments`), independent of its transaction `status`. `unknown`: not tried yet;
+         *     `ok`: Holdings snapshots are imported; `consent_required`: the login has not consented (update-mode link
+         *     with `addInvestments`); `not_supported`: the institution has no investments data; `error`: the last
+         *     attempt failed (`errorCode`).
+         */
+        InvestmentsState: {
+            /** @description The User opted in with the update-mode link that adds the consent. */
+            enabled: boolean;
+            /** @description Holdings the last snapshot left out. */
+            skipped?: number;
+            /** @description Their most common reason (no_currency, no_symbol, bad_quantity). */
+            skipReason?: string;
+            /** @enum {string} */
+            status: "unknown" | "ok" | "consent_required" | "not_supported" | "error";
+            errorCode?: string;
+            /**
+             * Format: date-time
+             * @description When the last Holdings snapshot was applied; absent before the first.
+             */
+            syncedAt?: string;
+        };
         /**
          * @description `login_required`: log in to the bank again (update-mode link); `error`: the last sync failed (`errorCode`).
          * @enum {string}
@@ -2422,6 +2478,7 @@ export interface components {
             skipReason?: string;
             /** @description A full re-sync of the history is under way (see `refreshConnection`). */
             resyncing?: boolean;
+            investments?: components["schemas"]["InvestmentsState"];
             /** Format: date-time */
             createdAt: string;
             accounts: components["schemas"]["BankConnectionAccount"][];
@@ -2581,8 +2638,8 @@ export interface components {
              * @description Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
              *     forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
              *     invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items, login_required,
-             *     connector_unavailable, connector_failed, sync_in_progress, relink_required,
-             *     account_already_linked, sync_timeout, channels_unavailable, relay_unavailable, channel_failed.
+             *     connector_unavailable, connector_failed, sync_in_progress, relink_required, investments_unavailable,
+             *     account_already_linked, sync_timeout, positions_from_connector, channels_unavailable, relay_unavailable, channel_failed.
              */
             code: string;
             message: string;
@@ -3609,6 +3666,9 @@ export interface components {
             name: string;
             currency: string;
             kind: components["schemas"]["SecurityKind"];
+            /** @description Reported by a Connector, when it knows it. */
+            isin?: string;
+            cusip?: string;
         };
         SecurityInput: {
             symbol: string;
@@ -3671,6 +3731,11 @@ export interface components {
             referenceValue?: components["schemas"]["Money"];
             referenceGain?: components["schemas"]["Money"];
             simpleReturn?: string;
+            /**
+             * @description The Connector reported no cost for this Position: `costBasis` is zero, and `gain`, `referenceGain` and
+             *     `simpleReturn` are absent (it counts in the value totals, not in the cost or gain).
+             */
+            costUnknown?: boolean;
         };
         /** @description Totals count only the Positions that could be valued and converted; `incomplete` counts the others. */
         Valuation: {
@@ -3684,6 +3749,19 @@ export interface components {
             gain: components["schemas"]["Money"];
             simpleReturn?: string;
             incomplete: number;
+            /**
+             * @description `operations`: Positions derive from the Account's Operations. `connector`: they are the latest Holdings
+             *     snapshot of its Bank connection; Operations that would move Positions (buy, sale, split) are then refused
+             *     (409 `conflict`) and there is no history before the snapshot.
+             * @enum {string}
+             */
+            positionsSource?: "operations" | "connector";
+            /**
+             * Format: date-time
+             * @description When the Holdings snapshot was taken (source `connector`).
+             */
+            positionsSyncedAt?: string;
+            snapshotDate?: components["schemas"]["Date"];
         };
         Portfolio: {
             currency: string;
@@ -6818,7 +6896,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UpdateLinkTokenRequest"];
+            };
+        };
         responses: {
             /** @description The link token to open Plaid Link with. */
             200: {
@@ -6827,6 +6909,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkToken"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    enableConnectionInvestments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connectionId: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Bank connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConnection"];
                 };
             };
             default: components["responses"]["Error"];

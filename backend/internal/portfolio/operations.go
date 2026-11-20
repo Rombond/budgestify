@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -119,6 +120,11 @@ func (s *Service) build(ctx context.Context, l store.Ledger, a acct, in Operatio
 // recompute rebuilds the stored Positions of an Account from its Operations; ErrOversell when they no longer
 // add up.
 func (s *Service) recompute(ctx context.Context, l store.Ledger, accountID string) error {
+	if _, err := l.Feed(ctx, accountID); err == nil {
+		return nil // the Positions of a Connector-fed Account come from its snapshot, never from Operations
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
 	rows, err := l.Operations(ctx, store.OperationFilter{AccountIDs: []string{accountID}})
 	if err != nil {
 		return err
@@ -140,6 +146,30 @@ func (s *Service) recompute(ctx context.Context, l store.Ledger, accountID strin
 	return l.ReplacePositions(ctx, accountID, out)
 }
 
+// ErrConnectorPositions: the Account's Positions come from its bank connection (ADR 0017), so an Operation that
+// would change them (buy, sale, split) is refused; the others (dividend, interest, fee, contribution,
+// withdrawal) are recorded as usual.
+var ErrConnectorPositions = fmt.Errorf("%w: this account's positions come from its bank connection", ledger.ErrConflict)
+
+func movesPositions(k OpKind) bool { return k == Buy || k == Sell || k == Split }
+
+// refuseIfFed is ErrConnectorPositions when the Account is Connector-fed and one of kinds moves Positions.
+func refuseIfFed(ctx context.Context, l store.Ledger, accountID string, kinds ...OpKind) error {
+	moves := false
+	for _, k := range kinds {
+		moves = moves || movesPositions(k)
+	}
+	if !moves {
+		return nil
+	}
+	if _, err := l.Feed(ctx, accountID); err == nil {
+		return ErrConnectorPositions
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	return nil
+}
+
 // RecordOperation records an Operation on an investment Account the actor can see and recomputes its Positions.
 func (s *Service) RecordOperation(ctx context.Context, actor, accountID string, in OperationInput) (Operation, error) {
 	a, err := s.writableAccount(ctx, actor, accountID)
@@ -149,6 +179,9 @@ func (s *Service) RecordOperation(ctx context.Context, actor, accountID string, 
 	var row store.OperationRow
 	err = s.st.LedgerWrite(ctx, func(l store.Ledger) error {
 		var err error
+		if err = refuseIfFed(ctx, l, a.ID, in.Kind); err != nil {
+			return err
+		}
 		if row, err = s.build(ctx, l, a, in); err != nil {
 			return err
 		}
@@ -196,6 +229,9 @@ func (s *Service) UpdateOperation(ctx context.Context, actor, accountID, id stri
 	err = s.st.LedgerWrite(ctx, func(l store.Ledger) error {
 		before, err := s.operation(ctx, l, accountID, id)
 		if err != nil {
+			return err
+		}
+		if err := refuseIfFed(ctx, l, a.ID, in.Kind, OpKind(before.Kind)); err != nil {
 			return err
 		}
 		in.ExternalID = before.ExternalID
@@ -352,7 +388,7 @@ func (s *Service) ImportOperations(ctx context.Context, actor, accountID string,
 			in.SecurityID = sec.ID
 		}
 		if _, err := s.RecordOperation(ctx, actor, a.ID, in); err != nil {
-			if errors.Is(err, ledger.ErrConflict) && !errors.Is(err, ErrOversell) {
+			if errors.Is(err, ledger.ErrConflict) && !errors.Is(err, ErrOversell) && !errors.Is(err, ErrConnectorPositions) {
 				continue // already imported
 			}
 			return n, err

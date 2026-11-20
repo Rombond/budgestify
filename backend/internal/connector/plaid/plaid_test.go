@@ -56,7 +56,7 @@ func TestLinkTokenAndExchangeSendCredentialsAndModes(t *testing.T) {
 	f, c := newFake(t)
 	ctx := context.Background()
 	f.answers["/link/token/create"] = func() (int, string) { return 200, `{"link_token":"link-sandbox-1"}` }
-	tok, err := c.LinkToken(ctx, "user-1", "")
+	tok, err := c.LinkToken(ctx, "user-1", "", connector.LinkOptions{})
 	if err != nil || tok != "link-sandbox-1" {
 		t.Fatalf("link token = %q, %v", tok, err)
 	}
@@ -65,7 +65,7 @@ func TestLinkTokenAndExchangeSendCredentialsAndModes(t *testing.T) {
 		b["user"].(map[string]any)["client_user_id"] != "user-1" || b["products"].([]any)[0] != "transactions" {
 		t.Fatalf("link body = %v", b)
 	}
-	if _, err := c.LinkToken(ctx, "user-1", "access-x"); err != nil {
+	if _, err := c.LinkToken(ctx, "user-1", "access-x", connector.LinkOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if b := f.got["/link/token/create"]; b["access_token"] != "access-x" || b["products"] != nil {
@@ -178,5 +178,112 @@ func TestSyncDecodesMerchantAndPersonalFinanceCategory(t *testing.T) {
 	}
 	if b := p.Added[1]; b.MerchantName != "" || b.CategoryPrimary != "" || b.CategoryConfidence != "" {
 		t.Fatalf("added[1] = %+v", b)
+	}
+}
+
+func TestLinkTokenInvestmentsIsAnAdditionalConsentNeverAProduct(t *testing.T) {
+	f, c := newFake(t)
+	f.answers["/link/token/create"] = func() (int, string) { return 200, `{"link_token":"l"}` }
+	for _, access := range []string{"", "access-x"} {
+		if _, err := c.LinkToken(context.Background(), "u", access, connector.LinkOptions{Investments: true}); err != nil {
+			t.Fatal(err)
+		}
+		b := f.got["/link/token/create"]
+		if acp, _ := b["additional_consented_products"].([]any); len(acp) != 1 || acp[0] != "investments" {
+			t.Fatalf("access %q: body = %v", access, b)
+		}
+		if ps, _ := b["products"].([]any); access == "" && (len(ps) != 1 || ps[0] != "transactions") || access != "" && ps != nil {
+			t.Fatalf("access %q: products = %v", access, ps)
+		}
+	}
+}
+
+func TestHoldingsDecodeFixture(t *testing.T) {
+	f, c := newFake(t)
+	f.answers["/investments/holdings/get"] = file(t, "holdings_get.json")
+	snap, err := c.Holdings(context.Background(), "access-1", []string{"acc-tfsa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := f.got["/investments/holdings/get"]["options"].(map[string]any)["account_ids"].([]any); len(o) != 1 || o[0] != "acc-tfsa" {
+		t.Fatalf("options = %v", f.got["/investments/holdings/get"])
+	}
+	if len(snap.AccountIDs) != 1 || snap.AccountIDs[0] != "acc-tfsa" || len(snap.Holdings) != 5 {
+		t.Fatalf("snapshot = %+v", snap)
+	}
+	x := snap.Holdings[0]
+	if x.Ticker != "XEQT" || x.ISIN != "CA46435G1054" || x.Type != "etf" || x.Currency != "CAD" || x.Quantity != "200" ||
+		x.Price != "31.425" || x.PriceAsOf != "2026-11-19" || x.CostBasis == nil || x.CostBasis.Minor() != 550010 {
+		t.Fatalf("xeqt = %+v", x)
+	}
+	// no institution price: the security's close price and its date; no cost basis: nil, never zero
+	v := snap.Holdings[1]
+	if v.CUSIP != "92206R105" || v.Price != "117.65" || v.PriceAsOf != "2026-11-18" || v.CostBasis != nil || v.Quantity != "25.5" {
+		t.Fatalf("vfv = %+v", v)
+	}
+	if c := snap.Holdings[2]; !c.Cash || c.Ticker != "CUR:CAD" {
+		t.Fatalf("cash = %+v", c)
+	}
+	// a cash-equivalent fund is an ordinary security with its own price, not cash
+	if m := snap.Holdings[3]; m.Cash || m.Ticker != "PSA" || m.Price != "50.01" {
+		t.Fatalf("money market = %+v", m)
+	}
+	// unofficial currency only: unsupported, only counted
+	if b := snap.Holdings[4]; b.Unsupported != connector.SkipNoCurrency {
+		t.Fatalf("btc = %+v", b)
+	}
+}
+
+func TestHoldingsErrorsAreMapped(t *testing.T) {
+	f, c := newFake(t)
+	cases := map[string]error{
+		"ADDITIONAL_CONSENT_REQUIRED": connector.ErrConsentRequired,
+		"PRODUCTS_NOT_SUPPORTED":      connector.ErrProductsNotSupported,
+		"PRODUCT_NOT_READY":           connector.ErrNotReady,
+		"ITEM_LOGIN_REQUIRED":         connector.ErrLoginRequired,
+		"INVALID_PRODUCT":             connector.ErrInvestmentsUnavailable,
+	}
+	for code, want := range cases {
+		f.answers["/investments/holdings/get"] = func() (int, string) { return 400, `{"error_type":"ITEM_ERROR","error_code":"` + code + `"}` }
+		if _, err := c.Holdings(context.Background(), "access-1", nil); !errors.Is(err, want) {
+			t.Errorf("%s: err = %v, want %v", code, err, want)
+		}
+	}
+}
+
+func TestHoldingsRetriesWithoutAnInvalidAccountID(t *testing.T) {
+	f, c := newFake(t)
+	calls := 0
+	f.answers["/investments/holdings/get"] = func() (int, string) {
+		calls++
+		if f.got["/investments/holdings/get"]["options"] != nil {
+			return 400, `{"error_type":"INVALID_REQUEST","error_code":"INVALID_ACCOUNT_ID"}`
+		}
+		b, _ := os.ReadFile("testdata/holdings_get.json")
+		return 200, string(b)
+	}
+	snap, err := c.Holdings(context.Background(), "access-1", []string{"acc-tfsa", "acc-gone"})
+	if err != nil || calls != 2 || len(snap.AccountIDs) != 1 || snap.AccountIDs[0] != "acc-tfsa" || len(snap.Holdings) != 5 {
+		t.Fatalf("calls = %d, snapshot = %+v, err = %v", calls, snap, err)
+	}
+	// only the wanted accounts come back
+	snap, err = c.Holdings(context.Background(), "access-1", []string{"acc-other", "acc-gone"})
+	if err != nil || len(snap.AccountIDs) != 0 || len(snap.Holdings) != 0 {
+		t.Fatalf("unwanted accounts leaked: %+v, %v", snap, err)
+	}
+}
+
+func TestInvalidProductIsInvestmentsUnavailableOnlyWhereInvestmentsWasAsked(t *testing.T) {
+	f, c := newFake(t)
+	f.answers["/link/token/create"] = func() (int, string) {
+		return 400, `{"error_type":"INVALID_REQUEST","error_code":"INVALID_PRODUCT"}`
+	}
+	if _, err := c.LinkToken(context.Background(), "u", "access-x", connector.LinkOptions{Investments: true}); !errors.Is(err, connector.ErrInvestmentsUnavailable) {
+		t.Fatalf("investments link: %v", err)
+	}
+	_, err := c.LinkToken(context.Background(), "u", "", connector.LinkOptions{})
+	var ce *connector.Error
+	if errors.Is(err, connector.ErrInvestmentsUnavailable) || !errors.As(err, &ce) || ce.Code != "INVALID_PRODUCT" {
+		t.Fatalf("plain link: %v", err)
 	}
 }

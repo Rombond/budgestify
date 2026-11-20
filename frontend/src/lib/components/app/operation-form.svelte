@@ -26,6 +26,7 @@
 		account,
 		known,
 		editing = null,
+		fed = false,
 		onfound,
 		ondone,
 		oncancel
@@ -33,6 +34,8 @@
 		account: Account;
 		known: Map<string, Security>;
 		editing?: Operation | null;
+		/** The Account's Positions come from its bank connection: buys, sales and splits cannot be recorded. */
+		fed?: boolean;
 		onfound: (securities: Security[]) => void;
 		ondone: () => void;
 		oncancel: () => void;
@@ -85,7 +88,7 @@
 		<div class="grid gap-2">
 			<Label for="op-kind">{t('invest.field.kind')}</Label>
 			<select id="op-kind" class={SELECT_CLASS} bind:value={form.kind}>
-				{#each OPERATION_KINDS as k (k)}
+				{#each OPERATION_KINDS.filter((k) => !fed || !['buy', 'sell', 'split'].includes(k)) as k (k)}
 					<option value={k}>{t(`invest.op.kind.${k}` as Key)}</option>
 				{/each}
 			</select>

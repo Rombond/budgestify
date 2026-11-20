@@ -12,14 +12,16 @@ import (
 // SecurityRow is a row of securities.
 type SecurityRow struct {
 	ID, Symbol, Name, Currency, Kind, CreatedBy string
+	ISIN, CUSIP                                 string // "" when unknown
+	Source                                      string // "user" (default) or "connector"
 	CreatedAt                                   int64
 }
 
-const securityCols = `id, symbol, name, currency, kind, COALESCE(created_by, ''), created_at`
+const securityCols = `id, symbol, name, currency, kind, COALESCE(created_by, ''), created_at, COALESCE(isin, ''), COALESCE(cusip, ''), source`
 
 func scanSecurity(row interface{ Scan(...any) error }) (SecurityRow, error) {
 	var s SecurityRow
-	err := row.Scan(&s.ID, &s.Symbol, &s.Name, &s.Currency, &s.Kind, &s.CreatedBy, &s.CreatedAt)
+	err := row.Scan(&s.ID, &s.Symbol, &s.Name, &s.Currency, &s.Kind, &s.CreatedBy, &s.CreatedAt, &s.ISIN, &s.CUSIP, &s.Source)
 	return s, one(err)
 }
 
@@ -42,8 +44,27 @@ func (l Ledger) querySecurities(ctx context.Context, q string, args ...any) ([]S
 
 // InsertSecurity adds a Security (a unique violation on (symbol, currency) is the caller's to detect first).
 func (l Ledger) InsertSecurity(ctx context.Context, s SecurityRow) error {
-	_, err := l.q.ExecContext(ctx, `INSERT INTO securities (id, symbol, name, currency, kind, created_by, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, s.ID, s.Symbol, s.Name, s.Currency, s.Kind, nullable(s.CreatedBy), s.CreatedAt)
+	source := s.Source
+	if source == "" {
+		source = "user"
+	}
+	_, err := l.q.ExecContext(ctx, `INSERT INTO securities (id, symbol, name, currency, kind, created_by, created_at, isin, cusip, source)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, s.Symbol, s.Name, s.Currency, s.Kind, nullable(s.CreatedBy), s.CreatedAt,
+		nullable(s.ISIN), nullable(s.CUSIP), source)
+	return err
+}
+
+// AdoptSecurity turns a connector-created Security into a user's own (visible in search): source 'user', the name
+// they typed.
+func (l Ledger) AdoptSecurity(ctx context.Context, id, name, actor string) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE securities SET source = 'user', name = ?, created_by = ? WHERE id = ?`,
+		name, nullable(actor), id))
+}
+
+// FillSecurityIDs sets the ISIN and CUSIP of a Security that has none yet (never overwrites one).
+func (l Ledger) FillSecurityIDs(ctx context.Context, id, isin, cusip string) error {
+	_, err := l.q.ExecContext(ctx, `UPDATE securities SET isin = COALESCE(isin, ?), cusip = COALESCE(cusip, ?) WHERE id = ?`,
+		nullable(isin), nullable(cusip), id)
 	return err
 }
 
@@ -60,14 +81,19 @@ func (l Ledger) SecurityBySymbol(ctx context.Context, symbol, currency string) (
 // SearchSecurities lists Securities whose symbol starts with, or whose name contains, q (all when empty).
 func (l Ledger) SearchSecurities(ctx context.Context, q string, limit int) ([]SecurityRow, error) {
 	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToLower(q))
-	return l.querySecurities(ctx, `SELECT `+securityCols+` FROM securities WHERE ? = '' OR lower(symbol) LIKE ? ESCAPE '\'
-		OR lower(name) LIKE ? ESCAPE '\' ORDER BY symbol, currency LIMIT ?`, q, esc+"%", "%"+esc+"%", limit)
+	// a Security a Connector created without any identifier stays out of the shared search: it would tell what
+	// someone holds
+	return l.querySecurities(ctx, `SELECT `+securityCols+` FROM securities WHERE (? = '' OR lower(symbol) LIKE ? ESCAPE '\'
+		OR lower(name) LIKE ? ESCAPE '\') AND NOT (source = 'connector' AND isin IS NULL AND cusip IS NULL)
+		ORDER BY symbol, currency LIMIT ?`, q, esc+"%", "%"+esc+"%", limit)
 }
 
 // HeldSecurities lists the Securities with at least one live Operation, by symbol.
 func (l Ledger) HeldSecurities(ctx context.Context) ([]SecurityRow, error) {
 	return l.querySecurities(ctx, `SELECT `+securityCols+` FROM securities WHERE id IN (SELECT security_id FROM
-		investment_operations WHERE security_id IS NOT NULL AND deleted_at IS NULL) ORDER BY symbol, currency`)
+		investment_operations WHERE security_id IS NOT NULL AND deleted_at IS NULL)
+		OR id IN (SELECT security_id FROM positions WHERE account_id IN (SELECT account_id FROM investment_feeds))
+		ORDER BY symbol, currency`)
 }
 
 // --- Operations
@@ -173,6 +199,7 @@ func (l Ledger) Operations(ctx context.Context, f OperationFilter) ([]OperationR
 type PositionRow struct {
 	AccountID, SecurityID, Quantity, Currency string
 	CostBasisMinor, RealizedMinor, UpdatedAt  int64
+	CostUnknown                               bool // the Connector did not report the cost (CostBasisMinor is 0)
 }
 
 // ReplacePositions makes the positions of an Account exactly rows.
@@ -182,8 +209,8 @@ func (l Ledger) ReplacePositions(ctx context.Context, accountID string, rows []P
 	}
 	for _, r := range rows {
 		if _, err := l.q.ExecContext(ctx, `INSERT INTO positions (account_id, security_id, quantity, cost_basis_minor,
-			realized_minor, currency, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, accountID, r.SecurityID, r.Quantity,
-			r.CostBasisMinor, r.RealizedMinor, r.Currency, r.UpdatedAt); err != nil {
+			realized_minor, currency, updated_at, cost_known) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, accountID, r.SecurityID, r.Quantity,
+			r.CostBasisMinor, r.RealizedMinor, r.Currency, r.UpdatedAt, !r.CostUnknown); err != nil {
 			return err
 		}
 	}
@@ -193,7 +220,7 @@ func (l Ledger) ReplacePositions(ctx context.Context, accountID string, rows []P
 // Positions lists the stored positions of an Account, by security id.
 func (l Ledger) Positions(ctx context.Context, accountID string) ([]PositionRow, error) {
 	rows, err := l.q.QueryContext(ctx, `SELECT account_id, security_id, quantity, cost_basis_minor, realized_minor,
-		currency, updated_at FROM positions WHERE account_id = ? ORDER BY security_id`, accountID)
+		currency, updated_at, NOT cost_known FROM positions WHERE account_id = ? ORDER BY security_id`, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +228,7 @@ func (l Ledger) Positions(ctx context.Context, accountID string) ([]PositionRow,
 	var out []PositionRow
 	for rows.Next() {
 		var p PositionRow
-		if err := rows.Scan(&p.AccountID, &p.SecurityID, &p.Quantity, &p.CostBasisMinor, &p.RealizedMinor, &p.Currency, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.AccountID, &p.SecurityID, &p.Quantity, &p.CostBasisMinor, &p.RealizedMinor, &p.Currency, &p.UpdatedAt, &p.CostUnknown); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -222,6 +249,22 @@ func (l Ledger) PutPrices(ctx context.Context, rows []PriceRow) error {
 		if _, err := l.q.ExecContext(ctx, `INSERT INTO security_prices (security_id, date, price, source) VALUES (?, ?, ?, ?)
 			ON CONFLICT (security_id, date) DO UPDATE SET price = excluded.price, source = excluded.source`,
 			r.SecurityID, r.Date, r.Price, r.Source); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PriceSourceConnector marks a Price a Connector's Holdings snapshot reported.
+const PriceSourceConnector = "connector"
+
+// PutConnectorPrices inserts Prices from a Holdings snapshot: a day's Price from a provider or an Operation is
+// never replaced, only an earlier connector Price of that day is.
+func (l Ledger) PutConnectorPrices(ctx context.Context, rows []PriceRow) error {
+	for _, r := range rows {
+		if _, err := l.q.ExecContext(ctx, `INSERT INTO security_prices (security_id, date, price, source) VALUES (?, ?, ?, ?)
+			ON CONFLICT (security_id, date) DO UPDATE SET price = excluded.price WHERE security_prices.source = ?`,
+			r.SecurityID, r.Date, r.Price, PriceSourceConnector, PriceSourceConnector); err != nil {
 			return err
 		}
 	}
@@ -463,7 +506,86 @@ func (l Ledger) SecurityInAccounts(ctx context.Context, accountIDs []string, sec
 	var n int
 	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM investment_operations WHERE security_id = ? AND deleted_at IS NULL
 		AND account_id IN (`+placeholders(len(accountIDs))+`)`, args...).Scan(&n)
+	if err != nil || n > 0 {
+		return n > 0, err
+	}
+	err = l.q.QueryRowContext(ctx, `SELECT count(*) FROM positions WHERE security_id = ? AND account_id IN (`+
+		placeholders(len(accountIDs))+`) AND account_id IN (SELECT account_id FROM investment_feeds)`, args...).Scan(&n)
 	return n > 0, err
+}
+
+// --- Investment feeds (ADR 0017)
+
+// FeedRow says an Account's Positions come from a connection's Holdings snapshot.
+type FeedRow struct {
+	AccountID, ConnectionID, AsOf, FedSince string
+	SyncedAt                                int64
+}
+
+// PutFeed makes accountID's Positions come from the connection (or records a newer snapshot).
+func (l Ledger) PutFeed(ctx context.Context, f FeedRow) error {
+	// fed_since keeps the day the feed began, unless another connection takes the Account over
+	_, err := l.q.ExecContext(ctx, `INSERT INTO investment_feeds (account_id, connection_id, as_of, synced_at, fed_since) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (account_id) DO UPDATE SET as_of = excluded.as_of, synced_at = excluded.synced_at,
+		fed_since = CASE WHEN investment_feeds.connection_id = excluded.connection_id THEN investment_feeds.fed_since
+			ELSE excluded.fed_since END, connection_id = excluded.connection_id`,
+		f.AccountID, f.ConnectionID, f.AsOf, f.SyncedAt, f.FedSince)
+	return err
+}
+
+// DeleteFeed returns accountID's Positions to its Operations.
+func (l Ledger) DeleteFeed(ctx context.Context, accountID string) error {
+	_, err := l.q.ExecContext(ctx, `DELETE FROM investment_feeds WHERE account_id = ?`, accountID)
+	return err
+}
+
+// Feed reads the feed of an Account (ErrNotFound when its Positions come from Operations).
+func (l Ledger) Feed(ctx context.Context, accountID string) (FeedRow, error) {
+	var f FeedRow
+	err := l.q.QueryRowContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since FROM investment_feeds WHERE account_id = ?`,
+		accountID).Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince)
+	return f, one(err)
+}
+
+// Feeds lists the feeds among accountIDs, by Account.
+func (l Ledger) Feeds(ctx context.Context, accountIDs []string) (map[string]FeedRow, error) {
+	out := map[string]FeedRow{}
+	if len(accountIDs) == 0 {
+		return out, nil
+	}
+	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since FROM investment_feeds
+		WHERE account_id IN (`+placeholders(len(accountIDs))+`)`, anys(accountIDs)...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var f FeedRow
+		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince); err != nil {
+			return nil, err
+		}
+		out[f.AccountID] = f
+	}
+	return out, rows.Err()
+}
+
+// FeedsOfConnection lists the feeds a connection holds.
+func (l Ledger) FeedsOfConnection(ctx context.Context, connID string) ([]FeedRow, error) {
+	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since FROM investment_feeds
+		WHERE connection_id = ? ORDER BY account_id`, connID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []FeedRow
+	for rows.Next() {
+		var f FeedRow
+		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
 }
 
 // ContributionOperations lists the live contribution Operations of a User's own personal Accounts of a kind in
@@ -507,4 +629,42 @@ func (l Ledger) CountSecuritiesBy(ctx context.Context, userID string, since int6
 	var n int
 	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM securities WHERE created_by = ? AND created_at >= ?`, userID, since).Scan(&n)
 	return n, err
+}
+
+// OrphanFeeds lists the feeds whose connection no longer exists (an interrupted unlink).
+func (l Ledger) OrphanFeeds(ctx context.Context) ([]FeedRow, error) {
+	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since FROM investment_feeds
+		WHERE connection_id NOT IN (SELECT id FROM bank_connections) ORDER BY account_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []FeedRow
+	for rows.Next() {
+		var f FeedRow
+		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// FeedsNotOfProvider lists the feeds whose connection is not a live one of provider ("" matches none: every feed).
+func (l Ledger) FeedsNotOfProvider(ctx context.Context, provider string) ([]FeedRow, error) {
+	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since FROM investment_feeds
+		WHERE connection_id NOT IN (SELECT id FROM bank_connections WHERE provider = ?) ORDER BY account_id`, provider)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []FeedRow
+	for rows.Next() {
+		var f FeedRow
+		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
 }

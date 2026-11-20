@@ -23,6 +23,16 @@ var (
 	ErrItemGone = errors.New("connection no longer exists at the provider")
 	// ErrBadPublicToken: the public token from the link flow is invalid or expired.
 	ErrBadPublicToken = errors.New("invalid public token")
+	// ErrConsentRequired: the Item has no consent for Investments (ADDITIONAL_CONSENT_REQUIRED): an update-mode
+	// link that adds it is needed.
+	ErrConsentRequired = errors.New("investments consent required")
+	// ErrProductsNotSupported: the institution offers no investments data (PRODUCTS_NOT_SUPPORTED).
+	ErrProductsNotSupported = errors.New("investments not supported by the institution")
+	// ErrInvestmentsUnavailable: the Plaid client is not enabled for Investments (INVALID_PRODUCT): no link can
+	// ask for it.
+	ErrInvestmentsUnavailable = errors.New("investments not enabled for this provider client")
+	// ErrNotReady: the provider is still preparing the data (PRODUCT_NOT_READY); try again later.
+	ErrNotReady = errors.New("provider data not ready")
 )
 
 // Error is any other provider error, by its stable code (never its message, which may echo request data).
@@ -80,16 +90,52 @@ type SyncPage struct {
 	HasMore         bool
 }
 
+// LinkOptions tune a link flow. Investments asks for the Investments product as an additional consented
+// product: not billed until used, and an institution without it is not refused (ADR 0017).
+type LinkOptions struct {
+	Investments bool
+}
+
+// Holding is one Security held in an investment account, as of a Holdings snapshot. Quantity, Price and the
+// cost are exact decimal text in Currency (the holding's ISO code). Cash is true for cash and cash equivalents.
+type Holding struct {
+	AccountID string
+	// Security as the provider describes it.
+	Ticker, Name, ISIN, CUSIP string
+	Type                      string // provider's type: equity, etf, mutual fund, cryptocurrency, cash, fixed income, derivative, other
+	Cash                      bool
+	Currency                  string
+	Quantity                  string
+	// Price is the provider's price per unit (institution price, else the security's close price) on PriceAsOf
+	// (YYYY-MM-DD); "" when it gave none.
+	Price, PriceAsOf string
+	// CostBasis is the total cost of the holding; nil when the provider does not know it.
+	CostBasis *money.Amount
+	// Unsupported is why the adapter cannot use this holding (SkipNoCurrency, SkipInexact): it is only counted.
+	Unsupported string
+}
+
+// HoldingsSnapshot is the provider's Holdings snapshot: AccountIDs are the investment accounts it answered for
+// (an account with no holding is sold out), Holdings what they hold.
+type HoldingsSnapshot struct {
+	AccountIDs []string
+	Holdings   []Holding
+}
+
 // Connector is an aggregator.
 type Connector interface {
-	// LinkToken starts a link flow for userID; with accessToken it is update mode (log in again, same login).
-	LinkToken(ctx context.Context, userID, accessToken string) (string, error)
+	// LinkToken starts a link flow for userID; with accessToken it is update mode (log in again, same login, or
+	// with o.Investments add the Investments consent to that login).
+	LinkToken(ctx context.Context, userID, accessToken string, o LinkOptions) (string, error)
 	// Exchange turns the link flow's public token into an Item.
 	Exchange(ctx context.Context, publicToken string) (Item, error)
 	// Accounts lists the Item's institution and accounts.
 	Accounts(ctx context.Context, accessToken string) (Accounts, error)
 	// Sync returns the changes after cursor ("" = from the beginning), one page at a time.
 	Sync(ctx context.Context, accessToken, cursor string) (SyncPage, error)
+	// Holdings returns the Holdings snapshot of the given investment accounts of the Item (none: all of them).
+	// ErrConsentRequired, ErrProductsNotSupported and ErrNotReady are the errors callers act on.
+	Holdings(ctx context.Context, accessToken string, accountIDs []string) (HoldingsSnapshot, error)
 	// Remove revokes the Item at the provider.
 	Remove(ctx context.Context, accessToken string) error
 }

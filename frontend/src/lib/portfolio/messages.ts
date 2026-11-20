@@ -2,7 +2,12 @@
 import { t } from '#lib/i18n/index.svelte.js';
 import { isOversell } from './format.js';
 
-export function conflictMessage(res: { status: number; detail?: string; message: string }): string {
-	if (res.status !== 409) return res.message;
+export function conflictMessage(res: {
+	status: number;
+	code?: string;
+	detail?: string;
+	message: string;
+}): string {
+	if (res.status !== 409 || res.code === 'positions_from_connector') return res.message;
 	return isOversell(res.detail) ? t('invest.error.oversell') : t('invest.error.conflict');
 }

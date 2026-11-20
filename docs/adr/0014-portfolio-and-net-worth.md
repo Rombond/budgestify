@@ -107,3 +107,6 @@ is a later decision.
   `net_worth_snapshots`.
 - Cash balances of investment Accounts, dividends reinvested, realised-gain reports and tax lots are out of scope.
 - Net worth history for a Household counts only joint Accounts; a User wanting a whole-family figure reads both.
+
+## Amendment (2026-11-20, ADR 0017)
+- "Plaid Investments: pending" is superseded: the owner consented, and ADR 0017 imports Holdings snapshots as the Positions source of Connector-fed Accounts (Operations buy/sell/split are then refused on them). `InvestmentFeed` stays the unused Operations hook.

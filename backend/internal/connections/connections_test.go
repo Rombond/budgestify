@@ -321,7 +321,7 @@ func TestKeyRotationAndUnreadableTokens(t *testing.T) {
 	if _, err := lost.Sync(ctx, "ann", c.ID); !errors.Is(err, connections.ErrRelinkRequired) {
 		t.Fatalf("sync with lost key = %v", err)
 	}
-	if _, err := lost.UpdateLinkToken(ctx, "ann", c.ID); !errors.Is(err, connections.ErrRelinkRequired) {
+	if _, err := lost.UpdateLinkToken(ctx, "ann", c.ID, false); !errors.Is(err, connections.ErrRelinkRequired) {
 		t.Fatalf("update link token with lost key = %v", err)
 	}
 	got := ok[connections.Connection](t)(lost.Connection(ctx, "ann", c.ID))
@@ -739,7 +739,7 @@ func TestOtherConnectorRowsAreUntouched(t *testing.T) {
 	if _, err := other.Sync(ctx, "ann", c.ID); !errors.Is(err, connections.ErrWrongConnector) {
 		t.Fatalf("sync: %v", err)
 	}
-	if _, err := other.UpdateLinkToken(ctx, "ann", c.ID); !errors.Is(err, connections.ErrWrongConnector) {
+	if _, err := other.UpdateLinkToken(ctx, "ann", c.ID, false); !errors.Is(err, connections.ErrWrongConnector) {
 		t.Fatalf("link token: %v", err)
 	}
 	if _, err := other.MapAccounts(ctx, "ann", c.ID, []connections.Mapping{{ExternalID: "chq", Ignore: true}}); !errors.Is(err, connections.ErrWrongConnector) {

@@ -15,11 +15,25 @@ type history struct {
 	ops    map[string][]Operation
 	secs   map[string]store.SecurityRow
 	prices map[string][]store.PriceRow
+	// Accounts whose Positions come from a Connector (ADR 0017): their stored Positions are the holdings of
+	// today, and there is no history before it.
+	feeds  map[string]store.FeedRow
+	stored map[string][]Holding
+	today  string
 }
 
-func newHistory(ctx context.Context, l store.Ledger, accountIDs []string, to string) (*history, error) {
+func newHistory(ctx context.Context, l store.Ledger, accountIDs []string, to, today string) (*history, error) {
 	h := &history{l: l, rows: map[string][]store.OperationRow{}, ops: map[string][]Operation{}, secs: map[string]store.SecurityRow{},
-		prices: map[string][]store.PriceRow{}}
+		prices: map[string][]store.PriceRow{}, stored: map[string][]Holding{}, today: today}
+	var err error
+	if h.feeds, err = l.Feeds(ctx, accountIDs); err != nil {
+		return nil, err
+	}
+	for id := range h.feeds {
+		if h.stored[id], err = storedHoldings(ctx, l, id); err != nil {
+			return nil, err
+		}
+	}
 	rows, err := l.Operations(ctx, store.OperationFilter{AccountIDs: accountIDs, To: to})
 	if err != nil {
 		return nil, err
@@ -33,6 +47,9 @@ func newHistory(ctx context.Context, l store.Ledger, accountIDs []string, to str
 
 // holdings are the Holdings of an Account on asOf.
 func (h *history) holdings(accountID, asOf string) ([]Holding, error) {
+	if f, fed := h.feeds[accountID]; fed && asOf >= f.FedSince {
+		return h.stored[accountID], nil
+	}
 	ops := h.ops[accountID]
 	n := sort.Search(len(ops), func(i int) bool { return ops[i].Date > asOf })
 	return Replay(ops[:n])
@@ -40,6 +57,9 @@ func (h *history) holdings(accountID, asOf string) ([]Holding, error) {
 
 // traded reports whether the Account has a buy, sale or split on or before asOf.
 func (h *history) traded(accountID, asOf string) bool {
+	if f, fed := h.feeds[accountID]; fed && asOf >= f.FedSince {
+		return true // the Connector's holdings count from the day the feed began; Operations before it
+	}
 	for _, o := range h.ops[accountID] {
 		if o.Date > asOf {
 			return false

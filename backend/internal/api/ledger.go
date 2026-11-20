@@ -43,6 +43,8 @@ func ledgerError(err error) (int, Error, error) {
 			out.Reason = &reason
 		}
 		return http.StatusConflict, out, nil
+	case errors.Is(err, portfolio.ErrConnectorPositions):
+		return http.StatusConflict, Error{Code: "positions_from_connector", Message: err.Error()}, nil
 	case errors.Is(err, ledger.ErrTooManyItems):
 		return http.StatusBadRequest, Error{Code: "too_many_items", Message: "too many items: narrow the request"}, nil
 	case errors.Is(err, ledger.ErrInvalid):

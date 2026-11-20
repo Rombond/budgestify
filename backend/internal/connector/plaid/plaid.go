@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -124,6 +125,12 @@ func mapError(status int, e apiError) error {
 		return connector.ErrItemGone
 	case e.ErrorCode == "INVALID_PUBLIC_TOKEN":
 		return connector.ErrBadPublicToken
+	case e.ErrorCode == "ADDITIONAL_CONSENT_REQUIRED":
+		return connector.ErrConsentRequired
+	case e.ErrorCode == "PRODUCTS_NOT_SUPPORTED" || e.ErrorCode == "NO_INVESTMENT_ACCOUNTS" || e.ErrorCode == "NO_INVESTMENT_AUTH_ACCOUNTS":
+		return connector.ErrProductsNotSupported
+	case e.ErrorCode == "PRODUCT_NOT_READY":
+		return connector.ErrNotReady
 	case e.ErrorCode == "":
 		return &connector.Error{Code: fmt.Sprintf("HTTP_%d", status)}
 	}
@@ -131,7 +138,7 @@ func mapError(status int, e apiError) error {
 }
 
 // LinkToken implements connector.Connector (/link/token/create).
-func (c *Client) LinkToken(ctx context.Context, userID, accessToken string) (string, error) {
+func (c *Client) LinkToken(ctx context.Context, userID, accessToken string, o connector.LinkOptions) (string, error) {
 	body := map[string]any{"client_name": "Budgestify", "language": c.cfg.Language,
 		"country_codes": c.cfg.CountryCodes, "user": map[string]any{"client_user_id": userID}}
 	if accessToken != "" {
@@ -140,11 +147,29 @@ func (c *Client) LinkToken(ctx context.Context, userID, accessToken string) (str
 		body["products"] = []string{"transactions"}
 		body["transactions"] = map[string]any{"days_requested": 730}
 	}
+	if o.Investments {
+		// consent only: not billed until /investments/holdings/get is called, and an institution without
+		// investments data is not refused (also how an existing Item gains the consent, in update mode)
+		body["additional_consented_products"] = []string{"investments"}
+	}
 	var out struct {
 		LinkToken string `json:"link_token"`
 	}
 	err := c.call(ctx, "/link/token/create", body, &out)
+	if o.Investments {
+		err = investmentsUnavailable(err)
+	}
 	return out.LinkToken, err
+}
+
+// investmentsUnavailable maps INVALID_PRODUCT to ErrInvestmentsUnavailable: only where Investments is what was
+// asked for (the Holdings and Investments link-token paths), never for the other calls.
+func investmentsUnavailable(err error) error {
+	var ce *connector.Error
+	if errors.As(err, &ce) && ce.Code == "INVALID_PRODUCT" {
+		return connector.ErrInvestmentsUnavailable
+	}
+	return err
 }
 
 // Exchange implements connector.Connector (/item/public_token/exchange).
@@ -283,4 +308,121 @@ func convert(in []transaction) []connector.Transaction {
 func (c *Client) Remove(ctx context.Context, accessToken string) error {
 	var out struct{}
 	return c.call(ctx, "/item/remove", map[string]any{"access_token": accessToken}, &out)
+}
+
+type holdingsAccount struct {
+	AccountID string  `json:"account_id"`
+	Type      string  `json:"type"`
+	Subtype   *string `json:"subtype"`
+}
+
+type holdingRow struct {
+	AccountID      string           `json:"account_id"`
+	SecurityID     string           `json:"security_id"`
+	Price          *decimal.Decimal `json:"institution_price"`
+	PriceAsOf      *string          `json:"institution_price_as_of"`
+	CostBasis      *decimal.Decimal `json:"cost_basis"`
+	Quantity       *decimal.Decimal `json:"quantity"`
+	ISOCurrency    *string          `json:"iso_currency_code"`
+	UnofficialCode *string          `json:"unofficial_currency_code"`
+}
+
+type securityRow struct {
+	SecurityID      string           `json:"security_id"`
+	ISIN            *string          `json:"isin"`
+	CUSIP           *string          `json:"cusip"`
+	Name            *string          `json:"name"`
+	Ticker          *string          `json:"ticker_symbol"`
+	IsCash          *bool            `json:"is_cash_equivalent"`
+	Type            *string          `json:"type"`
+	ClosePrice      *decimal.Decimal `json:"close_price"`
+	ClosePriceAsOf  *string          `json:"close_price_as_of"`
+	ISOCurrencyCode *string          `json:"iso_currency_code"`
+	Proxy           *string          `json:"proxy_security_id"`
+}
+
+// Holdings implements connector.Connector (/investments/holdings/get). Quantities, prices and costs are decoded
+// from the JSON numbers' text (exact). The price is the holding's institution price, else the security's close
+// price; the currency is the holding's ISO code, else the security's. A holding with no ISO currency or a
+// quantity its decimals cannot express is passed on as Unsupported.
+func (c *Client) Holdings(ctx context.Context, accessToken string, accountIDs []string) (connector.HoldingsSnapshot, error) {
+	body := map[string]any{"access_token": accessToken}
+	if len(accountIDs) > 0 {
+		body["options"] = map[string]any{"account_ids": accountIDs}
+	}
+	var out struct {
+		Accounts   []holdingsAccount `json:"accounts"`
+		Holdings   []holdingRow      `json:"holdings"`
+		Securities []securityRow     `json:"securities"`
+	}
+	err := c.call(ctx, "/investments/holdings/get", body, &out)
+	var ce *connector.Error
+	if errors.As(err, &ce) && ce.Code == "INVALID_ACCOUNT_ID" && len(accountIDs) > 0 {
+		// a requested id no longer exists at the bank: ask for every account and keep the ones wanted
+		delete(body, "options")
+		out.Accounts, out.Holdings, out.Securities = nil, nil, nil
+		if err = c.call(ctx, "/investments/holdings/get", body, &out); err == nil {
+			want := map[string]bool{}
+			for _, id := range accountIDs {
+				want[id] = true
+			}
+			accs, hs := out.Accounts[:0], out.Holdings[:0]
+			for _, a := range out.Accounts {
+				if want[a.AccountID] {
+					accs = append(accs, a)
+				}
+			}
+			for _, h := range out.Holdings {
+				if want[h.AccountID] {
+					hs = append(hs, h)
+				}
+			}
+			out.Accounts, out.Holdings = accs, hs
+		}
+	}
+	if err != nil {
+		return connector.HoldingsSnapshot{}, investmentsUnavailable(err)
+	}
+	secs := map[string]securityRow{}
+	for _, s := range out.Securities {
+		secs[s.SecurityID] = s
+	}
+	var snap connector.HoldingsSnapshot
+	for _, a := range out.Accounts {
+		snap.AccountIDs = append(snap.AccountIDs, a.AccountID)
+	}
+	for _, h := range out.Holdings {
+		sec := secs[h.SecurityID]
+		hd := connector.Holding{AccountID: h.AccountID, Ticker: deref(sec.Ticker), Name: deref(sec.Name), ISIN: deref(sec.ISIN),
+			CUSIP: deref(sec.CUSIP), Type: deref(sec.Type), Cash: deref(sec.Type) == "cash" || strings.HasPrefix(strings.ToUpper(deref(sec.Ticker)), "CUR:")}
+		// is_cash_equivalent alone (a money market fund, say) stays an ordinary security with its own price
+		hd.Currency = deref(h.ISOCurrency)
+		if hd.Currency == "" {
+			hd.Currency = deref(sec.ISOCurrencyCode)
+		}
+		if h.Quantity == nil || hd.Currency == "" || h.UnofficialCode != nil && *h.UnofficialCode != "" && h.ISOCurrency == nil {
+			hd.Unsupported = connector.SkipNoCurrency
+			snap.Holdings = append(snap.Holdings, hd)
+			continue
+		}
+		hd.Quantity = h.Quantity.String()
+		switch {
+		case h.Price != nil:
+			hd.Price, hd.PriceAsOf = h.Price.String(), deref(h.PriceAsOf)
+		case sec.ClosePrice != nil:
+			hd.Price, hd.PriceAsOf = sec.ClosePrice.String(), deref(sec.ClosePriceAsOf)
+		}
+		if h.CostBasis != nil {
+			// the cost is a total: rounded half to even to the currency's minor unit (a price has more decimals)
+			if cur, err := money.ParseCurrency(hd.Currency); err != nil {
+				hd.Unsupported = connector.SkipNoCurrency
+			} else if b := h.CostBasis.Shift(int32(cur.Digits())).RoundBank(0).BigInt(); b.IsInt64() {
+				if amt, err := money.New(b.Int64(), hd.Currency); err == nil {
+					hd.CostBasis = &amt
+				}
+			}
+		}
+		snap.Holdings = append(snap.Holdings, hd)
+	}
+	return snap, nil
 }

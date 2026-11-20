@@ -122,13 +122,13 @@ func newEnvWith(t *testing.T, cfg envCfg) *env {
 	if err2 != nil {
 		t.Fatal(err2)
 	}
-	e.conns = connections.New(st, led, e.bank, box, connections.Options{Now: e.clock.now})
-	if cfg.noConnections {
-		e.conns = nil
-	}
 	e.prices = portfolio.NewFakePrices()
 	e.prices.Now = e.clock.now
 	e.portfolio = portfolio.New(st, led, portfolio.Options{Prices: e.prices, Now: e.clock.now})
+	e.conns = connections.New(st, led, e.bank, box, connections.Options{Now: e.clock.now, Holdings: e.portfolio})
+	if cfg.noConnections {
+		e.conns = nil
+	}
 	h = api.NewHandler(api.Options{Auth: auth.New(st, opts), Ledger: led, Portfolio: e.portfolio, Notify: e.notify, Connections: e.conns,
 		TrustProxy: cfg.trustProxy})
 	return e

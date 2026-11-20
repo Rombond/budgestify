@@ -50,6 +50,8 @@ type Holding struct {
 	Quantity   decimal.Decimal
 	CostBasis  money.Amount // fees included; a sale removes its share proportionally
 	Realized   money.Amount // sale proceeds - fees - the cost basis removed, summed over sales
+	// CostUnknown: the Connector did not report the cost (CostBasis is zero): no gain, no return (ADR 0017).
+	CostUnknown bool
 }
 
 // Replay computes the Holdings of Operations given in order (by date, then creation). A buy adds its amount

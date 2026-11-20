@@ -119,3 +119,4 @@ real API. Webhooks would need a public URL; `/transactions/sync` with a cursor i
 ## Amendment (2026-11-20, ADR 0016)
 - "Plaid's categories and merchant data are not stored yet" is superseded: ADR 0016 stores the merchant name and
   category details per Transaction, and allows one full re-sync of existing connections (owner decision e).
+- ADR 0017 adds `additional_consented_products: [investments]` to link tokens (new links, and update mode via `addInvestments`) and a daily Holdings sync that never changes the connection's transaction status.

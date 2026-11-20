@@ -51,6 +51,7 @@ var securityKinds = map[string]bool{KindStock: true, KindETF: true, KindFund: tr
 // Security is a thing that can be held and has a Price.
 type Security struct {
 	ID, Symbol, Name, Currency, Kind string
+	ISIN, CUSIP                      string // "" when unknown (a Connector reported them)
 }
 
 // PricePoint is the Price of a Security on a date: Price is exact decimal text in the Security's currency.
@@ -182,7 +183,7 @@ func (f *FakePrices) History(_ context.Context, sec Security, since string) ([]P
 }
 
 func securityOf(r store.SecurityRow) Security {
-	return Security{ID: r.ID, Symbol: r.Symbol, Name: r.Name, Currency: r.Currency, Kind: r.Kind}
+	return Security{ID: r.ID, Symbol: r.Symbol, Name: r.Name, Currency: r.Currency, Kind: r.Kind, ISIN: r.ISIN, CUSIP: r.CUSIP}
 }
 
 // RefreshPrices asks the provider for the Prices of every held Security, from its newest stored Price (less a
@@ -372,7 +373,17 @@ func (s *Service) CreateSecurity(ctx context.Context, actor string, in SecurityI
 			}
 			return err
 		}
-		if _, err := l.SecurityBySymbol(ctx, sym, in.Currency); err == nil {
+		if have, err := l.SecurityBySymbol(ctx, sym, in.Currency); err == nil {
+			if have.Source == "connector" && have.ISIN == "" && have.CUSIP == "" {
+				// invisible in search, so the User cannot know it exists: they adopt it (with the name they typed)
+				// rather than meet a 409 that would reveal someone holds it
+				if err := l.AdoptSecurity(ctx, have.ID, name, actor); err != nil {
+					return err
+				}
+				have.Name, have.Source = name, "user"
+				row = have
+				return nil
+			}
 			return conflict("%s in %s already exists", sym, in.Currency)
 		} else if !errors.Is(err, store.ErrNotFound) {
 			return err

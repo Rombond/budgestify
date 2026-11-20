@@ -27,6 +27,8 @@ func connError(err error) (int, Error, error) {
 		return http.StatusConflict, Error{Code: "relink_required", Message: "unlink this bank and link it again"}, nil
 	case errors.Is(err, connections.ErrAlreadyLinked):
 		return http.StatusConflict, Error{Code: "account_already_linked", Message: "this account already receives another bank connection's transactions"}, nil
+	case errors.Is(err, connections.ErrInvestmentsUnavailable):
+		return http.StatusConflict, Error{Code: "investments_unavailable", Message: "Plaid Investments is not enabled for this server's Plaid client"}, nil
 	case errors.Is(err, connections.ErrSyncTimeout):
 		return http.StatusServiceUnavailable, Error{Code: "sync_timeout", Message: "the sync took too long; it will continue in the background"}, nil
 	case errors.Is(err, connections.ErrBusy):
@@ -50,6 +52,17 @@ func connectionJSON(c connections.Connection) BankConnection {
 	out := BankConnection{Id: c.ID, InstitutionName: c.InstitutionName, Status: BankConnectionStatus(c.Status),
 		ErrorCode: ptr(c.ErrorCode), CreatedAt: c.CreatedAt, Accounts: []BankConnectionAccount{}, Skipped: c.Skipped,
 		SkipReason: ptr(c.SkipReason)}
+	inv := InvestmentsState{Enabled: c.Investments.Enabled, Status: InvestmentsStateStatus(c.Investments.Status),
+		ErrorCode: ptr(c.Investments.ErrorCode), SkipReason: ptr(c.Investments.SkipReason)}
+	if c.Investments.Skipped > 0 {
+		n := c.Investments.Skipped
+		inv.Skipped = &n
+	}
+	if !c.Investments.SyncedAt.IsZero() {
+		t := c.Investments.SyncedAt
+		inv.SyncedAt = &t
+	}
+	out.Investments = &inv
 	if c.Resyncing {
 		t := true
 		out.Resyncing = &t
@@ -102,7 +115,7 @@ func (s Server) CreateUpdateLinkToken(ctx context.Context, req CreateUpdateLinkT
 	c, err := s.connsOrErr()
 	var tok string
 	if err == nil {
-		tok, err = c.UpdateLinkToken(ctx, actor(ctx), req.ConnectionId)
+		tok, err = c.UpdateLinkToken(ctx, actor(ctx), req.ConnectionId, req.Body != nil && flag(req.Body.AddInvestments))
 	}
 	if err != nil {
 		code, body, err := connError(err)
@@ -205,4 +218,18 @@ func (s Server) SyncConnection(ctx context.Context, req SyncConnectionRequestObj
 	return SyncConnection200JSONResponse{Connection: connectionJSON(res.Connection), Added: res.Added,
 		Updated: res.Updated, Removed: res.Removed, Adopted: res.Adopted, Categorised: res.Categorised, Settled: res.Settled,
 		Transfers: res.Transfers, Skipped: skipped}, nil
+}
+
+// EnableConnectionInvestments records the opt-in after the consent link and takes a first Holdings snapshot.
+func (s Server) EnableConnectionInvestments(ctx context.Context, req EnableConnectionInvestmentsRequestObject) (EnableConnectionInvestmentsResponseObject, error) {
+	c, err := s.connsOrErr()
+	var conn connections.Connection
+	if err == nil {
+		conn, err = c.EnableInvestments(ctx, actor(ctx), req.ConnectionId)
+	}
+	if err != nil {
+		code, body, err := connError(err)
+		return EnableConnectionInvestmentsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return EnableConnectionInvestments200JSONResponse(connectionJSON(conn)), nil
 }

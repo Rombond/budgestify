@@ -62,6 +62,15 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 			}
 		}
 	}
+	feeds, err := l.Feeds(ctx, invIDs)
+	if err != nil {
+		return nw, err
+	}
+	for id, f := range feeds { // a Connector's holdings count from the day its feed began; Operations decide before
+		if date >= f.FedSince {
+			traded[id] = true
+		}
+	}
 	for _, a := range t.accounts {
 		a := a
 		incomplete := func() { nw.Incomplete = append(nw.Incomplete, a.ID) }
@@ -70,8 +79,8 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 			if err != nil {
 				return nw, err
 			}
-			if v.Incomplete > 0 {
-				incomplete()
+			if f, fed := feeds[a.ID]; v.Incomplete > 0 || (fed && date >= s.today() && s.staleFeed(f)) {
+				incomplete() // (a snapshot older than StaleFeedAfter is not trusted as complete)
 			}
 			if nw.Investments, err = nw.Investments.Add(v.Value); err != nil {
 				return nw, wrapMoney(err)
@@ -223,7 +232,7 @@ func (s *Service) NetWorthHistory(ctx context.Context, actor, householdID, from,
 			invIDs = append(invIDs, a.ID)
 		}
 	}
-	hist, err := newHistory(ctx, l, invIDs, to)
+	hist, err := newHistory(ctx, l, invIDs, to, s.today())
 	if err != nil {
 		return nil, err
 	}

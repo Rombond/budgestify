@@ -171,12 +171,20 @@ func serve() error {
 	}
 	portfolioSvc := portfolio.New(st, led, portfolio.Options{Prices: priceProvider})
 	loops.Go(func() { portfolioLoop(loopCtx, portfolioSvc) })
-	conns, err := bankConnections(cfg, led, st, box)
+	conns, err := bankConnections(cfg, led, st, box, portfolioSvc)
 	if err != nil {
 		return err
 	}
+	provider := ""
 	if conns != nil {
+		provider = conns.Provider()
 		loops.Go(func() { syncLoop(loopCtx, conns) })
+	}
+	// Accounts fed by a connector that is not running would stay locked (no buy, sale or split): release them
+	if n, err := portfolioSvc.ReleaseFeedsExcept(ctx, provider); err != nil {
+		slog.Error("release holdings feeds of a connector that is not running", "err", err)
+	} else if n > 0 {
+		slog.Warn("released investment accounts fed by a bank connector that is not running", "accounts", n, "running", provider)
 	}
 
 	srv := &http.Server{
@@ -331,10 +339,10 @@ func sealingBox(ctx context.Context, cfg config.Config, st *store.Store) (*secre
 }
 
 // bankConnections is the Bank connections service, or nil (feature off, logged) without Plaid credentials.
-func bankConnections(cfg config.Config, led *ledger.Service, st *store.Store, box *secretbox.Box) (*connections.Service, error) {
+func bankConnections(cfg config.Config, led *ledger.Service, st *store.Store, box *secretbox.Box, pf *portfolio.Service) (*connections.Service, error) {
 	if cfg.FakeConnector {
 		slog.Warn("bank connections use the FAKE development connector: invented banks, no Plaid (BUDGESTIFY_CONNECTOR=fake)")
-		return connections.New(st, led, devConnector(), box, connections.Options{Provider: "fake"}), nil
+		return connections.New(st, led, devConnector(), box, connections.Options{Provider: "fake", Holdings: pf}), nil
 	}
 	if !cfg.Plaid.Enabled() {
 		slog.Info("bank connections off: PLAID_CLIENT_ID and PLAID_SECRET are not set")
@@ -345,7 +353,7 @@ func bankConnections(cfg config.Config, led *ledger.Service, st *store.Store, bo
 		return nil, err
 	}
 	slog.Info("bank connections on", "provider", "plaid", "env", cfg.Plaid.Env)
-	return connections.New(st, led, pc, box, connections.Options{Provider: "plaid"}), nil
+	return connections.New(st, led, pc, box, connections.Options{Provider: "plaid", Holdings: pf}), nil
 }
 
 // syncLoop syncs the Bank connections that are due a minute after start, then every connections.SyncTick.

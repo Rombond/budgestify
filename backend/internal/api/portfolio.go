@@ -10,7 +10,8 @@ import (
 // Portfolio and Net worth (ADR 0014): maps JSON to portfolio calls; the rules live in internal/portfolio.
 
 func securityJSON(s portfolio.Security) Security {
-	return Security{Id: s.ID, Symbol: s.Symbol, Name: s.Name, Currency: s.Currency, Kind: SecurityKind(s.Kind)}
+	return Security{Id: s.ID, Symbol: s.Symbol, Name: s.Name, Currency: s.Currency, Kind: SecurityKind(s.Kind),
+		Isin: ptr(s.ISIN), Cusip: ptr(s.CUSIP)}
 }
 
 func priceJSON(p portfolio.Price) SecurityPrice {
@@ -36,6 +37,10 @@ func operationInput(b OperationInput) portfolio.OperationInput {
 func positionJSON(p portfolio.PositionValue) PositionValue {
 	out := PositionValue{Security: securityJSON(p.Security), Quantity: p.Quantity, CostBasis: p.CostBasis, Realized: p.Realized,
 		Value: p.Value, Gain: p.Gain, ReferenceValue: p.ValueRef, ReferenceGain: p.GainRef, SimpleReturn: p.Return}
+	if p.CostUnknown {
+		t := true
+		out.CostUnknown = &t
+	}
 	if p.Price != nil {
 		pr := priceJSON(*p.Price)
 		out.Price = &pr
@@ -44,8 +49,14 @@ func positionJSON(p portfolio.PositionValue) PositionValue {
 }
 
 func valuationJSON(v portfolio.Valuation) Valuation {
+	src := ValuationPositionsSource(v.Source)
 	out := Valuation{AccountId: v.AccountID, AccountName: v.AccountName, Currency: v.Currency, AsOf: v.AsOf, Positions: []PositionValue{},
-		Value: v.Value, Cost: v.Cost, Gain: v.Gain, SimpleReturn: v.Return, Incomplete: v.Incomplete}
+		Value: v.Value, Cost: v.Cost, Gain: v.Gain, SimpleReturn: v.Return, Incomplete: v.Incomplete,
+		PositionsSource: &src}
+	if v.Source == portfolio.PositionsFromConnector {
+		t, d := v.SyncedAt, v.SnapshotDate
+		out.PositionsSyncedAt, out.SnapshotDate = &t, &d
+	}
 	for _, p := range v.Positions {
 		out.Positions = append(out.Positions, positionJSON(p))
 	}

@@ -298,3 +298,61 @@ func TestBankConnectionsAreUnavailableWithoutConfiguration(t *testing.T) {
 	e.expect(e.do(ann, "GET", "/api/v1/connections", nil), 503, "connector_unavailable")
 	e.expect(e.do(e.client(), "GET", "/api/v1/connections", nil), 401, "unauthorized")
 }
+
+func TestConnectorHoldingsOverHTTP(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	v1 := "/api/v1"
+	e.bank.AddItem("public-inv", "item-inv", "Example Broker",
+		connector.Account{ID: "tfsa", Name: "TFSA", Mask: "4321", Type: "investment", Subtype: "tfsa", Currency: "CAD"})
+	r := e.do(ann, "POST", v1+"/connections", map[string]any{"publicToken": "public-inv"})
+	e.expect(r, 201, "")
+	conn := r.body["id"].(string)
+	r = e.do(ann, "PUT", v1+"/connections/"+conn+"/accounts", map[string]any{"mappings": []any{
+		map[string]any{"externalId": "tfsa", "newAccount": map[string]any{}}}})
+	e.expect(r, 200, "")
+	acc := r.body["accounts"].([]any)[0].(map[string]any)["accountId"].(string)
+	price := "30.5"
+	e.bank.SetHoldings("item-inv", []string{"tfsa"}, connector.Holding{AccountID: "tfsa", Ticker: "XEQT", Name: "Equity ETF", Type: "etf",
+		Currency: "CAD", Quantity: "10", Price: price, PriceAsOf: "2026-11-17"})
+
+	e.clock.advance(2 * time.Minute)
+	r = e.do(ann, "POST", v1+"/connections/"+conn+"/sync", nil)
+	e.expect(r, 200, "")
+	c := r.body["connection"].(map[string]any)
+	if c["status"] != "ok" {
+		t.Fatalf("connection = %v", c)
+	}
+	// not opted in: nothing was fetched, nothing taken over
+	if c["investments"].(map[string]any)["enabled"] != false || c["investments"].(map[string]any)["status"] != "unknown" || e.bank.HoldingsCalls != 0 {
+		t.Fatalf("connection = %v", c)
+	}
+	// update mode with the consent, then the opt-in once Link has finished
+	e.expect(e.do(ann, "POST", v1+"/connections/"+conn+"/link-token", map[string]any{"addInvestments": true}), 200, "")
+	if n := len(e.bank.LinkOpts); n == 0 || !e.bank.LinkOpts[n-1].Investments {
+		t.Fatalf("link options = %+v", e.bank.LinkOpts)
+	}
+	e.expect(e.do(ann, "POST", v1+"/connections/"+conn+"/link-token", map[string]any{"bogus": 1}), 400, "bad_request")
+	e.bank.FailLinkToken(connector.ErrInvestmentsUnavailable)
+	e.expect(e.do(ann, "POST", v1+"/connections/"+conn+"/link-token", map[string]any{"addInvestments": true}), 409, "investments_unavailable")
+	e.bank.FailLinkToken(nil)
+	e.expect(e.do(bob, "POST", v1+"/connections/"+conn+"/investments", nil), 404, "not_found")
+	e.bank.GrantInvestments("item-inv")
+	e.clock.advance(2 * time.Minute)
+	r = e.do(ann, "POST", v1+"/connections/"+conn+"/investments", nil)
+	e.expect(r, 200, "")
+	if inv := r.body["investments"].(map[string]any); inv["status"] != "ok" || inv["enabled"] != true || inv["syncedAt"] == nil {
+		t.Fatalf("connection = %v", r.body)
+	}
+	v := e.do(ann, "GET", v1+"/accounts/"+acc+"/portfolio", nil)
+	e.expect(v, 200, "")
+	pos := v.body["positions"].([]any)
+	if v.body["positionsSource"] != "connector" || v.body["snapshotDate"] != "2026-11-17" || v.body["positionsSyncedAt"] == nil || len(pos) != 1 ||
+		pos[0].(map[string]any)["security"].(map[string]any)["symbol"] != "XEQT" || pos[0].(map[string]any)["price"].(map[string]any)["source"] != "connector" {
+		t.Fatalf("portfolio = %v", v.body)
+	}
+	e.expect(e.do(bob, "GET", v1+"/accounts/"+acc+"/portfolio", nil), 404, "not_found")
+	sec := pos[0].(map[string]any)["security"].(map[string]any)["id"].(string)
+	e.expect(e.do(bob, "GET", v1+"/securities/"+sec+"/prices", nil), 404, "not_found")
+	e.expect(e.do(ann, "POST", v1+"/accounts/"+acc+"/operations", map[string]any{"kind": "buy", "date": "2026-11-01",
+		"securityId": sec, "quantity": "1", "price": "30"}), 409, "positions_from_connector")
+}

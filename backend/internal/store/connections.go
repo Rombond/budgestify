@@ -17,8 +17,14 @@ type BankConnectionRow struct {
 	SkipReason                                                 string
 	FullResync                                                 bool   // a full re-sync is scheduled (ADR 0016)
 	ResyncCursor                                               string // where its next step resumes
-	CreatedAt, UpdatedAt                                       int64
-	Accounts                                                   []BankAccountRow
+	// Plaid Investments (ADR 0017): InvestmentsStatus unknown|ok|consent_required|not_supported|error.
+	InvestmentsStatus, InvestmentsErrorCode string
+	HoldingsAttemptAt, HoldingsSyncAt       int64
+	InvestmentsEnabled                      bool // the User opted in: holdings are fetched for this connection only then
+	HoldingsSkipped                         int
+	HoldingsSkipReason                      string
+	CreatedAt, UpdatedAt                    int64
+	Accounts                                []BankAccountRow
 }
 
 // BankAccountRow is a provider account of a connection. AccountID "" and !Ignored: not decided yet.
@@ -133,7 +139,8 @@ func anys(ss []string) []any {
 }
 
 const connCols = `id, user_id, provider, item_id, access_token, institution_name, status, error_code, cursor,
-	last_sync_at, last_attempt_at, skipped, skip_reason, created_at, updated_at, full_resync, resync_cursor`
+	last_sync_at, last_attempt_at, skipped, skip_reason, created_at, updated_at, full_resync, resync_cursor,
+	investments_status, investments_error_code, holdings_attempt_at, holdings_sync_at, investments_enabled, holdings_skipped, holdings_skip_reason`
 
 func (s *Store) bankConnections(ctx context.Context, where string, args ...any) ([]BankConnectionRow, error) {
 	rows, err := s.read.QueryContext(ctx, `SELECT `+connCols+` FROM bank_connections `+where+` ORDER BY created_at, id`, args...)
@@ -144,7 +151,9 @@ func (s *Store) bankConnections(ctx context.Context, where string, args ...any) 
 	for rows.Next() {
 		var c BankConnectionRow
 		if err := rows.Scan(&c.ID, &c.UserID, &c.Provider, &c.ItemID, &c.AccessToken, &c.InstitutionName, &c.Status,
-			&c.ErrorCode, &c.Cursor, &c.LastSyncAt, &c.LastAttemptAt, &c.Skipped, &c.SkipReason, &c.CreatedAt, &c.UpdatedAt, &c.FullResync, &c.ResyncCursor); err != nil {
+			&c.ErrorCode, &c.Cursor, &c.LastSyncAt, &c.LastAttemptAt, &c.Skipped, &c.SkipReason, &c.CreatedAt, &c.UpdatedAt, &c.FullResync, &c.ResyncCursor,
+			&c.InvestmentsStatus, &c.InvestmentsErrorCode, &c.HoldingsAttemptAt, &c.HoldingsSyncAt,
+			&c.InvestmentsEnabled, &c.HoldingsSkipped, &c.HoldingsSkipReason); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -254,11 +263,57 @@ func (s *Store) ResetResyncCursor(ctx context.Context, id string) error {
 	})
 }
 
-// DeleteBankConnection deletes a connection and its account mappings (imported Transactions stay; their
-// connection_id no longer names a live connection).
-func (s *Store) DeleteBankConnection(ctx context.Context, id string) error {
+// SetInvestmentsState records the outcome of a holdings attempt: its status and code, the attempt time and, on
+// success, the sync time. It never touches the transaction sync's status.
+func (s *Store) SetInvestmentsState(ctx context.Context, id, status, code string, now int64, synced bool) error {
+	return s.LedgerWrite(ctx, func(l Ledger) error { return l.SetInvestmentsState(ctx, id, status, code, now, synced) })
+}
+
+// EnableInvestments records the User's opt-in and resets the state to unknown (the consent was just given).
+func (s *Store) EnableInvestments(ctx context.Context, id string, now int64) error {
 	return s.LedgerWrite(ctx, func(l Ledger) error {
+		return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET investments_enabled = ?, investments_status = 'unknown',
+			investments_error_code = '', holdings_attempt_at = 0, updated_at = ? WHERE id = ?`, true, now, id))
+	})
+}
+
+// SetHoldingsSkipped records what the last snapshot left out.
+func (l Ledger) SetHoldingsSkipped(ctx context.Context, id string, n int, reason string) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET holdings_skipped = ?, holdings_skip_reason = ? WHERE id = ?`, n, reason, id))
+}
+
+// ConnectionMapsAccount reports whether the live connection still maps a bank account to accountID.
+func (l Ledger) ConnectionMapsAccount(ctx context.Context, connID, accountID string) (bool, error) {
+	var n int
+	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM bank_connection_accounts a JOIN bank_connections c ON c.id = a.connection_id
+		WHERE a.connection_id = ? AND a.account_id = ? AND a.ignored = ?`, connID, accountID, false).Scan(&n)
+	return n > 0, err
+}
+
+// SetInvestmentsState is Store.SetInvestmentsState inside a transaction (the snapshot's own).
+func (l Ledger) SetInvestmentsState(ctx context.Context, id, status, code string, now int64, synced bool) error {
+	q := `UPDATE bank_connections SET investments_status = ?, investments_error_code = ?, holdings_attempt_at = ?`
+	args := []any{status, code, now}
+	if synced {
+		q += `, holdings_sync_at = ?`
+		args = append(args, now)
+	}
+	return affected(l.q.ExecContext(ctx, q+` WHERE id = ?`, append(args, id)...))
+}
+
+// DeleteBankConnection deletes a connection and its account mappings (within runs first, in the transaction) (imported Transactions stay; their
+// connection_id no longer names a live connection).
+func (s *Store) DeleteBankConnection(ctx context.Context, id string, within func(Ledger) error) error {
+	return s.LedgerWrite(ctx, func(l Ledger) error {
+		if within != nil { // in the same transaction: what the connection fed is released as it goes
+			if err := within(l); err != nil {
+				return err
+			}
+		}
 		if _, err := l.q.ExecContext(ctx, `DELETE FROM bank_connection_accounts WHERE connection_id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := l.q.ExecContext(ctx, `DELETE FROM investment_feeds WHERE connection_id = ?`, id); err != nil {
 			return err
 		}
 		return affected(l.q.ExecContext(ctx, `DELETE FROM bank_connections WHERE id = ?`, id))

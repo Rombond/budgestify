@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { formatMoney } from '#lib/i18n/format.js';
+	import { formatDate, formatMoney } from '#lib/i18n/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { minorOf, type Money } from '#lib/ledger/money.js';
 	import { decimalSeparator } from '#lib/i18n/format.js';
@@ -14,7 +14,18 @@
 
 	const money = (m: Money) => formatMoney(minorOf(m), m.currency);
 	const tone = (m: Money | undefined) =>
-		m && minorOf(m) < 0n ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400';
+		!m ? '' : minorOf(m) < 0n ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400';
+	/** A Connector's snapshot older than a week is flagged: its values may be out of date. */
+	const STALE_MS = 7 * 24 * 3600 * 1000;
+	const stale = $derived(
+		valuation.positionsSource === 'connector' &&
+			!!valuation.positionsSyncedAt &&
+			Date.now() - new Date(valuation.positionsSyncedAt).getTime() > STALE_MS
+	);
+	/** A Connector's cash counts in the value only (it costs what it is worth). */
+	const fedCash = (p: Valuation['positions'][number]) =>
+		valuation.positionsSource === 'connector' && p.security.kind === 'cash';
+	const partialCost = $derived(valuation.positions.some((p) => p.costUnknown || fedCash(p)));
 </script>
 
 <div class="overflow-x-auto">
@@ -40,18 +51,22 @@
 						<span class="font-medium">{p.security.symbol}</span>
 						<span class="block text-xs text-muted-foreground">{p.security.name}</span>
 						<span class="block text-xs text-muted-foreground tabular-nums sm:hidden">
-							{localeDecimal(p.quantity, decimalSeparator())} · {money(p.costBasis)}
+							{localeDecimal(p.quantity, decimalSeparator())} · {p.costUnknown
+								? t('invest.costUnknown')
+								: money(p.costBasis)}
 						</span>
 					</td>
 					<td class="hidden py-2 pr-3 text-right tabular-nums sm:table-cell">
 						{localeDecimal(p.quantity, decimalSeparator())}
 					</td>
 					<td class="hidden py-2 pr-3 text-right tabular-nums sm:table-cell">
-						{money(p.costBasis)}
+						{p.costUnknown ? t('invest.costUnknown') : fedCash(p) ? '–' : money(p.costBasis)}
 					</td>
-					{#if p.value && p.gain}
+					{#if p.value && (p.gain || p.costUnknown || fedCash(p))}
 						<td class="py-2 pr-3 text-right tabular-nums">{money(p.value)}</td>
-						<td class="py-2 pr-3 text-right tabular-nums {tone(p.gain)}">{money(p.gain)}</td>
+						<td class="py-2 pr-3 text-right tabular-nums {tone(p.gain)}">
+							{p.gain ? money(p.gain) : '–'}
+						</td>
 						<td
 							class="hidden py-2 text-right tabular-nums sm:table-cell {isNegative(p.simpleReturn)
 								? 'text-destructive'
@@ -93,6 +108,28 @@
 		</tfoot>
 	</table>
 </div>
+{#if valuation.positionsSource === 'connector'}
+	<p class="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+		<Badge variant="secondary">{t('invest.source.connector')}</Badge>
+		{#if stale}
+			<Badge variant="destructive">{t('invest.stale')}</Badge>
+		{/if}
+		{#if valuation.snapshotDate}
+			<span>
+				{t('invest.source.asOf', {
+					date: formatDate(valuation.snapshotDate, { dateStyle: 'medium', timeZone: 'UTC' })
+				})}
+			</span>
+		{/if}
+	</p>
+	{#if stale}
+		<p class="mt-1 text-sm text-destructive">{t('invest.stale.note')}</p>
+	{/if}
+	<p class="mt-1 text-xs text-muted-foreground">{t('invest.source.note')}</p>
+{/if}
+{#if partialCost}
+	<p class="mt-1 text-xs text-muted-foreground">{t('invest.costPartial.note')}</p>
+{/if}
 {#if valuation.incomplete > 0}
 	<p class="mt-2 text-sm text-muted-foreground">
 		{t('invest.incomplete.count', { count: valuation.incomplete })}

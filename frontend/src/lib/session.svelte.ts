@@ -148,6 +148,8 @@ const KNOWN = new Set([
 	'connector_failed',
 	'sync_in_progress',
 	'relink_required',
+	'investments_unavailable',
+	'positions_from_connector',
 	'connector_mismatch',
 	'account_already_linked',
 	'sync_timeout',

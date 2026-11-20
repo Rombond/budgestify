@@ -1,0 +1,33 @@
+{
+  "accounts": [
+    {"account_id": "acc-tfsa", "name": "TFSA", "official_name": null, "mask": "4321", "type": "investment", "subtype": "tfsa",
+     "balances": {"available": null, "current": 10125.5, "iso_currency_code": "CAD", "limit": null, "unofficial_currency_code": null}}
+  ],
+  "holdings": [
+    {"account_id": "acc-tfsa", "security_id": "sec-xeqt", "institution_price": 31.425, "institution_price_as_of": "2026-11-19",
+     "institution_value": 6285.0, "cost_basis": 5500.105, "quantity": 200.0, "iso_currency_code": "CAD", "unofficial_currency_code": null},
+    {"account_id": "acc-tfsa", "security_id": "sec-vfv", "institution_price": null, "institution_price_as_of": null,
+     "institution_value": 3000.0, "cost_basis": null, "quantity": 25.5, "iso_currency_code": "CAD", "unofficial_currency_code": null},
+    {"account_id": "acc-tfsa", "security_id": "sec-cash", "institution_price": 1.0, "institution_price_as_of": null,
+     "institution_value": 840.5, "cost_basis": 840.5, "quantity": 840.5, "iso_currency_code": "CAD", "unofficial_currency_code": null},
+    {"account_id": "acc-tfsa", "security_id": "sec-mm", "institution_price": 50.01, "institution_price_as_of": "2026-11-19",
+     "institution_value": 500.1, "cost_basis": 500.0, "quantity": 10.0, "iso_currency_code": "CAD", "unofficial_currency_code": null},
+    {"account_id": "acc-tfsa", "security_id": "sec-btc", "institution_price": 100.0, "institution_price_as_of": "2026-11-19",
+     "institution_value": 100.0, "cost_basis": 90.0, "quantity": 1.0, "iso_currency_code": null, "unofficial_currency_code": "BTC"}
+  ],
+  "securities": [
+    {"security_id": "sec-xeqt", "isin": "CA46435G1054", "cusip": null, "name": "iShares Core Equity ETF Portfolio", "ticker_symbol": "XEQT",
+     "is_cash_equivalent": false, "type": "etf", "close_price": 31.4, "close_price_as_of": "2026-11-18", "iso_currency_code": "CAD", "unofficial_currency_code": null},
+    {"security_id": "sec-vfv", "isin": null, "cusip": "92206R105", "name": "Vanguard S&P 500 Index ETF", "ticker_symbol": "VFV",
+     "is_cash_equivalent": false, "type": "etf", "close_price": 117.65, "close_price_as_of": "2026-11-18", "iso_currency_code": "CAD", "unofficial_currency_code": null},
+    {"security_id": "sec-cash", "isin": null, "cusip": null, "name": "Cash", "ticker_symbol": "CUR:CAD",
+     "is_cash_equivalent": true, "type": "cash", "close_price": null, "close_price_as_of": null, "iso_currency_code": "CAD", "unofficial_currency_code": null},
+    {"security_id": "sec-mm", "isin": null, "cusip": null, "name": "Cash Management Fund", "ticker_symbol": "PSA",
+     "is_cash_equivalent": true, "type": "mutual fund", "close_price": 50.0, "close_price_as_of": "2026-11-18", "iso_currency_code": "CAD", "unofficial_currency_code": null},
+    {"security_id": "sec-btc", "isin": null, "cusip": null, "name": "Bitcoin", "ticker_symbol": "BTC",
+     "is_cash_equivalent": false, "type": "cryptocurrency", "close_price": 100.0, "close_price_as_of": "2026-11-18", "iso_currency_code": null, "unofficial_currency_code": "BTC"}
+  ],
+  "item": {"item_id": "item-1", "institution_id": "ins_1", "institution_name": "Demo Broker"},
+  "is_investments_fallback_item": false,
+  "request_id": "req-1"
+}

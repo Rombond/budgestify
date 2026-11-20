@@ -24,6 +24,12 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
+// Sources of an investment Account's Positions (ADR 0017).
+const (
+	PositionsFromOperations = "operations"
+	PositionsFromConnector  = "connector"
+)
+
 // DefaultCurrency is the Reference currency of a personal tree when the User has no Household.
 const DefaultCurrency = "CAD"
 
