@@ -11,7 +11,7 @@
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
 	import type { components } from '#lib/api/schema.js';
-	import { localeDecimal } from '#lib/portfolio/format.js';
+	import { formatRatio, localeDecimal } from '#lib/portfolio/format.js';
 	import { conflictMessage } from '#lib/portfolio/messages.js';
 	import type { Operation, Security } from '#lib/portfolio/operation.js';
 	import { decimalSeparator } from '#lib/i18n/format.js';
@@ -19,7 +19,7 @@
 	type Valuation = components['schemas']['Valuation'];
 
 	/** The Positions and Operations of an investment Account; nothing can be recorded on an archived one. */
-	let { account }: { account: Account } = $props();
+	let { account, onchange }: { account: Account; onchange?: () => void } = $props();
 
 	let valuation = $state<Valuation | null>(null);
 	let operations = $state<Operation[] | null>(null);
@@ -79,9 +79,11 @@
 
 	// bumped by every load, so an older answer never overwrites a newer one
 	let generation = 0;
-	function reload() {
+	async function reload() {
 		const g = ++generation;
-		return load(account.id, () => g !== generation);
+		await load(account.id, () => g !== generation);
+		// the Account's balance in the page header follows its Operations
+		onchange?.();
 	}
 
 	async function remove(op: Operation) {
@@ -120,6 +122,28 @@
 	{:else if valuation.positions.length === 0}
 		<p class="text-sm text-muted-foreground">{t('invest.noPositions')}</p>
 	{:else}
+		<dl class="grid grid-cols-1 gap-3 rounded-2xl bg-card p-4 shadow-sm sm:grid-cols-3">
+			<div>
+				<dt class="text-xs text-muted-foreground">{t('invest.col.value')}</dt>
+				<dd class="font-semibold tabular-nums">
+					{formatMoney(minorOf(valuation.value), valuation.currency)}
+				</dd>
+			</div>
+			<div>
+				<dt class="text-xs text-muted-foreground">{t('invest.col.gain')}</dt>
+				<dd
+					class="font-semibold tabular-nums {minorOf(valuation.gain) < 0n
+						? 'text-destructive'
+						: 'text-emerald-600 dark:text-emerald-400'}"
+				>
+					{formatMoney(minorOf(valuation.gain), valuation.currency)}
+				</dd>
+			</div>
+			<div>
+				<dt class="text-xs text-muted-foreground">{t('invest.col.return')}</dt>
+				<dd class="font-semibold tabular-nums">{formatRatio(valuation.simpleReturn) || '–'}</dd>
+			</div>
+		</dl>
 		<PositionsTable {valuation} />
 		<p class="text-xs text-muted-foreground">{t('invest.simpleReturn')}</p>
 	{/if}

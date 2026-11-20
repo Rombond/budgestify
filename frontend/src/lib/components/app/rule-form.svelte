@@ -155,7 +155,7 @@
 				id="rule-min"
 				inputmode="decimal"
 				autocomplete="off"
-				placeholder={amountPlaceholder(form.currency)}
+				placeholder={amountPlaceholder(form.currency, decimalSeparator())}
 				bind:value={form.min}
 			/>
 		</div>
@@ -165,7 +165,7 @@
 				id="rule-max"
 				inputmode="decimal"
 				autocomplete="off"
-				placeholder={amountPlaceholder(form.currency)}
+				placeholder={amountPlaceholder(form.currency, decimalSeparator())}
 				bind:value={form.max}
 			/>
 		</div>

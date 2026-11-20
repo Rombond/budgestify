@@ -136,6 +136,31 @@ const (
 	IntervalMonth = "month"
 )
 
+// EarliestDate is the first date a tree has data (an Account's creation, a Transaction or an Operation), capped so
+// that a history from it to today stays within MaxDayPoints or MaxMonthPoints for interval; today when it has none.
+func (s *Service) EarliestDate(ctx context.Context, actor, householdID, interval string) (string, error) {
+	t, err := s.treeOf(ctx, actor, householdID, "")
+	if err != nil {
+		return "", err
+	}
+	today := s.today()
+	first, err := s.st.LedgerRead().EarliestDataDate(ctx, ids(t.accounts))
+	if err != nil || first == "" || first > today {
+		return today, err
+	}
+	end, _ := time.Parse(time.DateOnly, today)
+	var floor time.Time
+	if interval == IntervalDay {
+		floor = end.AddDate(0, 0, -(MaxDayPoints - 2))
+	} else {
+		floor = time.Date(end.Year(), end.Month()-time.Month(MaxMonthPoints-2), 1, 0, 0, 0, 0, time.UTC)
+	}
+	if d, perr := time.Parse(time.DateOnly, first); perr != nil || d.Before(floor) {
+		return floor.Format(time.DateOnly), nil
+	}
+	return first, nil
+}
+
 // NetWorthHistory is the Net worth of a tree at each day (IntervalDay) or month end (IntervalMonth) from..to
 // ("" to = today, "" from = a year earlier), plus the last day itself. A day with a stored snapshot (taken by
 // the daily job, in that currency) uses it, except today; any other day is computed from the ledger as it is

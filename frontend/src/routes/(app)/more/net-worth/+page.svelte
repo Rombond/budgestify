@@ -4,12 +4,12 @@
 	import NetworthChart from '#lib/components/app/networth-chart.svelte';
 	import NetworthSummary from '#lib/components/app/networth-summary.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { pageTitle, t, type Key } from '#lib/i18n/index.svelte.js';
-	import { SELECT_CLASS, today } from '#lib/ledger/data.js';
+	import { today } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { request } from '#lib/ledger/request.js';
-	import { HISTORY_RANGES, historyFrom, type HistoryInterval } from '#lib/portfolio/format.js';
+	import { HISTORY_PERIODS, historyFrom } from '#lib/portfolio/format.js';
 	import type { components } from '#lib/api/schema.js';
 
 	type NetWorth = components['schemas']['NetWorth'];
@@ -18,17 +18,10 @@
 	let points = $state<NetWorth[] | null>(null);
 	let currentError = $state('');
 	let historyError = $state('');
-	let interval = $state<HistoryInterval>('month');
-	let steps = $state(12);
+	let periodKey = $state<(typeof HISTORY_PERIODS)[number]['key']>('1y');
 
 	const household = $derived(households.selected);
-	const rangeKey = (i: HistoryInterval, n: number) =>
-		`networth.range.${i === 'day' ? 'd' : 'm'}${n}` as Key;
-
-	function setInterval_(next: HistoryInterval) {
-		interval = next;
-		if (!HISTORY_RANGES[next].includes(steps)) steps = HISTORY_RANGES[next][0];
-	}
+	const period = $derived(HISTORY_PERIODS.find((p) => p.key === periodKey) ?? HISTORY_PERIODS[2]);
 
 	// the figure follows the scope only
 	$effect(() => {
@@ -52,12 +45,13 @@
 		if (!households.loaded) return;
 		const scope = household ? { householdId: household.id } : {};
 		const to = today();
-		const from = historyFrom(to, interval, steps);
+		const { interval, steps, all } = period;
+		const range = all ? { all: true } : { from: historyFrom(to, interval, steps) };
 		let stale = false;
 		points = null;
 		historyError = '';
 		void request(
-			api.GET('/net-worth/history', { params: { query: { ...scope, from, to, interval } } })
+			api.GET('/net-worth/history', { params: { query: { ...scope, ...range, to, interval } } })
 		).then((res) => {
 			if (stale) return;
 			if (res.ok) points = res.data;
@@ -96,27 +90,17 @@
 		<Card.Root class="gap-4 rounded-2xl border-none p-5 shadow-sm">
 			<div class="flex flex-wrap items-end justify-between gap-3">
 				<h2 class="text-lg font-semibold">{t('networth.history')}</h2>
-				<div class="flex gap-3">
-					<div class="grid gap-1">
-						<Label for="nw-interval">{t('networth.interval')}</Label>
-						<select
-							id="nw-interval"
-							class={SELECT_CLASS}
-							value={interval}
-							onchange={(e) => setInterval_(e.currentTarget.value as HistoryInterval)}
+				<div class="flex gap-1" role="group" aria-label={t('networth.range')}>
+					{#each HISTORY_PERIODS as p (p.key)}
+						<Button
+							size="sm"
+							variant={p.key === periodKey ? 'default' : 'outline'}
+							aria-pressed={p.key === periodKey}
+							onclick={() => (periodKey = p.key)}
 						>
-							<option value="month">{t('networth.interval.month')}</option>
-							<option value="day">{t('networth.interval.day')}</option>
-						</select>
-					</div>
-					<div class="grid gap-1">
-						<Label for="nw-range">{t('networth.range')}</Label>
-						<select id="nw-range" class={SELECT_CLASS} bind:value={steps}>
-							{#each HISTORY_RANGES[interval] as n (n)}
-								<option value={n}>{t(rangeKey(interval, n))}</option>
-							{/each}
-						</select>
-					</div>
+							{t(`networth.period.${p.key}` as Key)}
+						</Button>
+					{/each}
 				</div>
 			</div>
 			<FormError message={historyError} />

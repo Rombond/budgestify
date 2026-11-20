@@ -334,7 +334,7 @@
 			{/if}
 
 			<section class="space-y-2">
-				<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('balances.members')}</h2>
+				<h2 class="px-1 text-lg font-semibold">{t('balances.members')}</h2>
 				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
 					{#each balances.members as m (m.memberId)}
 						{@const minor = minorOf(m.net)}
@@ -369,7 +369,7 @@
 			</section>
 
 			<section class="space-y-2">
-				<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('balances.suggestions')}</h2>
+				<h2 class="px-1 text-lg font-semibold">{t('balances.suggestions')}</h2>
 				<FormError message={error} />
 				{#if balances.suggestions.length === 0}
 					<p class="px-1 text-sm text-muted-foreground">{t('balances.noSuggestions')}</p>
@@ -425,7 +425,7 @@
 			</section>
 
 			<section class="space-y-2">
-				<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('settlements.title')}</h2>
+				<h2 class="px-1 text-lg font-semibold">{t('settlements.title')}</h2>
 				{#if settlements.length === 0}
 					<p class="px-1 text-sm text-muted-foreground">{t('settlements.empty')}</p>
 				{:else}
@@ -562,7 +562,10 @@
 										id="st-amount"
 										required
 										inputmode="decimal"
-										placeholder={amountPlaceholder(form.currency || refCurrency)}
+										placeholder={amountPlaceholder(
+											form.currency || refCurrency,
+											decimalSeparator()
+										)}
 										bind:value={form.amount}
 									/>
 								</div>

@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/Rombond/budgestify/backend/internal/ledger"
+	"github.com/Rombond/budgestify/backend/internal/portfolio"
 )
 
 // Ledger handlers: map JSON to ledger inputs and ledger errors to the spec's Error. Every rule lives in
@@ -70,9 +71,9 @@ func memberJSON(m ledger.Member) Member {
 	return Member{UserId: m.UserID, Login: m.Login, DisplayName: m.DisplayName, Role: Role(m.Role), JoinedAt: m.JoinedAt}
 }
 
-func accountJSON(a ledger.Account) Account {
+func accountJSON(a ledger.Account, incomplete bool) Account {
 	out := Account{Id: a.ID, OwnerUserId: ptr(a.OwnerUserID), HouseholdId: ptr(a.HouseholdID), Name: a.Name,
-		Type: AccountType(a.Type), Currency: a.Currency(), OpeningBalance: a.OpeningBalance, Hidden: a.Hidden,
+		Type: AccountType(a.Type), Currency: a.Currency(), OpeningBalance: a.OpeningBalance, Balance: a.Balance, BalanceIncomplete: incomplete, Hidden: a.Hidden,
 		Archived: a.Archived, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt}
 	if a.InvestmentSubtype != "" {
 		st := InvestmentSubtype(a.InvestmentSubtype)
@@ -284,14 +285,34 @@ func (s Server) RemoveMember(ctx context.Context, req RemoveMemberRequestObject)
 
 // ListAccounts lists the Accounts the current User can see.
 func (s Server) ListAccounts(ctx context.Context, _ ListAccountsRequestObject) (ListAccountsResponseObject, error) {
-	as, err := s.ledger.Accounts(ctx, actor(ctx))
-	if err != nil {
-		code, body, err := ledgerError(err)
-		return ListAccountsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	as, err := s.ledger.AccountsWithBalance(ctx, actor(ctx))
+	if err == nil {
+		var out []Account
+		if out, err = s.accountsJSON(ctx, as); err == nil {
+			return ListAccounts200JSONResponse(out), nil
+		}
 	}
-	out := ListAccounts200JSONResponse{}
+	code, body, err := ledgerError(err)
+	return ListAccountsdefaultJSONResponse{StatusCode: code, Body: body}, err
+}
+
+// accountsJSON renders Accounts that carry their ledger Balance, swapping in the value of the investment ones
+// that have traded (one batch for all of them).
+func (s Server) accountsJSON(ctx context.Context, as []ledger.Account) ([]Account, error) {
+	var vals map[string]portfolio.AccountValue
+	if s.portfolio != nil {
+		var err error
+		if vals, err = s.portfolio.AccountValues(ctx, as); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]Account, 0, len(as))
 	for _, a := range as {
-		out = append(out, accountJSON(a))
+		incomplete := false
+		if v, ok := vals[a.ID]; ok {
+			a.Balance, incomplete = v.Value, v.Incomplete
+		}
+		out = append(out, accountJSON(a, incomplete))
 	}
 	return out, nil
 }
@@ -303,27 +324,36 @@ func (s Server) CreateAccount(ctx context.Context, req CreateAccountRequestObjec
 		code, body, err := ledgerError(err)
 		return CreateAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
-	return CreateAccount201JSONResponse(accountJSON(a)), nil
+	return CreateAccount201JSONResponse(accountJSON(a, false)), nil
 }
 
 // GetAccount is one visible Account.
 func (s Server) GetAccount(ctx context.Context, req GetAccountRequestObject) (GetAccountResponseObject, error) {
-	a, err := s.ledger.Account(ctx, actor(ctx), req.AccountId)
-	if err != nil {
-		code, body, err := ledgerError(err)
-		return GetAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
+	a, err := s.ledger.AccountWithBalance(ctx, actor(ctx), req.AccountId)
+	if err == nil {
+		var out []Account
+		if out, err = s.accountsJSON(ctx, []ledger.Account{a}); err == nil {
+			return GetAccount200JSONResponse(out[0]), nil
+		}
 	}
-	return GetAccount200JSONResponse(accountJSON(a)), nil
+	code, body, err := ledgerError(err)
+	return GetAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
 }
 
 // UpdateAccount updates an Account.
 func (s Server) UpdateAccount(ctx context.Context, req UpdateAccountRequestObject) (UpdateAccountResponseObject, error) {
-	a, err := s.ledger.UpdateAccount(ctx, actor(ctx), req.AccountId, accountInput(req.Body))
-	if err != nil {
-		code, body, err := ledgerError(err)
-		return UpdateAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
+	_, err := s.ledger.UpdateAccount(ctx, actor(ctx), req.AccountId, accountInput(req.Body))
+	if err == nil {
+		var a ledger.Account
+		if a, err = s.ledger.AccountWithBalance(ctx, actor(ctx), req.AccountId); err == nil {
+			var out []Account
+			if out, err = s.accountsJSON(ctx, []ledger.Account{a}); err == nil {
+				return UpdateAccount200JSONResponse(out[0]), nil
+			}
+		}
 	}
-	return UpdateAccount200JSONResponse(accountJSON(a)), nil
+	code, body, err := ledgerError(err)
+	return UpdateAccountdefaultJSONResponse{StatusCode: code, Body: body}, err
 }
 
 // DeleteAccount deletes an unused Account.

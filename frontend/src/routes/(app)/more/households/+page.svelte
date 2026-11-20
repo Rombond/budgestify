@@ -189,7 +189,7 @@
 
 <div class="flex flex-col gap-8">
 	<section class="space-y-2">
-		<h2 class="px-1 text-sm font-medium text-muted-foreground">
+		<h2 class="px-1 text-lg font-semibold">
 			{t('households.invitations.title')}
 		</h2>
 		<FormError message={listError} />
@@ -240,7 +240,7 @@
 
 	{#if household}
 		<section class="space-y-2">
-			<h2 class="px-1 text-sm font-medium text-muted-foreground">
+			<h2 class="px-1 text-lg font-semibold">
 				{t('households.members', { household: household.name })}
 			</h2>
 			<p class="px-1 text-sm text-muted-foreground">
@@ -306,7 +306,7 @@
 
 			{#if isAdmin}
 				{#if sent.length > 0}
-					<h3 class="mt-4 px-1 text-sm font-medium text-muted-foreground">
+					<h3 class="mt-4 px-1 text-base font-semibold">
 						{t('households.sent.title')}
 					</h3>
 					<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">

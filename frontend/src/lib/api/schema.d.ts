@@ -2651,6 +2651,14 @@ export interface components {
             investmentSubtype?: components["schemas"]["InvestmentSubtype"];
             currency: string;
             openingBalance: components["schemas"]["Money"];
+            /**
+             * @description The balance today, in the Account's currency: the opening balance plus the live Transactions the reader
+             *     sees. For an investment Account with a buy, sale or split, the value of its Positions instead (zero once
+             *     everything is sold), as in the Net worth.
+             */
+            balance: components["schemas"]["Money"];
+            /** @description True when a Position of the investment Account has no Price or exchange rate, so `balance` is partial. */
+            balanceIncomplete: boolean;
             hidden: boolean;
             archived: boolean;
             /** Format: date-time */
@@ -6710,6 +6718,11 @@ export interface operations {
                 /** @description A Household the User is a Member of; omitted for the User's personal tree. */
                 householdId?: components["parameters"]["BudgetHouseholdId"];
                 from?: components["schemas"]["Date"];
+                /**
+                 * @description Start at the earliest date the tree has data (an Account's creation, a Transaction or an Operation)
+                 *     instead of `from`, no further back than the cap allows for the interval.
+                 */
+                all?: boolean;
                 to?: components["schemas"]["Date"];
                 interval?: "day" | "month";
                 /**

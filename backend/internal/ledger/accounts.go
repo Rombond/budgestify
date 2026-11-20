@@ -53,10 +53,13 @@ type Account struct {
 	Type              AccountType
 	InvestmentSubtype InvestmentSubtype // only for Investment
 	OpeningBalance    money.Amount      // in the Account's currency, which never changes
-	Hidden            bool
-	Archived          bool
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// Balance is the opening balance plus the Transactions the reader sees, up to today; only AccountsWithBalance
+	// and AccountWithBalance fill it (elsewhere it equals the opening balance).
+	Balance   money.Amount
+	Hidden    bool
+	Archived  bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Currency is the Account's currency code.
@@ -78,7 +81,7 @@ type AccountInput struct {
 func accountOf(r store.AccountRow) Account {
 	ob, _ := money.New(r.OpeningBalanceMinor, r.Currency) // stored currencies were validated on write
 	return Account{ID: r.ID, OwnerUserID: r.OwnerUserID, HouseholdID: r.HouseholdID, Name: r.Name,
-		Type: AccountType(r.Type), InvestmentSubtype: InvestmentSubtype(r.InvestmentSubtype), OpeningBalance: ob,
+		Type: AccountType(r.Type), InvestmentSubtype: InvestmentSubtype(r.InvestmentSubtype), OpeningBalance: ob, Balance: ob,
 		Hidden: r.Hidden, Archived: r.Archived, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
 
@@ -142,6 +145,21 @@ func (s *Service) Accounts(ctx context.Context, actor string) ([]Account, error)
 	return out, err
 }
 
+// AccountsWithBalance is Accounts with each Balance: the opening balance plus the Transactions actor sees, up to
+// today (an investment Account's value is the portfolio's business).
+func (s *Service) AccountsWithBalance(ctx context.Context, actor string) ([]Account, error) {
+	var out []Account
+	err := s.read(ctx, actor, func(sc scope) error {
+		rows, err := sc.l.Accounts(ctx, actor, sc.householdIDs())
+		if err != nil {
+			return err
+		}
+		out, err = s.withBalances(ctx, sc, actor, rows)
+		return err
+	})
+	return out, err
+}
+
 // Account is one Account actor can see.
 func (s *Service) Account(ctx context.Context, actor, id string) (Account, error) {
 	var r store.AccountRow
@@ -151,6 +169,46 @@ func (s *Service) Account(ctx context.Context, actor, id string) (Account, error
 		return err
 	})
 	return accountOf(r), err
+}
+
+// AccountWithBalance is Account with its Balance (see AccountsWithBalance).
+func (s *Service) AccountWithBalance(ctx context.Context, actor, id string) (Account, error) {
+	var out Account
+	err := s.read(ctx, actor, func(sc scope) error {
+		r, err := sc.account(ctx, id, false)
+		if err != nil {
+			return err
+		}
+		as, err := s.withBalances(ctx, sc, actor, []store.AccountRow{r})
+		if err == nil {
+			out = as[0]
+		}
+		return err
+	})
+	return out, err
+}
+
+func (s *Service) withBalances(ctx context.Context, sc scope, actor string, rows []store.AccountRow) ([]Account, error) {
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	bs, err := sc.l.AccountBalancesFor(ctx, actor, sc.householdIDs(), ids, s.now().UTC().Format(time.DateOnly))
+	if err != nil {
+		return nil, err
+	}
+	bal := make(map[string]int64, len(bs))
+	for _, b := range bs {
+		bal[b.AccountID] = b.Minor
+	}
+	out := make([]Account, len(rows))
+	for i, r := range rows {
+		out[i] = accountOf(r)
+		if m, err := money.New(bal[r.ID], r.Currency); err == nil {
+			out[i].Balance = m
+		}
+	}
+	return out, nil
 }
 
 // manageAccount reads an Account actor may change: their own, or a joint one of a Household they administer.

@@ -14,6 +14,7 @@
 	import { loadAccounts, loadMembers, SELECT_CLASS, type Account } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { knownCurrency, minorOf, parseAmount, toMoney } from '#lib/ledger/money.js';
+	import { groupAccounts } from '#lib/ledger/groups.js';
 	import { session } from '#lib/session.svelte.js';
 	import { request } from '#lib/ledger/request.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -47,6 +48,8 @@
 	const visible = $derived(
 		(accounts ?? []).filter((a) => !a.householdId || a.householdId === households.selected?.id)
 	);
+
+	const groups = $derived(groupAccounts(visible));
 
 	// only a Household admin may create a joint Account (ADR 0004)
 	let canJoint = $state(false);
@@ -191,30 +194,49 @@
 	{:else if visible.length === 0}
 		<p class="text-sm text-muted-foreground">{t('page.accounts.empty')}</p>
 	{:else}
-		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
-			{#each visible as a (a.id)}
-				<a
-					href={resolve('/(app)/accounts/[accountId]', { accountId: a.id })}
-					class="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-muted/60"
-				>
-					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<span class="truncate font-medium">{a.name}</span>
-						<span class="flex flex-wrap gap-1">
-							<Badge variant="secondary">{t(`accounts.type.${a.type}`)}</Badge>
-							<Badge variant="outline">
-								{a.householdId ? t('accounts.joint') : t('accounts.personal')}
-							</Badge>
-							{#if a.archived}<Badge variant="outline">{t('accounts.archived')}</Badge>{/if}
-						</span>
-					</div>
-					<span class="text-sm text-muted-foreground tabular-nums">
-						{t('accounts.opening', {
-							amount: formatMoney(minorOf(a.openingBalance), a.currency)
-						})}
-					</span>
-					<ChevronRightIcon class="size-4 text-muted-foreground" />
-				</a>
-			{/each}
-		</Card.Root>
+		{#each groups as g (g.key)}
+			<section class="flex flex-col gap-2" aria-labelledby={`grp-${g.key}`}>
+				<div class="flex flex-wrap items-baseline justify-between gap-x-4 px-1">
+					<h2 id={`grp-${g.key}`} class="text-lg font-semibold">{t(`accounts.group.${g.key}`)}</h2>
+					<p class="text-sm text-muted-foreground tabular-nums">
+						{g.totals
+							.map((x) => t('accounts.groupTotal', { amount: formatMoney(x.minor, x.currency) }))
+							.join(' · ')}
+					</p>
+				</div>
+				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+					{#each g.accounts as a (a.id)}
+						<a
+							href={resolve('/(app)/accounts/[accountId]', { accountId: a.id })}
+							class="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-muted/60"
+						>
+							<div class="flex min-w-0 flex-1 flex-col gap-1">
+								<span class="truncate font-medium">{a.name}</span>
+								<span class="flex flex-wrap gap-1">
+									<Badge variant="secondary">{t(`accounts.type.${a.type}`)}</Badge>
+									<Badge variant="outline">
+										{a.householdId ? t('accounts.joint') : t('accounts.personal')}
+									</Badge>
+									{#if a.archived}<Badge variant="outline">{t('accounts.archived')}</Badge>{/if}
+								</span>
+							</div>
+							<span
+								class="text-lg font-semibold tabular-nums {minorOf(a.balance) < 0n
+									? 'text-destructive'
+									: ''}"
+							>
+								{formatMoney(minorOf(a.balance), a.currency)}
+								{#if a.balanceIncomplete}
+									<span class="block text-right text-xs font-normal text-muted-foreground">
+										{t('invest.incomplete')}
+									</span>
+								{/if}
+							</span>
+							<ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" />
+						</a>
+					{/each}
+				</Card.Root>
+			</section>
+		{/each}
 	{/if}
 </div>

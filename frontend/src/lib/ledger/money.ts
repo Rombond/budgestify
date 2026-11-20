@@ -97,9 +97,9 @@ export function amountText(minor: bigint, currency: string, decimal: '.' | ','):
 	return decimal === ',' ? text.replace('.', ',') : text;
 }
 
-/** A placeholder for an amount field in this currency ("0.00", "0", "0.000"). */
-export function amountPlaceholder(currency: string): string {
-	return amountInput(0n, currency);
+/** A placeholder for an amount field in this currency and decimal separator ("0.00", "0,00", "0", "0.000"). */
+export function amountPlaceholder(currency: string, decimal: '.' | ',' = '.'): string {
+	return amountText(0n, currency, decimal);
 }
 
 /**

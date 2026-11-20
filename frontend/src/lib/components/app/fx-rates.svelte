@@ -130,7 +130,7 @@
 </script>
 
 <section class="space-y-2">
-	<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('fx.title')}</h2>
+	<h2 class="px-1 text-lg font-semibold">{t('fx.title')}</h2>
 	<p class="px-1 text-sm text-muted-foreground">
 		{t('fx.description', { currency: referenceCurrency, household: householdName })}
 	</p>

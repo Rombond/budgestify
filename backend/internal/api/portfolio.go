@@ -213,7 +213,15 @@ func (s Server) GetNetWorthHistory(ctx context.Context, req GetNetWorthHistoryRe
 	if req.Params.Interval != nil {
 		interval = string(*req.Params.Interval)
 	}
-	h, err := s.portfolio.NetWorthHistory(ctx, actor(ctx), householdParam(req.Params.HouseholdId), dateParam(req.Params.From),
+	from := dateParam(req.Params.From)
+	if req.Params.All != nil && *req.Params.All {
+		var err error
+		if from, err = s.portfolio.EarliestDate(ctx, actor(ctx), householdParam(req.Params.HouseholdId), interval); err != nil {
+			code, body, err := ledgerError(err)
+			return GetNetWorthHistorydefaultJSONResponse{StatusCode: code, Body: body}, err
+		}
+	}
+	h, err := s.portfolio.NetWorthHistory(ctx, actor(ctx), householdParam(req.Params.HouseholdId), from,
 		dateParam(req.Params.To), interval, str(req.Params.Currency))
 	if err != nil {
 		code, body, err := ledgerError(err)

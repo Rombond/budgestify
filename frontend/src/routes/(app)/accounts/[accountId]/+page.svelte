@@ -72,6 +72,15 @@
 		};
 	});
 
+	// the header's balance after a change the page itself made (an Operation)
+	async function refreshAccount() {
+		const id = params.accountId;
+		const res = await request(
+			api.GET('/accounts/{accountId}', { params: { path: { accountId: id } } })
+		);
+		if (res.ok && params.accountId === id) account = res.data;
+	}
+
 	async function showHistory() {
 		const current = account;
 		if (!current) return;
@@ -114,6 +123,19 @@
 	<header class="mb-6 flex flex-wrap items-start justify-between gap-3">
 		<div class="space-y-1">
 			<h1 class="text-3xl font-semibold tracking-tight">{account.name}</h1>
+			<p class="pt-1 text-sm text-muted-foreground">{t('accounts.balance')}</p>
+			<p
+				class="text-4xl font-semibold tracking-tight tabular-nums {minorOf(account.balance) < 0n
+					? 'text-destructive'
+					: ''}"
+			>
+				{formatMoney(minorOf(account.balance), account.currency)}
+				{#if account.balanceIncomplete}
+					<Badge variant="outline" class="ml-2 align-middle" title={t('invest.incomplete.hint')}>
+						{t('invest.incomplete')}
+					</Badge>
+				{/if}
+			</p>
 			<p class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
 				<Badge variant="secondary">{t(`accounts.type.${account.type}`)}</Badge>
 				<Badge variant="outline">
@@ -142,7 +164,7 @@
 	</header>
 
 	{#if account.type === 'investment'}
-		<InvestmentPanel {account} />
+		<InvestmentPanel {account} onchange={refreshAccount} />
 		<h2 class="mt-8 mb-3 text-lg font-semibold">{t('nav.transactions')}</h2>
 	{/if}
 	<TransactionList accountId={account.id} {accounts} {categories} />

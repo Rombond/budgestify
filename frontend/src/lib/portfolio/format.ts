@@ -66,12 +66,6 @@ export type HistoryInterval = 'day' | 'month';
 /** The API's caps on a history: 92 days or 120 month ends, `to` included. */
 export const HISTORY_CAP: Record<HistoryInterval, number> = { day: 92, month: 120 };
 
-/** Ranges offered per interval, in steps back from today; each stays within the cap (steps + `to` itself). */
-export const HISTORY_RANGES: Record<HistoryInterval, number[]> = {
-	day: [30, 60, 90],
-	month: [12, 60, 118]
-};
-
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /**
@@ -87,6 +81,22 @@ export function historyFrom(to: string, interval: HistoryInterval, steps: number
 	const total = y * 12 + (m - 1) - steps;
 	return `${Math.floor(total / 12)}-${pad((total % 12) + 1)}-01`;
 }
+
+export type HistoryPeriod = {
+	key: '1m' | '3m' | '1y' | 'all';
+	interval: HistoryInterval;
+	steps: number;
+	/** Start at the earliest date the server has data for (steps is then only the cap). */
+	all?: boolean;
+};
+
+/** The quick periods of a history, each with the interval that suits it (days for a short one, month ends for a long one). */
+export const HISTORY_PERIODS: HistoryPeriod[] = [
+	{ key: '1m', interval: 'day', steps: 30 },
+	{ key: '3m', interval: 'day', steps: 90 },
+	{ key: '1y', interval: 'month', steps: 12 },
+	{ key: 'all', interval: 'month', steps: 118, all: true }
+];
 
 /** Whether a range of `steps` stays inside the API's cap for the interval. */
 export const withinCap = (interval: HistoryInterval, steps: number): boolean =>
@@ -139,4 +149,68 @@ export function roomPercent(used: bigint, limit: bigint | null): number {
 	const u = used < 0n ? 0n : used;
 	const p = Number((u * 100n) / limit);
 	return Math.min(100, p);
+}
+
+/**
+ * Round axis values (about `count` of them, ascending) that cover min..max: the step is 1, 2, 2.5 or 5 times a power
+ * of ten, never under 1 (a minor unit). A flat series gets a range of `unit` (a major unit, in minor ones) or 10 %
+ * around its value so the axis never collapses.
+ */
+export function niceTicks(min: number, max: number, count = 4, unit = 1): number[] {
+	if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
+	if (min > max) [min, max] = [max, min];
+	if (min === max) {
+		const pad_ = Math.max(Math.abs(min) * 0.1, unit);
+		min -= pad_;
+		max += pad_;
+	}
+	const raw = (max - min) / Math.max(1, count - 1);
+	const base = 10 ** Math.floor(Math.log10(raw));
+	const step = Math.max(1, [1, 2, 2.5, 5, 10].map((m) => m * base).find((c) => c >= raw) ?? raw);
+	const first = Math.floor(min / step);
+	const last = Math.ceil(max / step);
+	const out: number[] = [];
+	for (let i = first; i <= last; i++) out.push(Math.round(i * step * 1e6) / 1e6);
+	return out;
+}
+
+/** Index of the x closest to `x` (xs ascending); -1 when empty. */
+export function nearestIndex(xs: number[], x: number): number {
+	let best = -1;
+	for (let i = 0; i < xs.length; i++) {
+		if (best < 0 || Math.abs(xs[i] - x) < Math.abs(xs[best] - x)) best = i;
+	}
+	return best;
+}
+
+/** Maps a value to a y in a plot of `height` whose axis runs from `lo` (bottom) to `hi` (top). */
+export function scaleY(value: number, lo: number, hi: number, height: number, top = 0): number {
+	return hi === lo ? top + height / 2 : top + height - ((value - lo) / (hi - lo)) * height;
+}
+
+/**
+ * How to write the axis values of ticks `step` apart (both in minor units of a currency with `digits` decimals) up to
+ * `max`: compact ("2.5k") from 10 000 major units up, with only the decimals the step needs.
+ */
+export function tickFormat(
+	step: number,
+	max: number,
+	digits: number
+): { compact: boolean; fraction: number } {
+	const major = 10 ** digits;
+	const stepMajor = step / major;
+	const compact = Math.abs(max) / major >= 10_000;
+	if (compact) {
+		const unit = Math.abs(max) / major >= 1_000_000 ? 1_000_000 : 1_000;
+		const inUnits = stepMajor / unit;
+		const tenths = Math.abs(inUnits * 10 - Math.round(inUnits * 10)) < 1e-9;
+		return { compact, fraction: Number.isInteger(inUnits) ? 0 : tenths ? 1 : 2 };
+	}
+	let fraction = 0;
+	while (
+		fraction < digits &&
+		Math.abs(stepMajor * 10 ** fraction - Math.round(stepMajor * 10 ** fraction)) > 1e-9
+	)
+		fraction++;
+	return { compact, fraction };
 }

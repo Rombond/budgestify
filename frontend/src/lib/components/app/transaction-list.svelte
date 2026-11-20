@@ -130,13 +130,15 @@
 	<Card.Root class="rounded-2xl border-none shadow-sm">
 		<Card.Content>
 			<form class="grid gap-3 sm:grid-cols-[1fr_1fr_1.5fr_auto] sm:items-end" onsubmit={apply}>
-				<div class="grid gap-1.5">
-					<Label for="f-from">{t('tx.filter.from')}</Label>
-					<Input id="f-from" type="date" bind:value={draft.from} />
-				</div>
-				<div class="grid gap-1.5">
-					<Label for="f-to">{t('tx.filter.to')}</Label>
-					<Input id="f-to" type="date" bind:value={draft.to} />
+				<div class="grid grid-cols-2 gap-3 sm:contents">
+					<div class="grid gap-1.5">
+						<Label for="f-from">{t('tx.filter.from')}</Label>
+						<Input id="f-from" type="date" bind:value={draft.from} />
+					</div>
+					<div class="grid gap-1.5">
+						<Label for="f-to">{t('tx.filter.to')}</Label>
+						<Input id="f-to" type="date" bind:value={draft.to} />
+					</div>
 				</div>
 				<div class="grid gap-1.5">
 					<Label for="f-category">{t('tx.field.category')}</Label>

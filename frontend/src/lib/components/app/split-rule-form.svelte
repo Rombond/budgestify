@@ -169,7 +169,7 @@
 					<Input
 						id={`amt-${p.id}`}
 						inputmode="decimal"
-						placeholder={amountPlaceholder(currency)}
+						placeholder={amountPlaceholder(currency, decimalSeparator())}
 						bind:value={draft.amounts[p.id]}
 					/>
 				</div>

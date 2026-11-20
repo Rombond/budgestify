@@ -121,7 +121,7 @@
 					id="op-amount"
 					inputmode="decimal"
 					required
-					placeholder={amountPlaceholder(currency)}
+					placeholder={amountPlaceholder(currency, decimalSeparator())}
 					bind:value={form.amount}
 				/>
 			</div>
@@ -132,7 +132,7 @@
 				<Input
 					id="op-fees"
 					inputmode="decimal"
-					placeholder={amountPlaceholder(currency)}
+					placeholder={amountPlaceholder(currency, decimalSeparator())}
 					bind:value={form.fees}
 				/>
 			</div>

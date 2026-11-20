@@ -250,3 +250,51 @@ func (s *Service) portfolioOf(ctx context.Context, l store.Ledger, t tree, asOf 
 	p.Return = ratio(p.Gain, p.Cost)
 	return p, nil
 }
+
+// AccountValue is what an investment Account is worth in its own currency: its valued Positions, partial when a
+// Price or an exchange rate is missing (Incomplete).
+type AccountValue struct {
+	Value      money.Amount
+	Incomplete bool
+}
+
+// AccountValues values, on today, the investment Accounts among accounts (already loaded, hence visible to the
+// actor) that have a buy, sale or split (the Net worth rule: anything else keeps its ledger balance, and a fully
+// sold Account is worth zero). The Operations are read once, the converters shared by Household and currency.
+func (s *Service) AccountValues(ctx context.Context, accounts []ledger.Account) (map[string]AccountValue, error) {
+	var ids []string
+	for _, a := range accounts {
+		if a.Type == ledger.Investment {
+			ids = append(ids, a.ID)
+		}
+	}
+	out := map[string]AccountValue{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	today := s.today()
+	l := s.st.LedgerRead()
+	hist, err := newHistory(ctx, l, ids, today)
+	if err != nil {
+		return nil, err
+	}
+	convs := map[[2]string]*converter{}
+	for _, a := range accounts {
+		if a.Type != ledger.Investment || !hist.traded(a.ID, today) {
+			continue
+		}
+		k := [2]string{a.HouseholdID, a.Currency()}
+		conv := convs[k]
+		if conv == nil {
+			conv = newConverter(ctx, l, a.HouseholdID, a.Currency(), today)
+			convs[k] = conv
+		}
+		v, err := s.valueAccount(ctx, l, conv, hist, acct{ID: a.ID, Name: a.Name, Type: string(a.Type), Currency: a.Currency(),
+			HouseholdID: a.HouseholdID, OwnerUserID: a.OwnerUserID, Archived: a.Archived}, today)
+		if err != nil {
+			return nil, err
+		}
+		out[a.ID] = AccountValue{Value: v.Value, Incomplete: v.Incomplete > 0}
+	}
+	return out, nil
+}

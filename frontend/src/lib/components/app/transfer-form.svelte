@@ -111,7 +111,7 @@
 				inputmode="decimal"
 				autocomplete="off"
 				required
-				placeholder={from ? amountPlaceholder(from.currency) : ''}
+				placeholder={from ? amountPlaceholder(from.currency, decimalSeparator()) : ''}
 				bind:value={form.amount}
 			/>
 		</div>

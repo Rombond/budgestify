@@ -81,6 +81,7 @@ describe('amountInput', () => {
 		expect(amountInput(1234n, 'IQD')).toBe('1.234');
 		expect(parseAmount(amountInput(123456n, 'EUR'), 'EUR')).toBe(123456n);
 		expect(amountPlaceholder('HUF')).toBe('0.00');
+		expect(amountPlaceholder('EUR', ',')).toBe('0,00');
 	});
 });
 

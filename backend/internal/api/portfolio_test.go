@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
@@ -189,4 +190,135 @@ func TestContributionRoomAndNetWorthEndpoints(t *testing.T) {
 	}
 	e.expect(e.do(h.ann, "GET", v1+"/net-worth/history?from=2026-01-01&interval=day", nil), 400, "too_many_items")
 	e.expect(e.do(h.ann, "GET", v1+"/net-worth/history?interval=week", nil), 400, "bad_request")
+}
+
+func TestAccountBalance(t *testing.T) {
+	h := newSharingHome(t)
+	e := h.e
+	chq := h.account(t, h.ann, "", "Chequing", "EUR") // opens at 0
+	tx := func(minor string) {
+		e.expect(e.do(h.ann, "POST", v1+"/transactions", map[string]any{"accountId": chq, "date": "2026-11-10",
+			"amount": map[string]any{"minor": minor, "currency": "EUR"}}), 201, "")
+	}
+	tx("10000")
+	tx("-2550")
+	r := e.do(h.ann, "GET", v1+"/accounts/"+chq, nil)
+	e.expect(r, 200, "")
+	if got := moneyIn(t, r.body["balance"], "EUR"); got != "7450" {
+		t.Fatalf("balance = %s, want 7450", got)
+	}
+	list := e.do(h.ann, "GET", v1+"/accounts", nil)
+	e.expect(list, 200, "")
+	found := false
+	for _, a := range list.list {
+		if m := a.(map[string]any); m["id"] == chq {
+			found = moneyIn(t, m["balance"], "EUR") == "7450"
+		}
+	}
+	if !found {
+		t.Fatalf("list = %v", list.list)
+	}
+
+	// an investment Account with Positions is valued by them at its latest known Price
+	inv := h.invAccount(t, h.ann, "", "TFSA", "tfsa", "EUR")
+	sec := e.do(h.ann, "POST", v1+"/securities", map[string]any{"symbol": "XEQ", "name": "x", "currency": "EUR", "kind": "etf"})
+	e.expect(sec, 201, "")
+	e.expect(e.do(h.ann, "POST", v1+"/accounts/"+inv+"/operations", map[string]any{"kind": "buy", "date": "2026-11-01",
+		"securityId": sec.body["id"], "quantity": "10", "price": "100"}), 201, "")
+	r = e.do(h.ann, "GET", v1+"/accounts/"+inv, nil)
+	e.expect(r, 200, "")
+	if got := moneyIn(t, r.body["balance"], "EUR"); got != "100000" {
+		t.Fatalf("balance at the buy price = %s, want 100000", got)
+	}
+	e.prices.Set("XEQ", "2026-11-18", "120.00")
+	if err := e.portfolio.RefreshPrices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r = e.do(h.ann, "GET", v1+"/accounts/"+inv, nil)
+	e.expect(r, 200, "")
+	if got := moneyIn(t, r.body["balance"], "EUR"); got != "120000" {
+		t.Fatalf("valued balance = %s, want 120000", got)
+	}
+}
+
+func TestAccountBalanceCountsOnlyVisibleLines(t *testing.T) {
+	h := newSharingHome(t)
+	e := h.e
+	line := func(minor string, shared bool) {
+		body := map[string]any{"accountId": h.bobAcc, "date": "2026-11-18", "amount": eurJSON(minor)}
+		if shared {
+			body["shared"], body["householdId"] = true, h.hh
+		}
+		e.expect(e.do(h.bob, "POST", v1+"/transactions", body), 201, "")
+	}
+	line("-1000", false)
+	line("-3000", true)
+	bal := func() string {
+		r := e.do(h.bob, "GET", v1+"/accounts/"+h.bobAcc, nil)
+		e.expect(r, 200, "")
+		return moneyIn(t, r.body["balance"], "EUR")
+	}
+	if got := bal(); got != "-4000" {
+		t.Fatalf("balance = %s, want -4000", got)
+	}
+	// bob paid the shared 30.00: ann owes him half; once forgiven he can leave, and the Household's line leaves his view
+	r := h.settle(t, h.ann, map[string]any{"fromMemberId": h.annID, "toMemberId": h.bobID, "amount": eurJSON("1500")}, 201)
+	e.expect(e.do(h.bob, "POST", v1+"/settlements/"+r["id"].(string)+"/confirm", nil), 200, "")
+	e.clock.advance(24 * time.Hour)
+	e.expect(e.do(h.bob, "DELETE", v1+"/households/"+h.hh+"/members/"+h.bobID, nil), 204, "")
+	if got := bal(); got != "-1000" {
+		t.Fatalf("balance after leaving = %s, want -1000 (the Household's line is no longer his to see)", got)
+	}
+}
+
+func TestInvestmentBalanceFollowsTheNetWorthRule(t *testing.T) {
+	h := newSharingHome(t)
+	e := h.e
+	// a joint USD Account in a EUR Household is valued in its own currency
+	inv := h.invAccount(t, h.ann, h.hh, "Joint USD", "non_registered", "USD")
+	sec := e.do(h.ann, "POST", v1+"/securities", map[string]any{"symbol": "UUU", "name": "u", "currency": "USD", "kind": "stock"})
+	e.expect(sec, 201, "")
+	op := func(body map[string]any) {
+		e.expect(e.do(h.ann, "POST", v1+"/accounts/"+inv+"/operations", body), 201, "")
+	}
+	bal := func() (string, bool) {
+		r := e.do(h.ann, "GET", v1+"/accounts/"+inv, nil)
+		e.expect(r, 200, "")
+		return moneyIn(t, r.body["balance"], "USD"), r.body["balanceIncomplete"].(bool)
+	}
+	op(map[string]any{"kind": "buy", "date": "2026-11-01", "securityId": sec.body["id"], "quantity": "2", "price": "50"})
+	e.prices.Set("UUU", "2026-11-18", "60.00")
+	if err := e.portfolio.RefreshPrices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, inc := bal(); got != "12000" || inc {
+		t.Fatalf("joint USD balance = %s incomplete=%v, want 12000", got, inc)
+	}
+	// a Position in another currency with no rate: partial value, flagged
+	eur := e.do(h.ann, "POST", v1+"/securities", map[string]any{"symbol": "EEE", "name": "e", "currency": "GBP", "kind": "stock"})
+	e.expect(eur, 201, "")
+	op(map[string]any{"kind": "buy", "date": "2026-11-02", "securityId": eur.body["id"], "quantity": "1", "price": "10"})
+	if got, inc := bal(); got != "12000" || !inc {
+		t.Fatalf("with a rate-less position: %s incomplete=%v, want 12000 and incomplete", got, inc)
+	}
+	// everything sold: worth zero, not the ledger balance
+	op(map[string]any{"kind": "sell", "date": "2026-11-03", "securityId": eur.body["id"], "quantity": "1", "price": "10"})
+	op(map[string]any{"kind": "sell", "date": "2026-11-03", "securityId": sec.body["id"], "quantity": "2", "price": "55"})
+	if got, inc := bal(); got != "0" || inc {
+		t.Fatalf("all sold: %s incomplete=%v, want 0", got, inc)
+	}
+}
+
+func TestNetWorthHistoryAllStartsAtTheFirstData(t *testing.T) {
+	h := newSharingHome(t)
+	e := h.e
+	e.expect(e.do(h.ann, "POST", v1+"/transactions", map[string]any{"accountId": h.annAcc, "date": "2026-08-20", "amount": eurJSON("1000")}), 201, "")
+	r := e.do(h.ann, "GET", v1+"/net-worth/history?all=true&interval=month", nil)
+	e.expect(r, 200, "")
+	if first := r.list[0].(map[string]any)["date"]; first != "2026-08-31" {
+		t.Fatalf("first point = %v, want the end of the month of the first transaction", first)
+	}
+	if n := len(r.list); n != 4 { // Aug, Sep, Oct month ends, then today
+		t.Fatalf("%d points, want 4", n)
+	}
 }

@@ -124,7 +124,9 @@
 		</div>
 	{:else}
 		<p class="text-sm text-muted-foreground">
-			{t('room.status.unset')}{status.used ? ` · ${t('room.used')}: ${money(usedMinor)}` : ''}
+			{t('room.status.unset')}{status.used
+				? ` · ${t('room.usedAmount', { amount: money(usedMinor) })}`
+				: ''}
 		</p>
 	{/if}
 	{#if status.unconverted > 0}
@@ -139,11 +141,11 @@
 				id={`room-${status.subtype}`}
 				inputmode="decimal"
 				required
-				placeholder={amountPlaceholder(currency)}
+				placeholder={amountPlaceholder(currency, decimalSeparator())}
 				bind:value={limitText}
 			/>
 		</div>
-		<div class="grid w-24 gap-1">
+		<div class="grid w-32 gap-1">
 			<Label for={`room-cur-${status.subtype}`}>{t('room.currency')}</Label>
 			<Input
 				id={`room-cur-${status.subtype}`}

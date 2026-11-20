@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
 	chartPoints,
+	HISTORY_PERIODS,
+	nearestIndex,
+	niceTicks,
+	scaleY,
 	formatRatio,
 	HISTORY_CAP,
 	isOversell,
 	localeDecimal,
-	HISTORY_RANGES,
+	tickFormat,
 	historyFrom,
 	linePath,
 	operationFields,
@@ -61,10 +65,7 @@ describe('history range', () => {
 		expect(historyFrom('2026-03-15', 'month', 12)).toBe('2025-03-01');
 		expect(historyFrom('2026-01-15', 'month', 1)).toBe('2025-12-01');
 	});
-	it('offers only ranges inside the API caps', () => {
-		for (const interval of ['day', 'month'] as const) {
-			for (const steps of HISTORY_RANGES[interval]) expect(withinCap(interval, steps)).toBe(true);
-		}
+	it('has no cap overrun', () => {
 		expect(withinCap('day', HISTORY_CAP.day)).toBe(false);
 		expect(withinCap('month', 120)).toBe(false);
 	});
@@ -174,5 +175,47 @@ describe('localeDecimal and isOversell', () => {
 		expect(isOversell('conflict: a sale would exceed the quantity held')).toBe(true);
 		expect(isOversell('conflict: the account is archived')).toBe(false);
 		expect(isOversell(undefined)).toBe(false);
+	});
+});
+
+describe('net worth chart helpers', () => {
+	it('keeps every quick period within the API cap', () => {
+		for (const p of HISTORY_PERIODS) expect(withinCap(p.interval, p.steps)).toBe(true);
+	});
+
+	it('picks round ticks covering the data', () => {
+		expect(niceTicks(0, 100, 5)).toEqual([0, 25, 50, 75, 100]);
+		const t = niceTicks(1234, 9876, 4);
+		expect(t[0]).toBeLessThanOrEqual(1234);
+		expect(t[t.length - 1]).toBeGreaterThanOrEqual(9876);
+		expect(t.length).toBeLessThanOrEqual(7);
+	});
+
+	it('gives a flat series a range, and handles negatives', () => {
+		const flat = niceTicks(500, 500);
+		expect(flat.length).toBeGreaterThan(1);
+		expect(flat[0]).toBeLessThan(500);
+		expect(niceTicks(-300, 200)[0]).toBeLessThanOrEqual(-300);
+		expect(niceTicks(NaN, 1)).toEqual([]);
+		// a zero series is padded by a major unit; the step is never under a minor unit
+		expect(niceTicks(0, 0, 4, 100)).toEqual([-100, 0, 100]);
+		expect(niceTicks(0, 3, 4).every((v) => Number.isInteger(v))).toBe(true);
+	});
+
+	it('finds the nearest point and scales y', () => {
+		expect(nearestIndex([0, 10, 20], 14)).toBe(1);
+		expect(nearestIndex([], 3)).toBe(-1);
+		expect(scaleY(0, 0, 100, 200, 10)).toBe(210);
+		expect(scaleY(100, 0, 100, 200, 10)).toBe(10);
+	});
+});
+
+describe('tickFormat', () => {
+	it('keeps the decimals the step needs', () => {
+		expect(tickFormat(5000, 20000, 2)).toEqual({ compact: false, fraction: 0 });
+		expect(tickFormat(25, 100, 2)).toEqual({ compact: false, fraction: 2 });
+		expect(tickFormat(50, 200, 2)).toEqual({ compact: false, fraction: 1 });
+		expect(tickFormat(500_000, 4_000_000, 2)).toEqual({ compact: true, fraction: 0 });
+		expect(tickFormat(250_000, 4_000_000, 2)).toEqual({ compact: true, fraction: 1 });
 	});
 });

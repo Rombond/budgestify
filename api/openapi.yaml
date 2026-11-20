@@ -2775,6 +2775,13 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/Date'
+        - name: all
+          in: query
+          description: |
+            Start at the earliest date the tree has data (an Account's creation, a Transaction or an Operation)
+            instead of `from`, no further back than the cap allows for the interval.
+          schema:
+            type: boolean
         - name: to
           in: query
           schema:
@@ -3818,7 +3825,7 @@ components:
     Account:
       type: object
       additionalProperties: false
-      required: [id, name, type, currency, openingBalance, hidden, archived, createdAt, updatedAt]
+      required: [id, name, type, currency, openingBalance, balance, balanceIncomplete, hidden, archived, createdAt, updatedAt]
       description: Owned by a User (`ownerUserId`, personal) or a Household (`householdId`, joint), never both.
       properties:
         id:
@@ -3837,6 +3844,15 @@ components:
           type: string
         openingBalance:
           $ref: '#/components/schemas/Money'
+        balance:
+          description: |
+            The balance today, in the Account's currency: the opening balance plus the live Transactions the reader
+            sees. For an investment Account with a buy, sale or split, the value of its Positions instead (zero once
+            everything is sold), as in the Net worth.
+          $ref: '#/components/schemas/Money'
+        balanceIncomplete:
+          type: boolean
+          description: True when a Position of the investment Account has no Price or exchange rate, so `balance` is partial.
         hidden:
           type: boolean
         archived:

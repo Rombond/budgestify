@@ -18,15 +18,19 @@
 </script>
 
 <div class="overflow-x-auto">
-	<table class="w-full min-w-[40rem] text-sm">
+	<table class="w-full text-sm sm:min-w-[40rem]">
 		<thead>
 			<tr class="text-left text-muted-foreground">
 				<th class="py-2 pr-3 font-medium">{t('invest.col.security')}</th>
-				<th class="py-2 pr-3 text-right font-medium">{t('invest.col.quantity')}</th>
-				<th class="py-2 pr-3 text-right font-medium">{t('invest.col.cost')}</th>
+				<th class="hidden py-2 pr-3 text-right font-medium sm:table-cell">
+					{t('invest.col.quantity')}
+				</th>
+				<th class="hidden py-2 pr-3 text-right font-medium sm:table-cell">
+					{t('invest.col.cost')}
+				</th>
 				<th class="py-2 pr-3 text-right font-medium">{t('invest.col.value')}</th>
 				<th class="py-2 pr-3 text-right font-medium">{t('invest.col.gain')}</th>
-				<th class="py-2 text-right font-medium">{t('invest.col.return')}</th>
+				<th class="hidden py-2 text-right font-medium sm:table-cell">{t('invest.col.return')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -35,16 +39,21 @@
 					<td class="py-2 pr-3">
 						<span class="font-medium">{p.security.symbol}</span>
 						<span class="block text-xs text-muted-foreground">{p.security.name}</span>
+						<span class="block text-xs text-muted-foreground tabular-nums sm:hidden">
+							{localeDecimal(p.quantity, decimalSeparator())} · {money(p.costBasis)}
+						</span>
 					</td>
-					<td class="py-2 pr-3 text-right tabular-nums">
+					<td class="hidden py-2 pr-3 text-right tabular-nums sm:table-cell">
 						{localeDecimal(p.quantity, decimalSeparator())}
 					</td>
-					<td class="py-2 pr-3 text-right tabular-nums">{money(p.costBasis)}</td>
+					<td class="hidden py-2 pr-3 text-right tabular-nums sm:table-cell">
+						{money(p.costBasis)}
+					</td>
 					{#if p.value && p.gain}
 						<td class="py-2 pr-3 text-right tabular-nums">{money(p.value)}</td>
 						<td class="py-2 pr-3 text-right tabular-nums {tone(p.gain)}">{money(p.gain)}</td>
 						<td
-							class="py-2 text-right tabular-nums {isNegative(p.simpleReturn)
+							class="hidden py-2 text-right tabular-nums sm:table-cell {isNegative(p.simpleReturn)
 								? 'text-destructive'
 								: ''}"
 						>
@@ -63,14 +72,18 @@
 		<tfoot>
 			<tr class="border-t font-medium">
 				<td class="py-2 pr-3">{t('invest.totals')}</td>
-				<td></td>
-				<td class="py-2 pr-3 text-right tabular-nums">{money(valuation.cost)}</td>
+				<td class="hidden sm:table-cell"></td>
+				<td class="hidden py-2 pr-3 text-right tabular-nums sm:table-cell">
+					{money(valuation.cost)}
+				</td>
 				<td class="py-2 pr-3 text-right tabular-nums">{money(valuation.value)}</td>
 				<td class="py-2 pr-3 text-right tabular-nums {tone(valuation.gain)}">
 					{money(valuation.gain)}
 				</td>
 				<td
-					class="py-2 text-right tabular-nums {isNegative(valuation.simpleReturn)
+					class="hidden py-2 text-right tabular-nums sm:table-cell {isNegative(
+						valuation.simpleReturn
+					)
 						? 'text-destructive'
 						: ''}"
 				>

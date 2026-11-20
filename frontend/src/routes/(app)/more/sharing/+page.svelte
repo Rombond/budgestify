@@ -204,7 +204,7 @@
 	{:else}
 		<div class="flex flex-col gap-8">
 			<section class="space-y-3">
-				<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('split.default.title')}</h2>
+				<h2 class="px-1 text-lg font-semibold">{t('split.default.title')}</h2>
 				<Card.Root class="rounded-2xl border-none shadow-sm">
 					<Card.Content class="flex flex-col gap-4">
 						<p class="text-sm">
@@ -241,7 +241,7 @@
 					</Card.Content>
 				</Card.Root>
 
-				<h3 class="mt-2 px-1 text-sm font-medium text-muted-foreground">
+				<h3 class="mt-2 px-1 text-base font-semibold">
 					{t('split.versions.title')}
 				</h3>
 				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
@@ -265,7 +265,7 @@
 
 			{#if trip}
 				<section class="space-y-3">
-					<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('guests.title')}</h2>
+					<h2 class="px-1 text-lg font-semibold">{t('guests.title')}</h2>
 					<FormError message={guestError} />
 					{#if guests.length === 0}
 						<p class="px-1 text-sm text-muted-foreground">{t('guests.empty')}</p>
@@ -329,7 +329,7 @@
 			{/if}
 
 			<section class="space-y-3">
-				<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('sharing.history.title')}</h2>
+				<h2 class="px-1 text-lg font-semibold">{t('sharing.history.title')}</h2>
 				<SharingHistory {entries} {names} />
 			</section>
 		</div>

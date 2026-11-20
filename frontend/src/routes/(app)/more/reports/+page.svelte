@@ -208,7 +208,7 @@
 			{#each ['expense', 'income'] as kind (kind)}
 				{@const rows = spendRows.filter((r) => r.kind === kind)}
 				<section class="space-y-2">
-					<h2 class="px-1 text-sm font-medium text-muted-foreground">
+					<h2 class="px-1 text-lg font-semibold">
 						{t(`reports.section.${kind}` as Key)}
 					</h2>
 					{#if rows.length === 0}
@@ -238,7 +238,7 @@
 				</section>
 			{/each}
 			<section class="space-y-2">
-				<h2 class="px-1 text-sm font-medium text-muted-foreground">
+				<h2 class="px-1 text-lg font-semibold">
 					{t('reports.section.months')}
 				</h2>
 				<div class="overflow-x-auto">
@@ -266,7 +266,7 @@
 			{#each ['expense', 'income'] as kind (kind)}
 				{@const rows = planRows.filter((r) => r.kind === kind)}
 				<section class="space-y-2">
-					<h2 class="px-1 text-sm font-medium text-muted-foreground">
+					<h2 class="px-1 text-lg font-semibold">
 						{t(`reports.section.${kind}` as Key)}
 					</h2>
 					{#if rows.length === 0}
@@ -299,7 +299,7 @@
 				</section>
 			{/each}
 			<section class="space-y-2">
-				<h2 class="px-1 text-sm font-medium text-muted-foreground">
+				<h2 class="px-1 text-lg font-semibold">
 					{t('reports.section.months')}
 				</h2>
 				<div class="overflow-x-auto">
@@ -329,7 +329,7 @@
 			</section>
 		{:else if savings}
 			<section class="space-y-2">
-				<h2 class="px-1 text-sm font-medium text-muted-foreground">
+				<h2 class="px-1 text-lg font-semibold">
 					{t('reports.section.months')}
 				</h2>
 				<div class="overflow-x-auto">
@@ -372,7 +372,7 @@
 				</div>
 			</section>
 			<section class="space-y-2">
-				<h2 class="px-1 text-sm font-medium text-muted-foreground">
+				<h2 class="px-1 text-lg font-semibold">
 					{t('reports.section.members')}
 				</h2>
 				<div class="overflow-x-auto">

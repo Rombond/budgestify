@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 )
 
@@ -316,17 +317,39 @@ type BalanceRow struct {
 	Minor               int64
 }
 
-// AccountBalances is the balance of each Account on date (inclusive).
+// AccountBalances is the balance of each Account on date (inclusive), every live Transaction counted.
 func (l Ledger) AccountBalances(ctx context.Context, accountIDs []string, date string) ([]BalanceRow, error) {
+	return l.balances(ctx, "", nil, false, accountIDs, date)
+}
+
+// AccountBalancesFor is AccountBalances restricted to the Transactions the reader sees: those they own, and the
+// household lines (no owner) of their Households.
+func (l Ledger) AccountBalancesFor(ctx context.Context, userID string, householdIDs []string, accountIDs []string, date string) ([]BalanceRow, error) {
+	return l.balances(ctx, userID, householdIDs, true, accountIDs, date)
+}
+
+func (l Ledger) balances(ctx context.Context, userID string, householdIDs []string, visible bool, accountIDs []string, date string) ([]BalanceRow, error) {
 	if len(accountIDs) == 0 {
 		return nil, nil
 	}
 	args := []any{date}
+	vis := ""
+	if visible {
+		vis = ` AND (t.owner_user_id = ?`
+		args = append(args, userID)
+		if len(householdIDs) > 0 {
+			vis += ` OR (t.owner_user_id IS NULL AND t.household_id IN (` + placeholders(len(householdIDs)) + `))`
+			for _, h := range householdIDs {
+				args = append(args, h)
+			}
+		}
+		vis += `)`
+	}
 	for _, a := range accountIDs {
 		args = append(args, a)
 	}
 	rows, err := l.q.QueryContext(ctx, `SELECT a.id, a.currency, a.opening_balance_minor + COALESCE((SELECT SUM(t.amount_minor)
-		FROM transactions t WHERE t.account_id = a.id AND t.deleted_at IS NULL AND t.date <= ?), 0)
+		FROM transactions t WHERE t.account_id = a.id AND t.deleted_at IS NULL AND t.date <= ?`+vis+`), 0)
 		FROM accounts a WHERE a.id IN (`+placeholders(len(accountIDs))+`) ORDER BY a.id`, args...)
 	if err != nil {
 		return nil, err
@@ -341,6 +364,27 @@ func (l Ledger) AccountBalances(ctx context.Context, accountIDs []string, date s
 		out = append(out, b)
 	}
 	return out, rows.Err()
+}
+
+// EarliestDataDate is the first date (YYYY-MM-DD) any of the Accounts has data: its creation, a live Transaction or
+// an Operation. "" when there are no Accounts.
+func (l Ledger) EarliestDataDate(ctx context.Context, accountIDs []string) (string, error) {
+	if len(accountIDs) == 0 {
+		return "", nil
+	}
+	in := placeholders(len(accountIDs))
+	args := make([]any, 0, 3*len(accountIDs))
+	for i := 0; i < 3; i++ {
+		for _, a := range accountIDs {
+			args = append(args, a)
+		}
+	}
+	var d sql.NullString
+	err := l.q.QueryRowContext(ctx, `SELECT MIN(d) FROM (
+		SELECT date(created_at, 'unixepoch') AS d FROM accounts WHERE id IN (`+in+`)
+		UNION ALL SELECT date FROM transactions WHERE deleted_at IS NULL AND account_id IN (`+in+`)
+		UNION ALL SELECT date FROM investment_operations WHERE deleted_at IS NULL AND account_id IN (`+in+`))`, args...).Scan(&d)
+	return d.String, err
 }
 
 // SnapshotRow is a row of net_worth_snapshots.
