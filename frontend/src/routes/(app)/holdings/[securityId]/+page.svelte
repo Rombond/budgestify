@@ -13,7 +13,12 @@
 	import { minorDigits, minorOf, type Money } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
 	import { formatRatio, isNegative, localeDecimal } from '#lib/portfolio/format.js';
-	import { inTrading, tradingRate, tradingSeries } from '#lib/portfolio/trading.js';
+	import {
+		inTrading,
+		tradingDayChange,
+		tradingRate,
+		tradingSeries
+	} from '#lib/portfolio/trading.js';
 	import { inRange, periodReturn, RANGES, type RangeKey } from '#lib/portfolio/range.js';
 	import type { components } from '#lib/api/schema.js';
 	import type { PageProps } from './$types';
@@ -138,6 +143,12 @@
 	const shownMoney = (m: Money) => money(traded ? inTrading(m, rate as number, cur) : m);
 	/** A unit price of the held currency in the page's currency. */
 	const shownUnit = (v: string) => unit(traded ? String(Number(v) * (rate as number)) : v, cur);
+	// the day's move in the trading currency (the held one would carry the exchange rate's move too)
+	const tradingDay = $derived(
+		traded && holding
+			? tradingDayChange(holding.quantity, holding.price, holding.previousPrice, cur)
+			: undefined
+	);
 	const series = $derived(traded ? tradingSeries(prices) : prices);
 	const shown = $derived(today ? inRange(series, today, range) : []);
 	const rangeReturn = $derived(periodReturn(shown));
@@ -215,7 +226,14 @@
 				</div>
 				<div>
 					<dt class="text-muted-foreground">{t('holding.dayChange')}</dt>
-					{#if holding.dayChange && holding.dayChangeRatio}
+					{#if tradingDay}
+						<dd class="text-xl tabular-nums {tone(tradingDay.change)}">
+							{money(tradingDay.change)}
+						</dd>
+						<dd class="text-xs tabular-nums {ratioTone(tradingDay.ratio)}">
+							{percent(tradingDay.ratio)}
+						</dd>
+					{:else if holding.dayChange && holding.dayChangeRatio}
 						<dd class="text-xl tabular-nums {tone(holding.dayChange)}">
 							{shownMoney(holding.dayChange)}
 						</dd>

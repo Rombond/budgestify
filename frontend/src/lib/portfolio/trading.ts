@@ -28,3 +28,21 @@ export function inTrading(m: Money, rate: number, currency: string): Money {
 	const major = (Number(minorOf(m)) / 10 ** from) * rate;
 	return { minor: String(Math.round(major * 10 ** to)), currency };
 }
+
+/**
+ * The day change of quantity in the trading currency, from the trading prices of the last Price and the one
+ * before it (the held currency's change would carry the exchange rate's move); undefined when either has none.
+ */
+export function tradingDayChange(
+	quantity: string,
+	price: Priced | undefined,
+	previous: Priced | undefined,
+	currency: string
+): { change: Money; ratio: number } | undefined {
+	const now = Number(price?.tradingPrice);
+	const before = Number(previous?.tradingPrice);
+	if (!(now > 0) || !(before > 0)) return undefined;
+	const digits = minorDigits(currency) ?? 2;
+	const minor = Math.round(Number(quantity) * (now - before) * 10 ** digits);
+	return { change: { minor: String(minor), currency }, ratio: now / before - 1 };
+}
