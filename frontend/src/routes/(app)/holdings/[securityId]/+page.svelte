@@ -13,6 +13,7 @@
 	import { minorDigits, minorOf, type Money } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
 	import { formatRatio, isNegative, localeDecimal } from '#lib/portfolio/format.js';
+	import { inTrading, tradingRate, tradingSeries } from '#lib/portfolio/trading.js';
 	import { inRange, periodReturn, RANGES, type RangeKey } from '#lib/portfolio/range.js';
 	import type { components } from '#lib/api/schema.js';
 	import type { PageProps } from './$types';
@@ -128,9 +129,21 @@
 	});
 
 	const today = $derived(holding?.asOf ?? '');
-	const shown = $derived(today ? inRange(prices, today, range) : []);
+	// a Security traded in another currency (a US share held in CAD) reads in that currency, the held one aside
+	const held = $derived(holding?.security.currency ?? '');
+	const rate = $derived(holding?.security.tradingCurrency ? tradingRate(holding.price) : undefined);
+	const cur = $derived(rate !== undefined ? (holding?.security.tradingCurrency ?? held) : held);
+	const traded = $derived(rate !== undefined);
+	/** An amount in the page's currency. */
+	const shownMoney = (m: Money) => money(traded ? inTrading(m, rate as number, cur) : m);
+	/** A unit price of the held currency in the page's currency. */
+	const shownUnit = (v: string) => unit(traded ? String(Number(v) * (rate as number)) : v, cur);
+	const series = $derived(traded ? tradingSeries(prices) : prices);
+	const shown = $derived(today ? inRange(series, today, range) : []);
 	const rangeReturn = $derived(periodReturn(shown));
-	const avg = $derived(holding?.averageCost ? Number(holding.averageCost) : undefined);
+	const avg = $derived(
+		holding?.averageCost ? Number(holding.averageCost) * (traded ? (rate as number) : 1) : undefined
+	);
 	const sources = $derived(
 		[...new Set(prices.map((p) => p.source))].sort().map((s) => t(`holding.source.${s}` as Key))
 	);
@@ -157,7 +170,8 @@
 	</h1>
 	<p class="mt-1 mb-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
 		<Badge variant="secondary">{t(`holding.kind.${holding.security.kind}` as Key)}</Badge>
-		<span>{holding.security.currency}</span>
+		<span>{cur}</span>
+		{#if traded}<span>· {t('holding.heldIn', { currency: held })}</span>{/if}
 		{#if holding.security.isin}<span>ISIN {holding.security.isin}</span>{/if}
 		{#if holding.accountId && holding.accounts[0]}
 			<span>· {holding.accounts[0].accountName}</span>
@@ -176,8 +190,20 @@
 				<div>
 					<dt class="text-muted-foreground">{t('holding.lastPrice')}</dt>
 					<dd class="text-xl font-semibold tabular-nums">
-						{holding.price ? unit(holding.price.price, holding.security.currency) : '–'}
+						{holding.price
+							? unit(
+									holding.price.tradingPrice && traded
+										? holding.price.tradingPrice
+										: holding.price.price,
+									cur
+								)
+							: '–'}
 					</dd>
+					{#if traded && holding.price}
+						<dd class="text-xs text-muted-foreground tabular-nums">
+							{unit(holding.price.price, held)}
+						</dd>
+					{/if}
 					{#if holding.price}
 						<dd class="text-xs text-muted-foreground">
 							{t('holding.priceOn', {
@@ -191,7 +217,7 @@
 					<dt class="text-muted-foreground">{t('holding.dayChange')}</dt>
 					{#if holding.dayChange && holding.dayChangeRatio}
 						<dd class="text-xl tabular-nums {tone(holding.dayChange)}">
-							{money(holding.dayChange)}
+							{shownMoney(holding.dayChange)}
 						</dd>
 						<dd class="text-xs tabular-nums {ratioTone(holding.dayChangeRatio)}">
 							{percent(Number(holding.dayChangeRatio))}
@@ -216,21 +242,31 @@
 				<div>
 					<dt class="text-muted-foreground">{t('holding.averageCost')}</dt>
 					<dd class="text-xl tabular-nums">
-						{holding.averageCost ? unit(holding.averageCost, holding.security.currency) : '–'}
+						{holding.averageCost ? shownUnit(holding.averageCost) : '–'}
 					</dd>
+					{#if traded && holding.averageCost}
+						<dd class="text-xs text-muted-foreground tabular-nums">
+							{unit(holding.averageCost, held)}
+						</dd>
+					{/if}
 				</div>
 				<div>
 					<dt class="text-muted-foreground">{t('invest.col.cost')}</dt>
 					<dd class="text-xl tabular-nums">
-						{costKnown ? money(holding.costBasis) : t('invest.costUnknown')}
+						{costKnown ? shownMoney(holding.costBasis) : t('invest.costUnknown')}
 					</dd>
+					{#if traded && costKnown}
+						<dd class="text-xs text-muted-foreground tabular-nums">{money(holding.costBasis)}</dd>
+					{/if}
 				</div>
 				<div>
 					<dt class="text-muted-foreground">{t('invest.col.value')}</dt>
 					<dd class="text-xl font-semibold tabular-nums">
-						{holding.value ? money(holding.value) : '–'}
+						{holding.value ? shownMoney(holding.value) : '–'}
 					</dd>
-					{#if holding.referenceValue && holding.referenceValue.currency !== holding.security.currency}
+					{#if traded && holding.value}
+						<dd class="text-xs text-muted-foreground tabular-nums">{money(holding.value)}</dd>
+					{:else if holding.referenceValue && holding.referenceValue.currency !== holding.security.currency}
 						<dd class="text-xs text-muted-foreground tabular-nums">
 							≈ {money(holding.referenceValue)}
 						</dd>
@@ -239,8 +275,11 @@
 				<div>
 					<dt class="text-muted-foreground">{t('invest.col.gain')}</dt>
 					<dd class="text-xl tabular-nums {tone(holding.gain)}">
-						{holding.gain ? money(holding.gain) : '–'}
+						{holding.gain ? shownMoney(holding.gain) : '–'}
 					</dd>
+					{#if traded && holding.gain}
+						<dd class="text-xs text-muted-foreground tabular-nums">{money(holding.gain)}</dd>
+					{/if}
 					{#if holding.simpleReturn}
 						<dd
 							class="text-xs tabular-nums {isNegative(holding.simpleReturn)
@@ -289,7 +328,7 @@
 					</p>
 				{/if}
 				{#if shown.length >= 2}
-					<PriceChart points={shown} currency={holding.security.currency} averageCost={avg} />
+					<PriceChart points={shown} currency={cur} averageCost={avg} />
 				{:else if !backfilling}
 					<p class="text-sm text-muted-foreground">
 						{holding.priceProvider ? t('holding.history.few') : t('holding.history.off')}

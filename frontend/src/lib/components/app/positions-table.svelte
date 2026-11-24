@@ -95,7 +95,11 @@
 						{p.costUnknown ? t('invest.costUnknown') : fedCash(p) ? '–' : money(p.costBasis)}
 					</td>
 					<td class="hidden py-2 pr-3 text-right tabular-nums md:table-cell">
-						{p.price && p.security.kind !== 'cash' ? unit(p.price.price, p.security.currency) : '–'}
+						{p.price && p.security.kind !== 'cash'
+							? p.security.tradingCurrency && p.price.tradingPrice
+								? unit(p.price.tradingPrice, p.security.tradingCurrency)
+								: unit(p.price.price, p.security.currency)
+							: '–'}
 					</td>
 					<td
 						class="hidden py-2 pr-3 text-right tabular-nums md:table-cell {p.dayChange

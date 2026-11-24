@@ -260,7 +260,7 @@ func dayChange(ctx context.Context, l store.Ledger, pv *PositionValue, sec store
 		return wrapMoney(err)
 	}
 	r := pd.Sub(pp).Div(pp).Round(4).String()
-	pv.PrevPrice, pv.DayChange, pv.DayChangeRatio = &Price{Date: prev.Date, Price: prev.Price, Source: prev.Source}, &chg, &r
+	pv.PrevPrice, pv.DayChange, pv.DayChangeRatio = &Price{Date: prev.Date, Price: prev.Price, Source: prev.Source, TradingPrice: prev.TradingPrice}, &chg, &r
 	return nil
 }
 

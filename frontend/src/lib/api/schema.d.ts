@@ -4062,6 +4062,11 @@ export interface components {
             /** @description Reported by a Connector, when it knows it. */
             isin?: string;
             cusip?: string;
+            /**
+             * @description The currency the Security trades in when it is not `currency` (ADR 0019): a US share a broker reports in
+             *     CAD. Its Prices stay in `currency` (converted on the day's rate) and carry `tradingPrice`.
+             */
+            tradingCurrency?: string;
         };
         SecurityInput: {
             symbol: string;
@@ -4075,6 +4080,8 @@ export interface components {
             price: components["schemas"]["Decimal"];
             /** @description A provider name, `operation` (the latest buy or sale) or `cash`. */
             source: string;
+            /** @description The close in the Security's `tradingCurrency`, when it has one. */
+            tradingPrice?: components["schemas"]["Decimal"];
         };
         /** @enum {string} */
         OperationKind: "buy" | "sell" | "dividend" | "interest" | "fee" | "contribution" | "withdrawal" | "split";

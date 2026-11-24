@@ -52,11 +52,18 @@ var securityKinds = map[string]bool{KindStock: true, KindETF: true, KindFund: tr
 type Security struct {
 	ID, Symbol, Name, Currency, Kind string
 	ISIN, CUSIP                      string // "" when unknown (a Connector reported them)
+	// TradingCurrency is the currency the Security trades in when it is not Currency (ADR 0019), else "".
+	TradingCurrency string
+	// RefPrice is a Price the Security is known to have (its latest, from a Connector), in Currency, so a provider
+	// can tell a homonym or a CDR from the right listing; "" when none. Only set when asking a provider.
+	RefPrice string
 }
 
-// PricePoint is the Price of a Security on a date: Price is exact decimal text in the Security's currency.
+// PricePoint is the Price of a Security on a date: Price is exact decimal text in the Security's currency. A
+// Security quoted in another currency also has the close in it (TradingPrice, TradingCurrency; "" otherwise).
 type PricePoint struct {
-	Date, Price string
+	Date, Price                   string
+	TradingPrice, TradingCurrency string
 }
 
 // PriceProvider is where daily Prices come from (ADR 0014). History returns the closing Price of every day
@@ -183,7 +190,8 @@ func (f *FakePrices) History(_ context.Context, sec Security, since string) ([]P
 }
 
 func securityOf(r store.SecurityRow) Security {
-	return Security{ID: r.ID, Symbol: r.Symbol, Name: r.Name, Currency: r.Currency, Kind: r.Kind, ISIN: r.ISIN, CUSIP: r.CUSIP}
+	return Security{ID: r.ID, Symbol: r.Symbol, Name: r.Name, Currency: r.Currency, Kind: r.Kind, ISIN: r.ISIN, CUSIP: r.CUSIP,
+		TradingCurrency: r.TradingCurrency}
 }
 
 // RefreshPrices asks the provider for the Prices of every held Security, from its newest stored Price (less a
@@ -284,9 +292,17 @@ func (s *Service) refreshOne(ctx context.Context, l store.Ledger, row store.Secu
 	} else {
 		since = s.now().UTC().AddDate(-BackfillYears, 0, 0).Format(time.DateOnly)
 	}
-	pts, err := s.prices.History(ctx, securityOf(row), since)
+	sec := securityOf(row)
+	if sec.RefPrice, err = l.LatestConnectorPrice(ctx, row.ID); err != nil {
+		return err
+	}
+	pts, err := s.prices.History(ctx, sec, since)
 	if err != nil {
 		return err
+	}
+	trading := ""
+	if len(pts) > 0 {
+		trading = pts[len(pts)-1].TradingCurrency
 	}
 	today := s.today()
 	rows := make([]store.PriceRow, 0, len(pts))
@@ -294,10 +310,16 @@ func (s *Service) refreshOne(ctx context.Context, l store.Ledger, row store.Secu
 		if _, err := parsePositive("price", p.Price); !validDate(p.Date) || p.Date > today || err != nil {
 			continue // not a date of the past, or a price outside what the column and the arithmetic take
 		}
-		rows = append(rows, store.PriceRow{SecurityID: row.ID, Date: p.Date, Price: p.Price, Source: s.prices.Name()})
+		rows = append(rows, store.PriceRow{SecurityID: row.ID, Date: p.Date, Price: p.Price, Source: s.prices.Name(),
+			TradingPrice: p.TradingPrice})
 	}
 	slog.InfoContext(ctx, "security prices fetched", "source", s.prices.Name(), "symbol", row.Symbol, "prices", len(rows))
 	return s.st.LedgerWrite(ctx, func(w store.Ledger) error {
+		if len(pts) > 0 && trading != row.TradingCurrency {
+			if err := w.SetTradingCurrency(ctx, row.ID, trading); err != nil {
+				return err
+			}
+		}
 		if err := w.PutPrices(ctx, rows); err != nil {
 			return err
 		}
@@ -311,6 +333,7 @@ func (s *Service) refreshOne(ctx context.Context, l store.Ledger, row store.Secu
 // Price is what one unit of a Security was worth on or before a date.
 type Price struct {
 	Date, Price, Source string
+	TradingPrice        string // the close in the Security's quote currency (ADR 0019), "" when it has none
 }
 
 // PriceHistory lists the stored Prices of a Security from..to ("" for open), oldest first. Prices are shared
@@ -342,7 +365,7 @@ func (s *Service) PriceHistory(ctx context.Context, actor, security, from, to st
 	rows, err := l.Prices(ctx, security, from, to)
 	out := make([]Price, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Price{Date: r.Date, Price: r.Price, Source: r.Source})
+		out = append(out, Price{Date: r.Date, Price: r.Price, Source: r.Source, TradingPrice: r.TradingPrice})
 	}
 	return out, err
 }
@@ -352,7 +375,7 @@ func (s *Service) PriceHistory(ctx context.Context, actor, security, from, to st
 func priceOn(ctx context.Context, l store.Ledger, sec store.SecurityRow, accountIDs []string, date string) (Price, bool, error) {
 	p, err := l.PriceOnOrBefore(ctx, sec.ID, date)
 	if err == nil {
-		return Price{Date: p.Date, Price: p.Price, Source: p.Source}, true, nil
+		return Price{Date: p.Date, Price: p.Price, Source: p.Source, TradingPrice: p.TradingPrice}, true, nil
 	}
 	if !errors.Is(err, store.ErrNotFound) {
 		return Price{}, false, err

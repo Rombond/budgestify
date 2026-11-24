@@ -1324,6 +1324,7 @@
   "holding.weight.portfolio": "of the portfolio",
   "holding.averageCost": "Average cost",
   "holding.history": "Price history",
+  "holding.heldIn": "held in {currency}",
   "holding.range": "Range",
   "holding.range.1m": "1M",
   "holding.range.3m": "3M",

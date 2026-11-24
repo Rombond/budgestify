@@ -63,7 +63,9 @@ var canadianSuffixes = []string{".TO", ".V", ".NE", ".CN"}
 //   - a symbol that already carries an exchange suffix (XIU.TO, VOD.L) is kept;
 //   - a share class written with a dot (BRK.B, RCI.B, REI.UN) becomes Yahoo's dash (BRK-B), and a USD line of a
 //     TSX fund (XUS.U) is XUS-U.TO;
-//   - a Canadian-dollar stock, ETF or fund without an exchange is tried on the TSX, TSX Venture, NEO and CSE;
+//   - a Canadian-dollar stock or ETF without an exchange is tried on the TSX, then as the US listing (a broker
+//     such as Demo Broker reports a US share held in a CAD account in CAD), then on the TSX Venture, NEO (CDRs)
+//     and the CSE; a fund only on the Canadian exchanges;
 //   - anything else is asked as it is.
 func Candidates(sec portfolio.Security) []string {
 	sym := sec.Symbol
@@ -83,15 +85,25 @@ func Candidates(sec portfolio.Security) []string {
 	if sec.Currency != "CAD" || strings.ContainsAny(sym, "=^") {
 		return []string{base}
 	}
-	out := make([]string, len(canadianSuffixes))
-	for i, x := range canadianSuffixes {
-		out[i] = base + x
+	out := []string{base + canadianSuffixes[0]}
+	if sec.Kind != portfolio.KindFund {
+		out = append(out, base)
+	}
+	for _, x := range canadianSuffixes[1:] {
+		out = append(out, base+x)
 	}
 	return out
 }
 
-// History implements portfolio.PriceProvider: the first candidate symbol Yahoo knows in the Security's currency
-// answers, and is asked first next time.
+// plausible is how far (as a factor, either way) a candidate's latest Price may sit from the Security's known
+// Price (a Connector's) before the candidate is taken for another security: a CDR (AMZN.NE, about a fifth of the
+// share) or a homonym on another exchange.
+var plausible = decimal.NewFromFloat(2.5)
+
+// History implements portfolio.PriceProvider: the first candidate symbol Yahoo knows, quoted in the Security's
+// currency or converted into it with Yahoo's own daily exchange rate, and close to the Security's known Price
+// when there is one, answers; it is asked first next time. A point quoted in another currency keeps that close
+// as TradingPrice (ADR 0019).
 func (c *Client) History(ctx context.Context, sec portfolio.Security, since string) ([]portfolio.PricePoint, error) {
 	cands := Candidates(sec)
 	c.mu.Lock()
@@ -101,7 +113,7 @@ func (c *Client) History(ctx context.Context, sec portfolio.Security, since stri
 	c.mu.Unlock()
 	var last error
 	for _, sym := range cands {
-		pts, err := c.fetch(ctx, sym, sec.Currency, since)
+		pts, err := c.candidate(ctx, sym, sec, since)
 		if err == nil {
 			c.mu.Lock()
 			if c.resolved == nil {
@@ -120,10 +132,84 @@ func (c *Client) History(ctx context.Context, sec portfolio.Security, since stri
 	return nil, last
 }
 
-func (c *Client) fetch(ctx context.Context, symbol, currency, since string) ([]portfolio.PricePoint, error) {
+// candidate fetches one symbol and brings it into the Security's currency.
+func (c *Client) candidate(ctx context.Context, sym string, sec portfolio.Security, since string) ([]portfolio.PricePoint, error) {
+	quote, pts, err := c.fetch(ctx, sym, since)
+	if err != nil {
+		return nil, err
+	}
+	if quote != "" && quote != sec.Currency {
+		if !majorCurrency(quote) || sec.Kind == portfolio.KindCrypto {
+			return nil, fmt.Errorf("%w: yahoo quotes %s in %s, not %s", portfolio.ErrPermanent, sym, quote, sec.Currency)
+		}
+		_, rates, err := c.fetch(ctx, quote+sec.Currency+"=X", since)
+		if err != nil {
+			if errors.Is(err, portfolio.ErrUnknownSecurity) {
+				err = fmt.Errorf("%w: no %s/%s rate", portfolio.ErrPermanent, quote, sec.Currency)
+			}
+			return nil, err
+		}
+		pts = Convert(pts, rates, quote)
+	}
+	if len(pts) == 0 {
+		return nil, portfolio.ErrUnknownSecurity
+	}
+	if !near(pts[len(pts)-1].Price, sec.RefPrice) {
+		return nil, fmt.Errorf("%w: %s is not this security (%s against %s)", portfolio.ErrUnknownSecurity, sym,
+			pts[len(pts)-1].Price, sec.RefPrice)
+	}
+	return pts, nil
+}
+
+// majorCurrency reports a plain ISO code (not a subunit such as GBp).
+func majorCurrency(code string) bool {
+	return len(code) == 3 && strings.ToUpper(code) == code
+}
+
+// near reports whether price is within the plausible factor of ref (always true without ref).
+func near(price, ref string) bool {
+	r, err := decimal.NewFromString(ref)
+	if ref == "" || err != nil || !r.IsPositive() {
+		return true
+	}
+	p, err := decimal.NewFromString(price)
+	if err != nil || !p.IsPositive() {
+		return false
+	}
+	return p.LessThanOrEqual(r.Mul(plausible)) && p.Mul(plausible).GreaterThanOrEqual(r)
+}
+
+// Convert turns closes quoted in currency into the Security's currency with the day's rate (the latest earlier
+// rate when the market of the rate was closed that day); a close before the first rate is dropped. The close is
+// kept as TradingPrice, with TradingCurrency.
+func Convert(closes, rates []portfolio.PricePoint, currency string) []portfolio.PricePoint {
+	out := make([]portfolio.PricePoint, 0, len(closes))
+	j := -1
+	for _, p := range closes {
+		for j+1 < len(rates) && rates[j+1].Date <= p.Date {
+			j++
+		}
+		if j < 0 {
+			continue
+		}
+		q, err1 := decimal.NewFromString(p.Price)
+		r, err2 := decimal.NewFromString(rates[j].Price)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		v := significant(q.Mul(r), 10).Round(12)
+		if !v.IsPositive() || v.GreaterThanOrEqual(maxPrice) {
+			continue
+		}
+		out = append(out, portfolio.PricePoint{Date: p.Date, Price: v.String(), TradingPrice: p.Price, TradingCurrency: currency})
+	}
+	return out
+}
+
+func (c *Client) fetch(ctx context.Context, symbol, since string) (string, []portfolio.PricePoint, error) {
 	start, err := time.Parse(time.DateOnly, since)
 	if err != nil {
-		return nil, fmt.Errorf("yahoo: bad date %q", since)
+		return "", nil, fmt.Errorf("yahoo: bad date %q", since)
 	}
 	base := c.Base
 	if base == "" {
@@ -133,29 +219,29 @@ func (c *Client) fetch(ctx context.Context, symbol, currency, since string) ([]p
 		"interval": {"1d"}, "events": {"history"}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+url.PathEscape(symbol)+"?"+q.Encode(), nil)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; budgestify)")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, errors.New("request failed")
+		return "", nil, errors.New("request failed")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, portfolio.ErrUnknownSecurity
+		return "", nil, portfolio.ErrUnknownSecurity
 	}
 	if resp.StatusCode != http.StatusOK {
 		// a 4xx other than "too many requests" will fail the same way tomorrow; 429 and 5xx are worth retrying
 		if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
-			return nil, fmt.Errorf("%w: HTTP %d", portfolio.ErrPermanent, resp.StatusCode)
+			return "", nil, fmt.Errorf("%w: HTTP %d", portfolio.ErrPermanent, resp.StatusCode)
 		}
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return "", nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil || len(body) > maxBody {
-		return nil, errors.New("bad response")
+		return "", nil, errors.New("bad response")
 	}
-	return Parse(body, currency)
+	return ParseQuoted(body)
 }
 
 type chart struct {
@@ -178,34 +264,43 @@ type chart struct {
 	} `json:"chart"`
 }
 
-// Parse reads a chart response into daily closing Prices (a day with no close is skipped, prices keep 10
-// significant digits). A response in another currency than the Security's is refused (currency "" skips the check),
-// "Not Found" is portfolio.ErrUnknownSecurity.
+// Parse reads a chart response into daily closing Prices in currency: a response quoted in another currency is
+// refused (currency "" skips the check), a subunit (GBp) is converted to its major unit.
 func Parse(body []byte, currency string) ([]portfolio.PricePoint, error) {
+	quote, pts, err := ParseQuoted(body)
+	if err != nil {
+		return nil, err
+	}
+	if currency != "" && quote != "" && quote != currency {
+		return nil, fmt.Errorf("%w: yahoo quotes in %s, not %s", portfolio.ErrPermanent, quote, currency)
+	}
+	return pts, nil
+}
+
+// ParseQuoted reads a chart response into daily closing Prices and the currency they are in (a day with no
+// close is skipped, prices keep 10 significant digits); a subunit quote (GBp) is converted to its major unit
+// and that unit is returned.
+func ParseQuoted(body []byte) (string, []portfolio.PricePoint, error) {
 	var c chart
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
 	if err := dec.Decode(&c); err != nil {
-		return nil, errors.New("yahoo: unreadable response")
+		return "", nil, errors.New("yahoo: unreadable response")
 	}
 	if c.Chart.Error != nil {
 		if c.Chart.Error.Code == "Not Found" {
-			return nil, portfolio.ErrUnknownSecurity
+			return "", nil, portfolio.ErrUnknownSecurity
 		}
-		return nil, fmt.Errorf("yahoo: %s", c.Chart.Error.Code)
+		return "", nil, fmt.Errorf("yahoo: %s", c.Chart.Error.Code)
 	}
 	if len(c.Chart.Result) != 1 || len(c.Chart.Result[0].Indicators.Quote) != 1 {
-		return nil, errors.New("yahoo: unexpected response")
+		return "", nil, errors.New("yahoo: unexpected response")
 	}
 	r := c.Chart.Result[0]
 	// the comparison is case-sensitive: GBp (pence) is not GBP (pounds). A subunit is converted to its major unit.
-	divisor := decimal.NewFromInt(1)
-	if q := r.Meta.Currency; currency != "" && q != "" && q != currency {
-		major, ok := subunits[q]
-		if !ok || major != currency {
-			return nil, fmt.Errorf("%w: yahoo quotes in %s, not %s", portfolio.ErrPermanent, q, currency)
-		}
-		divisor = decimal.NewFromInt(100)
+	quote, divisor := r.Meta.Currency, decimal.NewFromInt(1)
+	if major, ok := subunits[quote]; ok {
+		quote, divisor = major, decimal.NewFromInt(100)
 	}
 	closes := r.Indicators.Quote[0].Close
 	var out []portfolio.PricePoint
@@ -225,7 +320,7 @@ func Parse(body []byte, currency string) ([]portfolio.PricePoint, error) {
 		day := time.Unix(ts+int64(r.Meta.GMTOffset), 0).UTC().Format(time.DateOnly)
 		out = append(out, portfolio.PricePoint{Date: day, Price: p.String()})
 	}
-	return out, nil
+	return quote, out, nil
 }
 
 var maxPrice = decimal.New(1, 15)

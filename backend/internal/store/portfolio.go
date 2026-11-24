@@ -14,14 +14,15 @@ type SecurityRow struct {
 	ID, Symbol, Name, Currency, Kind, CreatedBy string
 	ISIN, CUSIP                                 string // "" when unknown
 	Source                                      string // "user" (default) or "connector"
+	TradingCurrency                             string // the trading currency when it is not Currency, else ""
 	CreatedAt                                   int64
 }
 
-const securityCols = `id, symbol, name, currency, kind, COALESCE(created_by, ''), created_at, COALESCE(isin, ''), COALESCE(cusip, ''), source`
+const securityCols = `id, symbol, name, currency, kind, COALESCE(created_by, ''), created_at, COALESCE(isin, ''), COALESCE(cusip, ''), source, trading_currency`
 
 func scanSecurity(row interface{ Scan(...any) error }) (SecurityRow, error) {
 	var s SecurityRow
-	err := row.Scan(&s.ID, &s.Symbol, &s.Name, &s.Currency, &s.Kind, &s.CreatedBy, &s.CreatedAt, &s.ISIN, &s.CUSIP, &s.Source)
+	err := row.Scan(&s.ID, &s.Symbol, &s.Name, &s.Currency, &s.Kind, &s.CreatedBy, &s.CreatedAt, &s.ISIN, &s.CUSIP, &s.Source, &s.TradingCurrency)
 	return s, one(err)
 }
 
@@ -241,14 +242,16 @@ func (l Ledger) Positions(ctx context.Context, accountID string) ([]PositionRow,
 // PriceRow is a row of security_prices.
 type PriceRow struct {
 	SecurityID, Date, Price, Source string
+	TradingPrice                    string // the close in the Security's quote currency, "" when it has none
 }
 
 // PutPrices inserts or replaces prices.
 func (l Ledger) PutPrices(ctx context.Context, rows []PriceRow) error {
 	for _, r := range rows {
-		if _, err := l.q.ExecContext(ctx, `INSERT INTO security_prices (security_id, date, price, source) VALUES (?, ?, ?, ?)
-			ON CONFLICT (security_id, date) DO UPDATE SET price = excluded.price, source = excluded.source`,
-			r.SecurityID, r.Date, r.Price, r.Source); err != nil {
+		if _, err := l.q.ExecContext(ctx, `INSERT INTO security_prices (security_id, date, price, source, trading_price)
+			VALUES (?, ?, ?, ?, ?) ON CONFLICT (security_id, date) DO UPDATE SET price = excluded.price,
+			source = excluded.source, trading_price = excluded.trading_price`,
+			r.SecurityID, r.Date, r.Price, r.Source, r.TradingPrice); err != nil {
 			return err
 		}
 	}
@@ -274,14 +277,14 @@ func (l Ledger) PutConnectorPrices(ctx context.Context, rows []PriceRow) error {
 // PriceOnOrBefore is the latest price on or before date (ErrNotFound when none).
 func (l Ledger) PriceOnOrBefore(ctx context.Context, securityID, date string) (PriceRow, error) {
 	var p PriceRow
-	err := l.q.QueryRowContext(ctx, `SELECT security_id, date, price, source FROM security_prices
-		WHERE security_id = ? AND date <= ? ORDER BY date DESC LIMIT 1`, securityID, date).Scan(&p.SecurityID, &p.Date, &p.Price, &p.Source)
+	err := l.q.QueryRowContext(ctx, `SELECT security_id, date, price, source, trading_price FROM security_prices
+		WHERE security_id = ? AND date <= ? ORDER BY date DESC LIMIT 1`, securityID, date).Scan(&p.SecurityID, &p.Date, &p.Price, &p.Source, &p.TradingPrice)
 	return p, one(err)
 }
 
 // Prices lists prices from..to (inclusive; "" for open), oldest first.
 func (l Ledger) Prices(ctx context.Context, securityID, from, to string) ([]PriceRow, error) {
-	rows, err := l.q.QueryContext(ctx, `SELECT security_id, date, price, source FROM security_prices WHERE security_id = ?
+	rows, err := l.q.QueryContext(ctx, `SELECT security_id, date, price, source, trading_price FROM security_prices WHERE security_id = ?
 		AND (? = '' OR date >= ?) AND (? = '' OR date <= ?) ORDER BY date`, securityID, from, from, to, to)
 	if err != nil {
 		return nil, err
@@ -290,7 +293,7 @@ func (l Ledger) Prices(ctx context.Context, securityID, from, to string) ([]Pric
 	var out []PriceRow
 	for rows.Next() {
 		var p PriceRow
-		if err := rows.Scan(&p.SecurityID, &p.Date, &p.Price, &p.Source); err != nil {
+		if err := rows.Scan(&p.SecurityID, &p.Date, &p.Price, &p.Source, &p.TradingPrice); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -301,9 +304,9 @@ func (l Ledger) Prices(ctx context.Context, securityID, from, to string) ([]Pric
 // PriceBefore is the latest provider or connector price strictly before date (ErrNotFound when none).
 func (l Ledger) PriceBefore(ctx context.Context, securityID, date string) (PriceRow, error) {
 	var p PriceRow
-	err := l.q.QueryRowContext(ctx, `SELECT security_id, date, price, source FROM security_prices
+	err := l.q.QueryRowContext(ctx, `SELECT security_id, date, price, source, trading_price FROM security_prices
 		WHERE security_id = ? AND date < ? AND source NOT IN ('operation', 'cash') ORDER BY date DESC LIMIT 1`,
-		securityID, date).Scan(&p.SecurityID, &p.Date, &p.Price, &p.Source)
+		securityID, date).Scan(&p.SecurityID, &p.Date, &p.Price, &p.Source, &p.TradingPrice)
 	return p, one(err)
 }
 
@@ -692,4 +695,29 @@ func (l Ledger) FeedsNotOfProvider(ctx context.Context, provider string) ([]Feed
 		out = append(out, f)
 	}
 	return out, rows.Err()
+}
+
+// SetTradingCurrency records the currency a Security trades in when it is not its own ("" resets it) and drops
+// its Connector Prices when one is set: a Connector reports those in the holding's currency label, which is
+// then not what the number is in.
+func (l Ledger) SetTradingCurrency(ctx context.Context, id, currency string) error {
+	if _, err := l.q.ExecContext(ctx, `UPDATE securities SET trading_currency = ? WHERE id = ?`, currency, id); err != nil {
+		return err
+	}
+	if currency == "" {
+		return nil
+	}
+	_, err := l.q.ExecContext(ctx, `DELETE FROM security_prices WHERE security_id = ? AND source = ?`, id, PriceSourceConnector)
+	return err
+}
+
+// LatestConnectorPrice is a Security's newest Price from a Connector's snapshot ("" when none).
+func (l Ledger) LatestConnectorPrice(ctx context.Context, securityID string) (string, error) {
+	var p string
+	err := l.q.QueryRowContext(ctx, `SELECT price FROM security_prices WHERE security_id = ? AND source = ?
+		ORDER BY date DESC LIMIT 1`, securityID, PriceSourceConnector).Scan(&p)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return p, err
 }

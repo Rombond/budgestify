@@ -75,6 +75,7 @@ Domain language for Budgestify. No implementation details here.
 | **Weight** | A Position's or Holding's value as a share of its Account's or of the whole Portfolio's value. | allocation |
 | **Period return** | The move of a Security's Price between the first and last day of a chart range, as a ratio of the first Price. Not time-weighted: it ignores quantity changes and dividends. | performance |
 | **Price history** | The daily Prices stored for a Security, from the price provider, the Connector's snapshots and Operations, drawn on the Holding's chart. | chart data |
+| **Trading currency** | The currency a Security trades in when it is not the one it is held in (a US share a broker reports in CAD). Its Prices stay in the held currency and also carry the **trading price**, the close in the trading currency; the web reads the Security in its trading currency. | quote currency, listing currency |
 | **Unrealised gain** | A Position's value minus its Cost basis. Simple return is that gain divided by the Cost basis. | paper profit |
 | **Contribution room** | The yearly limit, entered by hand, of what a User may put into a registered Account kind (TFSA, RRSP, FHSA), and what is left once the year's contributions are counted. | allowance |
 | **Net worth snapshot** | The Net worth of a User or a Household on a day, kept so its history can be drawn. | — |

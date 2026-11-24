@@ -1324,6 +1324,7 @@
   "holding.weight.portfolio": "du portefeuille",
   "holding.averageCost": "Coût moyen",
   "holding.history": "Historique du prix",
+  "holding.heldIn": "détenu en {currency}",
   "holding.range": "Période",
   "holding.range.1m": "1 m",
   "holding.range.3m": "3 m",

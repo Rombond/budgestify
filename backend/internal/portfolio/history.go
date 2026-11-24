@@ -93,7 +93,7 @@ func (h *history) price(ctx context.Context, sec store.SecurityRow, accountID, a
 		h.prices[sec.ID] = ps
 	}
 	if n := sort.Search(len(ps), func(i int) bool { return ps[i].Date > asOf }); n > 0 {
-		return Price{Date: ps[n-1].Date, Price: ps[n-1].Price, Source: ps[n-1].Source}, true, nil
+		return Price{Date: ps[n-1].Date, Price: ps[n-1].Price, Source: ps[n-1].Source, TradingPrice: ps[n-1].TradingPrice}, true, nil
 	}
 	rows := h.rows[accountID]
 	for i := len(rows) - 1; i >= 0; i-- {

@@ -11,11 +11,11 @@ import (
 
 func securityJSON(s portfolio.Security) Security {
 	return Security{Id: s.ID, Symbol: s.Symbol, Name: s.Name, Currency: s.Currency, Kind: SecurityKind(s.Kind),
-		Isin: ptr(s.ISIN), Cusip: ptr(s.CUSIP)}
+		Isin: ptr(s.ISIN), Cusip: ptr(s.CUSIP), TradingCurrency: ptr(s.TradingCurrency)}
 }
 
 func priceJSON(p portfolio.Price) SecurityPrice {
-	return SecurityPrice{Date: p.Date, Price: p.Price, Source: p.Source}
+	return SecurityPrice{Date: p.Date, Price: p.Price, Source: p.Source, TradingPrice: ptr(p.TradingPrice)}
 }
 
 func operationJSON(o portfolio.Operation) Operation {

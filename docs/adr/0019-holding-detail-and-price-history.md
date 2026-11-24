@@ -49,3 +49,26 @@ for a Security with no stored Price at all, so a Security whose only Price was a
 - Operation prices stay out of history lines' day change; only provider and Connector Prices make one.
 - The Plaid holdings snapshot itself is not kept (a new one replaces the last, 0017): its Prices are history, its
   quantities are not. Later: keep dated snapshots, time-weighted return, dividends in the period return.
+
+## Addendum (2026-11-24): trading currency
+
+**Context.** Plaid can report an Amazon line held in a CAD account as a CAD Security. The
+first symbol mapping looked for a CAD listing and found `AMZN.NE`, the NEO CDR (about a fifth of the share), so
+the price, value, gain and weight were all wrong. Plaid's own price for such a line is not reliably in the labelled
+currency either.
+
+**Decision.**
+- Candidates for a CAD stock or ETF without an exchange: `.TO`, then the **US listing** (bare symbol), then `.V`,
+  `.NE`, `.CN`. A fund stays on Canadian exchanges.
+- A candidate quoted in another major currency is converted into the Security's currency with Yahoo's daily rate
+  (`USDCAD=X`, the latest earlier rate on a day without one); the close is kept as the **trading price**
+  (`security_prices.trading_price`) and the Security gets a **trading currency** (`securities.trading_currency`,
+  `''` when it trades in its own). `price` stays in the Security's currency, so every valuation is unchanged.
+- A candidate whose latest Price is more than 2.5× away (either way) from the Security's latest Connector Price is
+  taken for another security (a CDR, a homonym) and the next candidate is tried.
+- Once a Security has a trading currency its Connector Prices are dropped and no longer stored (Prices come from
+  the provider only).
+- Migration 027 deletes the Yahoo Prices and backfill marks stored by the first mapping: everything is fetched again.
+- The web reads such a Security in its trading currency (price, average cost, value, gain, day change, chart,
+  period return), with the held-currency figure below. The conversion is display only (the rate of the latest
+  Price); stored amounts stay exact in the held currency.

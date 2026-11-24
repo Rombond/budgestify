@@ -44,8 +44,8 @@ func TestParseSubunitsAndCase(t *testing.T) {
 	if err != nil || len(pts) != 1 || pts[0].Price != "12.345" {
 		t.Fatalf("GBp quote for a GBP security: %+v %v", pts, err)
 	}
-	if _, err := yahoo.Parse([]byte(pence), "GBp"); err != nil {
-		t.Errorf("same code: %v", err)
+	if _, err := yahoo.Parse([]byte(pence), "GBp"); err == nil {
+		t.Errorf("a subunit is not a Security currency: GBp is read as GBP")
 	}
 	pounds := `{"chart":{"result":[{"meta":{"currency":"GBP","gmtoffset":0},"timestamp":[1763389800],
  "indicators":{"quote":[{"close":[12.5]}]}}],"error":null}}`

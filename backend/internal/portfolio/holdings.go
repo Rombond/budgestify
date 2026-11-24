@@ -215,7 +215,9 @@ func (s *Service) ApplyHoldings(ctx context.Context, actor, connectionID, accoun
 			}
 			rows = append(rows, store.PositionRow{AccountID: a.ID, SecurityID: sec.ID, Quantity: p.qty.String(), CostBasisMinor: cost,
 				Currency: p.sec.Currency, UpdatedAt: now, CostUnknown: p.unknown})
-			if p.price != "" && sec.Kind != KindCash {
+			// a Security quoted in another currency (ADR 0019) gets its Prices from the provider only: the
+			// Connector labels its price with the holding's currency, which is then not what the number is in
+			if p.price != "" && sec.Kind != KindCash && sec.TradingCurrency == "" {
 				prices = append(prices, store.PriceRow{SecurityID: sec.ID, Date: p.date, Price: p.price})
 				if p.date > asOf {
 					asOf = p.date
