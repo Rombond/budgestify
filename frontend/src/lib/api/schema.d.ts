@@ -1170,7 +1170,8 @@ export interface paths {
         /**
          * Uncategorised Transactions grouped by Merchant, each group with a Category suggestion
          * @description Groups the uncategorised Transactions the current User can see (Transfer legs excluded, lines with no
-         *     Merchant not listed) by category set (a Household's, or the User's personal one), Merchant and sign, the
+         *     Merchant not listed; lines the Connector tags as a Transfer, at any confidence, are grouped apart with
+         *     `possibleTransfer` and no suggestion) by category set (a Household's, or the User's personal one), Merchant and sign, the
          *     largest first, at most 200. Suggestions learn only from lines the User can see, within the same category set
          *     (another Member's private lines are never evidence). A suggestion is a proposal: nothing is applied.
          *     Filtering on a Household the User is not a Member of is 404.
@@ -1253,7 +1254,8 @@ export interface paths {
         put?: never;
         /**
          * Categorise Transactions in bulk, as one run that can be undone
-         * @description Modes: `groups` (the uncategorised lines of Merchant groups, each with a chosen category), `lines` (the
+         * @description Modes: `groups` (the uncategorised lines of Merchant groups, each with a chosen category; like the groups of
+         *     `GET /categorisation/suggestions`, never the lines the Connector tags as a Transfer), `lines` (the
          *     given lines, one category), `suggestions` (every group whose best Category suggestion reaches
          *     `minConfidence`; groups flagged `possibleTransfer` are never included) and `rules` (the Categorisation
          *     rules, as `POST /categorisation-rules/apply`). A line is only ever given a category of its own set (its
@@ -3380,7 +3382,10 @@ export interface components {
             possibleTransfer: boolean;
         };
         CategorySuggestions: {
-            /** @description Uncategorised lines the User sees (Transfer legs excluded), grouped or not. */
+            /**
+             * @description Uncategorised lines the User sees to categorise (linked Transfer legs and lines the Connector tags as a
+             *     Transfer excluded), grouped or not.
+             */
             uncategorised: number;
             groups: components["schemas"]["CategorySuggestionGroup"][];
         };

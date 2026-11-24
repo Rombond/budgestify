@@ -358,6 +358,9 @@ func (s *Service) Run(ctx context.Context, actor string, in RunInput) (RunResult
 				f := sc.filter()
 				f.Uncategorised, f.MerchantKey, f.Sign = true, g.MerchantKey, g.Sign
 				f.HouseholdID, f.PersonalOnly = cat.HouseholdID, cat.HouseholdID == ""
+				// a review group never holds the lines the Connector tags as a Transfer (listed apart): the run
+				// takes exactly the lines the group counted
+				f.Transfers = "none"
 				return f
 			}, func(sc scope, _ *ruleBook, row store.TransactionRow) error {
 				if !writable(row, cat, actor, false, false) {

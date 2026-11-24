@@ -96,6 +96,8 @@ func TestTransfersAreFlaggedAndGetNoConnectorCategory(t *testing.T) {
 		{Primary: "TRANSFER_OUT", Detailed: "TRANSFER_OUT_ACCOUNT_TRANSFER", Confidence: "VERY_HIGH", Sign: "out"},
 		{Primary: "TRANSFER_OUT", Detailed: "TRANSFER_OUT_WIRE_TRANSFER", Confidence: "HIGH", Sign: "out"}, // taxonomy v2
 		{Primary: "TRANSFER_IN", Detailed: "TRANSFER_IN_DEPOSIT", Confidence: "HIGH", Sign: "in"},
+		{Primary: "TRANSFER_OUT", Detailed: "TRANSFER_OUT_ACCOUNT_TRANSFER", Confidence: "LOW", Sign: "out"}, // any confidence
+		{Primary: "TRANSFER_IN", Sign: "in"}, // primary alone
 		{Primary: "LOAN_PAYMENTS", Detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT", Confidence: "HIGH", Sign: "out"},
 	} {
 		r := Suggest(q, Evidence{}, seeds)

@@ -121,8 +121,9 @@ func (sc scope) evidence(ctx context.Context, sets []string) (map[string]*eviden
 }
 
 // Suggestions groups the uncategorised lines the actor sees by category set, Merchant and sign, each with its
-// best suggestion. With householdID only that Household's set (ErrNotFound for a non-Member). Transfer legs and
-// lines with a category are never listed.
+// best suggestion. With householdID only that Household's set (ErrNotFound for a non-Member). Lines with a
+// category and linked Transfer legs are never listed; lines the Connector tags as a Transfer (any confidence)
+// come in groups of their own with PossibleTransfer set and no suggestion, and are not in Uncategorised.
 func (s *Service) Suggestions(ctx context.Context, actor, householdID string) (Suggestions, error) {
 	var res Suggestions
 	err := s.read(ctx, actor, func(sc scope) (err error) {
@@ -148,6 +149,7 @@ func (s *Service) UncategorisedCount(ctx context.Context, actor, householdID str
 			f.HouseholdID = householdID
 		}
 		var err error
+		f.Transfers = "none"
 		res.Uncategorised, err = sc.l.CountUncategorised(ctx, f)
 		return err
 	})
@@ -166,22 +168,28 @@ func (sc scope) suggestions(ctx context.Context, householdID string, withSamples
 		f.HouseholdID, sets = householdID, []string{householdID}
 	}
 	var err error
-	if res.Uncategorised, err = sc.l.CountUncategorised(ctx, f); err != nil {
+	// the count is the lines to categorise: the possible Transfers are listed apart, in their own groups
+	cf := f
+	cf.Transfers = "none"
+	if res.Uncategorised, err = sc.l.CountUncategorised(ctx, cf); err != nil {
 		return res, err
 	}
 	rows, err := sc.l.UncategorisedGroups(ctx, f)
 	if err != nil {
 		return res, err
 	}
-	type gk struct{ household, key, sign string }
+	type gk struct {
+		household, key, sign string
+		transfer             bool // the Connector tags the lines as a move between Accounts: a group of its own
+	}
 	groups := map[gk]*SuggestionGroup{}
 	var order []gk
 	for _, r := range rows {
-		k := gk{r.HouseholdID, r.MerchantKey, r.Sign}
+		k := gk{r.HouseholdID, r.MerchantKey, r.Sign, r.Transfer}
 		g := groups[k]
 		if g == nil {
 			g = &SuggestionGroup{HouseholdID: r.HouseholdID, MerchantKey: r.MerchantKey, Merchant: merchant.Label(r.MerchantKey),
-				Sign: r.Sign, From: Date(r.From), To: Date(r.To), Totals: []money.Amount{}, Samples: []Transaction{}}
+				Sign: r.Sign, PossibleTransfer: r.Transfer, From: Date(r.From), To: Date(r.To), Totals: []money.Amount{}, Samples: []Transaction{}}
 			groups[k] = g
 			order = append(order, k)
 		}
@@ -211,7 +219,7 @@ func (sc scope) suggestions(ctx context.Context, householdID string, withSamples
 	}
 	best := map[gk]store.ConnectorGroupRow{}
 	for _, h := range hints {
-		k := gk{h.HouseholdID, h.MerchantKey, h.Sign}
+		k := gk{h.HouseholdID, h.MerchantKey, h.Sign, h.Transfer}
 		if cur, ok := best[k]; !ok || h.N > cur.N || (h.N == cur.N && h.Detailed < cur.Detailed) {
 			best[k] = h
 		}
@@ -229,7 +237,7 @@ func (sc scope) suggestions(ctx context.Context, householdID string, withSamples
 		h := best[k]
 		r := categorise.Suggest(categorise.Query{MerchantKey: k.key, Sign: k.sign, Primary: h.Primary, Detailed: h.Detailed,
 			Confidence: h.Confidence}, es.ev, es.seeds)
-		g.Suggestion, g.Alternatives, g.PossibleTransfer = r.Best, r.Alternatives, r.PossibleTransfer
+		g.Suggestion, g.Alternatives, g.PossibleTransfer = r.Best, r.Alternatives, r.PossibleTransfer || k.transfer
 		if !withSamples {
 			res.Groups = append(res.Groups, *g)
 			continue
@@ -237,6 +245,10 @@ func (sc scope) suggestions(ctx context.Context, householdID string, withSamples
 		sf := f
 		sf.MerchantKey, sf.Sign, sf.Uncategorised, sf.Limit = k.key, k.sign, true, SuggestionSamples
 		sf.HouseholdID, sf.PersonalOnly = k.household, k.household == ""
+		sf.Transfers = "none"
+		if k.transfer {
+			sf.Transfers = "possible"
+		}
 		lines, err := sc.l.Transactions(ctx, sf)
 		if err != nil {
 			return res, err

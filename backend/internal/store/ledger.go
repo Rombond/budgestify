@@ -672,6 +672,9 @@ type TransactionFilter struct {
 	CategoryID         string
 	// Uncategorised keeps only lines with no category that are not Transfer legs.
 	Uncategorised bool
+	// Transfers filters on the Connector's Transfer hint (see TransferHintSQL): "possible" keeps only lines the
+	// Connector tags as a move between Accounts, "none" drops them, "" does not look.
+	Transfers string
 	// MerchantKey keeps only lines with this Merchant key.
 	MerchantKey string
 	// PersonalOnly keeps only lines outside any Household; Sign ("in" or "out") only inflows or outflows.
@@ -765,6 +768,12 @@ func (f TransactionFilter) whereAs(p string) (string, []any) {
 		q += ` AND ` + p + `amount_minor > 0`
 	case "out":
 		q += ` AND ` + p + `amount_minor < 0`
+	}
+	switch f.Transfers {
+	case "possible":
+		q += ` AND ` + TransferHintSQL(p)
+	case "none":
+		q += ` AND NOT ` + TransferHintSQL(p)
 	}
 	if f.Uncategorised {
 		q += ` AND ` + p + `category_id IS NULL AND ` + p + `transfer_id IS NULL`
