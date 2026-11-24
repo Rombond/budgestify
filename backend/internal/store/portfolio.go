@@ -326,6 +326,16 @@ func (l Ledger) MarkPriceBackfilled(ctx context.Context, securityID, provider, f
 	return err
 }
 
+// ForgetProviderPrices deletes a Security's Prices from provider and its backfill mark: the next refresh fetches the
+// whole window again.
+func (l Ledger) ForgetProviderPrices(ctx context.Context, securityID, provider string) error {
+	if _, err := l.q.ExecContext(ctx, `DELETE FROM security_prices WHERE security_id = ? AND source = ?`, securityID, provider); err != nil {
+		return err
+	}
+	_, err := l.q.ExecContext(ctx, `DELETE FROM security_price_backfills WHERE security_id = ? AND provider = ?`, securityID, provider)
+	return err
+}
+
 // LatestPriceDate is the date of the newest stored price of a Security ("" when none).
 func (l Ledger) LatestPriceDate(ctx context.Context, securityID string) (string, error) {
 	var d *string

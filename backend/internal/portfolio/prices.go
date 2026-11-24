@@ -319,6 +319,12 @@ func (s *Service) refreshOne(ctx context.Context, l store.Ledger, row store.Secu
 			if err := w.SetTradingCurrency(ctx, row.ID, trading); err != nil {
 				return err
 			}
+			// another listing answered than the one the stored history came from (a CDR, a TSX homonym): drop that
+			// history, so the chart and the day change never join two listings; a short fetch is completed by the
+			// next refresh, which fetches the whole window again
+			if err := w.ForgetProviderPrices(ctx, row.ID, s.prices.Name()); err != nil {
+				return err
+			}
 		}
 		if err := w.PutPrices(ctx, rows); err != nil {
 			return err
