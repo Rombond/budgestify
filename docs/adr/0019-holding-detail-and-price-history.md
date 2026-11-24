@@ -69,8 +69,10 @@ currency either.
 - A candidate whose latest Price is more than 2.5× away (either way) from the Security's latest Connector Price is
   taken for another security (a CDR, a homonym) and the next candidate is tried.
 - Once a Security has a trading currency its Connector Prices are dropped and no longer stored (Prices come from
-  the provider only).
+  the provider only). When the listing that answers changes trading currency, the provider's stored Prices of the
+  Security are dropped with its backfill mark, so two listings never join and the whole window is fetched again.
 - Migration 027 deletes the Yahoo Prices and backfill marks stored by the first mapping: everything is fetched again.
 - The web reads such a Security in its trading currency (price, average cost, value, gain, day change, chart,
   period return), with the held-currency figure below. The conversion is display only (the rate of the latest
-  Price); stored amounts stay exact in the held currency.
+  Price); stored amounts stay exact in the held currency. The day change is read from the trading prices of the
+  two Prices (else converted), so the exchange rate's move does not show as the share's.

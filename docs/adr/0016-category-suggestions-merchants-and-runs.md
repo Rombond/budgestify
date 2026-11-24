@@ -76,6 +76,12 @@ User, without leaking one User's lines to another (ADR 0004), and with every bul
   keeping the tier order. The review screen no longer gates anything on a threshold: the User selects Merchants and
   accepts at any confidence, and a "select all from X%" helper only ticks rows.
 
+- **Recurring Merchants only** (2026-11-24, #61). Alpha testers found the review full of one-off lines. The review
+  lists a Merchant (per category set and sign) only when it has at least 2 uncategorised lines: a one-off line is
+  categorised from the line itself (the Transactions list, its multi-select, or a rule). Possible Transfer groups
+  are always listed (to link or dismiss). The count to review (list and badge) is the lines of the listed
+  recurring groups; a suggestions run only reaches those groups, groups and lines runs any line.
+
 ## Consequences
 - Delivered in slices: category source, Merchant normalisation, connector details, suggestion engine, runs, review
   screen, Merchant rules, auto-apply setting, Recurring charge suggestions.
