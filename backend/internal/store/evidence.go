@@ -96,15 +96,6 @@ func (l Ledger) UncategorisedGroups(ctx context.Context, f TransactionFilter) ([
 	return out, rows.Err()
 }
 
-// CountUncategorised is how many lines match f with no category and no Transfer link.
-func (l Ledger) CountUncategorised(ctx context.Context, f TransactionFilter) (int, error) {
-	f.Uncategorised = true
-	where, args := f.where()
-	var n int
-	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM transactions WHERE `+where, args...).Scan(&n)
-	return n, err
-}
-
 // ConnectorGroupRow counts uncategorised lines of a group by the Connector's category of each.
 type ConnectorGroupRow struct {
 	HouseholdID, MerchantKey, Sign string

@@ -42,8 +42,8 @@ type SuggestionGroup struct {
 	PossibleTransfer bool
 }
 
-// Suggestions is the review list: the number of uncategorised lines the actor sees, and the groups of those that
-// have a Merchant (the largest first).
+// Suggestions is the review list: the groups of uncategorised lines the actor sees that share a recurring
+// Merchant (the largest first), possible Transfers apart, and the number of lines to review in them.
 type Suggestions struct {
 	// Truncated: more groups exist than MaxSuggestionGroups, the smallest are left out.
 	Truncated     bool
@@ -137,8 +137,8 @@ func (s *Service) Suggestions(ctx context.Context, actor, householdID string) (S
 	return res, err
 }
 
-// UncategorisedCount is Suggestions without the groups: only the number of uncategorised lines the actor sees
-// (with householdID, that Household's), for a badge.
+// UncategorisedCount is Suggestions without the groups: only the number of lines to review the actor sees (with
+// householdID, that Household's), for a badge; the same count as the list's.
 func (s *Service) UncategorisedCount(ctx context.Context, actor, householdID string) (Suggestions, error) {
 	res := Suggestions{Groups: []SuggestionGroup{}}
 	err := s.read(ctx, actor, func(sc scope) error {
