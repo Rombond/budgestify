@@ -21,7 +21,7 @@
 		type CategoryGroup,
 		type Transaction
 	} from '#lib/ledger/data.js';
-	import { optionLabel, optionPath } from '#lib/ledger/categories.js';
+	import { optionTreeLabel, optionPath } from '#lib/ledger/categories.js';
 	import {
 		EMPTY_FILTERS,
 		filtersFromParams,
@@ -206,7 +206,7 @@
 						{#each categories as g (g.householdId ?? '')}
 							<optgroup label={g.label}>
 								{#each g.options as c (c.id)}
-									<option value={c.id}>{'  '.repeat(c.depth)}{optionLabel(c)}</option>
+									<option value={c.id}>{optionTreeLabel(c)}</option>
 								{/each}
 							</optgroup>
 						{/each}
@@ -249,7 +249,7 @@
 					{#each categories as g (g.householdId ?? '')}
 						<optgroup label={g.label}>
 							{#each g.options as c (c.id)}
-								<option value={c.id}>{'  '.repeat(c.depth)}{optionLabel(c)}</option>
+								<option value={c.id}>{optionTreeLabel(c)}</option>
 							{/each}
 						</optgroup>
 					{/each}

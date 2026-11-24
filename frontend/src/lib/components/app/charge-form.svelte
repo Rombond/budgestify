@@ -7,7 +7,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { decimalSeparator } from '#lib/i18n/format.js';
 	import { t, type Key } from '#lib/i18n/index.svelte.js';
-	import { optionLabel, type CategoryOption } from '#lib/ledger/categories.js';
+	import { optionTreeLabel, type CategoryOption } from '#lib/ledger/categories.js';
 	import { loadCategories, SELECT_CLASS, today, type Account } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import {
@@ -302,7 +302,7 @@
 				<option value={form.categoryId}>{t('tx.categoryElsewhere')}</option>
 			{/if}
 			{#each categories ?? [] as c (c.id)}
-				<option value={c.id}>{'  '.repeat(c.depth)}{optionLabel(c)}</option>
+				<option value={c.id}>{optionTreeLabel(c)}</option>
 			{/each}
 		</select>
 	</div>

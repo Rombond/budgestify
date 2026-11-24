@@ -4,6 +4,7 @@ import {
 	flattenCategories,
 	optionLabel,
 	optionPath,
+	optionTreeLabel,
 	type Category
 } from './categories.js';
 
@@ -43,5 +44,19 @@ describe('flattenCategories', () => {
 			['g', 1, '[category.seed.groceries]']
 		]);
 		expect(optionPath(got[1], tr)).toBe('[category.seed.food] › [category.seed.groceries]');
+	});
+});
+
+describe('optionTreeLabel', () => {
+	it('indents children with non-breaking spaces and a branch mark, roots stay flat', () => {
+		const tree = [
+			cat({
+				id: 'a',
+				name: 'Food',
+				children: [cat({ id: 'b', name: 'Groceries', children: [cat({ id: 'c', name: 'Bulk' })] })]
+			})
+		];
+		const got = flattenCategories(tree).map((o) => optionTreeLabel(o, (k) => k));
+		expect(got).toEqual(['Food', ' └ Groceries', '    └ Bulk']);
 	});
 });

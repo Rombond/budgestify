@@ -1172,7 +1172,8 @@ export interface paths {
          * @description Groups the uncategorised Transactions the current User can see (Transfer legs excluded, lines with no
          *     Merchant not listed; lines the Connector tags as a Transfer, at any confidence, are grouped apart with
          *     `possibleTransfer` and no suggestion) by category set (a Household's, or the User's personal one), Merchant and sign, the
-         *     largest first, at most 200. Suggestions learn only from lines the User can see, within the same category set
+         *     largest first, at most 200. Only recurring Merchants are listed (at least 2 uncategorised lines; a one-off
+         *     line is categorised from the line itself); possible Transfer groups are always listed. Suggestions learn only from lines the User can see, within the same category set
          *     (another Member's private lines are never evidence). A suggestion is a proposal: nothing is applied.
          *     Filtering on a Household the User is not a Member of is 404.
          */
@@ -3435,8 +3436,8 @@ export interface components {
         };
         CategorySuggestions: {
             /**
-             * @description Uncategorised lines the User sees to categorise (linked Transfer legs and lines the Connector tags as a
-             *     Transfer excluded), grouped or not.
+             * @description Uncategorised lines the User sees to categorise: lines of the listed recurring Merchant groups (linked
+             *     Transfer legs, lines the Connector tags as a Transfer and one-off Merchants excluded).
              */
             uncategorised: number;
             groups: components["schemas"]["CategorySuggestionGroup"][];

@@ -139,3 +139,35 @@ func TestGroupsRunLeavesPossibleTransfersOfTheSameMerchant(t *testing.T) {
 		t.Fatalf("possible Transfer categorised: %+v", got)
 	}
 }
+
+func TestReviewListsOnlyRecurringMerchants(t *testing.T) {
+	ledger.MinReviewLines = 2
+	t.Cleanup(func() { ledger.MinReviewLines = 1 })
+	f := newFixture(t)
+	chq := f.account("ann", "", "Cheque", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: chq.ID, Amount: eur(t, -2000), Date: "2026-11-03", Description: "IGA EXTRA 8421"})
+	f.record("ann", ledger.TransactionInput{AccountID: chq.ID, Amount: eur(t, -3000), Date: "2026-11-10", Description: "IGA EXTRA 8421"})
+	f.record("ann", ledger.TransactionInput{AccountID: chq.ID, Amount: eur(t, -9900), Date: "2026-11-05", Description: "BOUTIQUE UNIQUE"})
+	flagged := f.record("ann", ledger.TransactionInput{AccountID: chq.ID, Amount: eur(t, -20000), Date: "2026-11-02",
+		Description: "Transfer - EnLigne - Internet /to 012345 PCA"})
+	f.plaid(flagged.ID, "TRANSFER_OUT", "TRANSFER_OUT_ACCOUNT_TRANSFER", "LOW")
+
+	res := must[ledger.Suggestions](t)(f.l.Suggestions(ctx, "ann", ""))
+	if res.Uncategorised != 2 {
+		t.Fatalf("uncategorised = %d, want the 2 IGA lines (the one-off shop is categorised from its line)", res.Uncategorised)
+	}
+	var merchants []string
+	for _, g := range res.Groups {
+		merchants = append(merchants, g.MerchantKey)
+		if g.MerchantKey == "BOUTIQUE UNIQUE" {
+			t.Fatalf("a one-off Merchant is listed: %+v", g)
+		}
+	}
+	if len(res.Groups) != 2 {
+		t.Fatalf("groups = %v, want IGA and the possible Transfer (always listed)", merchants)
+	}
+	badge := must[ledger.Suggestions](t)(f.l.UncategorisedCount(ctx, "ann", ""))
+	if badge.Uncategorised != 2 {
+		t.Fatalf("badge = %d, want 2 like the list", badge.Uncategorised)
+	}
+}

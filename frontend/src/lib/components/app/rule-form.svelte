@@ -6,7 +6,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { decimalSeparator } from '#lib/i18n/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { optionLabel, type CategoryOption } from '#lib/ledger/categories.js';
+	import { optionTreeLabel, type CategoryOption } from '#lib/ledger/categories.js';
 	import { SELECT_CLASS, type Account } from '#lib/ledger/data.js';
 	import {
 		amountPlaceholder,
@@ -279,7 +279,7 @@
 		<select id="rule-category" class={SELECT_CLASS} required bind:value={form.categoryId}>
 			<option value="" disabled>{t('rules.error.category')}</option>
 			{#each categories as c (c.id)}
-				<option value={c.id}>{'  '.repeat(c.depth)}{optionLabel(c)}</option>
+				<option value={c.id}>{optionTreeLabel(c)}</option>
 			{/each}
 		</select>
 	</div>

@@ -51,3 +51,12 @@ export function flattenCategories(
 		];
 	});
 }
+
+/**
+ * The label of a picker entry inside a native select: indented by depth with non-breaking spaces (a select
+ * collapses ordinary ones) and a branch mark, so the hierarchy reads in the list.
+ */
+export function optionTreeLabel(o: CategoryOption, translate: Translate = t): string {
+	if (o.depth === 0) return optionLabel(o, translate);
+	return '   '.repeat(o.depth - 1) + ' └ ' + optionLabel(o, translate);
+}

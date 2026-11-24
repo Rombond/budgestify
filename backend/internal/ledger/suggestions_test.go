@@ -51,9 +51,9 @@ func TestSuggestionsGroupUncategorisedLinesByMerchantAndLearnFromTheUsersChoices
 	line("Cafe Olimpico", -700, "")
 	line("IGA EXTRA 8421", -2000, "")
 	line("SALARY ACME", 250000, "")
-	line("", -100, "") // no Merchant: counted, not grouped
+	line("", -100, "") // no Merchant: not in a group, so not to review either
 	res := must[ledger.Suggestions](t)(f.l.Suggestions(ctx, "ann", ""))
-	if res.Uncategorised != 5 {
+	if res.Uncategorised != 4 {
 		t.Fatalf("uncategorised = %d", res.Uncategorised)
 	}
 	g, ok := f.group(res, "CAFE OLIMPICO")

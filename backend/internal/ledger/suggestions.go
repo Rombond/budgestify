@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"slices"
 	"sort"
 
 	"github.com/Rombond/budgestify/backend/internal/categorise"
@@ -148,12 +149,38 @@ func (s *Service) UncategorisedCount(ctx context.Context, actor, householdID str
 			}
 			f.HouseholdID = householdID
 		}
-		var err error
 		f.Transfers = "none"
-		res.Uncategorised, err = sc.l.CountUncategorised(ctx, f)
-		return err
+		rows, err := sc.l.UncategorisedGroups(ctx, f)
+		if err != nil {
+			return err
+		}
+		res.Uncategorised = recurringCount(rows)
+		return nil
 	})
 	return res, err
+}
+
+// MinReviewLines is how many uncategorised lines a Merchant needs to be listed for review: a one-off line is
+// categorised from the line itself, the review is for what repeats.
+var MinReviewLines = 2
+
+// recurringCount is the number of lines to review in rows: lines of Merchant groups (per Household, Merchant
+// and sign, every currency together) of at least MinReviewLines lines that are not possible Transfers.
+func recurringCount(rows []store.GroupRow) int {
+	type gk struct{ household, key, sign string }
+	n := map[gk]int{}
+	for _, r := range rows {
+		if !r.Transfer {
+			n[gk{r.HouseholdID, r.MerchantKey, r.Sign}] += r.N
+		}
+	}
+	total := 0
+	for _, c := range n {
+		if c >= MinReviewLines {
+			total += c
+		}
+	}
+	return total
 }
 
 // suggestions is Suggestions inside a scope; withSamples fetches the example lines of each group.
@@ -169,15 +196,11 @@ func (sc scope) suggestions(ctx context.Context, householdID string, withSamples
 	}
 	var err error
 	// the count is the lines to categorise: the possible Transfers are listed apart, in their own groups
-	cf := f
-	cf.Transfers = "none"
-	if res.Uncategorised, err = sc.l.CountUncategorised(ctx, cf); err != nil {
-		return res, err
-	}
 	rows, err := sc.l.UncategorisedGroups(ctx, f)
 	if err != nil {
 		return res, err
 	}
+	res.Uncategorised = recurringCount(rows)
 	type gk struct {
 		household, key, sign string
 		transfer             bool // the Connector tags the lines as a move between Accounts: a group of its own
@@ -199,6 +222,8 @@ func (sc scope) suggestions(ctx context.Context, householdID string, withSamples
 			g.Totals = append(g.Totals, a)
 		}
 	}
+	// a one-off Merchant is categorised from its line; possible Transfers are always listed (to link or dismiss)
+	order = slices.DeleteFunc(order, func(k gk) bool { return !k.transfer && groups[k].Count < MinReviewLines })
 	sort.Slice(order, func(i, j int) bool {
 		a, b := groups[order[i]], groups[order[j]]
 		if a.Count != b.Count {

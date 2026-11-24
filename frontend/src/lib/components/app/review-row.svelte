@@ -4,7 +4,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { formatDate, formatMoney } from '#lib/i18n/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { optionLabel, type CategoryOption } from '#lib/ledger/categories.js';
+	import { optionTreeLabel, type CategoryOption } from '#lib/ledger/categories.js';
 	import { SELECT_CLASS, type Transaction } from '#lib/ledger/data.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
@@ -121,7 +121,7 @@
 			<select id={`${id}-pick`} class={SELECT_CLASS} bind:value={category} disabled={busy}>
 				<option value="">{t('review.pick')}</option>
 				{#each options as c (c.id)}
-					<option value={c.id}>{'  '.repeat(c.depth)}{optionLabel(c)}</option>
+					<option value={c.id}>{optionTreeLabel(c)}</option>
 				{/each}
 			</select>
 			{#if suggestion}
