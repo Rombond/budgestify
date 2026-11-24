@@ -217,10 +217,13 @@ func (s *Service) ApplyHoldings(ctx context.Context, actor, connectionID, accoun
 				Currency: p.sec.Currency, UpdatedAt: now, CostUnknown: p.unknown})
 			// a Security quoted in another currency (ADR 0019) gets its Prices from the provider only: the
 			// Connector labels its price with the holding's currency, which is then not what the number is in
-			if p.price != "" && sec.Kind != KindCash && sec.TradingCurrency == "" {
-				prices = append(prices, store.PriceRow{SecurityID: sec.ID, Date: p.date, Price: p.price})
+			if p.price != "" && sec.Kind != KindCash {
+				// the snapshot's date, whether its Price is stored or not
 				if p.date > asOf {
 					asOf = p.date
+				}
+				if sec.TradingCurrency == "" {
+					prices = append(prices, store.PriceRow{SecurityID: sec.ID, Date: p.date, Price: p.price})
 				}
 			}
 		}
