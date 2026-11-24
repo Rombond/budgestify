@@ -44,7 +44,7 @@ func TestOneExampleOrATieIsOnlyAnAlternative(t *testing.T) {
 
 func TestLearnedConnectorCategoryScalesDown(t *testing.T) {
 	r := Suggest(Query{MerchantKey: "NEW SHOP", Sign: "out", Detailed: "FOOD_AND_DRINK_GROCERIES", Primary: "FOOD_AND_DRINK", Confidence: "LOW"}, ev(), seeds)
-	if r.Best == nil || r.Best.Reason != ReasonConnectorHistory || r.Best.Confidence != 64 { // 100*4/5 = 80, x0.8
+	if r.Best == nil || r.Best.Reason != ReasonConnectorHistory || r.Best.Confidence != 79 { // 100*4/5 = 80, x0.8 = 64, +15: the Plaid category (LOW) agrees
 		t.Fatalf("best = %+v", r.Best)
 	}
 }

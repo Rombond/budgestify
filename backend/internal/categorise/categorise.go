@@ -105,12 +105,10 @@ func Suggest(q Query, ev Evidence, seeds map[string]string) Result {
 		add(learned(prefixCounts(byMerchant, q.MerchantKey), 60, ReasonSimilarMerchant)...)
 	}
 
-	seen := map[string]bool{}
-	for _, c := range cands {
-		if seen[c.CategoryID] {
-			continue
-		}
-		seen[c.CategoryID] = true
+	merged := merge(cands)
+	// strongest first; a tie keeps the tier order
+	sort.SliceStable(merged, func(i, j int) bool { return merged[i].Confidence > merged[j].Confidence })
+	for _, c := range merged {
 		s := c.Suggestion
 		if res.Best == nil && c.eligible {
 			res.Best = &s
@@ -119,6 +117,70 @@ func Suggest(q Query, ev Evidence, seeds map[string]string) Result {
 		}
 	}
 	return res
+}
+
+// AgreementBoost is added to the strongest confidence of a category when independent kinds of evidence agree on it.
+const AgreementBoost = 15
+
+// StrongHistory is the confidence a learned suggestion needs before agreement may lift it to Auto-apply's 90:
+// weak history confirmed by other evidence stays below it.
+const StrongHistory = 75
+
+// MaxUnlearned caps the confidence of a suggestion that is not learned: only a User's own history may reach
+// Auto-apply's 90 (ADR 0016).
+const MaxUnlearned = 89
+
+// signal groups the reasons that are not independent of each other: Merchant history (exact or prefix), what the
+// Connector's category, built-in knowledge. The history of a Connector category comes from the same past lines as
+// Merchant history, so it is the same signal.
+func signal(reason string) string {
+	switch reason {
+	case ReasonMerchantHistory, ReasonSimilarMerchant, ReasonConnectorHistory:
+		return "history"
+	case ReasonConnectorCategory:
+		return "connector"
+	}
+	return "builtin"
+}
+
+// merge keeps one candidate per category, in order of first appearance (the tier order). The kept one is the
+// first proposable candidate, else the first. When at least two independent signals back the category its
+// confidence becomes the strongest of them plus AgreementBoost, capped at MaxUnlearned unless the kept one is learned history of at least StrongHistory.
+func merge(cands []cand) []cand {
+	var order []string
+	groups := map[string][]cand{}
+	for _, c := range cands {
+		if _, ok := groups[c.CategoryID]; !ok {
+			order = append(order, c.CategoryID)
+		}
+		groups[c.CategoryID] = append(groups[c.CategoryID], c)
+	}
+	out := make([]cand, 0, len(order))
+	for _, id := range order {
+		g := groups[id]
+		base := g[0]
+		for _, c := range g {
+			if c.eligible {
+				base = c
+				break
+			}
+		}
+		signals := map[string]bool{}
+		strongest := 0
+		for _, c := range g {
+			signals[signal(c.Reason)] = true
+			strongest = max(strongest, c.Confidence)
+		}
+		if len(signals) >= 2 {
+			limit := MaxUnlearned
+			if base.Source == SourceLearned && base.Confidence >= StrongHistory {
+				limit = 99
+			}
+			base.Confidence = max(base.Confidence, min(strongest+AgreementBoost, limit))
+		}
+		out = append(out, base)
+	}
+	return out
 }
 
 type cand struct {

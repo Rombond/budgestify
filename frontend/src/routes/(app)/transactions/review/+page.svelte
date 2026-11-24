@@ -1,50 +1,46 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
-	import ReviewGroup from '#lib/components/app/review-group.svelte';
+	import ReviewRow from '#lib/components/app/review-row.svelte';
 	import ReviewRuns from '#lib/components/app/review-runs.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { formatMoney } from '#lib/i18n/format.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
-	import { hasMerchantRule } from '#lib/ledger/rules.js';
-	import { loadCategoryGroups, type CategoryGroup } from '#lib/ledger/data.js';
+	import { SELECT_CLASS, loadCategoryGroups, type CategoryGroup } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
 	import {
-		ACCEPT_THRESHOLD,
+		DEFAULT_SELECT_THRESHOLD,
 		MAX_RUN_GROUPS,
-		acceptAllGroups,
+		SELECT_THRESHOLDS,
 		acceptCount,
+		acceptSelection,
 		chosenCategory,
 		chunk,
 		groupKey,
-		groupRule,
+		keysAtLeast,
 		runGroup,
+		sortByCount,
 		splitGroups,
 		type SuggestionGroup
 	} from '#lib/ledger/review.js';
-	import {
-		announceRuns,
-		createMerchantRule,
-		createRun,
-		type RunInput,
-		type RunResult
-	} from '#lib/ledger/runs.js';
+	import { announceRuns, createRun, type RunInput, type RunResult } from '#lib/ledger/runs.js';
 
 	let suggestions = $state<{ uncategorised: number; groups: SuggestionGroup[] } | null>(null);
 	let categories = $state<CategoryGroup[]>([]);
 	let picks = $state<Record<string, string>>({});
-	// groups skipped for now (this visit only: nothing is stored)
-	const skipped = new SvelteSet<string>();
+	// the rows ticked (this visit only: nothing is stored)
+	const selected = new SvelteSet<string>();
+	let threshold = $state<number>(DEFAULT_SELECT_THRESHOLD);
+	// "Accept selection" also creates the rule "this Merchant goes there"
+	let always = $state(false);
 	let error = $state('');
 	let busy = $state(false);
-	let confirming = $state(false);
 	// bumped after each run, to reload the drawer's list
 	let runVersion = $state(0);
 
@@ -70,7 +66,7 @@
 		if (!households.loaded) return;
 		const scope = householdId;
 		suggestions = null;
-		skipped.clear();
+		selected.clear();
 		void load(scope);
 	});
 
@@ -97,16 +93,28 @@
 		categories.find((c) => (c.householdId ?? '') === (g.householdId ?? ''))?.options ?? [];
 
 	const split = $derived(splitGroups(suggestions?.groups ?? []));
-	const shown = $derived(split.review.filter((g) => !skipped.has(groupKey(g))));
-	// what "Accept all" would take: the confirmation and the runs both come from this list
-	const acceptance = $derived(acceptAllGroups(shown, picks, skipped));
-	const all = $derived(acceptCount(acceptance));
+	const shown = $derived(sortByCount(split.review));
+	// what "Accept selection" takes: the count and the runs both come from this list
+	const acceptance = $derived(acceptSelection(shown, picks, selected));
+	const lineCount = $derived(acceptCount(acceptance).lines);
+	const allSelected = $derived(shown.length > 0 && shown.every((g) => selected.has(groupKey(g))));
+	const someSelected = $derived(shown.some((g) => selected.has(groupKey(g))));
+
+	function toggleAll(on: boolean) {
+		selected.clear();
+		if (on) for (const g of shown) selected.add(groupKey(g));
+	}
+
+	// the helper replaces the selection with every Merchant whose suggestion reaches the level
+	function selectConfident() {
+		selected.clear();
+		for (const k of keysAtLeast(shown, threshold)) selected.add(k);
+	}
 
 	// one or more requests (a long list is cut in pieces), then one toast with Undo for all of them
 	async function runAll(bodies: RunInput[]) {
 		busy = true;
 		error = '';
-		confirming = false;
 		const done: RunResult[] = [];
 		for (const body of bodies) {
 			const res = await createRun(body);
@@ -118,6 +126,9 @@
 		}
 		busy = false;
 		if (done.length > 0) {
+			// a new start: the rows come back unticked, after an Undo too
+			selected.clear();
+			always = false;
 			runVersion++;
 			announceRuns(done, () => {
 				runVersion++;
@@ -127,54 +138,12 @@
 		await load(householdId);
 	}
 
-	const run = (body: RunInput) => runAll([body]);
-
-	async function acceptGroup(g: SuggestionGroup, ids: string[] | null, always: boolean) {
-		const categoryId = chosenCategory(g, picks);
-		if (!categoryId) return;
-		if (ids && always) {
-			// a `lines` run cannot create a rule: it is its own request
-			const existing = await request(
-				api.GET('/categorisation-rules', {
-					params: { query: g.householdId ? { householdId: g.householdId } : {} }
-				})
-			);
-			// the personal list also holds the Households' rules: only this set's decide
-			const same = existing.ok
-				? existing.data.filter((r) => (r.householdId ?? '') === (g.householdId ?? ''))
-				: [];
-			if (!hasMerchantRule(same, g.merchantKey, g.sign)) {
-				const made = await createMerchantRule(groupRule(g, categoryId));
-				if (!made.ok) {
-					error = made.message;
-					return;
-				}
-				toast.success(t('review.ruleCreated', { count: 1 }));
-			}
-		}
-		return run(
-			ids
-				? {
-						mode: 'lines',
-						categoryId,
-						transactionIds: ids,
-						...(householdId ? { householdId } : {})
-					}
-				: {
-						mode: 'groups',
-						groups: [runGroup(g, categoryId, always)],
-						...(householdId ? { householdId } : {})
-					}
-		);
-	}
-
-	// "Accept all" is `groups` runs over exactly the groups counted in the confirmation: not the skipped ones, with
-	// the category picked in each dropdown, at most 100 groups a request
-	const acceptAll = () =>
+	// `groups` runs over exactly the selected rows, with the category picked in each, at most 100 groups a request
+	const acceptSelected = () =>
 		runAll(
 			chunk(acceptance, MAX_RUN_GROUPS).map((part) => ({
 				mode: 'groups' as const,
-				groups: part.map((a) => runGroup(a.group, a.categoryId)),
+				groups: part.map((a) => runGroup(a.group, a.categoryId, always)),
 				...(householdId ? { householdId } : {})
 			}))
 		);
@@ -212,47 +181,81 @@
 					<p class="text-sm text-muted-foreground">
 						{t('review.groups.count', { count: shown.length })}
 					</p>
-					<div class="flex flex-wrap items-center gap-2">
-						{#if confirming}
-							<span class="text-sm">
-								{t('review.acceptAll.confirm', {
-									lines: all.lines,
-									groups: all.groups,
-									percent: ACCEPT_THRESHOLD
-								})}
-							</span>
-							<Button disabled={busy} onclick={acceptAll}>{t('review.confirm')}</Button>
-							<Button variant="ghost" onclick={() => (confirming = false)}>
-								{t('common.cancel')}
+					<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+						<Button disabled={busy || acceptance.length === 0} onclick={acceptSelected}>
+							{t('review.acceptSelection', { count: acceptance.length })}
+						</Button>
+						<label class="flex items-center gap-2 text-sm">
+							<input type="checkbox" bind:checked={always} disabled={busy} />
+							{t('review.always')}
+						</label>
+						<div class="flex items-center gap-2 text-sm">
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={busy || keysAtLeast(shown, threshold).length === 0}
+								onclick={selectConfident}
+							>
+								{t('review.selectConfident')}
 							</Button>
-						{:else}
-							<Button disabled={busy || all.groups === 0} onclick={() => (confirming = true)}>
-								{t('review.acceptAll', { percent: ACCEPT_THRESHOLD })}
-							</Button>
-							{#if all.groups === 0}
-								<span class="text-sm text-muted-foreground">
-									{t('review.acceptAll.none', { percent: ACCEPT_THRESHOLD })}
-								</span>
-							{/if}
-						{/if}
+							<label class="sr-only" for="review-threshold">{t('review.threshold')}</label>
+							<select
+								id="review-threshold"
+								class={[SELECT_CLASS, 'h-8 w-20']}
+								bind:value={threshold}
+							>
+								{#each SELECT_THRESHOLDS as n (n)}
+									<option value={n}>≥ {n}%</option>
+								{/each}
+							</select>
+						</div>
 					</div>
+					{#if acceptance.length > 0}
+						<p class="text-xs text-muted-foreground">
+							{t('review.selection', { groups: acceptance.length, lines: lineCount })}
+						</p>
+					{/if}
 				{/if}
 			</Card.Content>
 		</Card.Root>
 
-		{#each shown as g (groupKey(g))}
-			<!-- keyed on the count: a group that changed (lines categorised meanwhile) starts afresh -->
-			{#key g.count}
-				<ReviewGroup
-					group={g}
-					options={optionsOf(g)}
-					bind:category={() => chosenCategory(g, picks), (v) => (picks[groupKey(g)] = v)}
-					{busy}
-					onaccept={(ids, always) => acceptGroup(g, ids, always)}
-					onskip={() => skipped.add(groupKey(g))}
-				/>
-			{/key}
-		{/each}
+		{#if shown.length > 0}
+			<Card.Root class="gap-0 overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+				<div class="flex items-center gap-3 border-b bg-muted/40 px-3 py-2 text-sm">
+					<input
+						type="checkbox"
+						class="size-4"
+						checked={allSelected}
+						indeterminate={someSelected && !allSelected}
+						disabled={busy}
+						onchange={(e) => toggleAll(e.currentTarget.checked)}
+						aria-label={t('review.selectAll')}
+					/>
+					<span class="text-muted-foreground">
+						{t('review.selectedCount', {
+							count: shown.filter((g) => selected.has(groupKey(g))).length
+						})}
+					</span>
+				</div>
+				<ul class="divide-y">
+					{#each shown as g (groupKey(g))}
+						<!-- keyed on the count: a group that changed (lines categorised meanwhile) starts afresh -->
+						{#key g.count}
+							<ReviewRow
+								group={g}
+								options={optionsOf(g)}
+								bind:category={() => chosenCategory(g, picks), (v) => (picks[groupKey(g)] = v)}
+								bind:selected={
+									() => selected.has(groupKey(g)),
+									(v) => (v ? selected.add(groupKey(g)) : selected.delete(groupKey(g)))
+								}
+								{busy}
+							/>
+						{/key}
+					{/each}
+				</ul>
+			</Card.Root>
+		{/if}
 
 		{#if split.transfers.length > 0}
 			<section class="space-y-3" aria-labelledby="review-transfers">

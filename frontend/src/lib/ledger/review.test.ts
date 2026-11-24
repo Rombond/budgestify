@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-	acceptAllGroups,
-	acceptCount,
+	acceptSelection,
 	chunk,
+	keysAtLeast,
+	sortByCount,
 	chosenCategory,
 	groupKey,
 	groupRule,
@@ -10,7 +11,6 @@ import {
 	signOf,
 	similarLines,
 	splitGroups,
-	tickedIds,
 	type SuggestionGroup
 } from './review.js';
 
@@ -36,10 +36,10 @@ const suggest = (categoryId: string, confidence: number) => ({
 	reason: 'merchant_history' as const
 });
 
-describe('Accept all', () => {
+describe('Accept selection', () => {
 	const groups = [
 		group({ merchantKey: 'IGA', count: 5, suggestion: suggest('groceries', 80) }),
-		group({ merchantKey: 'CAFE', count: 3, suggestion: suggest('coffee', 79) }),
+		group({ merchantKey: 'CAFE', count: 3, suggestion: suggest('coffee', 60) }),
 		group({ merchantKey: 'SALARY', count: 2 }),
 		group({
 			merchantKey: 'VIREMENT',
@@ -49,33 +49,39 @@ describe('Accept all', () => {
 		}),
 		group({ merchantKey: 'HYDRO', count: 7, suggestion: suggest('utilities', 95) })
 	];
+	const keys = (...ms: string[]) => new Set(ms.map((m) => groupKey(group({ merchantKey: m }))));
 
-	it('takes groups at or above the threshold, never a possible transfer', () => {
-		const list = acceptAllGroups(groups, {}, new Set());
-		expect(list.map((a) => a.group.merchantKey)).toEqual(['IGA', 'HYDRO']);
-		expect(acceptCount(list)).toEqual({ groups: 2, lines: 12 });
-		expect(acceptCount(acceptAllGroups(groups, {}, new Set(), 70))).toEqual({
-			groups: 3,
-			lines: 15
-		});
-		expect(acceptAllGroups(groups, {}, new Set(), 100)).toEqual([]);
+	it('helper picks the groups at or above a level, never a possible transfer', () => {
+		const at = (n: number) => keysAtLeast(groups, n).length;
+		expect([at(60), at(70), at(80), at(90), at(100)]).toEqual([3, 2, 2, 1, 0]);
 	});
 
-	it('leaves skipped groups out and uses the category the User picked', () => {
-		const iga = groups[0];
-		const list = acceptAllGroups(
+	it('takes the selected groups at any confidence, with the picked category', () => {
+		const list = acceptSelection(
 			groups,
 			{ [groupKey(groups[4])]: 'dining' },
-			new Set([groupKey(iga)])
+			keys('CAFE', 'HYDRO')
 		);
-		expect(list.map((a) => [a.group.merchantKey, a.categoryId])).toEqual([['HYDRO', 'dining']]);
-		expect(acceptCount(list)).toEqual({ groups: 1, lines: 7 });
+		expect(list.map((a) => [a.group.merchantKey, a.categoryId])).toEqual([
+			['CAFE', 'coffee'],
+			['HYDRO', 'dining']
+		]);
 	});
 
-	it('cannot accept a group with no category', () => {
-		const none = group({ merchantKey: 'X', suggestion: suggest('', 90) });
-		expect(acceptAllGroups([none], {}, new Set())).toEqual([]);
-		expect(acceptAllGroups([none], { [groupKey(none)]: 'c' }, new Set())).toHaveLength(1);
+	it('leaves out a selected group with no category, takes one with a pick', () => {
+		const none = group({ merchantKey: 'X' });
+		expect(acceptSelection([none], {}, keys('X'))).toEqual([]);
+		expect(acceptSelection([none], { [groupKey(none)]: 'c' }, keys('X'))).toHaveLength(1);
+	});
+
+	it('sorts by line count, biggest first', () => {
+		expect(sortByCount(groups).map((g) => g.merchantKey)).toEqual([
+			'HYDRO',
+			'IGA',
+			'VIREMENT',
+			'CAFE',
+			'SALARY'
+		]);
 	});
 
 	it('is cut in requests of at most 100 groups', () => {
@@ -102,22 +108,14 @@ describe('picking a category', () => {
 		expect(chosenCategory(g, {})).toBe('groceries');
 		expect(chosenCategory(g, { [groupKey(g)]: 'dining' })).toBe('dining');
 		expect(chosenCategory(group({ merchantKey: 'X' }), {})).toBe('');
-		// emptied on purpose: no category, and the group is out of Accept all
+		// emptied on purpose: no category, and the group is out of Accept selection
 		expect(chosenCategory(g, { [groupKey(g)]: '' })).toBe('');
-		expect(acceptAllGroups([g], { [groupKey(g)]: '' }, new Set())).toEqual([]);
+		expect(acceptSelection([g], { [groupKey(g)]: '' }, new Set([groupKey(g)]))).toEqual([]);
 	});
 	it('keeps the category set in the key', () => {
 		expect(groupKey(g)).not.toBe(groupKey({ ...g, householdId: 'h1' }));
 		expect(groupKey({ ...g, sign: 'in' })).not.toBe(groupKey(g));
 		expect(runGroup(g, 'c1')).toEqual({ merchantKey: 'IGA', sign: 'out', categoryId: 'c1' });
-	});
-});
-
-describe('ticked lines of an expanded group', () => {
-	it('is null when nothing was unticked, else the ticked ids', () => {
-		expect(tickedIds(['a', 'b'], new Set())).toBeNull();
-		expect(tickedIds(['a', 'b', 'c'], new Set(['b']))).toEqual(['a', 'c']);
-		expect(tickedIds(['a'], new Set(['a']))).toEqual([]);
 	});
 });
 

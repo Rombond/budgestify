@@ -64,6 +64,18 @@ User, without leaking one User's lines to another (ADR 0004), and with every bul
   unmatches. Dismissing is per User, per scope, Merchant, sign and Account; marks follow the Merchant when it is
   re-keyed.
 
+- **Agreement boost** (2026-11-24). Alpha testers saw every suggestion at about 60%: a built-in Merchant is a flat
+  60 and a Connector category is at most 70, and without learned history nothing else exists. Candidates for the
+  same category are now merged: when at least two independent signals back it (Merchant history, exact or prefix;
+  the Connector, its category or its history; built-in knowledge) the confidence is the strongest of them plus 15.
+  A suggestion is capped at 89 unless it is learned history of at least 75% itself, so only real history reaches
+  Auto-apply (90 or more): a built-in or Connector suggestion, or weak history that other evidence confirms, stays
+  at 89 at most, while a learned 80 that a built-in Merchant confirms becomes 95 (never above 99). The history of a
+  Connector category is the same signal as Merchant history (same past lines), so they never add up. Best is the
+  proposable candidate with the highest confidence after merging, the alternatives follow by confidence, a tie
+  keeping the tier order. The review screen no longer gates anything on a threshold: the User selects Merchants and
+  accepts at any confidence, and a "select all from X%" helper only ticks rows.
+
 ## Consequences
 - Delivered in slices: category source, Merchant normalisation, connector details, suggestion engine, runs, review
   screen, Merchant rules, auto-apply setting, Recurring charge suggestions.

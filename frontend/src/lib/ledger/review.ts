@@ -6,8 +6,9 @@ export type CategorySuggestion = components['schemas']['CategorySuggestion'];
 export type CategorisationRun = components['schemas']['CategorisationRun'];
 export type RunGroup = components['schemas']['CategorisationRunGroup'];
 
-/** "Accept all" takes the groups whose best suggestion reaches this confidence (percent). */
-export const ACCEPT_THRESHOLD = 80;
+/** The confidence levels (percent) the "Select all" helper offers, and the one it starts on. */
+export const SELECT_THRESHOLDS = [60, 70, 80, 90] as const;
+export const DEFAULT_SELECT_THRESHOLD = 80;
 
 /** The most lines one `lines` run takes (the API refuses more). */
 export const MAX_RUN_LINES = 500;
@@ -17,8 +18,8 @@ export function groupKey(g: Pick<SuggestionGroup, 'householdId' | 'merchantKey' 
 	return `${g.householdId ?? ''}|${g.merchantKey}|${g.sign}`;
 }
 
-/** Whether "Accept all" would take the group: a suggestion at or above the threshold, never a possible Transfer. */
-export function isConfident(g: SuggestionGroup, threshold = ACCEPT_THRESHOLD): boolean {
+/** Whether the "Select all" helper picks the group: a suggestion at or above the threshold, never a possible Transfer. */
+export function isConfident(g: SuggestionGroup, threshold = DEFAULT_SELECT_THRESHOLD): boolean {
 	return !g.possibleTransfer && !!g.suggestion && g.suggestion.confidence >= threshold;
 }
 
@@ -33,25 +34,33 @@ export function splitGroups(groups: SuggestionGroup[]): {
 	};
 }
 
-/** A group "Accept all" would categorise, with the category it would get. */
+/** A group an acceptance would categorise, with the category it would get. */
 export type Acceptance = { group: SuggestionGroup; categoryId: string };
 
 /** The most groups one `groups` run takes (the API refuses more). */
 export const MAX_RUN_GROUPS = 100;
 
+/** The groups to list: biggest first (most lines), ties by Merchant label so the order is stable. */
+export function sortByCount(groups: SuggestionGroup[]): SuggestionGroup[] {
+	return [...groups].sort((a, b) => b.count - a.count || a.merchant.localeCompare(b.merchant));
+}
+
+/** The keys of the groups the "Select all ≥ X%" helper picks. */
+export function keysAtLeast(groups: SuggestionGroup[], threshold: number): string[] {
+	return groups.filter((g) => isConfident(g, threshold)).map(groupKey);
+}
+
 /**
- * What "Accept all" takes: the groups not skipped whose best suggestion reaches the threshold (never a possible
- * Transfer), each with the category the User picked, else the suggested one. The confirmation count and the runs
- * both come from this one list, so they always agree.
+ * What "Accept selection" takes: the selected groups, at any confidence, each with the category the User picked,
+ * else the suggested one; a group with no category is left out. The count and the runs come from this one list.
  */
-export function acceptAllGroups(
+export function acceptSelection(
 	groups: SuggestionGroup[],
 	picks: Record<string, string>,
-	skipped: ReadonlySet<string>,
-	threshold = ACCEPT_THRESHOLD
+	selected: ReadonlySet<string>
 ): Acceptance[] {
 	return groups
-		.filter((g) => !skipped.has(groupKey(g)) && isConfident(g, threshold))
+		.filter((g) => selected.has(groupKey(g)))
 		.map((group) => ({ group, categoryId: chosenCategory(group, picks) }))
 		.filter((a) => a.categoryId !== '');
 }
@@ -94,15 +103,6 @@ export function groupRule(
 		categoryId,
 		...(g.householdId ? { householdId: g.householdId } : {})
 	};
-}
-
-/**
- * The ids to send in a `lines` run when the User unticked some lines of an expanded group; null when every
- * line stays ticked (the whole group is then sent as a `groups` run, which also takes lines not shown).
- */
-export function tickedIds(all: string[], unticked: Set<string>): string[] | null {
-	const ticked = all.filter((id) => !unticked.has(id));
-	return ticked.length === all.length ? null : ticked;
 }
 
 /**
