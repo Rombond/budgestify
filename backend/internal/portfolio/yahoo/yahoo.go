@@ -65,7 +65,9 @@ var canadianSuffixes = []string{".TO", ".V", ".NE", ".CN"}
 //     TSX fund (XUS.U) is XUS-U.TO;
 //   - a Canadian-dollar stock or ETF without an exchange is tried on the TSX, then as the US listing (a broker
 //     such as Demo Broker reports a US share held in a CAD account in CAD), then on the TSX Venture, NEO (CDRs)
-//     and the CSE; a fund only on the Canadian exchanges;
+//     and the CSE; a fund only on the Canadian exchanges. The US listing comes first for a Security known to
+//     trade in another currency (its trading currency, set when the US listing answered before) or with a US
+//     ISIN, so a TSX homonym never takes its place once the Connector's Prices are gone;
 //   - anything else is asked as it is.
 func Candidates(sec portfolio.Security) []string {
 	sym := sec.Symbol
@@ -87,7 +89,11 @@ func Candidates(sec portfolio.Security) []string {
 	}
 	out := []string{base + canadianSuffixes[0]}
 	if sec.Kind != portfolio.KindFund {
-		out = append(out, base)
+		if sec.TradingCurrency != "" || strings.HasPrefix(sec.ISIN, "US") {
+			out = []string{base, base + canadianSuffixes[0]}
+		} else {
+			out = append(out, base)
+		}
 	}
 	for _, x := range canadianSuffixes[1:] {
 		out = append(out, base+x)

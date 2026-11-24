@@ -59,7 +59,9 @@ currency either.
 
 **Decision.**
 - Candidates for a CAD stock or ETF without an exchange: `.TO`, then the **US listing** (bare symbol), then `.V`,
-  `.NE`, `.CN`. A fund stays on Canadian exchanges.
+  `.NE`, `.CN`. A fund stays on Canadian exchanges. A Security that already has a trading currency, or a US ISIN,
+  asks its US listing first: once its Connector Prices are dropped nothing else would refuse a TSX homonym after a
+  restart forgets the symbol that answered.
 - A candidate quoted in another major currency is converted into the Security's currency with Yahoo's daily rate
   (`USDCAD=X`, the latest earlier rate on a day without one); the close is kept as the **trading price**
   (`security_prices.trading_price`) and the Security gets a **trading currency** (`securities.trading_currency`,

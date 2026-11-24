@@ -57,6 +57,24 @@ func TestCandidates(t *testing.T) {
 	}
 }
 
+// Once the US listing answered (the Security has a trading currency), or when the ISIN says the share is
+// American, the US listing is asked first: with the Connector's Prices dropped there is no known Price left to
+// refuse a TSX homonym (T.TO is Telus, T is AT&T) after a restart forgets the symbol that answered.
+func TestCandidatesAskTheUSListingFirstForAUSShare(t *testing.T) {
+	want := []string{"T", "T.TO", "T.V", "T.NE", "T.CN"}
+	for _, sec := range []portfolio.Security{
+		{Symbol: "T", Currency: "CAD", Kind: "stock", TradingCurrency: "USD"},
+		{Symbol: "T", Currency: "CAD", Kind: "stock", ISIN: "US00206R1023"},
+	} {
+		if got := yahoo.Candidates(sec); !slices.Equal(got, want) {
+			t.Errorf("%+v: %v, want %v", sec, got, want)
+		}
+	}
+	if got := yahoo.Candidates(portfolio.Security{Symbol: "T", Currency: "CAD", Kind: "stock", ISIN: "CA87971M1032"}); got[0] != "T.TO" {
+		t.Errorf("a Canadian ISIN stays on the TSX first: %v", got)
+	}
+}
+
 // A local server stands in for Yahoo: the test never reaches the real service.
 func TestHistoryTriesEachExchangeAndRemembersTheOneThatAnswers(t *testing.T) {
 	sample, err := os.ReadFile("testdata/chart_xiu_to.json")
