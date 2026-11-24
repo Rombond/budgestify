@@ -9,6 +9,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import {
 		allDecided,
+		undecidedCount,
 		linkedAccountIds,
 		mappableAccounts,
 		candidateAccounts,
@@ -105,6 +106,39 @@
 			.map((a) => a.name)
 			.join(', ');
 	}
+
+	async function refreshDetails() {
+		busy = true;
+		error = '';
+		try {
+			const res = await request(
+				api.POST('/connections/{connectionId}/refresh', { params: { path: { connectionId: id } } })
+			);
+			if (!res.ok) {
+				error = res.message;
+				return;
+			}
+			toast.success(t('bank.refresh.started'));
+			const c = await request(
+				api.GET('/connections/{connectionId}', { params: { path: { connectionId: id } } })
+			);
+			if (c.ok) connection = c.data;
+		} finally {
+			busy = false;
+		}
+	}
+
+	// while a re-sync is under way, follow its progress (it ends on its own)
+	$effect(() => {
+		if (!connection?.resyncing) return;
+		const timer = setInterval(async () => {
+			const c = await request(
+				api.GET('/connections/{connectionId}', { params: { path: { connectionId: id } } })
+			);
+			if (c.ok) connection = c.data;
+		}, 20000);
+		return () => clearInterval(timer);
+	});
 
 	async function save(thenSync: boolean) {
 		if (!connection) return;
@@ -232,5 +266,25 @@
 	</div>
 	{#if !complete}
 		<p class="mt-3 text-sm text-muted-foreground">{t('bank.map.incomplete')}</p>
+	{/if}
+	{#if connection.status !== 'login_required' && connection.errorCode !== 'TOKEN_UNREADABLE'}
+		<details class="mt-8 rounded-2xl bg-card p-4 shadow-sm" open={connection.resyncing}>
+			<summary class="cursor-pointer text-sm font-medium">{t('bank.advanced')}</summary>
+			<div class="mt-3 flex flex-col gap-3">
+				<p class="text-sm text-muted-foreground">{t('bank.refresh.explain')}</p>
+				{#if connection.resyncing}
+					<p class="text-sm text-muted-foreground">{t('bank.refresh.running')}</p>
+				{/if}
+				<div>
+					<Button
+						variant="outline"
+						disabled={busy || undecidedCount(connection) > 0 || connection.resyncing}
+						onclick={refreshDetails}
+					>
+						{connection.resyncing ? t('bank.refresh.inProgress') : t('bank.refresh')}
+					</Button>
+				</div>
+			</div>
+		</details>
 	{/if}
 {/if}

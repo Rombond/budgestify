@@ -2338,7 +2338,9 @@ export interface paths {
          *     per 15-minute tick (the connection shows `resyncing` until it ends), so lines imported earlier get the
          *     merchant and category details the provider reports. Idempotent: lines are matched by their provider id,
          *     nothing is imported twice, the regular sync cursor is not moved. 409 `conflict` while an account is not
-         *     mapped, 409 `relink_required`, same ownership rules as a sync.
+         *     mapped, 409 `relink_required`, same ownership rules as a sync. The first step runs on the next 15-minute
+         *     tick of the background loop (at most 15 minutes later), not immediately, and does not wait for the
+         *     connection to be idle: `resyncing` is true from the 202 on.
          */
         post: operations["refreshConnection"];
         delete?: never;

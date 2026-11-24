@@ -128,6 +128,13 @@
 		await load();
 	}
 
+	// while a re-sync is under way, follow its progress (it ends on its own)
+	$effect(() => {
+		if (!connections?.some((c) => c.resyncing)) return;
+		const timer = setInterval(() => void load(), 20000);
+		return () => clearInterval(timer);
+	});
+
 	/** The consent link finished: record the opt-in and take the first holdings snapshot. */
 	async function enableInvestments(id: string) {
 		working.add(id);
@@ -310,6 +317,9 @@
 									</p>
 								{/if}
 							</div>
+						{/if}
+						{#if c.resyncing}
+							<p class="text-sm text-muted-foreground">{t('bank.refresh.running')}</p>
 						{/if}
 						{#if undecided > 0}
 							<p class="text-sm">{t('bank.undecided', { count: undecided })}</p>
