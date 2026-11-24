@@ -1,0 +1,57 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first. Security problems: use a [private advisory](https://github.com/Rombond/budgestify/security/advisories/new) instead.
+        Remove tokens, passwords, account numbers and amounts you do not want public from everything you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Press ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Budgestify version
+      description: Image tag or commit.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - Web interface
+        - iOS / iPadOS app
+        - Android app
+        - Server only (sync, jobs, notifications, API)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Database, reverse proxy, bank connector (Plaid, CSV...), architecture.
+      placeholder: "SQLite, Caddy, Plaid production, amd64"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `docker logs budgestify`. Remove secrets.
+      render: text
