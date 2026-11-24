@@ -866,7 +866,8 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 			lines = append(lines, ledger.ImportedLine{ExternalID: s.provider + ":" + t.ID, AccountID: acc,
 				Amount: t.Amount, Date: ledger.Date(t.Date), Description: t.Description, MerchantName: t.MerchantName,
 				MerchantEntityID: t.MerchantEntityID, CategoryPrimary: t.CategoryPrimary,
-				CategoryDetailed: t.CategoryDetailed, CategoryConfidence: t.CategoryConfidence, CategoryVersion: t.CategoryVersion})
+				CategoryDetailed: t.CategoryDetailed, CategoryConfidence: t.CategoryConfidence, CategoryVersion: t.CategoryVersion,
+				OriginalDescription: t.OriginalDescription})
 		}
 		for _, id := range page.Removed {
 			removed = append(removed, s.provider+":"+id)

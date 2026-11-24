@@ -277,6 +277,13 @@
 					{/key}
 				{/if}
 
+				{#if tx.bankDescription && tx.bankDescription !== tx.description}
+					<div class="text-sm">
+						<p class="text-muted-foreground">{t('tx.bankDescription')}</p>
+						<p class="break-words">{tx.bankDescription}</p>
+					</div>
+				{/if}
+
 				<FormError message={actionError} />
 				<div class="flex flex-wrap items-center gap-2 border-t pt-4">
 					{#if confirming}

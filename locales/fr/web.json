@@ -141,6 +141,7 @@
   "accounts.type.cash": "Espèces",
   "accounts.type.other": "Autre",
   "tx.title": "Transaction",
+  "tx.bankDescription": "Description de la banque",
   "tx.new": "Nouvelle transaction",
   "tx.create": "Enregistrer la transaction",
   "tx.created": "Transaction enregistrée",

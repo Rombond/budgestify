@@ -38,6 +38,7 @@ type Transaction struct {
 	MerchantKey          string // the Merchant key of the description
 	Merchant             string // the key written for people
 	CategorySource       string // user, rule, learned, connector or builtin; empty when uncategorised
+	BankDescription      string // the bank's own wording, from the Connector; empty when none
 	Note                 string
 	Tags                 []string
 	TransferID           string
@@ -307,7 +308,17 @@ func (s *Service) Transaction(ctx context.Context, actor, id string) (Transactio
 		r, err = sc.line(ctx, id, false)
 		return err
 	})
-	return transactionOf(r), err
+	t := transactionOf(r)
+	if err == nil {
+		// a detail, best effort: a read of the line never fails because of it
+		_ = s.read(ctx, actor, func(sc scope) error {
+			if d, derr := sc.l.TransactionDetails(ctx, r.ID); derr == nil {
+				t.BankDescription = d.OriginalDescription
+			}
+			return nil
+		})
+	}
+	return t, err
 }
 
 // Update replaces a Transaction actor can see (see TransactionInput for what only the owner may change).

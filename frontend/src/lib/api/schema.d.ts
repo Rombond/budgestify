@@ -3219,6 +3219,11 @@ export interface components {
              * @enum {string}
              */
             categorySource?: "user" | "rule" | "learned" | "connector" | "builtin";
+            /**
+             * @description The bank's own wording of an imported line, where the bank's note often survives. Read-only; only on
+             *     the single-Transaction read (GetTransaction), absent when the Connector gave none.
+             */
+            bankDescription?: string;
             note: string;
             tags: string[];
             /** @description Set on both legs of a Transfer. */

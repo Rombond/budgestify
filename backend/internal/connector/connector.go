@@ -84,6 +84,9 @@ type Transaction struct {
 	MerchantName, MerchantEntityID                        string
 	CategoryPrimary, CategoryDetailed, CategoryConfidence string
 	CategoryVersion                                       string // taxonomy version of the category, when reported
+	// OriginalDescription is the bank's own wording (Plaid original_description, asked for with
+	// include_original_description), where the bank's note often survives; "" when not given.
+	OriginalDescription string
 	// Unsupported is why the adapter cannot give this line a ledger amount (SkipNoCurrency, SkipInexact): such a
 	// line is only counted as skipped. Amount is then the zero value.
 	Unsupported string

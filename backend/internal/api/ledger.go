@@ -137,7 +137,7 @@ func categorySource(s string) *TransactionCategorySource {
 func transactionJSON(t ledger.Transaction) Transaction {
 	return Transaction{Id: t.ID, AccountId: t.AccountID, Amount: t.Amount, Date: string(t.Date),
 		Description: t.Description, HouseholdId: ptr(t.HouseholdID), Shared: t.OwnerUserID == "",
-		OwnerUserId: ptr(t.OwnerUserID), PersonalChargeUserId: ptr(t.PersonalChargeUserID), CategoryId: ptr(t.CategoryID), CategorySource: categorySource(t.CategorySource), MerchantKey: ptr(t.MerchantKey), Merchant: ptr(t.Merchant), Note: t.Note, Tags: t.Tags,
+		OwnerUserId: ptr(t.OwnerUserID), PersonalChargeUserId: ptr(t.PersonalChargeUserID), CategoryId: ptr(t.CategoryID), CategorySource: categorySource(t.CategorySource), MerchantKey: ptr(t.MerchantKey), Merchant: ptr(t.Merchant), BankDescription: ptr(t.BankDescription), Note: t.Note, Tags: t.Tags,
 		TransferId: ptr(t.TransferID), Rate: ptr(t.Rate), CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
 }
 

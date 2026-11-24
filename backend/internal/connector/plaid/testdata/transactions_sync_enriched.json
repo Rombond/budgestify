@@ -4,7 +4,10 @@
      "name": "IGA EXTRA MARCHE 8421 LAVAL QC", "merchant_name": "IGA", "merchant_entity_id": "ent-iga", "pending": false,
      "personal_finance_category": {"primary": "FOOD_AND_DRINK", "detailed": "FOOD_AND_DRINK_GROCERIES", "confidence_level": "VERY_HIGH", "version": "v2"}},
     {"transaction_id": "tx-e2", "account_id": "acc-chq", "amount": 12.00, "iso_currency_code": "CAD", "date": "2026-10-03",
-     "name": "MYSTERY SHOP", "merchant_name": null, "pending": false, "personal_finance_category": null}
+     "name": "MYSTERY SHOP", "merchant_name": null, "pending": false, "personal_finance_category": null},
+    {"transaction_id": "tx-e3", "account_id": "acc-chq", "amount": 50.00, "iso_currency_code": "CAD", "date": "2026-10-04",
+     "name": "Transfer - EnLigne - Internet /to 012345 PCA", "original_description": "VIREMENT EnLigne Internet 012345 PCA Birthday gift + note",
+     "merchant_name": null, "pending": false, "personal_finance_category": null}
   ],
   "modified": [],
   "removed": [],

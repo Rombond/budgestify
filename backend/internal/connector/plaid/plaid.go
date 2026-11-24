@@ -278,6 +278,7 @@ type transaction struct {
 	Name             string          `json:"name"`
 	MerchantName     *string         `json:"merchant_name"`
 	MerchantEntityID *string         `json:"merchant_entity_id"`
+	OriginalDesc     *string         `json:"original_description"`
 	Pending          bool            `json:"pending"`
 	PFC              *struct {
 		Primary    string `json:"primary"`
@@ -292,7 +293,8 @@ type transaction struct {
 // its currency cannot hold is passed on as Unsupported, so it is counted as skipped.
 func (c *Client) Sync(ctx context.Context, accessToken, cursor string) (connector.SyncPage, error) {
 	// personal_finance_category comes back by default (include_personal_finance_category is deprecated)
-	body := map[string]any{"access_token": accessToken, "count": 500}
+	body := map[string]any{"access_token": accessToken, "count": 500,
+		"options": map[string]any{"include_original_description": true}}
 	if cursor != "" {
 		body["cursor"] = cursor
 	}
@@ -326,7 +328,8 @@ func convert(in []transaction) []connector.Transaction {
 			desc = deref(t.MerchantName)
 		}
 		tx := connector.Transaction{ID: t.TransactionID, AccountID: t.AccountID, Date: t.Date, Description: desc,
-			Pending: t.Pending, MerchantName: deref(t.MerchantName), MerchantEntityID: deref(t.MerchantEntityID)}
+			Pending: t.Pending, MerchantName: deref(t.MerchantName), MerchantEntityID: deref(t.MerchantEntityID),
+			OriginalDescription: deref(t.OriginalDesc)}
 		if t.PFC != nil {
 			tx.CategoryPrimary, tx.CategoryDetailed, tx.CategoryConfidence = t.PFC.Primary, t.PFC.Detailed, t.PFC.Confidence
 			tx.CategoryVersion = t.PFC.Version

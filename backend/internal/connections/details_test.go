@@ -65,6 +65,27 @@ func TestSyncKeepsConnectorDetailsAndPrefersTheMerchantNameForTheKey(t *testing.
 	}
 }
 
+func TestOriginalDescriptionAloneNeverBlanksOtherDetailsNorMovesTheMerchant(t *testing.T) {
+	f := newFixture(t)
+	chq := f.account("ann", "", "Everyday")
+	c := f.connect("ann", "item-o", chq.ID)
+	f.bank.Added("item-o", enriched("o1", "IGA EXTRA MARCHE 8421 LAVAL QC", "IGA", "FOOD_AND_DRINK_GROCERIES"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	f.advance(time.Minute)
+	bare := tx("o1", "chq", -1500, "2026-11-01", "IGA EXTRA MARCHE 8421 LAVAL QC")
+	bare.OriginalDescription = "BANK NOTE"
+	f.bank.Modified("item-o", bare)
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	l := f.lines("ann", chq.ID)[0]
+	if l.MerchantKey != "IGA" {
+		t.Fatalf("merchant key = %q, the merchant name's was lost", l.MerchantKey)
+	}
+	d, err := f.st.LedgerRead().TransactionDetails(ctx, l.ID)
+	if err != nil || d.MerchantName != "IGA" || d.CategoryDetailed != "FOOD_AND_DRINK_GROCERIES" || d.OriginalDescription != "BANK NOTE" {
+		t.Fatalf("details = %+v, %v", d, err)
+	}
+}
+
 func TestAnAdoptedLineGetsDetails(t *testing.T) {
 	f := newFixture(t)
 	chq := f.account("ann", "", "Everyday")
@@ -165,7 +186,9 @@ func TestRefreshOnlyAddsDetailsAndNeverRewritesWhatAUserEditedOrImportsNewHistor
 	edited := ok[ledger.Transaction](t)(f.led.Update(ctx, "ann", e1.ID, ledger.TransactionInput{AccountID: chq.ID, Amount: cad(-1700),
 		Date: "2026-11-02", Description: "Groceries with Bob", Note: "mine"}))
 	// the provider's history now differs, reports details, removes e2 and knows a line never imported
-	f.bank.Replace("item-e", enriched("e1", "IGA EXTRA", "IGA", "FOOD_AND_DRINK_GROCERIES"))
+	e1new := enriched("e1", "IGA EXTRA", "IGA", "FOOD_AND_DRINK_GROCERIES")
+	e1new.OriginalDescription = "BANK WORDING e1"
+	f.bank.Replace("item-e", e1new)
 	f.bank.RemovedTx("item-e", "e2")
 	f.bank.Added("item-e", tx("e9", "chq", -999, "2026-01-05", "OLD HISTORY"))
 	if err := svc.Refresh(ctx, "ann", c.ID); err != nil {
@@ -194,6 +217,12 @@ func TestRefreshOnlyAddsDetailsAndNeverRewritesWhatAUserEditedOrImportsNewHistor
 	}
 	if m, _, found := f.details(e1.ID); !found || m != "IGA" {
 		t.Fatalf("details = %q %v", m, found)
+	}
+	if d, err := f.st.LedgerRead().TransactionDetails(ctx, e1.ID); err != nil || d.OriginalDescription != "BANK WORDING e1" {
+		t.Fatalf("original description = %q, %v", d.OriginalDescription, err)
+	}
+	if got := ok[ledger.Transaction](t)(f.led.Transaction(ctx, "ann", e1.ID)); got.BankDescription != "BANK WORDING e1" {
+		t.Fatalf("bank description = %q", got.BankDescription)
 	}
 	if h := ok[[]ledger.AuditEntry](t)(f.led.TransactionHistory(ctx, "ann", e1.ID)); len(h) != 2 {
 		t.Fatalf("history = %d entries, want create and the User's update only", len(h))

@@ -46,6 +46,7 @@ type ImportedLine struct {
 	MerchantName, MerchantEntityID                        string
 	CategoryPrimary, CategoryDetailed, CategoryConfidence string
 	CategoryVersion                                       string
+	OriginalDescription                                   string // the bank's own wording
 }
 
 func (in ImportedLine) hasDetails() bool {
@@ -246,7 +247,7 @@ func ordered(lines []ImportedLine) []ImportedLine {
 // saveDetails stores the Connector's enrichment of an imported line (new, modified, unchanged or adopted) and
 // lets its merchant name decide the Merchant key. No History: it is not a change of the line.
 func saveDetails(ctx context.Context, l store.Ledger, accountID string, in ImportedLine, now int64) error {
-	if !in.hasDetails() {
+	if !in.hasDetails() && in.OriginalDescription == "" {
 		return nil
 	}
 	t, err := l.TransactionByExternalID(ctx, in.ExternalID)
@@ -259,9 +260,13 @@ func saveDetails(ctx context.Context, l store.Ledger, accountID string, in Impor
 	if t.DeletedAt != 0 || t.AccountID != accountID {
 		return nil
 	}
+	if !in.hasDetails() {
+		// only the bank's wording: never blank the merchant or category details nor move the Merchant key
+		return l.SetOriginalDescription(ctx, t.ID, truncate(in.OriginalDescription, 500), now)
+	}
 	if err := l.UpsertTransactionDetails(ctx, store.TransactionDetailsRow{TransactionID: t.ID, MerchantName: in.MerchantName,
 		MerchantEntityID: in.MerchantEntityID, CategoryPrimary: in.CategoryPrimary, CategoryDetailed: in.CategoryDetailed,
-		CategoryConfidence: in.CategoryConfidence, CategoryVersion: in.CategoryVersion, UpdatedAt: now}); err != nil {
+		CategoryConfidence: in.CategoryConfidence, CategoryVersion: in.CategoryVersion, OriginalDescription: truncate(in.OriginalDescription, 500), UpdatedAt: now}); err != nil {
 		return err
 	}
 	if key := merchant.KeyFor(t.Description, in.MerchantName); key != t.MerchantKey {

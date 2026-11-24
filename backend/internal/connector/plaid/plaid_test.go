@@ -183,11 +183,12 @@ func TestSyncDecodesMerchantAndPersonalFinanceCategory(t *testing.T) {
 	f, c := newFake(t)
 	f.answers["/transactions/sync"] = file(t, "transactions_sync_enriched.json")
 	p, err := c.Sync(context.Background(), "access-1", "")
-	if err != nil || len(p.Added) != 2 {
+	if err != nil || len(p.Added) != 3 {
 		t.Fatalf("sync = %+v, %v", p, err)
 	}
-	if _, deprecated := f.got["/transactions/sync"]["options"]; deprecated {
-		t.Fatalf("the deprecated include_personal_finance_category option is sent: %v", f.got["/transactions/sync"])
+	opts, _ := f.got["/transactions/sync"]["options"].(map[string]any)
+	if opts["include_original_description"] != true || len(opts) != 1 {
+		t.Fatalf("options = %v: want only include_original_description (include_personal_finance_category is deprecated)", opts)
 	}
 	a := p.Added[0]
 	if a.MerchantName != "IGA" || a.MerchantEntityID != "ent-iga" || a.CategoryPrimary != "FOOD_AND_DRINK" ||
@@ -196,6 +197,10 @@ func TestSyncDecodesMerchantAndPersonalFinanceCategory(t *testing.T) {
 	}
 	if b := p.Added[1]; b.MerchantName != "" || b.CategoryPrimary != "" || b.CategoryConfidence != "" {
 		t.Fatalf("added[1] = %+v", b)
+	}
+	if c := p.Added[2]; c.OriginalDescription != "VIREMENT EnLigne Internet 012345 PCA Birthday gift + note" ||
+		c.Description != "Transfer - EnLigne - Internet /to 012345 PCA" || p.Added[1].OriginalDescription != "" {
+		t.Fatalf("original description: added[2] = %+v", c)
 	}
 }
 

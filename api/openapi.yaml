@@ -4568,6 +4568,11 @@ components:
           description: |
             Where the category came from; absent when the line has no category. A category typed or accepted by a
             User is `user` and is never replaced by an automatic source.
+        bankDescription:
+          type: string
+          description: |
+            The bank's own wording of an imported line, where the bank's note often survives. Read-only; only on
+            the single-Transaction read (GetTransaction), absent when the Connector gave none.
         note:
           type: string
         tags:
