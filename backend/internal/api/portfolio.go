@@ -36,7 +36,12 @@ func operationInput(b OperationInput) portfolio.OperationInput {
 
 func positionJSON(p portfolio.PositionValue) PositionValue {
 	out := PositionValue{Security: securityJSON(p.Security), Quantity: p.Quantity, CostBasis: p.CostBasis, Realized: p.Realized,
-		Value: p.Value, Gain: p.Gain, ReferenceValue: p.ValueRef, ReferenceGain: p.GainRef, SimpleReturn: p.Return}
+		Value: p.Value, Gain: p.Gain, ReferenceValue: p.ValueRef, ReferenceGain: p.GainRef, SimpleReturn: p.Return,
+		DayChange: p.DayChange, DayChangeRatio: p.DayChangeRatio, Weight: p.Weight}
+	if p.PrevPrice != nil {
+		pp := priceJSON(*p.PrevPrice)
+		out.PreviousPrice = &pp
+	}
 	if p.CostUnknown {
 		t := true
 		out.CostUnknown = &t
@@ -243,4 +248,55 @@ func (s Server) GetNetWorthHistory(ctx context.Context, req GetNetWorthHistoryRe
 		out = append(out, netWorthJSON(n))
 	}
 	return out, nil
+}
+
+func holdingJSON(d portfolio.HoldingDetail) HoldingDetail {
+	out := HoldingDetail{Security: securityJSON(d.Security), Currency: d.Currency, AsOf: d.AsOf, Accounts: []HoldingAccount{},
+		Quantity: d.Quantity, CostBasis: d.CostBasis, Realized: d.Realized, AverageCost: d.AverageCost, DayChange: d.DayChange,
+		DayChangeRatio: d.DayChangeRatio, Value: d.Value, Gain: d.Gain, ReferenceValue: d.ValueRef, ReferenceGain: d.GainRef,
+		SimpleReturn: d.Return, Weight: d.Weight, Incomplete: d.Incomplete, Operations: []Operation{},
+		AccountId: ptr(d.AccountID), PriceProvider: ptr(d.PriceProvider)}
+	if d.CostUnknown {
+		out.CostUnknown = ptrBool(true)
+	}
+	if d.PriceProvider != "" {
+		out.PricesBackfilled = ptrBool(d.PricesBackfilled)
+	}
+	if d.Price != nil {
+		p := priceJSON(*d.Price)
+		out.Price = &p
+	}
+	if d.PrevPrice != nil {
+		p := priceJSON(*d.PrevPrice)
+		out.PreviousPrice = &p
+	}
+	for _, a := range d.Accounts {
+		out.Accounts = append(out.Accounts, HoldingAccount{AccountId: a.AccountID, AccountName: a.AccountName,
+			PositionsSource: HoldingAccountPositionsSource(a.Source), Position: positionJSON(a.Position)})
+	}
+	for _, o := range d.Operations {
+		out.Operations = append(out.Operations, operationJSON(o))
+	}
+	return out
+}
+
+// GetHolding is one Security across the Accounts of a scope.
+func (s Server) GetHolding(ctx context.Context, req GetHoldingRequestObject) (GetHoldingResponseObject, error) {
+	d, err := s.portfolio.HoldingDetail(ctx, actor(ctx), req.SecurityId, str(req.Params.AccountId), householdParam(req.Params.HouseholdId),
+		str(req.Params.Currency))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return GetHoldingdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return GetHolding200JSONResponse(holdingJSON(d)), nil
+}
+
+// BackfillSecurityPrices fetches the Price history of a held Security once.
+func (s Server) BackfillSecurityPrices(ctx context.Context, req BackfillSecurityPricesRequestObject) (BackfillSecurityPricesResponseObject, error) {
+	status, provider, err := s.portfolio.EnsureHistory(ctx, actor(ctx), req.SecurityId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return BackfillSecurityPricesdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return BackfillSecurityPrices200JSONResponse(PriceBackfill{Status: PriceBackfillStatus(status), Provider: ptr(provider)}), nil
 }

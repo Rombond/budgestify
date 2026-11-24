@@ -213,28 +213,14 @@ func (s *Service) RefreshPrices(ctx context.Context) error {
 	}
 	var failed []error
 	for _, row := range todo {
-		err := s.refreshOne(ctx, l, row)
-		now := s.now()
-		s.backoffMu.Lock()
-		st := s.backoff[row.ID]
-		st.last = now
-		switch {
-		case err == nil:
-			st.fails, st.until = 0, time.Time{}
-		case errors.Is(err, ErrUnknownSecurity) || errors.Is(err, ErrPermanent):
-			// not worth a quick retry (and not worth failing the others): leave it alone for a day
-			slog.WarnContext(ctx, "security prices skipped", "symbol", row.Symbol, "for", permanentBackoff.String(), "err", err)
-			st.until = now.Add(permanentBackoff)
-		default:
-			st.fails++
-			wait := transientBackoff << min(st.fails-1, 5)
-			wait = min(wait, maxTransientBackoff)
-			st.until = now.Add(wait)
-			slog.WarnContext(ctx, "security prices failed", "symbol", row.Symbol, "retry_in", wait.String(), "err", err)
+		if !s.claimFetch(row.ID, false) {
+			continue // a page visit is fetching it right now
+		}
+		err := s.noteFetch(ctx, row, s.refreshOne(ctx, l, row))
+		s.releaseFetch(row.ID, false)
+		if err != nil {
 			failed = append(failed, fmt.Errorf("%s: %w", row.Symbol, err))
 		}
-		s.backoff[row.ID] = st
-		s.backoffMu.Unlock()
 	}
 	// one Security failing is its own backoff's business; the whole job is only reported (and retried soon) when
 	// the provider failed for every Security it was asked about
@@ -242,6 +228,34 @@ func (s *Service) RefreshPrices(ctx context.Context) error {
 		return errors.Join(failed...)
 	}
 	return nil
+}
+
+// noteFetch records the outcome of fetching one Security's Prices in its backoff; it returns err only when the
+// failure is transient (worth reporting and retrying).
+func (s *Service) noteFetch(ctx context.Context, row store.SecurityRow, err error) error {
+	now := s.now()
+	s.backoffMu.Lock()
+	defer s.backoffMu.Unlock()
+	st := s.backoff[row.ID]
+	st.last = now
+	var out error
+	switch {
+	case err == nil:
+		st.fails, st.until = 0, time.Time{}
+	case errors.Is(err, ErrUnknownSecurity) || errors.Is(err, ErrPermanent):
+		// not worth a quick retry (and not worth failing the others): leave it alone for a day
+		slog.WarnContext(ctx, "security prices skipped", "symbol", row.Symbol, "for", permanentBackoff.String(), "err", err)
+		st.until = now.Add(permanentBackoff)
+	default:
+		st.fails++
+		wait := transientBackoff << min(st.fails-1, 5)
+		wait = min(wait, maxTransientBackoff)
+		st.until = now.Add(wait)
+		slog.WarnContext(ctx, "security prices failed", "symbol", row.Symbol, "retry_in", wait.String(), "err", err)
+		out = err
+	}
+	s.backoff[row.ID] = st
+	return out
 }
 
 func (s *Service) backedOff(id string) bool {
@@ -255,7 +269,13 @@ func (s *Service) refreshOne(ctx context.Context, l store.Ledger, row store.Secu
 	if err != nil {
 		return err
 	}
-	if since != "" {
+	// a Security the running provider never backfilled (only a Connector's snapshot Prices, say) gets the whole window
+	done, err := l.PriceBackfilled(ctx, row.ID, s.prices.Name())
+	if err != nil {
+		return err
+	}
+	full := !done
+	if since != "" && done {
 		d, err := time.Parse(time.DateOnly, since)
 		if err != nil {
 			return err
@@ -277,7 +297,15 @@ func (s *Service) refreshOne(ctx context.Context, l store.Ledger, row store.Secu
 		rows = append(rows, store.PriceRow{SecurityID: row.ID, Date: p.Date, Price: p.Price, Source: s.prices.Name()})
 	}
 	slog.InfoContext(ctx, "security prices fetched", "source", s.prices.Name(), "symbol", row.Symbol, "prices", len(rows))
-	return s.st.LedgerWrite(ctx, func(w store.Ledger) error { return w.PutPrices(ctx, rows) })
+	return s.st.LedgerWrite(ctx, func(w store.Ledger) error {
+		if err := w.PutPrices(ctx, rows); err != nil {
+			return err
+		}
+		if full {
+			return w.MarkPriceBackfilled(ctx, row.ID, s.prices.Name(), since, s.now().Unix())
+		}
+		return nil
+	})
 }
 
 // Price is what one unit of a Security was worth on or before a date.

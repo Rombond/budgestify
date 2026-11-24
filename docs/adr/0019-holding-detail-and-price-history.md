@@ -1,0 +1,51 @@
+# 0019 — Holding detail, Price history and Canadian symbols
+
+**Status:** accepted (2026-11-24). Extends 0014 (Prices, Yahoo adapter) and 0017 (Holdings snapshots). Issue #53.
+
+## Context
+After linking a broker through Plaid Investments (0017) a User saw Positions but nothing behind them: no price,
+no day change, no history, no chart, unlike a broker's app or TradingView. Prices were only fetched from five years back
+for a Security with no stored Price at all, so a Security whose only Price was a Plaid snapshot never got a history.
+
+## Decision
+- **Holding.** A *Holding* detail is one Security across the investment Accounts of a scope (`GET /holdings/{securityId}`):
+  one Account (`accountId`), else the personal tree or a Household's joint Accounts (same visibility and currency rules
+  as the Portfolio, 0014). It carries the totals (quantity, Cost basis, average cost per unit = Cost basis / quantity,
+  value, Unrealised gain and simple return, in the Security's currency and in the Reference currency), the last Price
+  with its date and source, the day change, the weight, each Account's Position and the Operations on that Security.
+  Cost and gain count only Positions whose cost is known (0017); a Connector's cash never counts in the cost.
+- **Day change** = quantity × (last Price − the previous provider or Connector Price), shown with its ratio; Prices
+  that come from an Operation or cash never make one. It is also on every `PositionValue` of the Portfolio and Account
+  valuations (not in Net worth history, which replays many dates). **Weight** = Reference value / the Account's value
+  (on a Position), or / the scope's value (on a Holding).
+- **History is stored Prices.** `security_prices` already holds every day known from any source: provider (`yahoo`),
+  Connector snapshot (`connector`) and Operation. The chart draws that and nothing else; without
+  `BUDGESTIFY_PRICES=yahoo` it shows the Connector and Operation Prices only. No new Price table.
+- **Backfill.** Migration 026 `security_price_backfills(security_id, provider)` records that a provider fetched the
+  five-year window. A held Security the running provider has not backfilled is fetched for the whole window (by the
+  6-hour job or on demand), whatever other Prices exist; afterwards only the days since the newest Price minus 7 are
+  fetched. On demand: `POST /securities/{id}/prices/backfill`, called when a detail page opens (POST because it changes
+  stored data, 0003); it waits up to 45 s, uses the same per-Security backoff as the job (so reopening the page never
+  hammers Yahoo), one fetch per Security at a time shared with the job and at most two on-demand fetches on the server
+  (else `pending`), detached from the request (leaving the page neither wastes the fetch nor counts as a failure), and
+  answers `disabled | ready | pending | unavailable`.
+  Same visibility as the Price history (a Security held in no visible Account is 404). The oldest Price returned is
+  still never older than the five-year window (0014).
+- **Symbol mapping** (`yahoo.Candidates`, pure). Plaid and brokers give bare tickers, Yahoo wants an exchange.
+  In order: crypto without a pair → `BTC-CAD`; a symbol with a known exchange suffix (`.TO`, `.V`, `.NE`, `.CN`, `.L`…)
+  is kept; a dotted share class becomes a dash (`BRK.B` → `BRK-B`, `REI.UN` → `REI-UN`); a USD line of a TSX fund
+  (`XUS.U`) → `XUS-U.TO`; a Canadian-dollar stock, ETF or fund without exchange is tried as `.TO`, `.V`, `.NE` (NEO,
+  where Canadian Depositary Receipts like AAPL.NE trade) then `.CN`; anything else is asked as it is. The first
+  candidate Yahoo knows **in the Security's currency** answers (a 404 or a currency mismatch moves on to the next; a
+  network error, 429 or 5xx stops) and is remembered in memory and asked first next time. Nothing is stored: the
+  symbol the user sees is never rewritten. Canadian mutual fund codes Yahoo does not carry stay unknown (skipped 24 h)
+  and keep their Plaid Prices. Tests use a saved chart sample and a local server standing in for Yahoo, never Yahoo.
+- **Returns.** Per holding and per Account: Unrealised gain and simple return (0014). For a range of the chart the page
+  computes the **period return** from the first and last Price of the range (price move over the first Price; it
+  ignores quantity changes and dividends). Time-weighted return is not done (follow-up).
+
+## Consequences
+- Migration 026. Two endpoints and `PositionValue` gains `previousPrice`, `dayChange`, `dayChangeRatio`, `weight`.
+- Operation prices stay out of history lines' day change; only provider and Connector Prices make one.
+- The Plaid holdings snapshot itself is not kept (a new one replaces the last, 0017): its Prices are history, its
+  quantities are not. Later: keep dated snapshots, time-weighted return, dividends in the period return.

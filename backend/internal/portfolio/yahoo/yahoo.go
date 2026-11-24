@@ -14,7 +14,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -32,6 +34,9 @@ const maxBody = 8 << 20
 type Client struct {
 	HTTP *http.Client
 	Base string // default BaseURL
+
+	mu       sync.Mutex
+	resolved map[string]string // Security id -> the Yahoo symbol that answered
 }
 
 // NewClient is a Client on notify.Outbound's client.
@@ -44,16 +49,78 @@ func NewClient() *Client {
 // Name implements portfolio.PriceProvider.
 func (*Client) Name() string { return "yahoo" }
 
-// symbolOf is Yahoo's symbol: a crypto symbol with no pair gets the Security's currency (BTC -> BTC-CAD).
-func symbolOf(sec portfolio.Security) string {
-	if sec.Kind == portfolio.KindCrypto && !strings.Contains(sec.Symbol, "-") {
-		return sec.Symbol + "-" + sec.Currency
+// exchangeSuffixes are the Yahoo exchange suffixes a symbol may already carry (kept as typed).
+var exchangeSuffixes = map[string]bool{"TO": true, "V": true, "NE": true, "CN": true, "L": true, "PA": true, "DE": true,
+	"AS": true, "MI": true, "SW": true, "HK": true, "AX": true, "F": true, "MC": true, "ST": true, "OL": true, "CO": true,
+	"HE": true, "BR": true, "LS": true, "VI": true, "T": true, "SI": true}
+
+// canadianSuffixes are tried, in order, for a Canadian-dollar symbol without an exchange: the TSX, the TSX
+// Venture, NEO (where Canadian Depositary Receipts such as AAPL.NE trade) and the CSE.
+var canadianSuffixes = []string{".TO", ".V", ".NE", ".CN"}
+
+// Candidates are the Yahoo symbols to try for a Security, best first (ADR 0019):
+//   - crypto without a pair gets the Security's currency (BTC in CAD asks BTC-CAD);
+//   - a symbol that already carries an exchange suffix (XIU.TO, VOD.L) is kept;
+//   - a share class written with a dot (BRK.B, RCI.B, REI.UN) becomes Yahoo's dash (BRK-B), and a USD line of a
+//     TSX fund (XUS.U) is XUS-U.TO;
+//   - a Canadian-dollar stock, ETF or fund without an exchange is tried on the TSX, TSX Venture, NEO and CSE;
+//   - anything else is asked as it is.
+func Candidates(sec portfolio.Security) []string {
+	sym := sec.Symbol
+	if sec.Kind == portfolio.KindCrypto {
+		if !strings.Contains(sym, "-") {
+			sym += "-" + sec.Currency
+		}
+		return []string{sym}
 	}
-	return sec.Symbol
+	if i := strings.LastIndex(sym, "."); i > 0 && exchangeSuffixes[sym[i+1:]] {
+		return []string{sym}
+	}
+	if sec.Currency == "USD" && strings.HasSuffix(sym, ".U") {
+		return []string{strings.ReplaceAll(strings.TrimSuffix(sym, ".U"), ".", "-") + "-U.TO"}
+	}
+	base := strings.ReplaceAll(sym, ".", "-")
+	if sec.Currency != "CAD" || strings.ContainsAny(sym, "=^") {
+		return []string{base}
+	}
+	out := make([]string, len(canadianSuffixes))
+	for i, x := range canadianSuffixes {
+		out[i] = base + x
+	}
+	return out
 }
 
-// History implements portfolio.PriceProvider.
+// History implements portfolio.PriceProvider: the first candidate symbol Yahoo knows in the Security's currency
+// answers, and is asked first next time.
 func (c *Client) History(ctx context.Context, sec portfolio.Security, since string) ([]portfolio.PricePoint, error) {
+	cands := Candidates(sec)
+	c.mu.Lock()
+	if known, ok := c.resolved[sec.ID]; ok {
+		cands = append([]string{known}, slices.DeleteFunc(slices.Clone(cands), func(x string) bool { return x == known })...)
+	}
+	c.mu.Unlock()
+	var last error
+	for _, sym := range cands {
+		pts, err := c.fetch(ctx, sym, sec.Currency, since)
+		if err == nil {
+			c.mu.Lock()
+			if c.resolved == nil {
+				c.resolved = map[string]string{}
+			}
+			c.resolved[sec.ID] = sym
+			c.mu.Unlock()
+			return pts, nil
+		}
+		last = err
+		// another exchange may know it; a network failure or throttling is not worth more requests
+		if !errors.Is(err, portfolio.ErrUnknownSecurity) && !errors.Is(err, portfolio.ErrPermanent) {
+			return nil, err
+		}
+	}
+	return nil, last
+}
+
+func (c *Client) fetch(ctx context.Context, symbol, currency, since string) ([]portfolio.PricePoint, error) {
 	start, err := time.Parse(time.DateOnly, since)
 	if err != nil {
 		return nil, fmt.Errorf("yahoo: bad date %q", since)
@@ -64,7 +131,7 @@ func (c *Client) History(ctx context.Context, sec portfolio.Security, since stri
 	}
 	q := url.Values{"period1": {fmt.Sprint(start.Unix())}, "period2": {fmt.Sprint(time.Now().Add(24 * time.Hour).Unix())},
 		"interval": {"1d"}, "events": {"history"}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+url.PathEscape(symbolOf(sec))+"?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+url.PathEscape(symbol)+"?"+q.Encode(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +155,7 @@ func (c *Client) History(ctx context.Context, sec portfolio.Security, since stri
 	if err != nil || len(body) > maxBody {
 		return nil, errors.New("bad response")
 	}
-	return Parse(body, sec.Currency)
+	return Parse(body, currency)
 }
 
 type chart struct {

@@ -298,6 +298,31 @@ func (l Ledger) Prices(ctx context.Context, securityID, from, to string) ([]Pric
 	return out, rows.Err()
 }
 
+// PriceBefore is the latest provider or connector price strictly before date (ErrNotFound when none).
+func (l Ledger) PriceBefore(ctx context.Context, securityID, date string) (PriceRow, error) {
+	var p PriceRow
+	err := l.q.QueryRowContext(ctx, `SELECT security_id, date, price, source FROM security_prices
+		WHERE security_id = ? AND date < ? AND source NOT IN ('operation', 'cash') ORDER BY date DESC LIMIT 1`,
+		securityID, date).Scan(&p.SecurityID, &p.Date, &p.Price, &p.Source)
+	return p, one(err)
+}
+
+// PriceBackfilled reports whether provider already backfilled the Security's history.
+func (l Ledger) PriceBackfilled(ctx context.Context, securityID, provider string) (bool, error) {
+	var n int
+	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM security_price_backfills WHERE security_id = ? AND provider = ?`,
+		securityID, provider).Scan(&n)
+	return n > 0, err
+}
+
+// MarkPriceBackfilled records that provider backfilled the Security's history from fromDate.
+func (l Ledger) MarkPriceBackfilled(ctx context.Context, securityID, provider, fromDate string, at int64) error {
+	_, err := l.q.ExecContext(ctx, `INSERT INTO security_price_backfills (security_id, provider, from_date, done_at)
+		VALUES (?, ?, ?, ?) ON CONFLICT (security_id, provider) DO UPDATE SET from_date = excluded.from_date,
+		done_at = excluded.done_at`, securityID, provider, fromDate, at)
+	return err
+}
+
 // LatestPriceDate is the date of the newest stored price of a Security ("" when none).
 func (l Ledger) LatestPriceDate(ctx context.Context, securityID string) (string, error) {
 	var d *string

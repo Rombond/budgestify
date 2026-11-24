@@ -29,6 +29,13 @@ type PositionValue struct {
 	Return    *string
 	// CostUnknown: the Connector reported no cost: CostBasis is zero, and Gain, GainRef and Return are absent.
 	CostUnknown bool
+	// DayChange is the quantity times the move of the Price since the previous provider or Connector Price (in the
+	// Security's currency), DayChangeRatio that move as a ratio of the previous Price (4 places); both nil without
+	// two such Prices. PrevPrice is that previous Price. Weight is ValueRef over the Account's value (4 places).
+	PrevPrice      *Price
+	DayChange      *money.Amount
+	DayChangeRatio *string
+	Weight         *string
 }
 
 // Valuation is an Account's open Positions valued on AsOf in Currency (the Reference currency). Value, Cost and
@@ -167,6 +174,11 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 			return v, wrapMoney(err)
 		}
 		pv.Price, pv.Value = &price, &val
+		if hist == nil {
+			if err := dayChange(ctx, l, &pv, sec, hd.Quantity, pd, price); err != nil {
+				return v, err
+			}
+		}
 		// a Connector's cash counts in the value only: it costs what it is worth, so it says nothing of performance
 		noCost := hd.CostUnknown || (sec.Kind == KindCash && v.Source == PositionsFromConnector)
 		if !noCost {
@@ -214,7 +226,42 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 		v.Positions = append(v.Positions, pv)
 	}
 	v.Return = ratio(v.Gain, v.Cost)
+	if v.Value.Minor() > 0 {
+		total := decimal.NewFromInt(v.Value.Minor())
+		for i := range v.Positions {
+			if r := v.Positions[i].ValueRef; r != nil {
+				w := decimal.NewFromInt(r.Minor()).Div(total).Round(4).String()
+				v.Positions[i].Weight = &w
+			}
+		}
+	}
 	return v, nil
+}
+
+// dayChange fills the change of a Position since the previous provider or Connector Price (nothing for a Price
+// that comes from an Operation or for cash).
+func dayChange(ctx context.Context, l store.Ledger, pv *PositionValue, sec store.SecurityRow, qty, pd decimal.Decimal, price Price) error {
+	if price.Source == SourceOperation || price.Source == SourceCash || sec.Kind == KindCash {
+		return nil
+	}
+	prev, err := l.PriceBefore(ctx, sec.ID, price.Date)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	pp, err := decimal.NewFromString(prev.Price)
+	if err != nil || !pp.IsPositive() {
+		return nil
+	}
+	chg, err := amountOf(qty.Mul(pd.Sub(pp)), sec.Currency)
+	if err != nil {
+		return wrapMoney(err)
+	}
+	r := pd.Sub(pp).Div(pp).Round(4).String()
+	pv.PrevPrice, pv.DayChange, pv.DayChangeRatio = &Price{Date: prev.Date, Price: prev.Price, Source: prev.Source}, &chg, &r
+	return nil
 }
 
 func (s *Service) valueDate(asOf string) (string, error) {

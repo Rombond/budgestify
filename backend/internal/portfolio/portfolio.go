@@ -74,6 +74,8 @@ type Service struct {
 	// backoff is when a Security that failed permanently may be asked again
 	backoffMu sync.Mutex
 	backoff   map[string]backoffState
+	inflight  map[string]bool // Securities whose Prices are being fetched, by the job or on demand (under backoffMu)
+	onDemand  int             // fetches page visits are running (under backoffMu), at most maxOnDemandFetches
 }
 
 // backoffState is when a Security may be asked again, how many times in a row it failed, and when it was last asked.

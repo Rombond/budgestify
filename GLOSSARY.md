@@ -69,6 +69,12 @@ Domain language for Budgestify. No implementation details here.
 | **Cost basis** | What a Position cost to build, fees included, at average cost: a sale removes its share of it proportionally. | book value |
 | **Price** | What one unit of a Security was worth on a date, in the Security's currency. A Position is valued at the latest Price on or before the date asked. | quote |
 | **Portfolio** | The Positions of an Account, or of all the investment Accounts of a User or a Household, valued in a Reference currency, with unrealised gain and simple return. | holdings |
+| **Holding** | One Security seen across the investment Accounts of a scope (an Account, or a Portfolio tree): total quantity, average cost, value, Unrealised gain, last Price, day change, weight, and its Operations. A Position is the part of it in one Account. | — |
+| **Average cost** | A Holding's Cost basis divided by its quantity: what one unit cost on average. | book price |
+| **Day change** | A Holding's move since the previous Price: quantity × (last Price − previous Price), and that move as a ratio of the previous Price. | daily P&L |
+| **Weight** | A Position's or Holding's value as a share of its Account's or of the whole Portfolio's value. | allocation |
+| **Period return** | The move of a Security's Price between the first and last day of a chart range, as a ratio of the first Price. Not time-weighted: it ignores quantity changes and dividends. | performance |
+| **Price history** | The daily Prices stored for a Security, from the price provider, the Connector's snapshots and Operations, drawn on the Holding's chart. | chart data |
 | **Unrealised gain** | A Position's value minus its Cost basis. Simple return is that gain divided by the Cost basis. | paper profit |
 | **Contribution room** | The yearly limit, entered by hand, of what a User may put into a registered Account kind (TFSA, RRSP, FHSA), and what is left once the year's contributions are counted. | allowance |
 | **Net worth snapshot** | The Net worth of a User or a Household on a day, kept so its history can be drawn. | — |

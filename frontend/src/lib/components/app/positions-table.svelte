@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { formatDate, formatMoney } from '#lib/i18n/format.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import { minorOf, type Money } from '#lib/ledger/money.js';
 	import { decimalSeparator } from '#lib/i18n/format.js';
 	import { formatRatio, isNegative, localeDecimal } from '#lib/portfolio/format.js';
@@ -25,6 +26,24 @@
 	/** A Connector's cash counts in the value only (it costs what it is worth). */
 	const fedCash = (p: Valuation['positions'][number]) =>
 		valuation.positionsSource === 'connector' && p.security.kind === 'cash';
+	const holdingPath = (securityId: string) =>
+		resolve('/(app)/holdings/[securityId]', { securityId });
+	/** A Price moves the day change; positions without two provider or Connector Prices show a dash. */
+	const unit = (price: string, currency: string) =>
+		new Intl.NumberFormat(i18n.tag, {
+			style: 'currency',
+			currency,
+			maximumFractionDigits: 4
+		}).format(Number(price));
+	const dayRatio = (r: string | undefined) =>
+		r === undefined
+			? ''
+			: new Intl.NumberFormat(i18n.tag, {
+					style: 'percent',
+					minimumFractionDigits: 2,
+					maximumFractionDigits: 2,
+					signDisplay: 'exceptZero'
+				}).format(Number(r));
 	const partialCost = $derived(valuation.positions.some((p) => p.costUnknown || fedCash(p)));
 </script>
 
@@ -39,6 +58,12 @@
 				<th class="hidden py-2 pr-3 text-right font-medium sm:table-cell">
 					{t('invest.col.cost')}
 				</th>
+				<th class="hidden py-2 pr-3 text-right font-medium md:table-cell">
+					{t('invest.col.price')}
+				</th>
+				<th class="hidden py-2 pr-3 text-right font-medium md:table-cell">
+					{t('invest.col.dayChange')}
+				</th>
 				<th class="py-2 pr-3 text-right font-medium">{t('invest.col.value')}</th>
 				<th class="py-2 pr-3 text-right font-medium">{t('invest.col.gain')}</th>
 				<th class="hidden py-2 text-right font-medium sm:table-cell">{t('invest.col.return')}</th>
@@ -48,7 +73,14 @@
 			{#each valuation.positions as p (p.security.id)}
 				<tr class="border-t align-top">
 					<td class="py-2 pr-3">
-						<span class="font-medium">{p.security.symbol}</span>
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved route plus a query -->
+						<a
+							class="font-medium hover:underline"
+							href={`${holdingPath(p.security.id)}?account=${encodeURIComponent(valuation.accountId)}`}
+						>
+							{p.security.symbol}
+						</a>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						<span class="block text-xs text-muted-foreground">{p.security.name}</span>
 						<span class="block text-xs text-muted-foreground tabular-nums sm:hidden">
 							{localeDecimal(p.quantity, decimalSeparator())} · {p.costUnknown
@@ -61,6 +93,21 @@
 					</td>
 					<td class="hidden py-2 pr-3 text-right tabular-nums sm:table-cell">
 						{p.costUnknown ? t('invest.costUnknown') : fedCash(p) ? '–' : money(p.costBasis)}
+					</td>
+					<td class="hidden py-2 pr-3 text-right tabular-nums md:table-cell">
+						{p.price && p.security.kind !== 'cash' ? unit(p.price.price, p.security.currency) : '–'}
+					</td>
+					<td
+						class="hidden py-2 pr-3 text-right tabular-nums md:table-cell {p.dayChange
+							? tone(p.dayChange)
+							: ''}"
+					>
+						{#if p.dayChange}
+							{money(p.dayChange)}
+							<span class="block text-xs">{dayRatio(p.dayChangeRatio)}</span>
+						{:else}
+							–
+						{/if}
 					</td>
 					{#if p.value && (p.gain || p.costUnknown || fedCash(p))}
 						<td class="py-2 pr-3 text-right tabular-nums">{money(p.value)}</td>
@@ -91,6 +138,8 @@
 				<td class="hidden py-2 pr-3 text-right tabular-nums sm:table-cell">
 					{money(valuation.cost)}
 				</td>
+				<td class="hidden md:table-cell"></td>
+				<td class="hidden md:table-cell"></td>
 				<td class="py-2 pr-3 text-right tabular-nums">{money(valuation.value)}</td>
 				<td class="py-2 pr-3 text-right tabular-nums {tone(valuation.gain)}">
 					{money(valuation.gain)}

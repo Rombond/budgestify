@@ -322,3 +322,31 @@ func TestNetWorthHistoryAllStartsAtTheFirstData(t *testing.T) {
 		t.Fatalf("%d points, want 4", n)
 	}
 }
+
+func TestHoldingDetailAndBackfillEndpoints(t *testing.T) {
+	h := newSharingHome(t)
+	e := h.e
+	if err := e.st.PutFXRates(ctx, []store.FXRateRow{{Date: "2026-11-18", From: "USD", To: "EUR", Rate: "0.90", Source: "ecb"}}); err != nil {
+		t.Fatal(err)
+	}
+	acc := h.invAccount(t, h.ann, "", "Ann TFSA", "tfsa", "EUR")
+	aapl := h.security(t, "AAPL", "USD")
+	e.expect(e.do(h.ann, "POST", v1+"/accounts/"+acc+"/operations", map[string]any{"kind": "buy", "date": "2026-11-01",
+		"securityId": aapl, "quantity": "10", "price": "100"}), 201, "")
+	e.prices.Set("AAPL", "2026-11-17", "110.00")
+	e.prices.Set("AAPL", "2026-11-18", "120.00")
+
+	e.expect(e.do(h.ann, "POST", v1+"/securities/"+aapl+"/prices/backfill", nil), 200, "")
+	e.expect(e.do(h.bob, "POST", v1+"/securities/"+aapl+"/prices/backfill", nil), 404, "not_found")
+
+	d := e.do(h.ann, "GET", v1+"/holdings/"+aapl, nil)
+	e.expect(d, 200, "")
+	if d.body["quantity"] != "10" || d.body["averageCost"] != "100" || d.body["simpleReturn"] != "0.2" ||
+		moneyIn(t, d.body["referenceValue"], "EUR") != "108000" || moneyIn(t, d.body["dayChange"], "USD") != "10000" ||
+		d.body["pricesBackfilled"] != true || len(d.body["operations"].([]any)) != 1 {
+		t.Errorf("holding = %v", d.body)
+	}
+	e.expect(e.do(h.ann, "GET", v1+"/holdings/"+aapl+"?accountId="+acc, nil), 200, "")
+	e.expect(e.do(h.bob, "GET", v1+"/holdings/"+aapl, nil), 404, "not_found")
+	e.expect(e.do(h.ann, "GET", v1+"/holdings/nope", nil), 404, "not_found")
+}

@@ -2400,6 +2400,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/securities/{securityId}/prices/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                securityId: components["parameters"]["SecurityId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch the five-year Price history of a held Security, once
+         * @description Called when a holding's detail page opens. With a price provider (`BUDGESTIFY_PRICES`), a Security whose
+         *     history that provider has not stored yet is fetched for the five-year window (this waits for the provider,
+         *     at most 45 s; the fetch goes on if the client leaves); further calls answer `ready` at once. Failures back
+         *     off like the background job and at most two such fetches run at once on the server, so repeated calls never
+         *     hammer the provider. Same visibility as the Price history: 404 for a Security the
+         *     User holds nowhere.
+         */
+        post: operations["backfillSecurityPrices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/holdings/{securityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                securityId: components["parameters"]["SecurityId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What the User holds of one Security, valued, with its Operations
+         * @description Scope: one investment Account (`accountId`, which fixes the tree), else the User's personal tree, or the joint
+         *     Accounts of a Household (`householdId`); valuation and currency rules as for `/portfolio`. 404 when the scope
+         *     holds none of the Security. Quantity, cost, value and gain are in the Security's currency, the reference ones
+         *     in the valuation's currency.
+         */
+        get: operations["getHolding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{accountId}/operations": {
         parameters: {
             query?: never;
@@ -4076,6 +4128,68 @@ export interface components {
              *     `simpleReturn` are absent (it counts in the value totals, not in the cost or gain).
              */
             costUnknown?: boolean;
+            previousPrice?: components["schemas"]["SecurityPrice"];
+            dayChange?: components["schemas"]["Money"];
+            /**
+             * @description `previousPrice` is the latest provider or Connector Price before `price`; `dayChange` is the quantity
+             *     times the move between them (Security's currency) and `dayChangeRatio` the move over `previousPrice`
+             *     (4 places). All three are absent without two such Prices.
+             */
+            dayChangeRatio?: string;
+            /** @description The reference value over the Account's value, a decimal ratio to 4 places. */
+            weight?: string;
+        };
+        PriceBackfill: {
+            /**
+             * @description `disabled`: no price provider is configured. `ready`: the history is stored. `pending`: it is being fetched
+             *     already (another request or the background job), or too many fetches run at once: ask again shortly.
+             *     `unavailable`: the provider failed or does not know the Security (retried later).
+             * @enum {string}
+             */
+            status: "disabled" | "ready" | "pending" | "unavailable";
+            /** @description The price provider's name (`yahoo`), absent when disabled. */
+            provider?: string;
+        };
+        HoldingAccount: {
+            accountId: string;
+            accountName: string;
+            /** @enum {string} */
+            positionsSource: "operations" | "connector";
+            position: components["schemas"]["PositionValue"];
+        };
+        /**
+         * @description One Security across the Accounts of the scope. Cost, gain and return only count Positions whose cost is
+         *     known (`costUnknown` when a Position has none). `averageCost` is `costBasis` over `quantity` (decimal, up
+         *     to 6 places, in the Security's currency). `weight` is the reference value over the scope's total value.
+         *     `priceProvider` is the running provider's name, absent when prices are off; `pricesBackfilled` says whether
+         *     it has stored this Security's history (`POST /securities/{id}/prices/backfill` does it).
+         */
+        HoldingDetail: {
+            security: components["schemas"]["Security"];
+            currency: string;
+            asOf: components["schemas"]["Date"];
+            accountId?: string;
+            accounts: components["schemas"]["HoldingAccount"][];
+            quantity: components["schemas"]["Decimal"];
+            costBasis: components["schemas"]["Money"];
+            realized: components["schemas"]["Money"];
+            costUnknown?: boolean;
+            averageCost?: components["schemas"]["Decimal"];
+            price?: components["schemas"]["SecurityPrice"];
+            previousPrice?: components["schemas"]["SecurityPrice"];
+            dayChange?: components["schemas"]["Money"];
+            dayChangeRatio?: string;
+            value?: components["schemas"]["Money"];
+            gain?: components["schemas"]["Money"];
+            referenceValue?: components["schemas"]["Money"];
+            referenceGain?: components["schemas"]["Money"];
+            simpleReturn?: string;
+            weight?: string;
+            /** @description A Position has no Price or no exchange rate; totals leave it out. */
+            incomplete: boolean;
+            operations: components["schemas"]["Operation"][];
+            priceProvider?: string;
+            pricesBackfilled?: boolean;
         };
         /** @description Totals count only the Positions that could be valued and converted; `incomplete` counts the others. */
         Valuation: {
@@ -7611,6 +7725,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecurityPrice"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    backfillSecurityPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                securityId: components["parameters"]["SecurityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceBackfill"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getHolding: {
+        parameters: {
+            query?: {
+                accountId?: string;
+                /** @description A Household the User is a Member of; omitted for the User's personal tree. */
+                householdId?: components["parameters"]["BudgetHouseholdId"];
+                /**
+                 * @description Reference currency of a personal tree (default: that of the User's first Household, else CAD). A
+                 *     Household is always in its own Reference currency (a different one is 400).
+                 */
+                currency?: components["parameters"]["PortfolioCurrency"];
+            };
+            header?: never;
+            path: {
+                securityId: components["parameters"]["SecurityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The holding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldingDetail"];
                 };
             };
             default: components["responses"]["Error"];

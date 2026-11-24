@@ -3000,6 +3000,58 @@ paths:
                   $ref: '#/components/schemas/SecurityPrice'
         default:
           $ref: '#/components/responses/Error'
+  /securities/{securityId}/prices/backfill:
+    parameters:
+      - $ref: '#/components/parameters/SecurityId'
+    post:
+      operationId: backfillSecurityPrices
+      summary: Fetch the five-year Price history of a held Security, once
+      description: |
+        Called when a holding's detail page opens. With a price provider (`BUDGESTIFY_PRICES`), a Security whose
+        history that provider has not stored yet is fetched for the five-year window (this waits for the provider,
+        at most 45 s; the fetch goes on if the client leaves); further calls answer `ready` at once. Failures back
+        off like the background job and at most two such fetches run at once on the server, so repeated calls never
+        hammer the provider. Same visibility as the Price history: 404 for a Security the
+        User holds nowhere.
+      tags: [portfolio]
+      responses:
+        '200':
+          description: The state of the history.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceBackfill'
+        default:
+          $ref: '#/components/responses/Error'
+  /holdings/{securityId}:
+    parameters:
+      - $ref: '#/components/parameters/SecurityId'
+    get:
+      operationId: getHolding
+      summary: What the User holds of one Security, valued, with its Operations
+      description: |
+        Scope: one investment Account (`accountId`, which fixes the tree), else the User's personal tree, or the joint
+        Accounts of a Household (`householdId`); valuation and currency rules as for `/portfolio`. 404 when the scope
+        holds none of the Security. Quantity, cost, value and gain are in the Security's currency, the reference ones
+        in the valuation's currency.
+      tags: [portfolio]
+      parameters:
+        - name: accountId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+        - $ref: '#/components/parameters/BudgetHouseholdId'
+        - $ref: '#/components/parameters/PortfolioCurrency'
+      responses:
+        '200':
+          description: The holding.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoldingDetail'
+        default:
+          $ref: '#/components/responses/Error'
   /accounts/{accountId}/operations:
     parameters:
       - $ref: '#/components/parameters/AccountId'
@@ -6252,6 +6304,112 @@ components:
           description: |
             The Connector reported no cost for this Position: `costBasis` is zero, and `gain`, `referenceGain` and
             `simpleReturn` are absent (it counts in the value totals, not in the cost or gain).
+        previousPrice:
+          $ref: '#/components/schemas/SecurityPrice'
+        dayChange:
+          $ref: '#/components/schemas/Money'
+        dayChangeRatio:
+          type: string
+          description: |
+            `previousPrice` is the latest provider or Connector Price before `price`; `dayChange` is the quantity
+            times the move between them (Security's currency) and `dayChangeRatio` the move over `previousPrice`
+            (4 places). All three are absent without two such Prices.
+        weight:
+          type: string
+          description: The reference value over the Account's value, a decimal ratio to 4 places.
+    PriceBackfill:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [disabled, ready, pending, unavailable]
+          description: |
+            `disabled`: no price provider is configured. `ready`: the history is stored. `pending`: it is being fetched
+            already (another request or the background job), or too many fetches run at once: ask again shortly.
+            `unavailable`: the provider failed or does not know the Security (retried later).
+        provider:
+          type: string
+          description: The price provider's name (`yahoo`), absent when disabled.
+    HoldingAccount:
+      type: object
+      additionalProperties: false
+      required: [accountId, accountName, positionsSource, position]
+      properties:
+        accountId:
+          type: string
+        accountName:
+          type: string
+        positionsSource:
+          type: string
+          enum: [operations, connector]
+        position:
+          $ref: '#/components/schemas/PositionValue'
+    HoldingDetail:
+      type: object
+      additionalProperties: false
+      required: [security, currency, asOf, accounts, quantity, costBasis, realized, operations, incomplete]
+      description: |
+        One Security across the Accounts of the scope. Cost, gain and return only count Positions whose cost is
+        known (`costUnknown` when a Position has none). `averageCost` is `costBasis` over `quantity` (decimal, up
+        to 6 places, in the Security's currency). `weight` is the reference value over the scope's total value.
+        `priceProvider` is the running provider's name, absent when prices are off; `pricesBackfilled` says whether
+        it has stored this Security's history (`POST /securities/{id}/prices/backfill` does it).
+      properties:
+        security:
+          $ref: '#/components/schemas/Security'
+        currency:
+          type: string
+        asOf:
+          $ref: '#/components/schemas/Date'
+        accountId:
+          type: string
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/HoldingAccount'
+        quantity:
+          $ref: '#/components/schemas/Decimal'
+        costBasis:
+          $ref: '#/components/schemas/Money'
+        realized:
+          $ref: '#/components/schemas/Money'
+        costUnknown:
+          type: boolean
+        averageCost:
+          $ref: '#/components/schemas/Decimal'
+        price:
+          $ref: '#/components/schemas/SecurityPrice'
+        previousPrice:
+          $ref: '#/components/schemas/SecurityPrice'
+        dayChange:
+          $ref: '#/components/schemas/Money'
+        dayChangeRatio:
+          type: string
+        value:
+          $ref: '#/components/schemas/Money'
+        gain:
+          $ref: '#/components/schemas/Money'
+        referenceValue:
+          $ref: '#/components/schemas/Money'
+        referenceGain:
+          $ref: '#/components/schemas/Money'
+        simpleReturn:
+          type: string
+        weight:
+          type: string
+        incomplete:
+          type: boolean
+          description: A Position has no Price or no exchange rate; totals leave it out.
+        operations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Operation'
+        priceProvider:
+          type: string
+        pricesBackfilled:
+          type: boolean
     Valuation:
       type: object
       additionalProperties: false
