@@ -29,7 +29,8 @@ func (s Server) cookieName(r *http.Request, name string) string {
 // route is private unless added here.
 var publicOperations = map[string]bool{
 	"GetHealth": true, "Register": true, "Login": true, "Logout": true, "GetAuthProviders": true,
-	"OidcLogin": true, "OidcCallback": true, // OidcLink needs a session
+	"ResetPassword": true,                       // the link's token is the credential
+	"OidcLogin":     true, "OidcCallback": true, // OidcLink needs a session
 }
 
 type ctxKey int
@@ -91,6 +92,7 @@ func normHost(scheme, host string) string {
 // loadUser puts the session's user, if any, in the request context.
 func (s Server) loadUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(auth.WithUserAgent(r.Context(), r.UserAgent()))
 		if c, err := r.Cookie(s.cookieName(r, SessionCookie)); err == nil {
 			u, err := s.auth.Authenticate(r.Context(), c.Value)
 			switch {

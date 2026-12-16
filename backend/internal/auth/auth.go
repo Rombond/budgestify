@@ -183,7 +183,7 @@ func (s *Service) Login(ctx context.Context, ip, login, password, oldToken strin
 	if err != nil {
 		return User{}, "", err
 	}
-	if !ok || u.PasswordHash == "" {
+	if !ok || u.PasswordHash == "" || u.DisabledAt != 0 { // a disabled User learns nothing more than a wrong password
 		return User{}, "", ErrInvalidCredentials
 	}
 	release()
@@ -238,7 +238,7 @@ func (s *Service) startSession(ctx context.Context, userID, oldToken string) (st
 		old = hashToken(oldToken)
 	}
 	err = s.st.CreateSession(ctx, store.Session{TokenHash: hashToken(tok), UserID: userID, CreatedAt: now.Unix(),
-		LastSeenAt: now.Unix(), ExpiresAt: now.Add(AbsoluteTimeout).Unix()}, old)
+		LastSeenAt: now.Unix(), ExpiresAt: now.Add(AbsoluteTimeout).Unix(), UserAgent: userAgent(ctx)}, old)
 	return tok, err
 }
 

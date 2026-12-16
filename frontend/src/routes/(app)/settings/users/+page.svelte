@@ -51,6 +51,44 @@
 		expires = formatDate(res.data.expiresAt, { dateStyle: 'medium', timeStyle: 'short' });
 	}
 
+	/** The reset link made for someone, and whose account is about to be disabled. */
+	let reset = $state<{ userId: string; link: string; expires: string } | null>(null);
+	let disabling = $state('');
+
+	async function resetLink(u: ManagedUser) {
+		busy = true;
+		error = '';
+		const res = await request(
+			api.POST('/users/{userId}/password-reset', { params: { path: { userId: u.id } } })
+		);
+		busy = false;
+		if (!res.ok) {
+			error = res.message;
+			return;
+		}
+		reset = {
+			userId: u.id,
+			link: `${location.origin}${resolve('/(auth)/reset-password')}?token=${encodeURIComponent(res.data.token)}`,
+			expires: formatDate(res.data.expiresAt, { dateStyle: 'medium', timeStyle: 'short' })
+		};
+	}
+
+	async function setDisabled(u: ManagedUser, disabled: boolean) {
+		busy = true;
+		error = '';
+		const res = await request(
+			api.PUT('/users/{userId}', { params: { path: { userId: u.id } }, body: { disabled } })
+		);
+		busy = false;
+		disabling = '';
+		if (!res.ok) {
+			error = res.message;
+			return;
+		}
+		users = users?.map((x) => (x.id === u.id ? res.data : x)) ?? null;
+		toast.success(t(disabled ? 'users.disabled' : 'users.enabled', { name: u.displayName }));
+	}
+
 	async function copy() {
 		try {
 			await navigator.clipboard.writeText(link);
@@ -128,7 +166,7 @@
 		{:else}
 			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
 				{#each users as u (u.id)}
-					<div class="flex items-center gap-3 px-5 py-4">
+					<div class="flex flex-wrap items-center gap-3 px-5 py-4">
 						<div class="flex min-w-0 flex-1 flex-col">
 							<span class="truncate font-medium">{u.displayName}</span>
 							<span class="truncate text-sm text-muted-foreground">
@@ -136,7 +174,53 @@
 							</span>
 						</div>
 						{#if u.isAdmin}<Badge>{t('users.admin')}</Badge>{/if}
-						{#if u.id === data.user.id}<Badge variant="outline">{t('users.you')}</Badge>{/if}
+						{#if u.disabled}<Badge variant="destructive">{t('users.disabledBadge')}</Badge>{/if}
+						{#if u.id === data.user.id}
+							<Badge variant="outline">{t('users.you')}</Badge>
+						{:else if disabling === u.id}
+							<p class="w-full text-sm">{t('users.confirmDisable', { name: u.displayName })}</p>
+							<Button
+								size="sm"
+								variant="destructive"
+								disabled={busy}
+								onclick={() => setDisabled(u, true)}
+							>
+								{t('users.disable')}
+							</Button>
+							<Button size="sm" variant="ghost" onclick={() => (disabling = '')}>
+								{t('common.cancel')}
+							</Button>
+						{:else if u.disabled}
+							<Button
+								size="sm"
+								variant="outline"
+								disabled={busy}
+								onclick={() => setDisabled(u, false)}
+							>
+								{t('users.enable')}
+							</Button>
+						{:else}
+							<Button size="sm" variant="outline" disabled={busy} onclick={() => resetLink(u)}>
+								{t('users.resetPassword')}
+							</Button>
+							<Button size="sm" variant="outline" onclick={() => (disabling = u.id)}>
+								{t('users.disable')}
+							</Button>
+						{/if}
+						{#if reset?.userId === u.id}
+							<div class="grid w-full gap-2 rounded-xl bg-primary/5 p-4" aria-live="polite">
+								<Label for="reset-link">{t('users.resetLink')}</Label>
+								<Input
+									id="reset-link"
+									readonly
+									value={reset.link}
+									onfocus={(e) => e.currentTarget.select()}
+								/>
+								<p class="text-xs text-muted-foreground">
+									{t('users.resetHint', { name: u.displayName, date: reset.expires })}
+								</p>
+							</div>
+						{/if}
 					</div>
 				{/each}
 			</Card.Root>

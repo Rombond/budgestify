@@ -184,6 +184,9 @@ func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, old
 	default:
 		return User{}, "", linking, ErrOIDCNoAccount
 	}
+	if u.DisabledAt != 0 {
+		return User{}, "", linking, ErrOIDCNoAccount
+	}
 	session, err = s.startSession(ctx, u.ID, oldToken)
 	return u, session, linking, err
 }

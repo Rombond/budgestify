@@ -31,6 +31,12 @@ func authError(err error) (int, Error, error) {
 		return http.StatusForbidden, Error{Code: "invitation_invalid", Message: "the invitation is unknown, used, expired or revoked"}, nil
 	case errors.Is(err, auth.ErrInvalidInput):
 		return http.StatusBadRequest, Error{Code: "bad_request", Message: err.Error()}, nil
+	case errors.Is(err, auth.ErrRecentLoginRequired):
+		return http.StatusForbidden, Error{Code: "recent_login_required", Message: "log in again to set a first password"}, nil
+	case errors.Is(err, auth.ErrResetInvalid):
+		return http.StatusForbidden, Error{Code: "reset_invalid", Message: "the reset link is unknown, used or expired"}, nil
+	case errors.Is(err, auth.ErrSelf):
+		return http.StatusConflict, Error{Code: "conflict", Message: "an admin cannot disable themselves"}, nil
 	case errors.Is(err, auth.ErrForbidden):
 		return http.StatusForbidden, Error{Code: "forbidden", Message: "admin only"}, nil
 	case errors.Is(err, auth.ErrNotFound), errors.Is(err, auth.ErrOIDCDisabled):
@@ -224,8 +230,7 @@ func (s Server) ListUsers(ctx context.Context, _ ListUsersRequestObject) (ListUs
 	}
 	out := ListUsers200JSONResponse{}
 	for _, m := range list {
-		out = append(out, ManagedUser{Id: m.ID, Login: m.Login, DisplayName: m.DisplayName, IsAdmin: m.IsAdmin,
-			CreatedAt: time.Unix(m.CreatedAt, 0).UTC()})
+		out = append(out, managedUserJSON(m))
 	}
 	return out, nil
 }

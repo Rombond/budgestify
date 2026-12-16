@@ -25,6 +25,7 @@ type User struct {
 	IsAdmin      bool
 	CreatedAt    int64
 	UpdatedAt    int64
+	DisabledAt   int64 // 0: can log in
 }
 
 // NewUser is what CreateUser needs. ID and timestamps are set by the caller.
@@ -50,13 +51,13 @@ type Identity struct {
 func LoginKey(login string) string { return strings.ToLower(login) }
 
 const (
-	userCols  = `id, login, display_name, COALESCE(password_hash, ''), locale, is_admin, created_at, updated_at`
-	userColsU = `u.id, u.login, u.display_name, COALESCE(u.password_hash, ''), u.locale, u.is_admin, u.created_at, u.updated_at`
+	userCols  = `id, login, display_name, COALESCE(password_hash, ''), locale, is_admin, created_at, updated_at, COALESCE(disabled_at, 0)`
+	userColsU = `u.id, u.login, u.display_name, COALESCE(u.password_hash, ''), u.locale, u.is_admin, u.created_at, u.updated_at, COALESCE(u.disabled_at, 0)`
 )
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Login, &u.DisplayName, &u.PasswordHash, &u.Locale, &u.IsAdmin, &u.CreatedAt, &u.UpdatedAt)
+	err := row.Scan(&u.ID, &u.Login, &u.DisplayName, &u.PasswordHash, &u.Locale, &u.IsAdmin, &u.CreatedAt, &u.UpdatedAt, &u.DisabledAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, ErrNotFound
 	}
@@ -184,6 +185,7 @@ func (s *Store) Purge(ctx context.Context, now, idleBefore, keepUntil int64) err
 			args []any
 		}{
 			{`DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?`, []any{now, idleBefore}},
+			{`DELETE FROM password_resets WHERE expires_at <= ?`, []any{now}},
 			{`DELETE FROM oidc_flows WHERE expires_at <= ?`, []any{now}},
 			{`DELETE FROM invitations WHERE used_at IS NULL AND (expires_at <= ? OR revoked_at <= ?)`, []any{keepUntil, keepUntil}},
 		} {
@@ -218,6 +220,7 @@ type Session struct {
 	CreatedAt  int64
 	LastSeenAt int64
 	ExpiresAt  int64
+	UserAgent  string
 }
 
 // CreateSession stores a session, deleting the session replacedHash (if any) in the same transaction.
@@ -232,8 +235,8 @@ func (s *Store) CreateSession(ctx context.Context, sess Session, replacedHash st
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at)
-			VALUES (?, ?, ?, ?, ?)`, sess.TokenHash, sess.UserID, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt)
+		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at,
+			user_agent) VALUES (?, ?, ?, ?, ?, ?)`, sess.TokenHash, sess.UserID, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt, sess.UserAgent)
 		return err
 	})
 }
@@ -242,10 +245,10 @@ func (s *Store) CreateSession(ctx context.Context, sess Session, replacedHash st
 func (s *Store) SessionUser(ctx context.Context, tokenHash string) (Session, User, error) {
 	var sess Session
 	row := s.read.QueryRowContext(ctx, `SELECT s.token_hash, s.user_id, s.created_at, s.last_seen_at, s.expires_at, `+
-		userColsU+` FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, tokenHash)
+		userColsU+` FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND u.disabled_at IS NULL`, tokenHash)
 	var u User
 	err := row.Scan(&sess.TokenHash, &sess.UserID, &sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt,
-		&u.ID, &u.Login, &u.DisplayName, &u.PasswordHash, &u.Locale, &u.IsAdmin, &u.CreatedAt, &u.UpdatedAt)
+		&u.ID, &u.Login, &u.DisplayName, &u.PasswordHash, &u.Locale, &u.IsAdmin, &u.CreatedAt, &u.UpdatedAt, &u.DisabledAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}

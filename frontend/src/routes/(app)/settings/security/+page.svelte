@@ -7,7 +7,14 @@
 	import { api } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import type { components } from '#lib/api/schema.js';
+	import { formatDate } from '#lib/i18n/format.js';
+	import { request } from '#lib/ledger/request.js';
+	import { deviceName } from '#lib/user-agent.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage, session } from '#lib/session.svelte.js';
 
@@ -23,6 +30,62 @@
 		else return;
 		replaceState(resolve('/(app)/settings/security'), {});
 	});
+
+	const hasPassword = $derived(session.user?.hasPassword ?? true);
+	let password = $state({ current: '', next: '' });
+	let passwordError = $state('');
+
+	let sessions = $state<components['schemas']['Session'][] | null>(null);
+	let sessionsError = $state('');
+
+	async function loadSessions() {
+		const res = await request(api.GET('/me/sessions'));
+		if (res.ok) sessions = res.data;
+		else sessionsError = res.message;
+	}
+	void loadSessions();
+
+	async function changePassword(e: SubmitEvent) {
+		e.preventDefault();
+		busy = true;
+		passwordError = '';
+		const res = await request(
+			api.PUT('/me/password', {
+				body: {
+					newPassword: password.next,
+					...(hasPassword ? { currentPassword: password.current } : {})
+				}
+			})
+		);
+		busy = false;
+		if (!res.ok) {
+			passwordError =
+				res.code === 'invalid_credentials' ? t('security.password.wrong') : res.message;
+			return;
+		}
+		password = { current: '', next: '' };
+		if (session.user) session.user = { ...session.user, hasPassword: true };
+		toast.success(t('security.password.changed'));
+		void loadSessions();
+	}
+
+	/** Ends one session, or every one but this one. */
+	async function end(sessionId?: string) {
+		busy = true;
+		sessionsError = '';
+		const res = await request(
+			sessionId
+				? api.DELETE('/me/sessions/{sessionId}', { params: { path: { sessionId } } })
+				: api.DELETE('/me/sessions')
+		);
+		busy = false;
+		if (!res.ok) {
+			sessionsError = res.message;
+			return;
+		}
+		toast.success(t('security.sessions.ended'));
+		void loadSessions();
+	}
 
 	async function link() {
 		busy = true;
@@ -48,21 +111,108 @@
 </svelte:head>
 
 <h1 class="mb-6 text-3xl font-semibold tracking-tight">{t('security.title')}</h1>
-<Card.Root class="rounded-2xl border-none shadow-sm">
-	<Card.Header>
-		<Card.Title>{t('security.oidc.title')}</Card.Title>
-		<Card.Description>{t('security.oidc.description')}</Card.Description>
-	</Card.Header>
-	<Card.Content class="flex flex-col items-start gap-4">
-		<FormError message={error} />
-		{#await providers}
-			<p class="text-sm text-muted-foreground">{t('common.loading')}</p>
-		{:then p}
-			{#if p?.oidc}
-				<Button onclick={link} disabled={busy}>{t('security.oidc.link')}</Button>
-			{:else}
-				<p class="text-sm text-muted-foreground">{t('security.oidc.disabled')}</p>
+<div class="flex flex-col gap-6">
+	<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Header>
+			<Card.Title>{t('security.password.title')}</Card.Title>
+			<Card.Description>{t('security.password.description')}</Card.Description>
+		</Card.Header>
+		<Card.Content>
+			<form class="flex flex-col gap-4" onsubmit={changePassword}>
+				<FormError message={passwordError} />
+				<!-- lets a password manager update the right entry -->
+				<input type="text" autocomplete="username" value={session.user?.login} hidden readonly />
+				{#if hasPassword}
+					<div class="grid gap-2">
+						<Label for="pw-current">{t('security.password.current')}</Label>
+						<Input
+							id="pw-current"
+							type="password"
+							autocomplete="current-password"
+							required
+							bind:value={password.current}
+						/>
+					</div>
+				{/if}
+				<div class="grid gap-2">
+					<Label for="pw-new">{t('security.password.new')}</Label>
+					<Input
+						id="pw-new"
+						type="password"
+						autocomplete="new-password"
+						required
+						minlength={8}
+						aria-describedby="pw-hint"
+						bind:value={password.next}
+					/>
+					<p id="pw-hint" class="text-xs text-muted-foreground">{t('auth.field.passwordHint')}</p>
+				</div>
+				<Button type="submit" class="self-start" disabled={busy}>
+					{t('security.password.submit')}
+				</Button>
+			</form>
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Header>
+			<Card.Title>{t('security.sessions.title')}</Card.Title>
+			<Card.Description>{t('security.sessions.description')}</Card.Description>
+		</Card.Header>
+		<Card.Content class="flex flex-col gap-4">
+			<FormError message={sessionsError} />
+			{#if sessions}
+				<ul class="divide-y">
+					{#each sessions as s (s.id)}
+						<li class="flex flex-wrap items-center gap-3 py-3">
+							<span class="flex min-w-0 flex-1 flex-col">
+								<span class="truncate font-medium" title={s.userAgent}>
+									{deviceName(s.userAgent) ?? t('security.sessions.unknown')}
+								</span>
+								<span class="text-xs text-muted-foreground">
+									{t('security.sessions.seen', {
+										date: formatDate(s.lastSeenAt, { dateStyle: 'medium', timeStyle: 'short' }),
+										since: formatDate(s.createdAt)
+									})}
+								</span>
+							</span>
+							{#if s.current}
+								<Badge variant="secondary">{t('security.sessions.current')}</Badge>
+							{:else}
+								<Button size="sm" variant="outline" disabled={busy} onclick={() => end(s.id)}>
+									{t('security.sessions.end')}
+								</Button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				{#if sessions.some((s) => !s.current)}
+					<Button variant="outline" class="self-start" disabled={busy} onclick={() => end()}>
+						{t('security.sessions.endOthers')}
+					</Button>
+				{/if}
+			{:else if !sessionsError}
+				<p class="text-sm text-muted-foreground">{t('common.loading')}</p>
 			{/if}
-		{/await}
-	</Card.Content>
-</Card.Root>
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Header>
+			<Card.Title>{t('security.oidc.title')}</Card.Title>
+			<Card.Description>{t('security.oidc.description')}</Card.Description>
+		</Card.Header>
+		<Card.Content class="flex flex-col items-start gap-4">
+			<FormError message={error} />
+			{#await providers}
+				<p class="text-sm text-muted-foreground">{t('common.loading')}</p>
+			{:then p}
+				{#if p?.oidc}
+					<Button onclick={link} disabled={busy}>{t('security.oidc.link')}</Button>
+				{:else}
+					<p class="text-sm text-muted-foreground">{t('security.oidc.disabled')}</p>
+				{/if}
+			{/await}
+		</Card.Content>
+	</Card.Root>
+</div>

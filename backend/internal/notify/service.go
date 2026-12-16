@@ -424,8 +424,15 @@ func (s *Service) Sweep(ctx context.Context) error {
 	for _, d := range devs {
 		of(d.UserID).devs = append(of(d.UserID).devs, d)
 	}
+	disabled, err := s.st.DisabledUsers(ctx)
+	if err != nil {
+		return err
+	}
 	sort.Strings(users)
 	for _, u := range users {
+		if disabled[u] {
+			continue
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

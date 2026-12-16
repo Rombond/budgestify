@@ -204,6 +204,140 @@ paths:
                 $ref: '#/components/schemas/User'
         default:
           $ref: '#/components/responses/Error'
+    put:
+      operationId: updateMe
+      summary: Change the current User's display name and language
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [displayName, locale]
+              properties:
+                displayName:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                locale:
+                  type: string
+                  minLength: 1
+                  maxLength: 35
+      responses:
+        '200':
+          description: The User.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        default:
+          $ref: '#/components/responses/Error'
+  /me/password:
+    put:
+      operationId: changePassword
+      summary: Change the current User's password
+      description: |
+        Ends every other session of the User, with its push subscriptions and devices. 403 `invalid_credentials` for a wrong
+        `currentPassword` (429 `rate_limited` after too many). A User without password (OIDC) sends none and needs a session
+        opened less than 15 minutes ago, else 403 `recent_login_required`.
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                  maxLength: 1024
+                newPassword:
+                  type: string
+                  minLength: 8
+                  maxLength: 1024
+      responses:
+        '204':
+          description: Done.
+        default:
+          $ref: '#/components/responses/Error'
+  /me/sessions:
+    get:
+      operationId: listSessions
+      summary: The current User's open sessions, latest used first
+      tags: [auth]
+      responses:
+        '200':
+          description: The sessions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Session'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: endOtherSessions
+      summary: End every session of the current User but this one
+      description: |
+        Their push subscriptions and devices are deleted too.
+      tags: [auth]
+      responses:
+        '204':
+          description: Done.
+        default:
+          $ref: '#/components/responses/Error'
+  /me/sessions/{sessionId}:
+    parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 191
+    delete:
+      operationId: endSession
+      summary: End one session of the current User
+      tags: [auth]
+      responses:
+        '204':
+          description: Done.
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/password-reset:
+    post:
+      operationId: resetPassword
+      summary: Set a new password with an Admin's reset link
+      description: |
+        The link works once; every session of the User ends. 403 `reset_invalid` for an unknown, used or expired one.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token:
+                  type: string
+                  minLength: 1
+                  maxLength: 191
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 1024
+      responses:
+        '204':
+          description: Done.
+        default:
+          $ref: '#/components/responses/Error'
   /users:
     get:
       operationId: listUsers
@@ -218,6 +352,72 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ManagedUser'
+        default:
+          $ref: '#/components/responses/Error'
+  /users/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 191
+    put:
+      operationId: updateUser
+      summary: Disable a User, or enable them again (admin)
+      description: |
+        A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted, and their bank
+        connections keep feeding the Accounts. 409 `conflict` for oneself.
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [disabled]
+              properties:
+                disabled:
+                  type: boolean
+      responses:
+        '200':
+          description: The User.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedUser'
+        default:
+          $ref: '#/components/responses/Error'
+  /users/{userId}/password-reset:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 191
+    post:
+      operationId: createPasswordReset
+      summary: Make a single-use link with which a User sets a new password (admin)
+      description: |
+        Valid 24 hours; replaces their previous one. The token is only ever shown here. 404 for a disabled User.
+      tags: [auth]
+      responses:
+        '201':
+          description: The link.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [token, expiresAt]
+                properties:
+                  token:
+                    type: string
+                  expiresAt:
+                    type: string
+                    format: date-time
         default:
           $ref: '#/components/responses/Error'
   /invitations:
@@ -4032,10 +4232,29 @@ components:
         hasPassword:
           type: boolean
           description: False for a User who only logs in through OIDC.
+    Session:
+      type: object
+      additionalProperties: false
+      required: [id, createdAt, lastSeenAt, userAgent, current]
+      properties:
+        id:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+        userAgent:
+          type: string
+          description: What the browser or app said it was; empty for a session older than this field.
+        current:
+          type: boolean
+          description: The session of this request.
     ManagedUser:
       type: object
       additionalProperties: false
-      required: [id, login, displayName, isAdmin, createdAt]
+      required: [id, login, displayName, isAdmin, disabled, createdAt]
       description: A User as an Admin sees them in the server's user list.
       properties:
         id:
@@ -4045,6 +4264,8 @@ components:
         displayName:
           type: string
         isAdmin:
+          type: boolean
+        disabled:
           type: boolean
         createdAt:
           type: string

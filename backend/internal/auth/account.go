@@ -1,0 +1,235 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Rombond/budgestify/backend/internal/store"
+)
+
+// PasswordResetTTL is how long an Admin's reset link works; recentLogin how fresh a session must be for a User who has
+// no password (OIDC) to set a first one.
+const (
+	PasswordResetTTL = 24 * time.Hour
+	recentLogin      = 15 * time.Minute
+)
+
+// Errors of the account operations.
+var (
+	ErrRecentLoginRequired = errors.New("log in again first")
+	ErrResetInvalid        = errors.New("the reset link is unknown, used or expired")
+	ErrSelf                = errors.New("an admin cannot disable themselves")
+)
+
+type agentKey struct{}
+
+// WithUserAgent carries the client's User-Agent to the session a request opens.
+func WithUserAgent(ctx context.Context, agent string) context.Context {
+	return context.WithValue(ctx, agentKey{}, agent)
+}
+
+func userAgent(ctx context.Context) string {
+	a, _ := ctx.Value(agentKey{}).(string)
+	a = strings.ToValidUTF8(a, "")
+	for len(a) > 191 {
+		_, n := utf8.DecodeLastRuneInString(a)
+		a = a[:len(a)-n]
+	}
+	return a
+}
+
+func validPassword(p string) error {
+	if utf8.RuneCountInString(p) < 8 || len(p) > MaxPasswordLen {
+		return fmt.Errorf("%w: password", ErrInvalidInput)
+	}
+	return nil
+}
+
+// Session is one of a User's open sessions. ID never reveals the token nor its stored hash.
+type Session struct {
+	ID                  string
+	CreatedAt, LastSeen time.Time
+	UserAgent           string
+	Current             bool
+}
+
+func publicSessionID(tokenHash string) string { return hashToken("session-id:" + tokenHash)[:32] }
+
+// Sessions lists u's live sessions, latest used first; token is the one asking.
+func (s *Service) Sessions(ctx context.Context, u User, token string) ([]Session, error) {
+	rows, err := s.st.Sessions(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	now, out := s.now(), []Session{}
+	for _, r := range rows {
+		if !now.Before(time.Unix(r.ExpiresAt, 0)) || !now.Before(time.Unix(r.LastSeenAt, 0).Add(IdleTimeout)) {
+			continue
+		}
+		out = append(out, Session{ID: publicSessionID(r.TokenHash), CreatedAt: time.Unix(r.CreatedAt, 0).UTC(),
+			LastSeen: time.Unix(r.LastSeenAt, 0).UTC(), UserAgent: r.UserAgent, Current: r.TokenHash == hashToken(token)})
+	}
+	return out, nil
+}
+
+// EndSession ends one of u's sessions (ErrNotFound for any other id).
+func (s *Service) EndSession(ctx context.Context, u User, id string) error {
+	rows, err := s.st.Sessions(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if publicSessionID(r.TokenHash) == id {
+			return s.st.EndSession(ctx, u.ID, r.TokenHash)
+		}
+	}
+	return ErrNotFound
+}
+
+// EndOtherSessions ends every session of u but token's.
+func (s *Service) EndOtherSessions(ctx context.Context, u User, token string) error {
+	return s.st.EndOtherSessions(ctx, u.ID, hashToken(token))
+}
+
+// ChangePassword sets u's password and ends their other sessions. current is checked under the login limit
+// (ErrInvalidCredentials, *RateLimitedError); a User without password needs a session opened less than recentLogin ago
+// instead (ErrRecentLoginRequired).
+func (s *Service) ChangePassword(ctx context.Context, u User, token, current, next string) error {
+	if err := validPassword(next); err != nil {
+		return err
+	}
+	now := s.now()
+	if u.PasswordHash == "" {
+		sess, _, err := s.st.SessionUser(ctx, hashToken(token))
+		if err != nil {
+			return err
+		}
+		if now.Sub(time.Unix(sess.CreatedAt, 0)) > recentLogin {
+			return ErrRecentLoginRequired
+		}
+	} else {
+		if len(current) > MaxPasswordLen {
+			return ErrInvalidCredentials
+		}
+		wait, release := s.limiter.reserve(now, limitedKey{key: "change:" + u.ID, max: loginFailsPerLogin})
+		if wait > 0 {
+			return &RateLimitedError{RetryAfter: wait}
+		}
+		ok, err := checkPassword(u.PasswordHash, current)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrInvalidCredentials
+		}
+		release()
+	}
+	hash, err := hashPassword(next)
+	if err != nil {
+		return err
+	}
+	return s.st.SetPassword(ctx, u.ID, hash, hashToken(token), now.Unix())
+}
+
+// UpdateProfile changes u's display name and language.
+func (s *Service) UpdateProfile(ctx context.Context, u User, displayName, locale string) (User, error) {
+	displayName = strings.TrimSpace(displayName)
+	if n := utf8.RuneCountInString(displayName); n < 1 || n > 100 {
+		return User{}, fmt.Errorf("%w: displayName", ErrInvalidInput)
+	}
+	if locale == "" || len(locale) > 35 {
+		return User{}, fmt.Errorf("%w: locale", ErrInvalidInput)
+	}
+	return s.st.SetProfile(ctx, u.ID, displayName, locale, s.now().Unix())
+}
+
+// SetDisabled disables a User (all their sessions end, they cannot log in) or enables them again. Admin only, and never
+// oneself, so the server always keeps an Admin who can log in.
+func (s *Service) SetDisabled(ctx context.Context, actor User, userID string, disabled bool) (User, error) {
+	switch {
+	case !actor.IsAdmin:
+		return User{}, ErrForbidden
+	case userID == actor.ID && disabled:
+		return User{}, ErrSelf
+	}
+	return s.st.SetUserDisabled(ctx, userID, disabled, s.now().Unix())
+}
+
+// CreatePasswordReset makes a single-use link with which a User sets a new password. Admin only.
+func (s *Service) CreatePasswordReset(ctx context.Context, actor User, userID string) (token string, expires time.Time, err error) {
+	if !actor.IsAdmin {
+		return "", expires, ErrForbidden
+	}
+	users, err := s.st.Users(ctx)
+	if err != nil {
+		return "", expires, err
+	}
+	found := false
+	for _, u := range users {
+		found = found || (u.ID == userID && u.DisabledAt == 0)
+	}
+	if !found {
+		return "", expires, ErrNotFound
+	}
+	if token, err = newToken(); err != nil {
+		return "", expires, err
+	}
+	expires = s.now().Add(PasswordResetTTL)
+	return token, expires.UTC(), s.st.CreatePasswordReset(ctx, userID, hashToken(token), expires.Unix())
+}
+
+// ResetPassword sets the password of a reset link's User and ends all their sessions.
+func (s *Service) ResetPassword(ctx context.Context, ip, token, next string) error {
+	if err := validPassword(next); err != nil {
+		return err
+	}
+	now := s.now()
+	wait, release := s.limiter.reserve(now, limitedKey{key: "reset:" + ip, max: loginFailsPerIP})
+	if wait > 0 {
+		return &RateLimitedError{RetryAfter: wait}
+	}
+	// refuse before the expensive hash; UsePasswordReset checks again in its transaction
+	if _, err := s.st.PasswordResetUser(ctx, hashToken(token), now.Unix()); errors.Is(err, store.ErrNotFound) {
+		return ErrResetInvalid
+	} else if err != nil {
+		return err
+	}
+	release()
+	hash, err := hashPassword(next)
+	if err != nil {
+		return err
+	}
+	if err := s.st.UsePasswordReset(ctx, hashToken(token), hash, now.Unix()); errors.Is(err, store.ErrNotFound) {
+		return ErrResetInvalid
+	} else if err != nil {
+		return err
+	}
+	return nil
+}
+
+// GeneratePassword gives a User a new random password, enables them and ends all their sessions: the way back in of an
+// Admin who is locked out, from the server's command line.
+func (s *Service) GeneratePassword(ctx context.Context, login string) (string, error) {
+	u, err := s.st.UserByLogin(ctx, login)
+	if err != nil {
+		return "", err
+	}
+	tok, err := newToken()
+	if err != nil {
+		return "", err
+	}
+	password := tok[:20]
+	hash, err := hashPassword(password)
+	if err != nil {
+		return "", err
+	}
+	now := s.now().Unix()
+	if _, err := s.st.SetUserDisabled(ctx, u.ID, false, now); err != nil {
+		return "", err
+	}
+	return password, s.st.SetPassword(ctx, u.ID, hash, "", now)
+}

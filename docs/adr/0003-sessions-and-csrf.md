@@ -40,3 +40,14 @@ The web app is a same-origin SPA served by the Go binary; native apps come later
 ## Consequences
 Rate-limit state is lost on restart and per instance (acceptable for a single self-hosted instance). Sessions
 cost one read per request and at most one write per minute per session.
+
+## Addendum (2026-12-16): passwords, sessions and disabled Users (#77)
+- Changing a password needs the current one (5 wrong tries per 15 minutes) and ends every other session of the User with
+  their push subscriptions and devices, as 0007 and 0009 ask. A User without password sets a first one only from a
+  session opened less than 15 minutes ago.
+- A User lists and ends their sessions. Their public id is derived from the stored hash, which is never shown.
+- An Admin makes a single-use reset link valid 24 hours (stored hashed) and disables a User: sessions end, every login
+  is refused as a wrong password would be (OIDC included), no alert is sent. Nothing is deleted, so Shared lines and
+  History keep their author, and their bank connections keep feeding the Accounts. An Admin cannot disable themselves.
+- `budgestify reset-password LOGIN`, run on the server, is the way back in of a locked-out Admin.
+- Not done: unlinking an OIDC identity.

@@ -2,6 +2,7 @@
 //
 //	budgestify              run the server
 //	budgestify backup FILE  copy the database to FILE, safely while the server runs
+//	budgestify reset-password LOGIN  give a User a new random password, printed once
 //	budgestify healthcheck  exit 0 if the local server answers /api/v1/health (Docker HEALTHCHECK)
 package main
 
@@ -49,9 +50,11 @@ func main() {
 			run = healthcheck
 		case "backup":
 			run = backup
+		case "reset-password":
+			run = resetPassword
 		default:
 			run = func() error {
-				return fmt.Errorf("unknown command %q (backup, healthcheck, or none to serve)", os.Args[1])
+				return fmt.Errorf("unknown command %q (backup, reset-password, healthcheck, or none to serve)", os.Args[1])
 			}
 		}
 	}
@@ -74,6 +77,33 @@ func backup() error {
 		return err
 	}
 	slog.Info("database copied", "file", os.Args[2])
+	return nil
+}
+
+// resetPassword is the "budgestify reset-password LOGIN" command, for an Admin who is locked out.
+func resetPassword() error {
+	if len(os.Args) != 3 {
+		return errors.New("usage: budgestify reset-password LOGIN")
+	}
+	ctx := context.Background()
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	st, err := store.OpenWith(ctx, cfg.DatabaseURL, store.Options{BackupDir: cfg.BackupDir, BackupKeep: cfg.BackupKeep})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+	password, err := auth.New(st, auth.Options{}).GeneratePassword(ctx, os.Args[2])
+	if errors.Is(err, auth.ErrNotFound) {
+		return fmt.Errorf("no user has the login %q", os.Args[2])
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Println(password) // on stdout only, never in the logs
+	slog.Info("password replaced and sessions ended: log in with the password above, then change it under Security")
 	return nil
 }
 

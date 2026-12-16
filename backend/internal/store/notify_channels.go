@@ -216,3 +216,21 @@ func (s *Store) DeleteSessionPushDevices(ctx context.Context, sessionID string) 
 	_, err := s.write.ExecContext(ctx, `DELETE FROM push_devices WHERE session_id = ?`, sessionID)
 	return err
 }
+
+// DisabledUsers is the set of disabled Users: no alert is computed for them.
+func (s *Store) DisabledUsers(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT id FROM users WHERE disabled_at IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
