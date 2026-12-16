@@ -818,3 +818,35 @@ func TestALineThatComesBackUnderANewIDKeepsWhatItsUserAdded(t *testing.T) {
 		t.Fatalf("lines = %+v, result = %+v", got, res)
 	}
 }
+
+// The second account was ignored at first: mapping it later brings its past, and only its own.
+func TestMappingAnAccountLaterImportsItsPast(t *testing.T) {
+	f := newFixture(t)
+	chq, sav := f.account("ann", "", "Everyday"), f.account("ann", "", "Savings")
+	f.bank.AddItem("public-h", "item-h", "Bank", connector.Account{ID: "chq", Name: "Everyday", Type: "depository", Currency: "CAD"},
+		connector.Account{ID: "sav", Name: "Savings", Type: "depository", Currency: "CAD"})
+	c := ok[connections.Connection](t)(f.svc.Create(ctx, "ann", "public-h"))
+	ok[connections.Connection](t)(f.svc.MapAccounts(ctx, "ann", c.ID, []connections.Mapping{{ExternalID: "chq", AccountID: chq.ID}, {ExternalID: "sav", Ignore: true}}))
+	f.bank.Added("item-h", tx("h1", "chq", -700, "2026-11-01", "SHOP"), tx("h2", "sav", 5000, "2026-11-01", "DEPOSIT"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	first := f.lines("ann", chq.ID)[0]
+	if n := len(f.lines("ann", sav.ID)); n != 0 {
+		t.Fatalf("an ignored account has %d lines", n)
+	}
+	got := ok[connections.Connection](t)(f.svc.MapAccounts(ctx, "ann", c.ID, []connections.Mapping{{ExternalID: "chq", AccountID: chq.ID}, {ExternalID: "sav", AccountID: sav.ID}}))
+	if !got.Resyncing {
+		t.Fatal("no history import was scheduled")
+	}
+	for i := 0; i < 5 && ok[connections.Connection](t)(f.svc.Connection(ctx, "ann", c.ID)).Resyncing; i++ {
+		f.advance(time.Minute)
+		if err := f.svc.SyncAll(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l := f.lines("ann", sav.ID); len(l) != 1 || l[0].Amount.Minor() != 5000 {
+		t.Errorf("savings = %+v", l)
+	}
+	if l := f.lines("ann", chq.ID); len(l) != 1 || !l[0].UpdatedAt.Equal(first.UpdatedAt) {
+		t.Errorf("the other account changed: %+v", l)
+	}
+}

@@ -32,6 +32,7 @@ type BankAccountRow struct {
 	ExternalID, Name, Mask, Type, Subtype, Currency string
 	AccountID                                       string
 	Ignored                                         bool
+	ImportHistory                                   bool // its past is still to be imported by the re-sync
 }
 
 // KDFSalt reads the passphrase salt, or stores n random bytes when none is stored yet.
@@ -106,8 +107,8 @@ func (s *Store) PutBankAccounts(ctx context.Context, connID string, accs []BankA
 // MapBankAccounts records where each listed provider account's transactions go.
 func (l Ledger) MapBankAccounts(ctx context.Context, connID string, accs []BankAccountRow, now int64) error {
 	for _, a := range accs {
-		if err := affected(l.q.ExecContext(ctx, `UPDATE bank_connection_accounts SET account_id = ?, ignored = ?
-			WHERE connection_id = ? AND external_id = ?`, nullable(a.AccountID), a.Ignored, connID, a.ExternalID)); err != nil {
+		if err := affected(l.q.ExecContext(ctx, `UPDATE bank_connection_accounts SET account_id = ?, ignored = ?,
+			import_history = ? WHERE connection_id = ? AND external_id = ?`, nullable(a.AccountID), a.Ignored, a.ImportHistory, connID, a.ExternalID)); err != nil {
 			return err
 		}
 	}
@@ -173,7 +174,7 @@ func (s *Store) bankConnections(ctx context.Context, where string, args ...any) 
 
 func (s *Store) bankAccounts(ctx context.Context, connID string) ([]BankAccountRow, error) {
 	rows, err := s.read.QueryContext(ctx, `SELECT external_id, name, mask, type, subtype, currency,
-		COALESCE(account_id, ''), ignored FROM bank_connection_accounts WHERE connection_id = ? ORDER BY name, external_id`, connID)
+		COALESCE(account_id, ''), ignored, import_history FROM bank_connection_accounts WHERE connection_id = ? ORDER BY name, external_id`, connID)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +182,7 @@ func (s *Store) bankAccounts(ctx context.Context, connID string) ([]BankAccountR
 	var out []BankAccountRow
 	for rows.Next() {
 		var a BankAccountRow
-		if err := rows.Scan(&a.ExternalID, &a.Name, &a.Mask, &a.Type, &a.Subtype, &a.Currency, &a.AccountID, &a.Ignored); err != nil {
+		if err := rows.Scan(&a.ExternalID, &a.Name, &a.Mask, &a.Type, &a.Subtype, &a.Currency, &a.AccountID, &a.Ignored, &a.ImportHistory); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -243,15 +244,23 @@ func (l Ledger) SetBankConnectionSynced(ctx context.Context, id, cursor, institu
 
 // ScheduleFullResync asks for a full re-sync from the first cursor (restarting one already under way).
 func (s *Store) ScheduleFullResync(ctx context.Context, id string, now int64) error {
-	return s.LedgerWrite(ctx, func(l Ledger) error {
-		return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET full_resync = ?, resync_cursor = '', updated_at = ?
-			WHERE id = ?`, true, now, id))
-	})
+	return s.LedgerWrite(ctx, func(l Ledger) error { return l.ScheduleFullResync(ctx, id, now) })
+}
+
+// ScheduleFullResync is Store.ScheduleFullResync inside a transaction.
+func (l Ledger) ScheduleFullResync(ctx context.Context, id string, now int64) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET full_resync = ?, resync_cursor = '', updated_at = ?
+		WHERE id = ?`, true, now, id))
 }
 
 // SetResyncProgress records, inside the step's import transaction, where the next step of a full re-sync
 // resumes; done ends it. The connection's own cursor is untouched.
 func (l Ledger) SetResyncProgress(ctx context.Context, id, cursor string, done bool, now int64) error {
+	if done {
+		if _, err := l.q.ExecContext(ctx, `UPDATE bank_connection_accounts SET import_history = ? WHERE connection_id = ?`, false, id); err != nil {
+			return err
+		}
+	}
 	return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET full_resync = ?, resync_cursor = ?, updated_at = ?
 		WHERE id = ?`, !done, cursor, now, id))
 }

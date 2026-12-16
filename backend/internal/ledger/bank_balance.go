@@ -69,7 +69,7 @@ func anchorCutoff(asOf int64) string {
 // minus its lines, see anchor) is the same at two consecutive syncs; until then it stays pending. One whose
 // opening balance was set by hand, a loan, and a legacy one are never touched automatically. Then the Drift is
 // recorded.
-func (s *Service) applyBalances(ctx context.Context, sc scope, accounts map[string]store.AccountRow, bs []ImportedBalance, historyComplete bool, now int64) error {
+func (s *Service) applyBalances(ctx context.Context, sc scope, accounts map[string]store.AccountRow, bs []ImportedBalance, historyComplete bool, importing map[string]bool, now int64) error {
 	for _, b := range bs {
 		acc, ok := accounts[b.AccountID]
 		if !ok || acc.Type == string(Investment) {
@@ -105,7 +105,7 @@ func (s *Service) applyBalances(ctx context.Context, sc scope, accounts map[stri
 				if err := sc.l.SetAnchor(ctx, acc.ID, store.AnchorManual, now); err != nil {
 					return err
 				}
-			case !historyComplete:
+			case !historyComplete || importing[acc.ID]:
 				if err := sc.l.SetAnchorCandidate(ctx, acc.ID, nil); err != nil {
 					return err
 				}

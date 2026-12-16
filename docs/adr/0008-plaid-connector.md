@@ -128,3 +128,9 @@ real API. Webhooks would need a public URL; `/transactions/sync` with a cursor i
 - A provider may replace a posted line: the old id removed, a new one added, in one sync. A line about to be removed is now
   a candidate for adoption by a new line of its Account under the usual rules (exact amount, 2 days, similar wording,
   compared with what the bank said). It takes the new id and keeps its category, note, tags, sharing and match.
+
+## Addendum (2026-12-16): the past of an account mapped later (#88)
+The connection's cursor is already past the lines of a bank account that was ignored, or appeared, and is mapped later. Such
+an account is marked (`import_history`, migration 036) and a full re-sync is scheduled: it replays the history from the first
+cursor, imports that account's lines with the ordinary rules and only completes the details of the others. The Account is
+not anchored until it is done.

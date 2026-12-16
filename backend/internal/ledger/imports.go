@@ -70,6 +70,9 @@ type ImportBatch struct {
 	Removed             []string
 	PreSkipped          map[string]int
 	DetailsOnly         bool
+	// History are the target Accounts whose past is still to be imported: a DetailsOnly batch imports their lines like
+	// any other, and no balance anchors them before it is done.
+	History map[string]bool
 	// Balances are the Bank balances reported with this sync (ADR 0018), stored and anchored in the same
 	// transaction, after the lines. Ignored for a DetailsOnly batch.
 	Balances []ImportedBalance
@@ -167,7 +170,7 @@ func (s *Service) Import(ctx context.Context, b ImportBatch) (ImportResult, erro
 				res.Skipped[SkipCurrency]++
 				continue
 			}
-			if !b.DetailsOnly {
+			if !b.DetailsOnly || b.History[acc.ID] {
 				if err := s.importLine(ctx, sc, imp, b.ConnectionID, acc, in, now, &res); err != nil {
 					return err
 				}
@@ -211,7 +214,7 @@ func (s *Service) Import(ctx context.Context, b ImportBatch) (ImportResult, erro
 			res.Removed++
 		}
 		if !b.DetailsOnly {
-			if err := s.applyBalances(ctx, sc, accounts, b.Balances, b.HistoryComplete, now); err != nil {
+			if err := s.applyBalances(ctx, sc, accounts, b.Balances, b.HistoryComplete, b.History, now); err != nil {
 				return err
 			}
 		}

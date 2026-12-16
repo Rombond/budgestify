@@ -263,7 +263,8 @@ func connectionOf(r store.BankConnectionRow) Connection {
 		c.LastSyncAt = time.Unix(r.LastSyncAt, 0).UTC()
 	}
 	for _, a := range r.Accounts {
-		c.Accounts = append(c.Accounts, BankAccount(a))
+		c.Accounts = append(c.Accounts, BankAccount{ExternalID: a.ExternalID, Name: a.Name, Mask: a.Mask, Type: a.Type, Subtype: a.Subtype, Currency: a.Currency,
+			AccountID: a.AccountID, Ignored: a.Ignored})
 	}
 	return c
 }
@@ -583,16 +584,24 @@ func (s *Service) MapAccounts(ctx context.Context, actor, id string, ms []Mappin
 			}
 		}
 		out := make([]store.BankAccountRow, 0, len(ms))
+		replay := false
 		i := 0
 		for _, m := range ms {
 			a := byID[m.ExternalID]
+			had := a.AccountID != ""
 			a.AccountID, a.Ignored = "", m.Ignore
 			if !m.Ignore {
 				a.AccountID, i = ids[i], i+1
 			}
+			// the connection's cursor is already past this account's lines: only a replay can bring them
+			a.ImportHistory = !m.Ignore && (a.ImportHistory || (!had && r.LastSyncAt != 0))
+			replay = replay || a.ImportHistory
 			out = append(out, a)
 		}
-		return l.MapBankAccounts(ctx, id, out, s.now().Unix())
+		if err := l.MapBankAccounts(ctx, id, out, s.now().Unix()); err != nil || !replay {
+			return err
+		}
+		return l.ScheduleFullResync(ctx, id, s.now().Unix())
 	})
 	if err != nil {
 		return Connection{}, err
@@ -817,11 +826,14 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 	if undecided(r.Accounts) {
 		return ledger.ImportResult{}, fmt.Errorf("%w: decide where every account of the connection goes first", ledger.ErrConflict)
 	}
-	target, seen := map[string]string{}, map[string]bool{}
+	target, seen, history := map[string]string{}, map[string]bool{}, map[string]bool{}
 	var targets []string
 	for _, a := range r.Accounts {
 		if a.AccountID != "" {
 			target[a.ExternalID] = a.AccountID
+			if a.ImportHistory {
+				history[a.AccountID] = true
+			}
 			if !seen[a.AccountID] {
 				seen[a.AccountID] = true
 				targets = append(targets, a.AccountID)
@@ -883,7 +895,7 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 		balances = importedBalances(r, accs.List)
 	}
 	return s.led.Import(ctx, ledger.ImportBatch{Owner: r.UserID, ConnectionID: r.ID, Targets: targets, Lines: lines,
-		Removed: removed, PreSkipped: pre, DetailsOnly: resync, Balances: balances, HistoryComplete: historyComplete, Commit: func(l store.Ledger, res ledger.ImportResult) error {
+		Removed: removed, PreSkipped: pre, DetailsOnly: resync, History: history, Balances: balances, HistoryComplete: historyComplete, Commit: func(l store.Ledger, res ledger.ImportResult) error {
 			if resync { // the lines are applied together with where the next step resumes; the cursor stays
 				return l.SetResyncProgress(ctx, r.ID, cursor, !more, s.now().Unix())
 			}
