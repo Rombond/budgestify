@@ -150,7 +150,7 @@ func (s *Service) Import(ctx context.Context, b ImportBatch) (ImportResult, erro
 		}
 		sc := scope{l: l, actor: ConnectorActor, roles: map[string]Role{}, clock: owner.clock}
 		now := s.now().Unix()
-		imp := &importer{book: newRuleBook(l), owner: owner, auto: newAutoApplier(owner), categorised: map[string]bool{}}
+		imp := &importer{book: newRuleBook(l), owner: owner, auto: newAutoApplier(owner), removed: b.Removed, categorised: map[string]bool{}}
 		for _, in := range ordered(b.Lines) {
 			acc, ok := accounts[in.AccountID]
 			switch {
@@ -281,7 +281,7 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 	before, err := l.TransactionByExternalID(ctx, in.ExternalID)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		adopted, err := adopt(ctx, l, acc.ID, connID, in, desc)
+		adopted, err := adopt(ctx, l, acc.ID, connID, in, desc, imp.removed)
 		if err != nil || adopted != "" {
 			if adopted == SkipAdoptedGone {
 				res.Skipped[SkipAdoptedGone]++
@@ -321,6 +321,9 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 		if err := l.InsertTransaction(ctx, row); err != nil {
 			return err
 		}
+		if err := l.SetConnectorDescription(ctx, row.ID, desc); err != nil {
+			return err
+		}
 		res.Added++
 		if err := s.audit(ctx, sc, "transaction", row.ID, "create", nil, lineSnap(row)); err != nil {
 			return err
@@ -352,9 +355,23 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 		res.Skipped[SkipForeign]++
 	case before.Currency != in.Amount.Currency().Code():
 		res.Skipped[SkipCurrency]++
-	case before.AmountMinor == in.Amount.Minor() && before.Date == string(in.Date) && before.Description == desc:
-		// unchanged: an Added seen again
 	default:
+		// what the bank says now replaces its own words, never a description a User typed
+		said, err := l.ConnectorDescription(ctx, before.ID)
+		if err != nil {
+			return err
+		}
+		if said != desc {
+			if err := l.SetConnectorDescription(ctx, before.ID, desc); err != nil {
+				return err
+			}
+		}
+		if said != "" && before.Description != said {
+			desc = before.Description
+		}
+		if before.AmountMinor == in.Amount.Minor() && before.Date == string(in.Date) && before.Description == desc {
+			return nil // unchanged: an Added seen again, or a description of the User's kept
+		}
 		if before.TransferID != "" {
 			stay, err := legsStillMatch(ctx, l, before, in)
 			if err != nil {
@@ -381,11 +398,11 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 
 // adopt links in to an unlinked line of the Account it matches (see Import), returning that line's id,
 // SkipAdoptedGone when the adopted line was deleted (it stays deleted), or "" when none matches.
-func adopt(ctx context.Context, l store.Ledger, accountID, connID string, in ImportedLine, desc string) (string, error) {
+func adopt(ctx context.Context, l store.Ledger, accountID, connID string, in ImportedLine, desc string, removed []string) (string, error) {
 	d, _ := time.Parse(time.DateOnly, string(in.Date))
 	from := d.AddDate(0, 0, -AdoptWindowDays).Format(time.DateOnly)
 	to := d.AddDate(0, 0, AdoptWindowDays).Format(time.DateOnly)
-	cands, err := l.AdoptionCandidates(ctx, accountID, in.Amount.Minor(), from, to)
+	cands, err := l.AdoptionCandidates(ctx, accountID, in.Amount.Minor(), from, to, removed)
 	if err != nil {
 		return "", err
 	}
@@ -393,6 +410,11 @@ func adopt(ctx context.Context, l store.Ledger, accountID, connID string, in Imp
 	best, bestScore := -1, [3]int{}
 	for i, c := range cands {
 		got := words(c.Description)
+		if said, err := l.ConnectorDescription(ctx, c.ID); err != nil {
+			return "", err
+		} else if said != "" { // a User may have renamed it: compare what the bank said
+			got = words(said)
+		}
 		if !similar(want, got) {
 			continue
 		}
@@ -415,6 +437,9 @@ func adopt(ctx context.Context, l store.Ledger, accountID, connID string, in Imp
 	}
 	c := cands[best]
 	if err := l.LinkTransaction(ctx, c.ID, in.ExternalID, connID); err != nil {
+		return "", err
+	}
+	if err := l.SetConnectorDescription(ctx, c.ID, desc); err != nil {
 		return "", err
 	}
 	if c.DeletedAt != 0 {
@@ -544,11 +569,12 @@ func (s *Service) PrepareTargets(ctx context.Context, actor string, ts []Target,
 
 // importer is what one Import call keeps across its lines.
 type importer struct {
-	book  *ruleBook
-	auto  *autoApplier
-	owner scope // the connection's User
-	pool  []string
-	known bool
+	removed []string // provider ids the batch removes: their lines may be adopted by their replacement
+	book    *ruleBook
+	auto    *autoApplier
+	owner   scope // the connection's User
+	pool    []string
+	known   bool
 	// categorised: new lines a rule categorised in this import, so one later linked as a Transfer leg is uncounted
 	categorised map[string]bool
 }

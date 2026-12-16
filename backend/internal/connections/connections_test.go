@@ -780,3 +780,41 @@ func TestImportedLinesGetAMerchantKeyAndAModifiedDescriptionUpdatesIt(t *testing
 		t.Fatalf("key after modify = %q", got)
 	}
 }
+
+func TestABankUpdateKeepsTheDescriptionAUserTyped(t *testing.T) {
+	f := newFixture(t)
+	chq := f.account("ann", "", "Everyday")
+	c := f.connect("ann", "item-k", chq.ID)
+	f.bank.Added("item-k", tx("k1", "chq", -700, "2026-11-01", "INTERAC 1234"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	l := f.lines("ann", chq.ID)[0]
+	ok[ledger.Transaction](t)(f.led.Update(ctx, "ann", l.ID, ledger.TransactionInput{AccountID: chq.ID, Amount: cad(-700),
+		Date: "2026-11-01", Description: "Gift for Mum"}))
+	for _, again := range []connector.Transaction{tx("k1", "chq", -700, "2026-11-01", "INTERAC 1234"), tx("k1", "chq", -750, "2026-11-02", "INTERAC E-TFR 1234")} {
+		f.advance(2 * time.Minute)
+		f.bank.Modified("item-k", again)
+		ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+		if got := f.get(l.ID); got.Description != "Gift for Mum" || got.Amount.Minor() != again.Amount.Minor() || string(got.Date) != again.Date {
+			t.Fatalf("after the bank said %+v: %+v", again, got)
+		}
+	}
+}
+
+func TestALineThatComesBackUnderANewIDKeepsWhatItsUserAdded(t *testing.T) {
+	f := newFixture(t)
+	chq := f.account("ann", "", "Everyday")
+	c := f.connect("ann", "item-r", chq.ID)
+	f.bank.Added("item-r", tx("a1", "chq", -700, "2026-11-01", "HYDRO QUEBEC"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	l := f.lines("ann", chq.ID)[0]
+	ok[ledger.Transaction](t)(f.led.Update(ctx, "ann", l.ID, ledger.TransactionInput{AccountID: chq.ID, Amount: cad(-700),
+		Date: "2026-11-01", Description: "Electricity", Note: "november", Tags: []string{"home"}}))
+	f.advance(2 * time.Minute)
+	f.bank.Added("item-r", tx("a1b", "chq", -700, "2026-11-02", "HYDRO QUEBEC"))
+	f.bank.RemovedTx("item-r", "a1")
+	res := ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	got := f.lines("ann", chq.ID)
+	if len(got) != 1 || got[0].ID != l.ID || got[0].Note != "november" || got[0].Description != "Electricity" || res.Adopted != 1 || res.Removed != 0 {
+		t.Fatalf("lines = %+v, result = %+v", got, res)
+	}
+}

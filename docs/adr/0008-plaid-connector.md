@@ -120,3 +120,11 @@ real API. Webhooks would need a public URL; `/transactions/sync` with a cursor i
 - "Plaid's categories and merchant data are not stored yet" is superseded: ADR 0016 stores the merchant name and
   category details per Transaction, and allows one full re-sync of existing connections (owner decision e).
 - ADR 0017 adds `additional_consented_products: [investments]` to link tokens (new links, and update mode via `addInvestments`) and a daily Holdings sync that never changes the connection's transaction status.
+
+## Addendum (2026-12-16): a bank update never discards what a User typed (#87)
+- The last description the Connector gave is kept (`transactions.connector_description`, migration 035). An update from the
+  bank replaces the line's description only while it still is that one; amount and date stay the bank's. Lines imported
+  before this column follow the bank until its next word about them.
+- A provider may replace a posted line: the old id removed, a new one added, in one sync. A line about to be removed is now
+  a candidate for adoption by a new line of its Account under the usual rules (exact amount, 2 days, similar wording,
+  compared with what the bank said). It takes the new id and keeps its category, note, tags, sharing and match.

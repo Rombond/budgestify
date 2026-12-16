@@ -322,12 +322,32 @@ func (s *Store) DeleteBankConnection(ctx context.Context, id string, within func
 
 // AdoptionCandidates are the Transactions on an Account, deleted or not, with this amount and a date in
 // [from, to], and with no live link to a connection (typed by a User, or imported by a
-// connection since deleted), ordered by date then id.
-func (l Ledger) AdoptionCandidates(ctx context.Context, accountID string, amountMinor int64, from, to string) ([]TransactionRow, error) {
+// connection since deleted), ordered by date then id. Also the lines whose provider id is in replaced: the same sync
+// removes them, so a line like one of them is its replacement.
+func (l Ledger) AdoptionCandidates(ctx context.Context, accountID string, amountMinor int64, from, to string, replaced []string) ([]TransactionRow, error) {
+	args, or := []any{accountID, amountMinor, from, to}, ``
+	if len(replaced) > 0 {
+		or = ` OR (deleted_at IS NULL AND external_id IN (` + placeholders(len(replaced)) + `))`
+		for _, id := range replaced {
+			args = append(args, id)
+		}
+	}
 	return l.queryTx(ctx, `SELECT `+txCols+` FROM transactions WHERE account_id = ? AND amount_minor = ?
 		AND date >= ? AND date <= ?
-		AND (connection_id IS NULL OR connection_id NOT IN (SELECT id FROM bank_connections))
-		ORDER BY date, id`, accountID, amountMinor, from, to)
+		AND (connection_id IS NULL OR connection_id NOT IN (SELECT id FROM bank_connections)`+or+`)
+		ORDER BY date, id`, args...)
+}
+
+// ConnectorDescription is the description the Connector last gave a line, "" when unknown.
+func (l Ledger) ConnectorDescription(ctx context.Context, id string) (string, error) {
+	var d string
+	err := l.q.QueryRowContext(ctx, `SELECT COALESCE(connector_description, '') FROM transactions WHERE id = ?`, id).Scan(&d)
+	return d, one(err)
+}
+
+// SetConnectorDescription records it.
+func (l Ledger) SetConnectorDescription(ctx context.Context, id, description string) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE transactions SET connector_description = ? WHERE id = ?`, nullable(description), id))
 }
 
 // LinkTransaction gives a Transaction its provider id and connection (adoption by a re-linked bank).
