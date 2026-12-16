@@ -35,6 +35,7 @@
 	let busy = $state(false);
 	let editing = $state(false);
 	let newGuest = $state('');
+	let guestFrom = $state('');
 	/** The Guest whose removal is being confirmed. */
 	let removing = $state('');
 	let version = $state(0);
@@ -134,7 +135,7 @@
 		const res = await request(
 			api.POST('/households/{householdId}/guests', {
 				params: { path: { householdId: household.id } },
-				body: { name: newGuest.trim() }
+				body: { name: newGuest.trim(), from: guestFrom || undefined }
 			})
 		);
 		busy = false;
@@ -144,6 +145,7 @@
 		}
 		toast.success(t('guests.added'));
 		newGuest = '';
+		guestFrom = '';
 		await reload();
 	}
 
@@ -319,6 +321,11 @@
 											bind:value={newGuest}
 										/>
 										<p class="text-sm text-muted-foreground">{t('guests.hint')}</p>
+									</div>
+									<div class="grid gap-2">
+										<Label for="guest-from">{t('guests.field.from')}</Label>
+										<Input id="guest-from" type="date" class="max-w-48" bind:value={guestFrom} />
+										<p class="text-sm text-muted-foreground">{t('guests.fromHint')}</p>
 									</div>
 									<Button type="submit" disabled={busy}>{t('guests.add')}</Button>
 								</form>

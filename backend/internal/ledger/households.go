@@ -364,7 +364,11 @@ func (s *Service) AcceptHouseholdInvitation(ctx context.Context, actor, id strin
 			if err := sc.l.InsertMember(ctx, store.MemberRow{HouseholdID: inv.HouseholdID, UserID: actor, Role: inv.Role, CreatedAt: now}); err != nil {
 				return err
 			}
-			if err := sc.l.StartPeriod(ctx, inv.HouseholdID, actor, now); err != nil {
+			start, err := sc.joinsAt(ctx, inv.HouseholdID, now)
+			if err != nil {
+				return err
+			}
+			if err := sc.l.StartPeriod(ctx, inv.HouseholdID, actor, start); err != nil {
 				return err
 			}
 		}
@@ -372,6 +376,25 @@ func (s *Service) AcceptHouseholdInvitation(ctx context.Context, actor, id strin
 		return err
 	})
 	return s.householdOf(h), err
+}
+
+// joinsAt is when a new Member starts to count: now in a home, and for someone who comes back; from the beginning of
+// a trip otherwise (see tripStart).
+func (sc scope) joinsAt(ctx context.Context, householdID string, now int64) (int64, error) {
+	h, err := sc.l.Household(ctx, householdID)
+	if err != nil || HouseholdKind(h.Kind) != KindTrip {
+		return now, err
+	}
+	periods, err := sc.l.Periods(ctx, householdID)
+	if err != nil {
+		return 0, err
+	}
+	for _, pr := range periods {
+		if pr.MemberID == sc.actor {
+			return now, nil
+		}
+	}
+	return sc.tripStart(ctx, householdID, "")
 }
 
 // DeclineHouseholdInvitation refuses an invitation.

@@ -163,7 +163,7 @@ func (s Server) ListGuests(ctx context.Context, req ListGuestsRequestObject) (Li
 
 // CreateGuest adds a Guest to a trip Household.
 func (s Server) CreateGuest(ctx context.Context, req CreateGuestRequestObject) (CreateGuestResponseObject, error) {
-	g, err := s.ledger.CreateGuest(ctx, actor(ctx), req.HouseholdId, req.Body.Name)
+	g, err := s.ledger.CreateGuest(ctx, actor(ctx), req.HouseholdId, req.Body.Name, ledger.Date(str(req.Body.From)))
 	if err != nil {
 		code, body, err := ledgerError(err)
 		return CreateGuestdefaultJSONResponse{StatusCode: code, Body: body}, err

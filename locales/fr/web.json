@@ -848,6 +848,8 @@
   "guests.removeLabel": "Retirer l’invité {name}",
   "guests.field.name": "Nom de l’invité",
   "guests.hint": "Un invité n’a pas de compte : il ne peut pas se connecter, mais il peut payer et partager des dépenses.",
+  "guests.field.from": "Présent à partir du (facultatif)",
+  "guests.fromHint": "Laisse vide pour partager toutes les dépenses du voyage, même celles déjà saisies.",
   "guests.add": "Ajouter l’invité",
   "guests.added": "Invité ajouté",
   "guests.removed": "Invité retiré",

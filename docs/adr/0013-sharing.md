@@ -97,3 +97,11 @@ Settlements and rules are visible to all Members; only Members of the Household 
   `transaction_payers`, `settlements`, with CHECK constraints on kind, scope, status and from <> to.
 - Editing a line after setting an `exact_amounts` override can make it unresolved (`invalid_rule`) until fixed.
 - A back-dated line before a Member joined does not include them by default.
+
+## Addendum (2026-12-16): people of a trip count from its beginning (#73)
+A Guest was counted from the day they were added to the app, so an expense entered, or paid, before that was silently
+left to the payer alone. In a trip, a new Guest or invited User now counts from the beginning, or from the date the
+admin gives for someone who arrives later (`from`). If someone has already left, a newcomer counts from that day at
+the earliest: their arrival never reopens a former Member's balance. Someone who comes back counts from now. A home
+keeps the first rule: a later Member never shares lines from before they joined. Migration 029 applies this to
+existing trips without departure nor Settlement.

@@ -3032,6 +3032,11 @@ export interface components {
         };
         GuestInput: {
             name: string;
+            /**
+             * @description First day they share the trip's lines; the beginning of the trip when absent (the day of the latest
+             *     departure, if someone has left). Before a departure: 409 `rule_before_departure`.
+             */
+            from?: components["schemas"]["Date"];
         };
         MemberBalance: {
             memberId: string;

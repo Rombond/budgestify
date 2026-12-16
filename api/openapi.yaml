@@ -4213,6 +4213,12 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+        from:
+          description: |
+            First day they share the trip's lines; the beginning of the trip when absent (the day of the latest
+            departure, if someone has left). Before a departure: 409 `rule_before_departure`.
+          allOf:
+            - $ref: '#/components/schemas/Date'
     MemberBalance:
       type: object
       additionalProperties: false

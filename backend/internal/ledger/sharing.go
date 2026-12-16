@@ -784,11 +784,40 @@ func (s *Service) Guests(ctx context.Context, actor, householdID string) ([]Gues
 // MaxGuests caps the Guests of one Household.
 const MaxGuests = 100
 
-// CreateGuest adds a Guest to a trip Household (Household admins).
-func (s *Service) CreateGuest(ctx context.Context, actor, householdID, name string) (Guest, error) {
+// tripStart is when someone new on a trip starts to count: on from, or for "" from its beginning (ADR 0013 addendum).
+// Never before the latest departure, which would reopen the balance of someone gone: an explicit earlier from is
+// refused.
+func (sc scope) tripStart(ctx context.Context, householdID string, from Date) (int64, error) {
+	periods, err := sc.l.Periods(ctx, householdID)
+	if err != nil {
+		return 0, err
+	}
+	var departed int64
+	for _, pr := range periods {
+		departed = max(departed, pr.LeftAt)
+	}
+	if from == "" {
+		return departed, nil
+	}
+	in := person{zone: sc.clock.zone(householdID)}
+	if departed != 0 && string(from) < in.day(departed) {
+		return 0, fmt.Errorf("%w: someone left on %s", ErrRuleBeforeDeparture, in.day(departed))
+	}
+	at, err := time.ParseInLocation(time.DateOnly, string(from), in.zone)
+	if err != nil {
+		return 0, invalid("from")
+	}
+	return at.Unix(), nil
+}
+
+// CreateGuest adds a Guest to a trip Household (Household admins), who shares its lines dated from on ("" for all).
+func (s *Service) CreateGuest(ctx context.Context, actor, householdID, name string, from Date) (Guest, error) {
 	name = strings.TrimSpace(name)
 	if n := utf8.RuneCountInString(name); n < 1 || n > 100 {
 		return Guest{}, invalid("name")
+	}
+	if from != "" && !from.valid() {
+		return Guest{}, invalid("from")
 	}
 	var g store.GuestRow
 	err := s.write(ctx, actor, func(sc scope) error {
@@ -813,7 +842,11 @@ func (s *Service) CreateGuest(ctx context.Context, actor, householdID, name stri
 		if err := sc.l.InsertGuest(ctx, g); err != nil {
 			return err
 		}
-		return sc.l.StartPeriod(ctx, householdID, g.ID, g.CreatedAt)
+		start, err := sc.tripStart(ctx, householdID, from)
+		if err != nil {
+			return err
+		}
+		return sc.l.StartPeriod(ctx, householdID, g.ID, start)
 	})
 	return guestOf(g), err
 }

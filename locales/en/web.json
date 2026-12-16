@@ -848,6 +848,8 @@
   "guests.removeLabel": "Remove the Guest {name}",
   "guests.field.name": "Name of the Guest",
   "guests.hint": "A Guest has no account: they cannot log in, but they can pay and share expenses.",
+  "guests.field.from": "Here from (optional)",
+  "guests.fromHint": "Leave it empty to share every expense of the Trip, even those already entered.",
   "guests.add": "Add the Guest",
   "guests.added": "Guest added",
   "guests.removed": "Guest removed",
