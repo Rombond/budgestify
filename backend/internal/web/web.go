@@ -24,8 +24,16 @@ func Handler() http.Handler {
 	return handler(root)
 }
 
+// assets are the files whose name holds a hash of their content: they never change.
+const assets = "_app/immutable/"
+
 func handler(root fs.FS) http.Handler {
 	files := http.FileServerFS(root)
+	etag := ""
+	if raw, err := fs.ReadFile(root, "index.html"); err == nil {
+		sum := sha256.Sum256(raw)
+		etag = `"` + base64.RawURLEncoding.EncodeToString(sum[:12]) + `"`
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -34,6 +42,11 @@ func handler(root fs.FS) http.Handler {
 		}
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if info, err := fs.Stat(root, name); name == "" || err != nil || info.IsDir() {
+			if strings.HasPrefix(name, assets) {
+				// a chunk of another build: the shell in its place would be refused as a script, and say nothing
+				http.NotFound(w, r)
+				return
+			}
 			if _, err := fs.Stat(root, "index.html"); err != nil {
 				http.NotFound(w, r)
 				return
@@ -41,6 +54,11 @@ func handler(root fs.FS) http.Handler {
 			// "/" makes FileServer serve index.html (it redirects a literal /index.html to /)
 			r = r.Clone(r.Context())
 			r.URL.Path = "/"
+			// the shell names the build's files: always asked again, answered 304 while the build is the same
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("ETag", etag)
+		} else if strings.HasPrefix(name, assets) {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
 		// the service worker must always be revalidated so a new release takes over
 		if name == "service-worker.js" {

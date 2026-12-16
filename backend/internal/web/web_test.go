@@ -31,3 +31,29 @@ func TestHandler(t *testing.T) {
 		}
 	}
 }
+
+func TestCaching(t *testing.T) {
+	h := handler(fstest.MapFS{"index.html": {Data: []byte("shell")}, "_app/immutable/a.js": {Data: []byte("js")}})
+	get := func(path string, header ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		if len(header) == 2 {
+			r.Header.Set(header[0], header[1])
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if w := get("/_app/immutable/a.js"); w.Code != 200 || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("asset: %d %v", w.Code, w.Header())
+	}
+	if w := get("/_app/immutable/gone.js"); w.Code != 404 || strings.Contains(w.Body.String(), "shell") {
+		t.Errorf("a missing asset: %d %s", w.Code, w.Body)
+	}
+	w := get("/transactions")
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("ETag") == "" {
+		t.Fatalf("shell: %d %v", w.Code, w.Header())
+	}
+	if again := get("/transactions", "If-None-Match", w.Header().Get("ETag")); again.Code != http.StatusNotModified {
+		t.Errorf("the same shell again: %d", again.Code)
+	}
+}
