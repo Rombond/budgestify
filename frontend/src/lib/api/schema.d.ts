@@ -3004,6 +3004,8 @@ export interface components {
             capOver: boolean;
             /** @description A new Coherence alert. */
             coherence: boolean;
+            /** @description A Cap is at 80 % or more. Omitted on PUT is true. */
+            capNear?: boolean;
             /** @description A Bank connection of theirs needs them. Omitted on PUT is true. */
             connections?: boolean;
             /** @description Households whose Shared charges and Caps never alert. */

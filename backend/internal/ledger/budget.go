@@ -12,6 +12,7 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/caps"
 	"github.com/Rombond/budgestify/backend/internal/forecast"
 	"github.com/Rombond/budgestify/backend/internal/money"
+	"github.com/Rombond/budgestify/backend/internal/reports"
 	"github.com/Rombond/budgestify/backend/internal/schedule"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
@@ -337,6 +338,36 @@ type CapReport struct {
 	Statuses    []caps.Status
 	Alerts      []caps.Alert
 	Unconverted []CategorySpending
+	// Near are the categories whose Cap is at NearPercent or more and not over, except a Cap that the month's planned
+	// Recurring charges fill to that point on their own: a rent under a housing Cap is there every month by design.
+	Near []string
+}
+
+// NearPercent of a Cap is when it is about to be reached.
+const NearPercent = 80
+
+// plannedUnder is what the month's planned charges add up to in each category and its subcategories, in minor units of
+// currency (others are left out).
+func (sc scope) plannedUnder(ctx context.Context, t tree, cats []store.CategoryRow, currency string, month Month) (map[string]int64, error) {
+	parents, kinds := map[string]string{}, make([]reports.Category, 0, len(cats))
+	for _, c := range cats {
+		parents[c.ID] = c.ParentID
+		kinds = append(kinds, reports.Category{ID: c.ID, Parent: c.ParentID, Kind: reports.Kind(c.Kind)})
+	}
+	items, err := sc.plannedItems(ctx, t, kinds, string(month), string(month))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int64{}
+	for _, p := range items {
+		if p.Income || p.Amount.Currency().Code() != currency {
+			continue
+		}
+		for id, n := p.CategoryID, 0; id != "" && n <= len(parents); id, n = parents[id], n+1 {
+			out[id] += p.Amount.Minor()
+		}
+	}
+	return out, nil
 }
 
 // CapStatus checks a month's Spending against the Caps of a Household (any Member) or of the actor's personal
@@ -399,7 +430,20 @@ func (s *Service) CapStatus(ctx context.Context, actor, householdID string, mont
 		})
 		r, err := caps.Check(nodes, limits, spent)
 		rep.Statuses, rep.Alerts = r.Statuses, r.Alerts
-		return err
+		if err != nil || len(rep.Statuses) == 0 {
+			return err
+		}
+		planned, err := sc.plannedUnder(ctx, t, cats, rep.Currency, month)
+		if err != nil {
+			return err
+		}
+		for _, st := range rep.Statuses {
+			limit := st.Cap.Minor() / 100 * NearPercent
+			if !st.Over && st.Cap.Minor() > 0 && st.Spent.Minor() >= limit && planned[st.Category] < limit {
+				rep.Near = append(rep.Near, st.Category)
+			}
+		}
+		return nil
 	})
 	return rep, err
 }

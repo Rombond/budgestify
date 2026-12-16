@@ -559,3 +559,28 @@ func TestLeftToLiveFollowsWhatDueItemsReallyCost(t *testing.T) {
 		t.Errorf("the skipped Due item is still planned: %s", got)
 	}
 }
+
+func TestACapIsNearAtEightyPercentUnlessItsPlannedChargesFillIt(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	cats := must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", h.ID))
+	food, groceries, housing, rent := seeded(cats, "food"), seeded(cats, "groceries"), seeded(cats, "housing"), seeded(cats, "rent")
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	must[ledger.Cap](t)(f.l.PutCap(ctx, "ann", food, eur(t, 10000)))
+	must[ledger.Cap](t)(f.l.PutCap(ctx, "ann", housing, eur(t, 200000)))
+	must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{Name: "Rent", Amount: eur(t, -190000), AccountID: joint.ID, CategoryID: rent, Rule: monthly(1)}))
+	f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -190000), Date: "2026-11-01", CategoryID: rent})
+	spend := func(minor int64) []string {
+		f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, minor), Date: "2026-11-10", CategoryID: groceries})
+		return must[ledger.CapReport](t)(f.l.CapStatus(ctx, "bob", h.ID, "2026-11")).Near
+	}
+	if got := spend(-7999); len(got) != 0 {
+		t.Errorf("under 80%%: %v", got)
+	}
+	if got := spend(-1); !equal(got, []string{food}) {
+		t.Errorf("at 80%%: %v", got)
+	}
+	if got := spend(-5000); len(got) != 0 {
+		t.Errorf("over: %v", got)
+	}
+}

@@ -42,6 +42,14 @@ class Households {
 		} catch {
 			/* storage blocked */
 		}
+		// an alert opens on the Household it is about
+		const url = new URL(location.href);
+		const asked = url.searchParams.get('household');
+		if (asked) {
+			saved = asked;
+			url.searchParams.delete('household');
+			history.replaceState(history.state, '', url);
+		}
 		this.select(saved && this.list.some((h) => h.id === saved) ? saved : PERSONAL);
 	}
 

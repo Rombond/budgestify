@@ -461,7 +461,7 @@ func (s *Service) sweepUser(ctx context.Context, userID string, tg targets) erro
 	if err != nil {
 		return err
 	}
-	prefs := Prefs{DueItems: p.DueItems, CapOver: p.CapOver, Coherence: p.Coherence, Connections: p.Connections, Muted: map[string]bool{}}
+	prefs := Prefs{DueItems: p.DueItems, CapOver: p.CapOver, Coherence: p.Coherence, Connections: p.Connections, CapNear: p.CapNear, Muted: map[string]bool{}}
 	for _, h := range p.MutedHouseholds {
 		prefs.Muted[h] = true
 	}
@@ -602,7 +602,7 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, loca
 			}
 		}
 	}
-	if !prefs.CapOver && !prefs.Coherence {
+	if !prefs.CapOver && !prefs.Coherence && !prefs.CapNear {
 		return snap, nil
 	}
 	trees := []string{""}
@@ -615,7 +615,7 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, loca
 		if quiet[h] {
 			continue
 		}
-		t, err := s.tree(ctx, userID, h, days[h][:len("2006-01")], locale)
+		t, err := s.tree(ctx, userID, h, days[h], locale)
 		if err != nil {
 			return snap, err
 		}
@@ -624,8 +624,12 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, loca
 	return snap, nil
 }
 
-func (s *Service) tree(ctx context.Context, userID, household, month, locale string) (Tree, error) {
+func (s *Service) tree(ctx context.Context, userID, household, day, locale string) (Tree, error) {
+	month := day[:len("2006-01")]
 	t := Tree{Household: household, Month: month}
+	if d, ok := schedule.ParseDate(day); ok {
+		t.DaysLeft = time.Date(d.Year, d.Month+1, 0, 0, 0, 0, 0, time.UTC).Day() - d.Day
+	}
 	rep, err := s.ledger.CapStatus(ctx, userID, household, ledger.Month(month))
 	if err != nil || len(rep.Caps) == 0 {
 		return t, err
@@ -651,6 +655,11 @@ func (s *Service) tree(ctx context.Context, userID, household, month, locale str
 	for _, st := range rep.Statuses {
 		if st.Over {
 			t.Over = append(t.Over, CapOver{CategoryID: st.Category, CategoryName: names[st.Category]})
+		}
+	}
+	for _, id := range rep.Near {
+		if t.DaysLeft >= 2 {
+			t.Near = append(t.Near, CapOver{CategoryID: id, CategoryName: names[id]})
 		}
 	}
 	for _, a := range rep.Alerts {

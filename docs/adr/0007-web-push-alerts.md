@@ -79,3 +79,10 @@ map, or no successful sync for 48 hours. Once per incident (connection, cause, d
 institution's name only, and its own preference. The push relay needs a template for it (0009). The home page shows the
 same as a banner, and whoever sees an Account fed by a bank sees the date of its last sync once it is two days old, not
 which connection nor whose.
+
+## Addendum (2026-12-16): a Cap at 80 %, and where an alert leads (#102)
+- Kind `cap_near`: a Cap at 80 % or more and not over, once per Cap and month, with its own preference. Not in the last two
+  days of the month, nor for a Cap the month's planned charges fill to that point by themselves (a rent under a housing
+  Cap). It says how many days are left, no amount. The push relay needs a template for it (0009).
+- An alert opens what it is about: a Cap, the Transactions of its category and month; a Due item, its Recurring charge; a
+  Coherence alert, the budget. The link names its Household (`household=`), which the web app picks before showing it.

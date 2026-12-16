@@ -4118,6 +4118,9 @@ components:
         coherence:
           type: boolean
           description: A new Coherence alert.
+        capNear:
+          type: boolean
+          description: A Cap is at 80 % or more. Omitted on PUT is true.
         connections:
           type: boolean
           description: A Bank connection of theirs needs them. Omitted on PUT is true.

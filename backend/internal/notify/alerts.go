@@ -3,6 +3,7 @@
 package notify
 
 import (
+	"net/url"
 	"sort"
 	"strconv"
 	"time"
@@ -19,6 +20,8 @@ const (
 	KindOverdue   Kind = "due_item_overdue"
 	KindCapOver   Kind = "cap_over"
 	KindCoherence Kind = "coherence_alert"
+	// KindCapNear: a Cap is at 80 % or more, and not over.
+	KindCapNear Kind = "cap_near"
 	// KindConnection: a Bank connection of the User needs them (a new login, an account to map, no sync for days).
 	KindConnection Kind = "connection_attention"
 	KindTest       Kind = "test"
@@ -56,6 +59,8 @@ type Tree struct {
 	Household string
 	Month     string // YYYY-MM
 	Over      []CapOver
+	Near      []CapOver // at 80 % or more, not over; empty in the last days of the month, when it is too late to matter
+	DaysLeft  int       // in the month, today not counted
 	Coherence []Coherence
 }
 
@@ -81,7 +86,7 @@ const (
 // Prefs are a User's alert preferences.
 type Prefs struct {
 	DueItems, CapOver, Coherence bool
-	Connections                  bool
+	Connections, CapNear         bool
 	Muted                        map[string]bool // Households
 }
 
@@ -119,7 +124,7 @@ func Compute(s Snapshot, p Prefs, sent map[string]bool) []Alert {
 			if !ok || start.DaysUntil(today) > FreshDays {
 				continue
 			}
-			add(Alert{Key: string(kind) + "|" + d.ChargeID + "|" + d.Date, Kind: kind, URL: "/",
+			add(Alert{Key: string(kind) + "|" + d.ChargeID + "|" + d.Date, Kind: kind, URL: link("/recurring/"+url.PathEscape(d.ChargeID), d.Household, nil),
 				Params: map[string]string{"name": d.ChargeName, "date": d.Date}})
 		}
 	}
@@ -134,13 +139,19 @@ func Compute(s Snapshot, p Prefs, sent map[string]bool) []Alert {
 		if p.CapOver {
 			for _, c := range t.Over {
 				add(Alert{Key: string(KindCapOver) + "|" + tree + "|" + c.CategoryID + "|" + t.Month, Kind: KindCapOver,
-					URL: "/", Params: map[string]string{"category": c.CategoryName, "month": t.Month}})
+					URL: link("/transactions", t.Household, monthOf(c.CategoryID, t.Month)), Params: map[string]string{"category": c.CategoryName, "month": t.Month}})
+			}
+		}
+		if p.CapNear {
+			for _, c := range t.Near {
+				add(Alert{Key: string(KindCapNear) + "|" + tree + "|" + c.CategoryID + "|" + t.Month, Kind: KindCapNear,
+					URL: link("/transactions", t.Household, monthOf(c.CategoryID, t.Month)), Params: map[string]string{"category": c.CategoryName, "days": strconv.Itoa(t.DaysLeft)}})
 			}
 		}
 		if p.Coherence {
 			for _, c := range t.Coherence {
 				add(Alert{Key: string(KindCoherence) + "|" + tree + "|" + c.CategoryID + "|" + c.Signature,
-					Kind: KindCoherence, URL: "/", Params: map[string]string{"category": c.CategoryName}})
+					Kind: KindCoherence, URL: link("/budget", t.Household, nil), Params: map[string]string{"category": c.CategoryName}})
 			}
 		}
 	}
@@ -162,4 +173,22 @@ func Collapse(as []Alert, now time.Time) []Alert {
 	}
 	return []Alert{{Key: "summary|" + strconv.FormatInt(now.Unix(), 10), Kind: KindSummary, URL: "/",
 		Params: map[string]string{"count": strconv.Itoa(len(as))}}}
+}
+
+// link is a page of the web app, opened on the tree an alert is about: it may not be the one picked in the browser.
+func link(path, household string, q url.Values) string {
+	if q == nil {
+		q = url.Values{}
+	}
+	if household == "" {
+		household = personalTree
+	}
+	q.Set("household", household)
+	return path + "?" + q.Encode()
+}
+
+// monthOf filters the Transactions on a category and a month.
+func monthOf(category, month string) url.Values {
+	first, _ := time.Parse("2006-01", month)
+	return url.Values{"category": {category}, "from": {first.Format(time.DateOnly)}, "to": {first.AddDate(0, 1, -1).Format(time.DateOnly)}}
 }
