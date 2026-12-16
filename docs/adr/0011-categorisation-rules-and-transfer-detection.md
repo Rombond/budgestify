@@ -57,3 +57,13 @@ unrelated lines, which then count as income and spending.
 ## Amendment (2026-11-20, ADR 0016)
 - A Transaction now records its Category source; a rule writes source `rule`, and no automatic path replaces `user`.
 - Rules gain a Merchant condition and bulk applications become undoable Categorisation runs, later slices of ADR 0016.
+
+## Amendment (2026-12-16, #74): linking by hand
+- `PUT /transactions/{id}/transfer-link` links what detection cannot or must not guess: dates further apart, twins, two
+  currencies (the rate is the one the two real amounts imply), typed lines. Same cleared categories, History and
+  unlinking as detection. Same exclusions: a Personal charge, a Shared expense on a personal Account, a line settling
+  something. Two different amounts in one currency are refused: a fee is a line of its own.
+- Without another line, the other leg is on an Account not followed here: a Transfer of one leg, neither income nor
+  spending.
+- A provider update that keeps the amount and the date never breaks a link made by hand; a one-legged one only
+  follows its amount.

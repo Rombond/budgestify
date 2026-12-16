@@ -3976,6 +3976,11 @@ type ListTransactionsParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// LinkTransferJSONBody defines parameters for LinkTransfer.
+type LinkTransferJSONBody struct {
+	OtherTransactionId *string `json:"otherTransactionId,omitempty"`
+}
+
 // CreateAccountJSONRequestBody defines body for CreateAccount for application/json ContentType.
 type CreateAccountJSONRequestBody = AccountInput
 
@@ -4122,6 +4127,9 @@ type UpdateTransactionJSONRequestBody = TransactionInput
 
 // SetTransactionSharingJSONRequestBody defines body for SetTransactionSharing for application/json ContentType.
 type SetTransactionSharingJSONRequestBody = TransactionSharingInput
+
+// LinkTransferJSONRequestBody defines body for LinkTransfer for application/json ContentType.
+type LinkTransferJSONRequestBody LinkTransferJSONBody
 
 // CreateTransferJSONRequestBody defines body for CreateTransfer for application/json ContentType.
 type CreateTransferJSONRequestBody = TransferInput
@@ -4584,9 +4592,15 @@ type ServerInterface interface {
 	// SetTransactionSharing Override the Split rule of a Shared Transaction, and who paid it (whoever can edit the line)
 	// (PUT /transactions/{transactionId}/sharing)
 	SetTransactionSharing(w http.ResponseWriter, r *http.Request, transactionId TransactionId)
+	// ListTransferCandidates Lines that could be the other leg of a Transfer with this one, likeliest first (at most 20)
+	// (GET /transactions/{transactionId}/transfer-candidates)
+	ListTransferCandidates(w http.ResponseWriter, r *http.Request, transactionId TransactionId)
 	// UnlinkTransfer Turn the two legs of a Transfer back into ordinary Transactions
 	// (DELETE /transactions/{transactionId}/transfer-link)
 	UnlinkTransfer(w http.ResponseWriter, r *http.Request, transactionId TransactionId)
+	// LinkTransfer Make two ordinary Transactions the legs of one Transfer
+	// (PUT /transactions/{transactionId}/transfer-link)
+	LinkTransfer(w http.ResponseWriter, r *http.Request, transactionId TransactionId)
 	// CreateTransfer Record a Transfer between two Accounts (two linked legs, neither income nor spending)
 	// (POST /transfers)
 	CreateTransfer(w http.ResponseWriter, r *http.Request)
@@ -5511,9 +5525,21 @@ func (_ Unimplemented) SetTransactionSharing(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListTransferCandidates Lines that could be the other leg of a Transfer with this one, likeliest first (at most 20)
+// (GET /transactions/{transactionId}/transfer-candidates)
+func (_ Unimplemented) ListTransferCandidates(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // UnlinkTransfer Turn the two legs of a Transfer back into ordinary Transactions
 // (DELETE /transactions/{transactionId}/transfer-link)
 func (_ Unimplemented) UnlinkTransfer(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// LinkTransfer Make two ordinary Transactions the legs of one Transfer
+// (PUT /transactions/{transactionId}/transfer-link)
+func (_ Unimplemented) LinkTransfer(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9984,6 +10010,32 @@ func (siw *ServerInterfaceWrapper) SetTransactionSharing(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// ListTransferCandidates operation middleware
+func (siw *ServerInterfaceWrapper) ListTransferCandidates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "transactionId" -------------
+	var transactionId TransactionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "transactionId", chi.URLParam(r, "transactionId"), &transactionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "transactionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTransferCandidates(w, r, transactionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UnlinkTransfer operation middleware
 func (siw *ServerInterfaceWrapper) UnlinkTransfer(w http.ResponseWriter, r *http.Request) {
 
@@ -10001,6 +10053,32 @@ func (siw *ServerInterfaceWrapper) UnlinkTransfer(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UnlinkTransfer(w, r, transactionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LinkTransfer operation middleware
+func (siw *ServerInterfaceWrapper) LinkTransfer(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "transactionId" -------------
+	var transactionId TransactionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "transactionId", chi.URLParam(r, "transactionId"), &transactionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "transactionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkTransfer(w, r, transactionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10347,7 +10425,13 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/transactions/{transactionId}/history", wrapper.GetTransactionHistory)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/transactions/{transactionId}/transfer-candidates", wrapper.ListTransferCandidates)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/transactions/{transactionId}/transfer-link", wrapper.UnlinkTransfer)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/transactions/{transactionId}/transfer-link", wrapper.LinkTransfer)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/categorisation-rules", wrapper.ListCategorisationRules)
@@ -16426,6 +16510,45 @@ func (response SetTransactionSharingdefaultJSONResponse) VisitSetTransactionShar
 	return err
 }
 
+type ListTransferCandidatesRequestObject struct {
+	TransactionId TransactionId `json:"transactionId"`
+}
+
+type ListTransferCandidatesResponseObject interface {
+	VisitListTransferCandidatesResponse(w http.ResponseWriter) error
+}
+
+type ListTransferCandidates200JSONResponse []Transaction
+
+func (response ListTransferCandidates200JSONResponse) VisitListTransferCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTransferCandidatesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListTransferCandidatesdefaultJSONResponse) VisitListTransferCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UnlinkTransferRequestObject struct {
 	TransactionId TransactionId `json:"transactionId"`
 }
@@ -16448,6 +16571,40 @@ type UnlinkTransferdefaultJSONResponse struct {
 }
 
 func (response UnlinkTransferdefaultJSONResponse) VisitUnlinkTransferResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkTransferRequestObject struct {
+	TransactionId TransactionId `json:"transactionId"`
+	Body          *LinkTransferJSONRequestBody
+}
+
+type LinkTransferResponseObject interface {
+	VisitLinkTransferResponse(w http.ResponseWriter) error
+}
+
+type LinkTransfer204Response struct {
+}
+
+func (response LinkTransfer204Response) VisitLinkTransferResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type LinkTransferdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response LinkTransferdefaultJSONResponse) VisitLinkTransferResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -16994,9 +17151,15 @@ type StrictServerInterface interface {
 	// SetTransactionSharing Override the Split rule of a Shared Transaction, and who paid it (whoever can edit the line)
 	// (PUT /transactions/{transactionId}/sharing)
 	SetTransactionSharing(ctx context.Context, request SetTransactionSharingRequestObject) (SetTransactionSharingResponseObject, error)
+	// ListTransferCandidates Lines that could be the other leg of a Transfer with this one, likeliest first (at most 20)
+	// (GET /transactions/{transactionId}/transfer-candidates)
+	ListTransferCandidates(ctx context.Context, request ListTransferCandidatesRequestObject) (ListTransferCandidatesResponseObject, error)
 	// UnlinkTransfer Turn the two legs of a Transfer back into ordinary Transactions
 	// (DELETE /transactions/{transactionId}/transfer-link)
 	UnlinkTransfer(ctx context.Context, request UnlinkTransferRequestObject) (UnlinkTransferResponseObject, error)
+	// LinkTransfer Make two ordinary Transactions the legs of one Transfer
+	// (PUT /transactions/{transactionId}/transfer-link)
+	LinkTransfer(ctx context.Context, request LinkTransferRequestObject) (LinkTransferResponseObject, error)
 	// CreateTransfer Record a Transfer between two Accounts (two linked legs, neither income nor spending)
 	// (POST /transfers)
 	CreateTransfer(ctx context.Context, request CreateTransferRequestObject) (CreateTransferResponseObject, error)
@@ -21282,6 +21445,32 @@ func (sh *strictHandler) SetTransactionSharing(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// ListTransferCandidates operation middleware
+func (sh *strictHandler) ListTransferCandidates(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
+	var request ListTransferCandidatesRequestObject
+
+	request.TransactionId = transactionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTransferCandidates(ctx, request.(ListTransferCandidatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTransferCandidates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTransferCandidatesResponseObject); ok {
+		if err := validResponse.VisitListTransferCandidatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UnlinkTransfer operation middleware
 func (sh *strictHandler) UnlinkTransfer(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
 	var request UnlinkTransferRequestObject
@@ -21301,6 +21490,39 @@ func (sh *strictHandler) UnlinkTransfer(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UnlinkTransferResponseObject); ok {
 		if err := validResponse.VisitUnlinkTransferResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LinkTransfer operation middleware
+func (sh *strictHandler) LinkTransfer(w http.ResponseWriter, r *http.Request, transactionId TransactionId) {
+	var request LinkTransferRequestObject
+
+	request.TransactionId = transactionId
+
+	var body LinkTransferJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.LinkTransfer(ctx, request.(LinkTransferRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LinkTransfer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LinkTransferResponseObject); ok {
+		if err := validResponse.VisitLinkTransferResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -21999,14 +22221,20 @@ var swaggerSpec = []string{
 	"G59jm7eywFfSTaVHK6bgZ9WTKz5S6AT4dklyBkgj0sVVVHLRKtOpirALkdG3W4gIHQjOg5W5GFWfAJWR",
 	"kwtr+RmBTs4JHTc2bolgJKDAVrTKRZATjLSWRlOJQ1kpWp22MQKs7mRUdoW3zKFxRWbtlNWa6uwpPVJj",
 	"XnIMCDlfyT1zZgN/0zV52UzhZGhsg5XjCldUN18cLRymnnvdzQ2fnq8g1BwxYu201hgNXHgjCZgiXCsj",
-	"1SoSlRhGKoG8h0U8qkDoOvrScuGXYFLbZJi3rm0UombaH7CebHMY3HAr79DKtWudBnEI/sN1NonXjswl",
-	"/G/M1Q2T84WuLB7qayUNAcVE6jjE1EsDB+e0UcdRgc+iCBPyW9JMQWLFvOaQB0KKDOsLc26uzJYaBdfm",
-	"V81bpHGBdaB9u448Gj+G5qe0JQWj8y0fbFcwlia0hwutrmj4EGaGS9dIdbi8AG2CBQV0VUjFq2VffYX9",
-	"C3FTUa3B8M6Jk+GVs9BGQjZeAFyE1JSEHfeIfSvsnYAdu9P+Vwn+z4pbwkrxXIINPmpWK2nNSC1ERS3C",
-	"v4cZhqiwHovwGRv7Lnw6on8Jjpa3O2uyOsAl4C+UoKI8M56MEk7Us+7N0rzthLT1plpPYo/EfKei+nJG",
-	"2il6Q1YY7beNlW6/dlk8IBFBBUFmAP+iI+rA3vyd7pKDlK5C0tCwT3OvjTsASTMieI1/xjeeBjpN8WtR",
-	"QIfbqJ3fhWSkdjD0PoIdjI1yndhgJbaJ13YGKwif+SwLYEOusPLB6V9+AdGZYmaJQ9VVeXB6cMwX8vj2",
-	"ObCg/2cA",
+	"1SoSlRhGKoG8h0U8qkDoOvrScuGXYFLbZJi3rm0UombaH7CebHMY3HAr79DKtWudBnHY4OiszeLSi4U2",
+	"0gZrnTPMEQaRt8k5n+nzE3SaOkYF3gX3EXxBatAdX6azqFtu1yPWF+dMdyahOTeqEyfcPyMEe//zRxbm",
+	"CD7S4Vo/z1RUF81CPIXQ2NJUtqyZtEfIox+bwiSEdTQW0fbAMjay5FRUJNEH/zqGyZUygYX04uTLiJGt",
+	"vV5nY3vt2LaE/425umFyvtCVxUvqWklDwEfR1CFHRBq4CE4b8xIapLIoYor88HRyQQPDPP2Q10SK+QZy",
+	"RvN0bBYAMfCr5q1mb9rS4shXl8BUk5T2r2B0vuWD7Qog04T2IKDVFQ0fwiZx6dqUhVA9WCBDV4VUvFr2",
+	"1Qt5bLsTkQaK+WNh7wQs+51uhCE8LUqvEgzlUzSOat3+MKOglto6q5pgUmXE6hom6lhk2GzHEmWTXk/v",
+	"4R0fS0vxUKOPQl6edOWJoN+mXpiBWZRLigXG2pXYZmul8lWqa/nakQZJahUF6u5ZU0wCSRoz9F1ULmuw",
+	"RkJ21lEoruGm6eTHM/bqux+/+/gdu5YuXmKOdLJygjC+ynXmIVJ9ZAzeBhn+siLWxQDZHn5Epzw2KPN6",
+	"xFdE8xkpgvPBFpqYkeTt0jl09xOveFFIi/UZ3lfQASWjuaJ/i+inzwere7iV79v/osf/Kib3LzXw4544",
+	"xlt+Q9wiyRCIYTo+EjB2p6JKcYpwb0xFtab6RE6HApUllHPkrQhQwZBUmfBAHrFv0ycP66JgU34N2eCj",
+	"ZrWS1ozUQlTUIvx7mGFwJevxZUaHe0XWko3HVJO9HNQXT77BuPbM+KObCP856+pEzdvOvLDeyfgwut4o",
+	"HU1F9eXci1P046/IYd82/qX9ehTxKkzdOgP4lwsqJJhSr406hqp0FRjqsO8Q1EZUsYS/Kgf/jG88Dein",
+	"4teigA63EX2/C2m07TSefQjBxkZZumywEpXLazuDFYTPfH4gCBxGGIOj+8svIE5QtgfJInVVHpweHPOF",
+	"PL59DqLr/zMA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

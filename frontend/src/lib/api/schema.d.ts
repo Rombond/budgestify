@@ -1015,6 +1015,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transactions/{transactionId}/transfer-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Lines that could be the other leg of a Transfer with this one, likeliest first (at most 20)
+         * @description The opposite amount in the same currency within 10 days, then any amount the other way in another currency
+         *     within 5 days. 409 `conflict` when the line itself cannot be a leg (see PUT transfer-link).
+         */
+        get: operations["listTransferCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transactions/{transactionId}/transfer-link": {
         parameters: {
             query?: never;
@@ -1025,7 +1048,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Make two ordinary Transactions the legs of one Transfer
+         * @description For a move between two Accounts that no import recognised. The lines are on two Accounts, one out and one in,
+         *     with the same amount when the currencies are the same (400 otherwise); between two currencies the rate is the
+         *     one the amounts imply. Without `otherTransactionId` the other leg is on an Account not followed here, and the
+         *     line alone leaves income and spending. Categories are cleared; DELETE gives them back. 409 `conflict` for a
+         *     line that is already a leg, is a Personal charge or a Shared expense on a personal Account, or settles a Due
+         *     item or a Settlement.
+         */
+        put: operations["linkTransfer"];
         post?: never;
         /**
          * Turn the two legs of a Transfer back into ordinary Transactions
@@ -5884,6 +5916,56 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuditEntry"][];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listTransferCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The candidates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transaction"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    linkTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: components["parameters"]["TransactionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    otherTransactionId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Linked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

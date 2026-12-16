@@ -279,9 +279,9 @@
 									<Button
 										variant="ghost"
 										size="sm"
-										href={resolve('/(app)/transactions/[transactionId]', {
+										href={`${resolve('/(app)/transactions/[transactionId]', {
 											transactionId: g.samples[0].id
-										})}
+										})}?link`}
 									>
 										{t('review.transfers.open')}
 									</Button>

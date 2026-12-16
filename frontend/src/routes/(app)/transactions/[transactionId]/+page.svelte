@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.js';
 	import EntryForm from '#lib/components/app/entry-form.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import HistoryList from '#lib/components/app/history-list.svelte';
+	import LinkTransfer from '#lib/components/app/link-transfer.svelte';
 	import SharingOverride from '#lib/components/app/sharing-override.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -40,6 +42,7 @@
 	let actionError = $state('');
 	let confirming = $state(false);
 	let busy = $state(false);
+	let linking = $state(false);
 
 	async function load(id: string, isStale: () => boolean) {
 		const [one, all, hist] = await Promise.all([
@@ -87,6 +90,7 @@
 		let stale = false;
 		tx = null;
 		similar = null;
+		linking = page.url.searchParams.has('link');
 		error = '';
 		void load(id, () => stale);
 		return () => {
@@ -284,6 +288,17 @@
 					</div>
 				{/if}
 
+				{#if linking && !tx.transferId}
+					<LinkTransfer
+						transaction={tx}
+						{accounts}
+						onlinked={() => {
+							linking = false;
+							void load(params.transactionId, () => false);
+						}}
+					/>
+				{/if}
+
 				<FormError message={actionError} />
 				<div class="flex flex-wrap items-center gap-2 border-t pt-4">
 					{#if confirming}
@@ -303,6 +318,13 @@
 								{t('tx.unlinkTransfer')}
 							</Button>
 						{:else}
+							<Button
+								variant="outline"
+								aria-expanded={linking}
+								onclick={() => (linking = !linking)}
+							>
+								{t('tx.link.open')}
+							</Button>
 							<Button variant="outline" href={ruleHref(tx)}>{t('rules.fromTransaction')}</Button>
 						{/if}
 					{/if}

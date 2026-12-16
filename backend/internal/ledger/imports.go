@@ -583,6 +583,9 @@ func legsStillMatch(ctx context.Context, l store.Ledger, leg store.TransactionRo
 	if err != nil {
 		return false, err
 	}
+	if leg.Date == string(in.Date) || len(legs) == 1 {
+		return true, nil // a User may have linked lines further apart, or with no other leg here
+	}
 	nd, _ := time.Parse(time.DateOnly, string(in.Date))
 	for _, o := range legs {
 		if o.ID == leg.ID {

@@ -93,6 +93,29 @@ func (s Server) ApplyCategorisationRules(ctx context.Context, _ ApplyCategorisat
 	return ApplyCategorisationRules200JSONResponse{RunId: ptr(res.RunID), Categorised: res.Categorised, Settled: res.Settled}, nil
 }
 
+// LinkTransfer makes ordinary lines the legs of a Transfer.
+func (s Server) LinkTransfer(ctx context.Context, req LinkTransferRequestObject) (LinkTransferResponseObject, error) {
+	if err := s.ledger.LinkTransfer(ctx, actor(ctx), req.TransactionId, str(req.Body.OtherTransactionId)); err != nil {
+		code, body, err := ledgerError(err)
+		return LinkTransferdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return LinkTransfer204Response{}, nil
+}
+
+// ListTransferCandidates lists the lines that could be the other leg.
+func (s Server) ListTransferCandidates(ctx context.Context, req ListTransferCandidatesRequestObject) (ListTransferCandidatesResponseObject, error) {
+	ts, err := s.ledger.TransferCandidates(ctx, actor(ctx), req.TransactionId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListTransferCandidatesdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := ListTransferCandidates200JSONResponse{}
+	for _, t := range ts {
+		out = append(out, transactionJSON(t))
+	}
+	return out, nil
+}
+
 // UnlinkTransfer turns a Transfer's legs back into ordinary lines.
 func (s Server) UnlinkTransfer(ctx context.Context, req UnlinkTransferRequestObject) (UnlinkTransferResponseObject, error) {
 	if err := s.ledger.UnlinkTransfer(ctx, actor(ctx), req.TransactionId); err != nil {

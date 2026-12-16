@@ -124,6 +124,45 @@ func (l Ledger) TransferCandidates(ctx context.Context, ownerUserID string, acco
 		ORDER BY date, id`, args...)
 }
 
+// TransferPartners are the live Transactions a User may link to one of theirs as the other leg of a Transfer: like
+// TransferCandidates, but of any amount and currency on the other side (in: they bring money in). At most limit, by
+// date then id.
+func (l Ledger) TransferPartners(ctx context.Context, ownerUserID string, accountIDs []string, exceptAccountID string, in bool, from, to string, limit int) ([]TransactionRow, error) {
+	if len(accountIDs) == 0 {
+		return nil, nil
+	}
+	sign := `<`
+	if in {
+		sign = `>`
+	}
+	args := []any{from, to, exceptAccountID, ownerUserID}
+	for _, a := range accountIDs {
+		args = append(args, a)
+	}
+	return l.queryTx(ctx, `SELECT `+txCols+` FROM transactions WHERE amount_minor `+sign+` 0
+		AND date >= ? AND date <= ? AND deleted_at IS NULL AND transfer_id IS NULL AND account_id <> ?
+		AND charged_user_id IS NULL
+		AND (owner_user_id = ? OR (owner_user_id IS NULL AND household_id IS NOT NULL AND household_id =
+			(SELECT a.household_id FROM accounts a WHERE a.id = transactions.account_id)))
+		AND account_id IN (`+placeholders(len(accountIDs))+`)
+		AND NOT EXISTS (SELECT 1 FROM due_items d WHERE d.transaction_id = transactions.id)
+		AND NOT EXISTS (SELECT 1 FROM settlements s WHERE s.transaction_id = transactions.id)
+		ORDER BY date, id LIMIT ?`, append(args, limit)...)
+}
+
+// SettlesSomething reports whether a Transaction is matched to a Due item or recorded as a Settlement's payment.
+func (l Ledger) SettlesSomething(ctx context.Context, id string) (bool, error) {
+	var n int
+	err := l.q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM due_items WHERE transaction_id = ?) +
+		(SELECT count(*) FROM settlements WHERE transaction_id = ?)`, id, id).Scan(&n)
+	return n > 0, err
+}
+
+// SetTransferRate stores the rate of a Transfer between two currencies on one of its legs.
+func (l Ledger) SetTransferRate(ctx context.Context, id, rate string) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE transactions SET rate = ? WHERE id = ?`, nullable(rate), id))
+}
+
 // SetTransferID links a Transaction to a Transfer; "" unlinks it and clears its rate in the same statement.
 func (l Ledger) SetTransferID(ctx context.Context, id, transferID string, now int64) error {
 	if transferID == "" {
