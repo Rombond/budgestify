@@ -112,3 +112,51 @@ func TestGuestsCountFromTheBeginningOfATrip(t *testing.T) {
 		t.Errorf("after a departure the past is kept: %v", got)
 	}
 }
+
+// Ann and Bob share by income, 3000 each, and November is settled. Bob's raise counts from the day he gives: nothing
+// settled moves. Saying it was a mistake all along does rewrite the past, on purpose.
+func TestARaiseDoesNotReopenSettledBalances(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	salary := func(user string) ledger.RecurringCharge {
+		return must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, user, ledger.RecurringChargeInput{Name: "Salary",
+			Amount: eur(t, 300000), Rule: monthly(1)}))
+	}
+	salary("ann")
+	bob := salary("bob")
+	if _, err := f.l.SetHouseholdSplitRule(ctx, "ann", h.ID, ledger.SplitRule{Kind: ledger.SplitIncomeProportional}, "2026-01-01"); err != nil {
+		t.Fatal(err)
+	}
+	mine := f.account("ann", "", "Mine", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: mine.ID, Amount: eur(t, -100000), Date: "2026-11-18", HouseholdID: h.ID, Shared: yes})
+	net := func(want int64) {
+		t.Helper()
+		for _, m := range must[ledger.Balances](t)(f.l.Balances(ctx, "ann", h.ID)).Members {
+			if m.ID == "ann" && m.Net.Minor() != want {
+				t.Errorf("ann is owed %d, want %d", m.Net.Minor(), want)
+			}
+		}
+	}
+	net(50000)
+	raise := func(minor int64, from ledger.Date) ledger.RecurringCharge {
+		return must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "bob", bob.ID, ledger.RecurringChargeInput{Name: "Salary",
+			Amount: eur(t, minor), Rule: bob.Rule, AmountFrom: from}))
+	}
+	if c := raise(600000, ""); len(c.Amounts) != 2 || c.Amounts[1].From != "2026-11-18" { // today, mid-month
+		t.Fatalf("amounts = %+v", c.Amounts)
+	}
+	net(50000)
+	f.record("ann", ledger.TransactionInput{AccountID: mine.ID, Amount: eur(t, -90000), Date: "2026-12-10", HouseholdID: h.ID, Shared: yes})
+	net(50000 + 60000) // December is split one third, two thirds
+	items := must[[]ledger.DueItem](t)(f.l.DueItems(ctx, "bob", ledger.DueFilter{From: "2026-11-01", To: "2026-12-05", ChargeID: bob.ID}))
+	if len(items) != 2 || items[0].Amount.Minor() != 300000 || items[1].Amount.Minor() != 600000 {
+		t.Errorf("due items = %+v", items)
+	}
+	if got := must[map[string]ledgerTotals](t)(leftToLive(f, "bob", "", "2026-11"))["EUR"]; got[0] != 600000 || got[4] != 300000 {
+		t.Errorf("November, smoothed at the new amount, cash at the one of its Due item: %v", got)
+	}
+	if c := raise(400000, "2026-01-01"); len(c.Amounts) != 0 {
+		t.Errorf("a correction keeps no history: %+v", c.Amounts)
+	}
+	net(57143 + 51429)
+}

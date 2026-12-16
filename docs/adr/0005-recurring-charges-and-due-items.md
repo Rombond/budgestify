@@ -62,3 +62,15 @@ Release 1.0, M2: Recurring charges (rent, salary, subscriptions) produce Due ite
 - "Today" is UTC; a per-Household time zone can replace it later.
 - A cache or materialised table can come later without changing the API.
 - A Monthly-equivalent amount and Left to live (M2 part B) read the same charges through `schedule.PerMonth`.
+
+## Addendum (2026-12-16): amounts over time (#89)
+Editing the amount of a charge used to rewrite every past month: plans, and the shares of lines already settled under
+an income-proportional rule (0013). A charge now keeps its amounts by date (`recurring_charge_amounts`, migration 030;
+no row while the amount never changed, so nothing moves on upgrade).
+- A changed amount applies from `amountFrom`, today by default. A date not after the start of the schedule means it was
+  wrong from the beginning: the history goes and the past is deliberately recomputed. A change of currency or of
+  direction does the same.
+- A Due item, its match suggestions, the cash view and Planned vs actual use the amount in force on its date. The
+  smoothed view uses the one in force at the end of the month. Income weights use the one in force on the **first** day
+  of the month, so a raise in the middle of a month never moves the lines already split that month.
+- Not versioned: the schedule, archiving and deletion. The form says so for an income: end it to keep the past.

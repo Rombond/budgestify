@@ -3614,6 +3614,8 @@ export interface components {
             ownerUserId?: string;
             name: string;
             amount: components["schemas"]["Money"];
+            /** @description The amounts over time, oldest first, the last one being `amount`; absent when it never changed. */
+            amounts?: components["schemas"]["ChargeAmount"][];
             accountId?: string;
             categoryId?: string;
             schedule: components["schemas"]["Schedule"];
@@ -3624,6 +3626,11 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        ChargeAmount: {
+            /** @description First day of this amount; absent for the one since the beginning. */
+            from?: components["schemas"]["Date"];
+            amount: components["schemas"]["Money"];
         };
         ChargeSuggestion: {
             /** @description Which set of lines it comes from (opaque), send it back to accept or dismiss. */
@@ -3685,6 +3692,12 @@ export interface components {
         RecurringChargeInput: {
             name: string;
             amount: components["schemas"]["Money"];
+            /**
+             * @description On update, the first day of a changed `amount`: today when absent. Earlier months keep the former amount,
+             *     so plans and income-proportional shares of the past do not move. A date not after the start of the
+             *     schedule applies it to the whole life of the charge (a correction). Ignored when the amount is the same.
+             */
+            amountFrom?: components["schemas"]["Date"];
             accountId?: string;
             /** @description As on TransactionInput (omitted keeps the current one on update). */
             householdId?: string;

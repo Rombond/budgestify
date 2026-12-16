@@ -40,9 +40,11 @@ type RecurringCharge struct {
 	OwnerUserID string
 	Name        string
 	Amount      money.Amount
-	AccountID   string
-	CategoryID  string
-	Rule        schedule.Rule
+	// Amounts is the history of Amount, oldest first; empty when it never changed (ADR 0005 addendum).
+	Amounts    []ChargeAmount
+	AccountID  string
+	CategoryID string
+	Rule       schedule.Rule
 	// ProvisionFrom: finite charges provision their first Due item from this date's month (nil: the period rule).
 	ProvisionFrom *schedule.Date
 	GraceDays     int
@@ -50,6 +52,12 @@ type RecurringCharge struct {
 	CreatedBy     string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+// ChargeAmount is what a charge amounts to from a civil date on ("" for the beginning).
+type ChargeAmount struct {
+	From   Date
+	Amount money.Amount
 }
 
 // RecurringChargeInput creates or replaces a Recurring charge. HouseholdID and Shared work as on
@@ -62,9 +70,12 @@ type RecurringChargeInput struct {
 	Shared      *bool
 	Name        string
 	Amount      money.Amount
-	AccountID   string
-	CategoryID  string
-	Rule        schedule.Rule
+	// AmountFrom is the date a changed Amount applies from, on update: "" is today. One not after the charge's start
+	// applies to its whole life (a correction).
+	AmountFrom Date
+	AccountID  string
+	CategoryID string
+	Rule       schedule.Rule
 	// ProvisionFrom: optional, 1900-2200 and not after the first Due item; nil clears it (a replace).
 	ProvisionFrom *schedule.Date
 	GraceDays     *int
@@ -175,7 +186,12 @@ func provisionOf(r store.RecurringChargeRow) *schedule.Date {
 
 func chargeOf(r store.RecurringChargeRow) RecurringCharge {
 	amt, _ := money.New(r.AmountMinor, r.Currency) // validated on write
-	return RecurringCharge{ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Amount: amt,
+	var hist []ChargeAmount
+	for _, x := range r.Amounts {
+		a, _ := money.New(x.Minor, r.Currency)
+		hist = append(hist, ChargeAmount{From: Date(x.From), Amount: a})
+	}
+	return RecurringCharge{Amounts: hist, ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Amount: amt,
 		AccountID: r.AccountID, CategoryID: r.CategoryID, Rule: ruleOf(r), ProvisionFrom: provisionOf(r), GraceDays: r.GraceDays, Archived: r.Archived,
 		CreatedBy: r.CreatedBy, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
@@ -391,6 +407,37 @@ func (s *Service) RecurringCharges(ctx context.Context, actor, householdID strin
 	return out, err
 }
 
+// amountsAfter is the history of a charge whose amount becomes after's from a civil date on. Nothing is kept when the
+// amount now applies to its whole life, or no longer compares with the old ones (another currency or direction).
+func amountsAfter(before, after store.RecurringChargeRow, from string) []store.ChargeAmountRow {
+	if before.Currency != after.Currency || (before.AmountMinor < 0) != (after.AmountMinor < 0) {
+		return nil
+	}
+	if before.AmountMinor == after.AmountMinor {
+		return before.Amounts
+	}
+	if from <= after.StartDate {
+		return nil
+	}
+	hist := before.Amounts
+	if len(hist) == 0 {
+		hist = []store.ChargeAmountRow{{Minor: before.AmountMinor}}
+	}
+	var out []store.ChargeAmountRow
+	for _, a := range hist {
+		if a.From < from {
+			out = append(out, a)
+		}
+	}
+	if out[len(out)-1].Minor != after.AmountMinor {
+		out = append(out, store.ChargeAmountRow{From: from, Minor: after.AmountMinor})
+	}
+	if len(out) == 1 {
+		return nil
+	}
+	return out
+}
+
 // UpdateRecurringCharge replaces a Recurring charge actor can see (any Member may edit a Shared one). Stored
 // Due items whose date is no longer an occurrence, and matches no longer matchable (the owner, Household,
 // currency or sign changed), are dropped and audited as unmatch/unskip.
@@ -405,7 +452,17 @@ func (s *Service) UpdateRecurringCharge(ctx context.Context, actor, id string, i
 			return err
 		}
 		row.ID, row.CreatedBy, row.CreatedAt, row.UpdatedAt = before.ID, before.CreatedBy, before.CreatedAt, s.now().Unix()
+		from := in.AmountFrom
+		if from == "" {
+			from = Date(sc.clock.in(row.HouseholdID))
+		} else if !from.valid() {
+			return invalid("amountFrom")
+		}
+		row.Amounts = amountsAfter(before, row, string(from))
 		if err := sc.l.UpdateRecurringCharge(ctx, row); err != nil {
+			return err
+		}
+		if err := sc.l.SetChargeAmounts(ctx, id, row.Amounts); err != nil {
 			return err
 		}
 		if err := s.audit(ctx, sc, "recurring_charge", id, "update", chargeSnap(before), chargeSnap(row)); err != nil {
@@ -533,7 +590,7 @@ func isOccurrence(r schedule.Rule, date string) bool {
 
 // dueItem builds the Due item of c on d from its stored row (nil when none).
 func dueItem(c store.RecurringChargeRow, d schedule.Date, stored *store.DueItemRow, now schedule.Date) DueItem {
-	amt, _ := money.New(c.AmountMinor, c.Currency)
+	amt, _ := money.New(c.AmountOn(d.String()), c.Currency)
 	end := d.AddDays(c.GraceDays)
 	it := DueItem{ChargeID: c.ID, ChargeName: c.Name, Amount: amt, Date: dateOf(d), GraceEnd: dateOf(end)}
 	if c.OwnerUserID == "" {
@@ -800,7 +857,7 @@ func (s *Service) DueItemSuggestions(ctx context.Context, actor, chargeID string
 			byID[t.ID] = t
 			cands = append(cands, matching.Candidate{ID: t.ID, Minor: t.AmountMinor, Date: td, AccountID: t.AccountID, CategoryID: t.CategoryID})
 		}
-		ranked := matching.Rank(matching.Expected{Minor: c.AmountMinor, Date: d, GraceDays: c.GraceDays,
+		ranked := matching.Rank(matching.Expected{Minor: c.AmountOn(d.String()), Date: d, GraceDays: c.GraceDays,
 			AccountID: c.AccountID, CategoryID: c.CategoryID}, cands)
 		for i, r := range ranked {
 			if i == maxSuggestions {

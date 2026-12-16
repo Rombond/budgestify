@@ -5259,6 +5259,11 @@ components:
           type: string
         amount:
           $ref: '#/components/schemas/Money'
+        amounts:
+          type: array
+          description: The amounts over time, oldest first, the last one being `amount`; absent when it never changed.
+          items:
+            $ref: '#/components/schemas/ChargeAmount'
         accountId:
           type: string
         categoryId:
@@ -5277,6 +5282,17 @@ components:
         updatedAt:
           type: string
           format: date-time
+    ChargeAmount:
+      type: object
+      additionalProperties: false
+      required: [amount]
+      properties:
+        from:
+          description: First day of this amount; absent for the one since the beginning.
+          allOf:
+            - $ref: '#/components/schemas/Date'
+        amount:
+          $ref: '#/components/schemas/Money'
     ChargeSuggestion:
       type: object
       additionalProperties: false
@@ -5396,6 +5412,13 @@ components:
           maxLength: 191
         amount:
           $ref: '#/components/schemas/Money'
+        amountFrom:
+          description: |
+            On update, the first day of a changed `amount`: today when absent. Earlier months keep the former amount,
+            so plans and income-proportional shares of the past do not move. A date not after the start of the
+            schedule applies it to the whole life of the charge (a correction). Ignored when the amount is the same.
+          allOf:
+            - $ref: '#/components/schemas/Date'
         accountId:
           type: string
           maxLength: 191

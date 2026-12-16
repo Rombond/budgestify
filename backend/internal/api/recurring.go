@@ -45,6 +45,13 @@ func chargeJSON(c ledger.RecurringCharge) RecurringCharge {
 		OwnerUserId: ptr(c.OwnerUserID), Name: c.Name, Amount: c.Amount, AccountId: ptr(c.AccountID),
 		CategoryId: ptr(c.CategoryID), Schedule: scheduleJSON(c.Rule), GraceDays: c.GraceDays, Archived: c.Archived,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
+	if len(c.Amounts) > 0 {
+		hist := make([]ChargeAmount, len(c.Amounts))
+		for i, a := range c.Amounts {
+			hist[i] = ChargeAmount{From: ptr(string(a.From)), Amount: a.Amount}
+		}
+		out.Amounts = &hist
+	}
 	if c.ProvisionFrom != nil {
 		pf := c.ProvisionFrom.String()
 		out.ProvisionFrom = &pf
@@ -53,7 +60,7 @@ func chargeJSON(c ledger.RecurringCharge) RecurringCharge {
 }
 
 func chargeInput(b *RecurringChargeInput) ledger.RecurringChargeInput {
-	in := ledger.RecurringChargeInput{HouseholdID: str(b.HouseholdId), Shared: b.Shared, Name: b.Name, Amount: b.Amount,
+	in := ledger.RecurringChargeInput{HouseholdID: str(b.HouseholdId), Shared: b.Shared, Name: b.Name, Amount: b.Amount, AmountFrom: ledger.Date(str(b.AmountFrom)),
 		AccountID: str(b.AccountId), CategoryID: str(b.CategoryId), Rule: scheduleRule(b.Schedule), GraceDays: b.GraceDays,
 		Archived: b.Archived}
 	if b.ProvisionFrom != nil {

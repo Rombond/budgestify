@@ -42,6 +42,25 @@ type RecurringChargeRow struct {
 	Archived                           bool
 	CreatedBy                          string
 	CreatedAt, UpdatedAt, DeletedAt    int64
+	// Amounts are the amounts over time, oldest first; empty when AmountMinor has always been the one.
+	Amounts []ChargeAmountRow
+}
+
+// ChargeAmountRow is what a charge amounts to from a civil date on ("" for the beginning).
+type ChargeAmountRow struct {
+	From  string
+	Minor int64
+}
+
+// AmountOn is the amount in force on a civil date.
+func (c RecurringChargeRow) AmountOn(date string) int64 {
+	out := c.AmountMinor
+	for i, a := range c.Amounts {
+		if i == 0 || a.From <= date {
+			out = a.Minor
+		}
+	}
+	return out
 }
 
 // DueItemRow is a row of due_items: a Due item matched (TransactionID) or skipped. Tx is the linked
@@ -89,7 +108,62 @@ func (l Ledger) UpdateRecurringCharge(ctx context.Context, c RecurringChargeRow)
 
 // RecurringCharge reads a Recurring charge, deleted or not.
 func (l Ledger) RecurringCharge(ctx context.Context, id string) (RecurringChargeRow, error) {
-	return scanCharge(l.q.QueryRowContext(ctx, `SELECT `+chargeCols+` FROM recurring_charges WHERE id = ?`, id))
+	c, err := scanCharge(l.q.QueryRowContext(ctx, `SELECT `+chargeCols+` FROM recurring_charges WHERE id = ?`, id))
+	if err != nil {
+		return c, err
+	}
+	list := []RecurringChargeRow{c}
+	err = l.fillAmounts(ctx, list)
+	return list[0], err
+}
+
+// fillAmounts reads the Amounts of charges.
+func (l Ledger) fillAmounts(ctx context.Context, cs []RecurringChargeRow) error {
+	at := map[string]int{}
+	for i, c := range cs {
+		at[c.ID] = i
+	}
+	for start := 0; start < len(cs); start += 500 {
+		part := cs[start:min(start+500, len(cs))]
+		args := make([]any, len(part))
+		for i, c := range part {
+			args[i] = c.ID
+		}
+		if err := func() error {
+			rows, err := l.q.QueryContext(ctx, `SELECT charge_id, effective_from, amount_minor FROM recurring_charge_amounts
+				WHERE charge_id IN (`+placeholders(len(part))+`) ORDER BY charge_id, effective_from`, args...)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = rows.Close() }()
+			for rows.Next() {
+				var id string
+				var a ChargeAmountRow
+				if err := rows.Scan(&id, &a.From, &a.Minor); err != nil {
+					return err
+				}
+				cs[at[id]].Amounts = append(cs[at[id]].Amounts, a)
+			}
+			return rows.Err()
+		}(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SetChargeAmounts replaces the Amounts of a charge.
+func (l Ledger) SetChargeAmounts(ctx context.Context, chargeID string, as []ChargeAmountRow) error {
+	if _, err := l.q.ExecContext(ctx, `DELETE FROM recurring_charge_amounts WHERE charge_id = ?`, chargeID); err != nil {
+		return err
+	}
+	for _, a := range as {
+		if _, err := l.q.ExecContext(ctx, `INSERT INTO recurring_charge_amounts (charge_id, effective_from, amount_minor)
+			VALUES (?, ?, ?)`, chargeID, a.From, a.Minor); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (l Ledger) queryCharges(ctx context.Context, q string, args ...any) ([]RecurringChargeRow, error) {
@@ -97,16 +171,19 @@ func (l Ledger) queryCharges(ctx context.Context, q string, args ...any) ([]Recu
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
 	var out []RecurringChargeRow
 	for rows.Next() {
 		c, err := scanCharge(rows)
 		if err != nil {
+			_ = rows.Close()
 			return nil, err
 		}
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	return out, l.fillAmounts(ctx, out)
 }
 
 // ChargeFilter selects non-deleted Recurring charges. Visibility is decided by the ledger: charges owned by

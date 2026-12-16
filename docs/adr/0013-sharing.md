@@ -46,7 +46,7 @@ keep working across departures:
 **Income-proportional.** A Member's weight is their planned monthly income **in the month of the line**: the
 Monthly-equivalent amounts of their own non-archived positive Recurring charges active that month (the forecast
 code, `forecast.Evaluate`), each converted into the Reference currency at the rate of the month's last day (today's
-at most). A Guest has none. Archiving a charge removes it from every month: end it instead to keep the past. If a
+at most), at the amount in force on the first day of that month (0005 addendum). A Guest has none. Archiving a charge removes it from every month: end it instead to keep the past. If a
 charge has no rate (`no_rate`) or every income is zero (`no_income`) the line is **unresolved**, never split with a
 wrong ratio. The shares reveal the ratio of two Members' incomes to the Household; that is the accepted cost.
 

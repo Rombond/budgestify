@@ -90,6 +90,7 @@ type incomes struct {
 // of is the planned monthly income of a User in a month ("YYYY-MM") in the Reference currency: their personal
 // income Recurring charges that are active that month, as Monthly-equivalent amounts (the forecast's), each
 // converted at the rate of the month's last day (today's at most). errNoRate when one cannot be converted.
+// A changed amount counts from the first month that begins with it, so a raise never moves a month already settled.
 // An archived or deleted charge no longer counts, for any month: end a charge rather than archive it to keep
 // the past.
 func (in *incomes) of(ctx context.Context, user string, month Month) (money.Amount, error) {
@@ -118,7 +119,7 @@ func (in *incomes) compute(ctx context.Context, user string, month Month) (money
 	if err != nil {
 		return zero, err
 	}
-	_, rateDay := month.bounds()
+	firstDay, rateDay := month.bounds()
 	rows, err := in.sc.l.RecurringCharges(ctx, store.ChargeFilter{OwnerUserID: user})
 	if err != nil {
 		return zero, err
@@ -128,7 +129,7 @@ func (in *incomes) compute(ctx context.Context, user string, month Month) (money
 		if c.Archived || c.AmountMinor <= 0 {
 			continue
 		}
-		amt, err := money.New(c.AmountMinor, c.Currency)
+		amt, err := money.New(c.AmountOn(firstDay), c.Currency)
 		if err != nil {
 			return zero, err
 		}

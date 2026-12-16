@@ -224,10 +224,6 @@ func (sc scope) plannedItems(ctx context.Context, t tree, cats []reports.Categor
 		if c.Archived || !t.ownsLine(c.OwnerUserID, c.HouseholdID) {
 			continue
 		}
-		abs, err := absAmount(c.AmountMinor, c.Currency)
-		if err != nil {
-			return nil, err
-		}
 		// a charge's kind follows its category; uncategorised, its sign
 		isIncome := c.AmountMinor > 0
 		if k, ok := kinds[c.CategoryID]; ok {
@@ -246,9 +242,18 @@ func (sc scope) plannedItems(ctx context.Context, t tree, cats []reports.Categor
 			if len(dates) == 0 {
 				continue
 			}
-			total, err := money.MulRatio(abs, int64(len(dates)), 1)
+			total, err := money.New(0, c.Currency)
 			if err != nil {
-				return nil, forecastError(err)
+				return nil, err
+			}
+			for _, d := range dates {
+				abs, err := absAmount(c.AmountOn(d.String()), c.Currency)
+				if err == nil {
+					total, err = total.Add(abs)
+				}
+				if err != nil {
+					return nil, forecastError(err)
+				}
 			}
 			out = append(out, reports.Planned{Month: m, CategoryID: c.CategoryID, Income: isIncome, Amount: total})
 		}

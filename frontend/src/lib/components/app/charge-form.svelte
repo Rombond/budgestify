@@ -5,7 +5,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { decimalSeparator } from '#lib/i18n/format.js';
+	import { decimalSeparator, formatDate, formatMoney } from '#lib/i18n/format.js';
 	import { t, type Key } from '#lib/i18n/index.svelte.js';
 	import { optionTreeLabel, type CategoryOption } from '#lib/ledger/categories.js';
 	import { loadCategories, SELECT_CLASS, today, type Account } from '#lib/ledger/data.js';
@@ -81,10 +81,22 @@
 			end: s?.end ?? '',
 			count: String(s?.count ?? 12),
 			graceDays: String(c?.graceDays ?? DEFAULT_GRACE_DAYS),
-			provisionFrom: c?.provisionFrom ?? ''
+			provisionFrom: c?.provisionFrom ?? '',
+			since: 'today' as 'today' | 'date' | 'start',
+			amountFrom: today()
 		};
 	})();
 	let form = $state(start);
+
+	/** The edited amount differs from the saved one, of a charge that has begun: from when does it apply? */
+	const amountChanged = $derived.by(() => {
+		if (!charge || charge.amount.currency !== currency || charge.schedule.start >= today())
+			return false;
+		const parsed = parseAmount(form.amount, currency, decimalSeparator());
+		const signed = parsed === null ? null : form.kind === 'spending' ? -parsed : parsed;
+		const was = minorOf(charge.amount);
+		return signed !== null && signed !== 0n && signed !== was && signed < 0n === was < 0n;
+	});
 
 	// null while the tree loads
 	let categories = $state<CategoryOption[] | null>(null);
@@ -197,6 +209,10 @@
 			schedule,
 			graceDays: grace
 		};
+		if (amountChanged && form.since !== 'today') {
+			if (form.since === 'date' && !form.amountFrom) return fail('recurring.error.amountFrom');
+			body.amountFrom = form.since === 'start' ? form.start : form.amountFrom;
+		}
 		const accountId = locked ? charge?.accountId : account?.id;
 		if (accountId) body.accountId = accountId;
 		if (form.categoryId) body.categoryId = form.categoryId;
@@ -293,6 +309,48 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if amountChanged}
+		<fieldset class="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
+			<legend class="sr-only">{t('recurring.amountFrom.legend')}</legend>
+			<p class="font-medium" aria-hidden="true">{t('recurring.amountFrom.legend')}</p>
+			{#each ['today', 'date', 'start'] as const as s (s)}
+				<label class="flex items-center gap-2">
+					<input type="radio" name="since" value={s} bind:group={form.since} />
+					{t(`recurring.amountFrom.${s}`)}
+				</label>
+			{/each}
+			{#if form.since === 'date'}
+				<Input
+					type="date"
+					class="max-w-48"
+					min={DATE_MIN}
+					max={DATE_MAX}
+					required
+					aria-label={t('recurring.amountFrom.date')}
+					bind:value={form.amountFrom}
+				/>
+			{/if}
+			<p class="text-xs text-muted-foreground">
+				{t(form.since === 'start' ? 'recurring.amountFrom.startHint' : 'recurring.amountFrom.hint')}
+			</p>
+		</fieldset>
+	{/if}
+	{#if charge?.amounts}
+		<div class="grid gap-1 text-sm">
+			<p class="font-medium">{t('recurring.amounts.title')}</p>
+			<ul class="text-muted-foreground">
+				{#each charge.amounts as a (a.from ?? '')}
+					<li class="tabular-nums">
+						{a.from
+							? t('recurring.amounts.from', { date: formatDate(`${a.from}T00:00:00`) })
+							: t('recurring.amounts.first')}
+						{formatMoney(minorOf(a.amount), a.amount.currency)}
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
 
 	<div class="grid gap-2">
 		<Label for="rc-category">{t('tx.field.category')}</Label>

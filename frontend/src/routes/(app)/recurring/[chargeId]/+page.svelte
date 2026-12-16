@@ -23,6 +23,7 @@
 	import { optionPath } from '#lib/ledger/categories.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { inputOfCharge, type RecurringCharge } from '#lib/ledger/recurring.js';
+	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
 	import { session } from '#lib/session.svelte.js';
 	import type { PageProps } from './$types';
@@ -177,6 +178,9 @@
 					<ChargeForm accounts={editable} {charge} {mayRestructure} onsaved={saved} />
 				{/key}
 
+				{#if !charge.archived && minorOf(charge.amount) > 0n}
+					<p class="text-sm text-muted-foreground">{t('recurring.incomeEndHint')}</p>
+				{/if}
 				<FormError message={actionError} />
 				<div class="flex flex-wrap items-center gap-2 border-t pt-4">
 					{#if confirming}

@@ -416,20 +416,34 @@ func adjustLines(ctx context.Context, sc scope, f store.ChargeFilter, m Month, l
 	for i := range lines {
 		byID[lines[i].ID] = &lines[i]
 	}
+	none := func(l *forecast.Line) money.Amount {
+		z, _ := money.New(0, l.Amount.Currency().Code())
+		return z
+	}
+	// what the charge plans on a date, in the Line's currency: its amount then
+	amountOn := func(c store.RecurringChargeRow, l *forecast.Line, date string) (money.Amount, error) {
+		if len(c.Amounts) == 0 {
+			return l.Amount, nil
+		}
+		a, err := absAmount(c.AmountOn(date), c.Currency)
+		if err == nil {
+			a, _, err = conv.convert(a, to)
+		}
+		return a, err
+	}
 	// the item's date may no longer be one of the charge's: then nothing was planned for it
 	planned := func(d store.DueItemRow) (money.Amount, error) {
 		l := byID[d.ChargeID]
-		day, ok := civil(Date(d.Date))
-		if ok {
+		if day, ok := civil(Date(d.Date)); ok {
 			dates, err := schedule.Occurrences(l.Rule, day, day)
 			if err != nil {
 				return money.Amount{}, err
 			}
 			if len(dates) > 0 {
-				return l.Amount, nil
+				return amountOn(charges[d.ChargeID], l, d.Date)
 			}
 		}
-		return money.New(0, l.Amount.Currency().Code())
+		return none(l), nil
 	}
 	paid := func(d store.DueItemRow) (money.Amount, bool, error) {
 		c, ok := charges[d.ChargeID]
@@ -455,6 +469,28 @@ func adjustLines(ctx context.Context, sc scope, f store.ChargeFilter, m Month, l
 		*total = diff
 		return nil
 	}
+	// a Line carries the amount in force at the end of the month: Due items before a change keep the former one
+	first, _ := civil(Date(from))
+	last, _ := civil(Date(to))
+	for id, c := range charges {
+		l := byID[id]
+		if len(c.Amounts) == 0 || l == nil {
+			continue
+		}
+		dates, err := schedule.Occurrences(l.Rule, first, last)
+		if err != nil {
+			return nil, forecastError(err)
+		}
+		for _, day := range dates {
+			then, err := amountOn(c, l, day.String())
+			if err != nil {
+				return nil, err
+			}
+			if err := move(&l.Adjust.Cash, then, l.Amount); err != nil {
+				return nil, err
+			}
+		}
+	}
 	skipped := map[string]int64{}
 	for _, d := range own {
 		l := byID[d.ChargeID]
@@ -465,12 +501,11 @@ func adjustLines(ctx context.Context, sc scope, f store.ChargeFilter, m Month, l
 		if err != nil {
 			return nil, err
 		}
-		none, _ := money.New(0, l.Amount.Currency().Code())
 		if d.Skipped {
 			if plan.Minor() != 0 {
 				skipped[d.ChargeID]++
 			}
-			if err := move(&l.Adjust.Smoothed, none, plan); err != nil {
+			if err := move(&l.Adjust.Smoothed, none(l), plan); err != nil {
 				return nil, err
 			}
 		} else if _, ok, err := paid(d); err != nil || !ok {
@@ -479,7 +514,7 @@ func adjustLines(ctx context.Context, sc scope, f store.ChargeFilter, m Month, l
 			}
 			continue
 		}
-		if err := move(&l.Adjust.Cash, none, plan); err != nil {
+		if err := move(&l.Adjust.Cash, none(l), plan); err != nil {
 			return nil, err
 		}
 	}
@@ -499,8 +534,7 @@ func adjustLines(ctx context.Context, sc scope, f store.ChargeFilter, m Month, l
 		if err != nil {
 			return nil, err
 		}
-		none, _ := money.New(0, l.Amount.Currency().Code())
-		if err := move(&l.Adjust.Cash, real, none); err != nil {
+		if err := move(&l.Adjust.Cash, real, none(l)); err != nil {
 			return nil, err
 		}
 		if err := move(&l.Adjust.Smoothed, real, plan); err != nil {
@@ -541,7 +575,7 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, planIn
 		charges[c.ID] = c
 		info.cats[c.ID] = c.CategoryID
 		info.charges[c.ID] = c
-		amt, _ := money.New(c.AmountMinor, c.Currency)
+		amt, _ := money.New(c.AmountOn(rateDay), c.Currency) // each Due item's own amount: see adjustLines
 		if amt, _, err = conv.convert(amt, rateDay); err != nil {
 			return p, info, err
 		}
