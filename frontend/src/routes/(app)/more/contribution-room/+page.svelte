@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import RoomConfirm from '#lib/components/app/room-confirm.svelte';
 	import RoomCard from '#lib/components/app/room-card.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
@@ -13,11 +14,14 @@
 	let year = $state(new Date().getFullYear());
 	let rooms = $state<RoomStatus[] | null>(null);
 	let error = $state('');
+	// bumped when a contribution is confirmed: the figures are read again
+	let version = $state(0);
 	// the limit's currency before one is typed: the Household's, else CAD (the server's own default)
 	const defaultCurrency = $derived(households.list[0]?.referenceCurrency ?? 'CAD');
 
 	$effect(() => {
 		const y = year;
+		void version;
 		let stale = false;
 		rooms = null;
 		error = '';
@@ -74,6 +78,7 @@
 	<div class="flex flex-col gap-4">
 		{#each rooms as status (`${status.year}-${status.subtype}`)}
 			<RoomCard {status} {defaultCurrency} onsaved={saved} />
+			<RoomConfirm {status} onconfirmed={() => version++} />
 		{/each}
 		<p class="text-xs text-muted-foreground">{t('room.hint')}</p>
 	</div>

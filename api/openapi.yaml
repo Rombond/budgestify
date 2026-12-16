@@ -7042,10 +7042,25 @@ components:
       properties:
         limit:
           $ref: '#/components/schemas/Money'
+    PossibleContribution:
+      type: object
+      additionalProperties: false
+      required: [transactionId, accountId, date, description, amount]
+      properties:
+        transactionId:
+          type: string
+        accountId:
+          type: string
+        date:
+          $ref: '#/components/schemas/Date'
+        description:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
     RoomStatus:
       type: object
       additionalProperties: false
-      required: [subtype, year, used, status, unconverted]
+      required: [subtype, year, used, status, unconverted, toConfirm, notReported]
       description: |
         `status`: `unset` (no limit entered), `ok` (room left), `full` (used exactly), `over`. `remaining` is
         limit − used, negative when over.
@@ -7063,6 +7078,20 @@ components:
         status:
           type: string
           enum: [unset, ok, full, over]
+        toConfirm:
+          type: array
+          description: |
+            The year's inflows of these Accounts that no contribution covers (same Account and amount, within 3 days): maybe
+            contributions, not counted in `used`. Record a `contribution` Operation to confirm one.
+          items:
+            $ref: '#/components/schemas/PossibleContribution'
+        withToConfirm:
+          description: "`used` if every one of `toConfirm` is a contribution; absent without any."
+          allOf:
+            - $ref: '#/components/schemas/Money'
+        notReported:
+          type: boolean
+          description: A bank feeds one of these Accounts and no contribution is known this year; banks do not report them.
         unconverted:
           type: integer
     NetWorth:

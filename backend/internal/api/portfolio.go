@@ -69,8 +69,14 @@ func valuationJSON(v portfolio.Valuation) Valuation {
 }
 
 func roomJSON(r portfolio.RoomStatus) RoomStatus {
-	return RoomStatus{Subtype: RoomSubtype(r.Subtype), Year: r.Year, Limit: r.Limit, Used: r.Used, Remaining: r.Remaining,
-		Status: RoomStatusStatus(r.Status), Unconverted: r.Unconverted}
+	out := RoomStatus{Subtype: RoomSubtype(r.Subtype), Year: r.Year, Limit: r.Limit, Used: r.Used, Remaining: r.Remaining,
+		Status: RoomStatusStatus(r.Status), Unconverted: r.Unconverted, NotReported: r.NotReported, WithToConfirm: r.WithToConfirm,
+		ToConfirm: []PossibleContribution{}}
+	for _, p := range r.ToConfirm {
+		out.ToConfirm = append(out.ToConfirm, PossibleContribution{TransactionId: p.TransactionID, AccountId: p.AccountID, Date: Date(p.Date),
+			Description: p.Description, Amount: p.Amount})
+	}
+	return out
 }
 
 func netWorthJSON(n portfolio.NetWorth) NetWorth {

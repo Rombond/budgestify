@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/money"
@@ -33,6 +34,83 @@ type RoomStatus struct {
 	Remaining   *money.Amount
 	Status      string
 	Unconverted int
+	// ToConfirm are the year's inflows of the User's Accounts of that kind that no contribution Operation covers: maybe
+	// contributions (or a move between two of them, interest...), so proposed and never counted. WithToConfirm is Used
+	// with all of them, nil without any.
+	ToConfirm     []PossibleContribution
+	WithToConfirm *money.Amount
+	// NotReported: a bank feeds an Account of that kind, and no contribution is known this year. Banks do not report them.
+	NotReported bool
+}
+
+// PossibleContribution is a ledger line that may be a contribution.
+type PossibleContribution struct {
+	TransactionID, AccountID, Date, Description string
+	Amount                                      money.Amount
+}
+
+// contributionMatchDays is how far a contribution Operation may be from the line it records.
+const contributionMatchDays = 3
+
+// addToConfirm completes rs with what the ledger knows of the year's inflows.
+func (s *Service) addToConfirm(ctx context.Context, l store.Ledger, user string, rs *RoomStatus, ops []store.OperationRow, conv *converter) error {
+	accs, err := l.Accounts(ctx, user, nil)
+	if err != nil {
+		return err
+	}
+	var mine []string
+	for _, a := range accs {
+		if a.OwnerUserID == user && a.Type == string(ledger.Investment) && a.InvestmentSubtype == string(rs.Subtype) {
+			mine = append(mine, a.ID)
+		}
+	}
+	feeds, err := l.Feeds(ctx, mine)
+	if err != nil {
+		return err
+	}
+	covered := make([]bool, len(ops))
+	total := rs.Used
+	for _, acc := range mine {
+		lines, err := l.Transactions(ctx, store.TransactionFilter{OwnerUserID: user, AccountID: acc, Sign: "in", From: yearStart(rs.Year), To: yearEnd(rs.Year)})
+		if err != nil {
+			return err
+		}
+	line:
+		for _, t := range lines {
+			for i, o := range ops {
+				if !covered[i] && o.AccountID == acc && o.AmountMinor == t.AmountMinor && o.Currency == t.Currency && daysBetween(o.Date, t.Date) <= contributionMatchDays {
+					covered[i] = true
+					continue line
+				}
+			}
+			a, err := money.New(t.AmountMinor, t.Currency)
+			if err != nil {
+				return err
+			}
+			rs.ToConfirm = append(rs.ToConfirm, PossibleContribution{TransactionID: t.ID, AccountID: acc, Date: t.Date, Description: t.Description, Amount: a})
+			c, ok, err := conv.convert(a, t.Date)
+			if err != nil {
+				return err
+			}
+			if ok {
+				if total, err = total.Add(c); err != nil {
+					return wrapMoney(err)
+				}
+			}
+		}
+	}
+	if len(rs.ToConfirm) > 0 {
+		rs.WithToConfirm = &total
+	}
+	rs.NotReported = len(feeds) > 0 && len(ops) == 0
+	return nil
+}
+
+func daysBetween(a, b string) int {
+	x, _ := time.Parse(time.DateOnly, a)
+	y, _ := time.Parse(time.DateOnly, b)
+	n := int(x.Sub(y).Hours() / 24)
+	return max(n, -n)
 }
 
 func roomYear(year int) bool { return year >= 1900 && year <= 2200 }
@@ -114,6 +192,9 @@ func (s *Service) roomStatus(ctx context.Context, l store.Ledger, user string, s
 		default:
 			rs.Status = RoomOver
 		}
+	}
+	if err := s.addToConfirm(ctx, l, user, &rs, ops, conv); err != nil {
+		return rs, err
 	}
 	return rs, nil
 }

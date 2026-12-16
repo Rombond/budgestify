@@ -4580,6 +4580,13 @@ export interface components {
         RoomLimitInput: {
             limit: components["schemas"]["Money"];
         };
+        PossibleContribution: {
+            transactionId: string;
+            accountId: string;
+            date: components["schemas"]["Date"];
+            description: string;
+            amount: components["schemas"]["Money"];
+        };
         /**
          * @description `status`: `unset` (no limit entered), `ok` (room left), `full` (used exactly), `over`. `remaining` is
          *     limit − used, negative when over.
@@ -4592,6 +4599,15 @@ export interface components {
             remaining?: components["schemas"]["Money"];
             /** @enum {string} */
             status: "unset" | "ok" | "full" | "over";
+            /**
+             * @description The year's inflows of these Accounts that no contribution covers (same Account and amount, within 3 days): maybe
+             *     contributions, not counted in `used`. Record a `contribution` Operation to confirm one.
+             */
+            toConfirm: components["schemas"]["PossibleContribution"][];
+            /** @description `used` if every one of `toConfirm` is a contribution; absent without any. */
+            withToConfirm?: components["schemas"]["Money"];
+            /** @description A bank feeds one of these Accounts and no contribution is known this year; banks do not report them. */
+            notReported: boolean;
             unconverted: number;
         };
         NetWorth: {

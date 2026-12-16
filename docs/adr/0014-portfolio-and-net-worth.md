@@ -122,3 +122,8 @@ opening balance or a late line made the curve fall and jump. Every day is now co
 exception is an investment Account fed by a Connector, whose past Positions are not kept (0017): the job stores its value
 each day (`account_value_snapshots`, migration 034). Days before that table take the investments of the old whole-tree
 snapshot, when every fed Account was already fed. Correcting an old line changes the history, like the Cashflow and reports.
+
+## Addendum (2026-12-16): possible contributions (#104)
+Contribution room counts contribution Operations only, which no bank reports. The year's inflows of the User's own Accounts
+of a kind that no contribution covers (same Account and amount, within 3 days) are now proposed, with what would be used if
+they all were contributions. They are never counted alone: a move between two such Accounts or interest is not one.

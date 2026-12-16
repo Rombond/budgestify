@@ -190,3 +190,36 @@ func TestNetWorthHistoryKeepsTheStoredValueOfAFedAccount(t *testing.T) {
 	eq(t, "the day before", h[0].Total, 30000+7000, "CAD")
 	eq(t, "today", h[1].Total, 50000+7000, "CAD")
 }
+
+func TestContributionRoomProposesWhatTheLedgerKnows(t *testing.T) {
+	f := newFixture(t)
+	chq, tfsa := f.account("ann", "", "Chequing", ledger.Checking, "", "CAD", 0), f.account("ann", "", "TFSA", ledger.Investment, ledger.TFSA, "CAD", 0)
+	move := func(day string, minor int64) {
+		if _, err := f.led.Transfer(ctx, "ann", ledger.TransferInput{FromAccountID: chq, ToAccountID: tfsa, Amount: amt(t, minor, "CAD"), Date: ledger.Date(day)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	move("2026-03-01", 150000)
+	move("2026-04-01", 50000)
+	contribute := func(day string, minor int64) {
+		a := amt(t, minor, "CAD")
+		if _, err := f.p.RecordOperation(ctx, "ann", tfsa, portfolio.OperationInput{Kind: portfolio.Contribution, Date: day, Amount: &a}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := func() portfolio.RoomStatus {
+		all, err := f.p.ContributionRoom(ctx, "ann", 2026)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all[0]
+	}
+	contribute("2026-04-03", 50000) // the second one, recorded two days later
+	if s := status(); len(s.ToConfirm) != 1 || s.ToConfirm[0].Date != "2026-03-01" || s.Used.Minor() != 50000 || s.WithToConfirm.Minor() != 200000 {
+		t.Fatalf("status = %+v", s)
+	}
+	contribute("2026-03-01", 150000)
+	if s := status(); len(s.ToConfirm) != 0 || s.Used.Minor() != 200000 || s.WithToConfirm != nil {
+		t.Errorf("once confirmed = %+v", s)
+	}
+}
