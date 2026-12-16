@@ -115,3 +115,10 @@ is a later decision.
 The personal Reference currency was the first Household's by name: creating or joining a trip called "Barcelona" changed every personal figure.
 A User now chooses it in their profile (`users.currency`, `users.timezone`, migration 033). While unset it is that of their
 **oldest home** Household, never a trip's, else the server's default. The migration froze what each User saw.
+
+## Addendum (2026-12-16): one reading of the past (#86)
+The Net worth history mixed stored snapshots with days computed from today's ledger, so linking a bank, anchoring an
+opening balance or a late line made the curve fall and jump. Every day is now computed from the ledger as it is. The one
+exception is an investment Account fed by a Connector, whose past Positions are not kept (0017): the job stores its value
+each day (`account_value_snapshots`, migration 034). Days before that table take the investments of the old whole-tree
+snapshot, when every fed Account was already fed. Correcting an old line changes the history, like the Cashflow and reports.

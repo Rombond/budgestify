@@ -475,14 +475,44 @@ type SnapshotRow struct {
 	CreatedAt                                       int64
 }
 
-// PutSnapshot inserts or replaces the snapshot of a scope and day.
-func (l Ledger) PutSnapshot(ctx context.Context, s SnapshotRow) error {
-	_, err := l.q.ExecContext(ctx, `INSERT INTO net_worth_snapshots (scope, scope_id, date, currency, assets_minor,
-		investments_minor, liabilities_minor, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (scope, scope_id, date) DO UPDATE SET currency = excluded.currency, assets_minor = excluded.assets_minor,
-		investments_minor = excluded.investments_minor, liabilities_minor = excluded.liabilities_minor, created_at = excluded.created_at`,
-		s.Scope, s.ScopeID, s.Date, s.Currency, s.AssetsMinor, s.InvestmentsMinor, s.LiabilitiesMinor, s.CreatedAt)
+// AccountValueRow is a row of account_value_snapshots.
+type AccountValueRow struct {
+	AccountID, Date, Currency string
+	Minor, CreatedAt          int64
+}
+
+// PutAccountValue inserts or replaces what an Account was worth on a day.
+func (l Ledger) PutAccountValue(ctx context.Context, v AccountValueRow) error {
+	_, err := l.q.ExecContext(ctx, `INSERT INTO account_value_snapshots (account_id, date, currency, value_minor, created_at)
+		VALUES (?, ?, ?, ?, ?) ON CONFLICT (account_id, date) DO UPDATE SET currency = excluded.currency,
+		value_minor = excluded.value_minor, created_at = excluded.created_at`, v.AccountID, v.Date, v.Currency, v.Minor, v.CreatedAt)
 	return err
+}
+
+// AccountValues lists the stored values of Accounts from..to inclusive.
+func (l Ledger) AccountValues(ctx context.Context, accountIDs []string, from, to string) ([]AccountValueRow, error) {
+	if len(accountIDs) == 0 {
+		return nil, nil
+	}
+	args := make([]any, 0, len(accountIDs)+2)
+	for _, id := range accountIDs {
+		args = append(args, id)
+	}
+	rows, err := l.q.QueryContext(ctx, `SELECT account_id, date, currency, value_minor, created_at FROM account_value_snapshots
+		WHERE account_id IN (`+placeholders(len(accountIDs))+`) AND date >= ? AND date <= ?`, append(args, from, to)...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []AccountValueRow
+	for rows.Next() {
+		var v AccountValueRow
+		if err := rows.Scan(&v.AccountID, &v.Date, &v.Currency, &v.Minor, &v.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }
 
 // Snapshots lists the snapshots of a scope in a currency from..to inclusive, oldest first.

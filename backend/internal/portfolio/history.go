@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 
+	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
@@ -20,6 +21,7 @@ type history struct {
 	feeds  map[string]store.FeedRow
 	stored map[string][]Holding
 	today  string
+	values map[[2]string]money.Amount // (fed Account, date): its stored value (see loadKnown)
 }
 
 func newHistory(ctx context.Context, l store.Ledger, accountIDs []string, to, today string) (*history, error) {
@@ -105,4 +107,42 @@ func (h *history) price(ctx context.Context, sec store.SecurityRow, accountID, a
 		return Price{Date: asOf, Price: "1", Source: SourceCash}, true, nil
 	}
 	return Price{}, false, nil
+}
+
+// loadKnown reads the stored values of the fed Accounts from..to.
+func (h *history) loadKnown(ctx context.Context, from, to string) error {
+	h.values = map[[2]string]money.Amount{}
+	var fed []string
+	for id := range h.feeds {
+		fed = append(fed, id)
+	}
+	rows, err := h.l.AccountValues(ctx, fed, from, to)
+	for _, r := range rows {
+		a, err := money.New(r.Minor, r.Currency)
+		if err != nil {
+			return err
+		}
+		h.values[[2]string{r.AccountID, r.Date}] = a
+	}
+	return err
+}
+
+// known is the stored value of a fed Account on a date.
+func (h *history) known(account, date string) (money.Amount, bool) {
+	if h == nil {
+		return money.Amount{}, false
+	}
+	a, ok := h.values[[2]string{account, date}]
+	return a, ok
+}
+
+// onlyKnownToSnapshot: on date every fed Account was fed already and none has a value of its own, so a whole-tree
+// snapshot of the time before those is the best record of what the investments were worth.
+func (h *history) onlyKnownToSnapshot(date string) bool {
+	for id, f := range h.feeds {
+		if _, ok := h.known(id, date); ok || f.FedSince > date {
+			return false
+		}
+	}
+	return len(h.feeds) > 0
 }

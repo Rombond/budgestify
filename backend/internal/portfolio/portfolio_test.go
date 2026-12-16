@@ -447,14 +447,14 @@ func TestNetWorthAssetsInvestmentsLiabilities(t *testing.T) {
 	eq(t, "total in USD", usd.Total, 441481, "USD") // 5960.00 CAD / 1.35
 }
 
-func TestNetWorthHistoryUsesSnapshotsAndComputesTheRest(t *testing.T) {
+func TestNetWorthHistoryFollowsTheLedgerAsItIsNow(t *testing.T) {
 	f := newFixture(t)
 	f.account("ann", "", "Chequing", ledger.Checking, "", "CAD", 100000)
 	f.now = time.Date(2026, 9, 30, 8, 0, 0, 0, time.UTC)
 	if err := f.p.Snapshot(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// the Account changes afterwards: the September snapshot still says what it said
+	// the opening balance is corrected afterwards: the whole history follows, no month keeps a balance never true
 	accs, _ := f.led.Accounts(ctx, "ann")
 	if _, err := f.led.UpdateAccount(ctx, "ann", accs[0].ID, ledger.AccountInput{Name: "Chequing", Type: ledger.Checking, OpeningBalance: amt(t, 120000, "CAD")}); err != nil {
 		t.Fatal(err)
@@ -478,7 +478,7 @@ func TestNetWorthHistoryUsesSnapshotsAndComputesTheRest(t *testing.T) {
 		}
 	}
 	eq(t, "august, computed", h[0].Total, 120000, "CAD")
-	eq(t, "september, snapshot", h[1].Total, 100000, "CAD")
+	eq(t, "september, corrected too", h[1].Total, 120000, "CAD")
 	eq(t, "today, computed", h[3].Total, 120000, "CAD")
 	if _, err := f.p.NetWorthHistory(ctx, "ann", "", "2026-08-01", "", "day", "CAD"); !errors.Is(err, ledger.ErrTooManyItems) {
 		t.Errorf("too many points: %v", err)
@@ -766,32 +766,6 @@ func TestOperationsAreAudited(t *testing.T) {
 	}
 	if !seen["create"] || !seen["update"] || !seen["delete"] {
 		t.Errorf("actions = %v", seen)
-	}
-}
-
-func TestSnapshotFillsYesterdayAndSurvivesABrokenTree(t *testing.T) {
-	f := newFixture(t)
-	f.account("ann", "", "Chequing", ledger.Checking, "", "CAD", 100000)
-	f.account("bob", "", "Chequing", ledger.Checking, "", "CAD", 50000)
-	if err := f.p.Snapshot(ctx); err != nil {
-		t.Fatal(err)
-	}
-	h, err := f.p.NetWorthHistory(ctx, "ann", "", "2026-11-17", "2026-11-18", "day", "CAD")
-	if err != nil || len(h) != 2 || h[0].Total.Minor() != 100000 {
-		t.Fatalf("history = %+v %v", h, err)
-	}
-	if rows, _ := f.st.LedgerRead().Snapshots(ctx, "user", "ann", "CAD", "2026-11-17", "2026-11-17"); len(rows) != 1 {
-		t.Errorf("yesterday's snapshot missing: %+v", rows)
-	}
-	// a tree that cannot be computed (an overflowing balance) is reported, the others are still stored
-	f.account("cid", "", "Huge", ledger.Checking, "", "CAD", 9000000000000000000)
-	f.account("cid", "", "Huge2", ledger.Checking, "", "CAD", 9000000000000000000)
-	f.now = f.now.Add(24 * time.Hour)
-	if err := f.p.Snapshot(ctx); err == nil {
-		t.Error("the broken tree is not reported")
-	}
-	if rows, _ := f.st.LedgerRead().Snapshots(ctx, "user", "bob", "CAD", "2026-11-19", "2026-11-19"); len(rows) != 1 {
-		t.Errorf("bob's snapshot was skipped: %+v", rows)
 	}
 }
 

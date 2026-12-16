@@ -3,6 +3,7 @@ package portfolio_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Rombond/budgestify/backend/internal/connector"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
@@ -151,4 +152,41 @@ func TestHoldingAverageCostOnlyOverPositionsWithACost(t *testing.T) {
 	if d.DayChange == nil || d.DayChange.Minor() != 40000 {
 		t.Errorf("day change = %v", d.DayChange)
 	}
+}
+
+// Past Positions of a fed Account are not kept: the value stored each day is what the history shows, even once the bank
+// reports other quantities. The cash next to it always follows the ledger.
+func TestNetWorthHistoryKeepsTheStoredValueOfAFedAccount(t *testing.T) {
+	f := newFixture(t)
+	fed := f.account("ann", "", "Inv", ledger.Investment, ledger.TFSA, "CAD", 0)
+	f.now = time.Date(2026, 11, 16, 15, 0, 0, 0, time.UTC)
+	if err := f.st.InsertBankConnection(ctx, store.BankConnectionRow{ID: "conn", UserID: "ann", Provider: "fake", ItemID: "item",
+		AccessToken: "x", InstitutionName: "Bank", Status: "ok", CreatedAt: 1, UpdatedAt: 1,
+		Accounts: []store.BankAccountRow{{ExternalID: "x", Name: "Inv", Type: "investment", Currency: "CAD"}}}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.LedgerWrite(ctx, func(l store.Ledger) error {
+		return l.MapBankAccounts(ctx, "conn", []store.BankAccountRow{{ExternalID: "x", AccountID: fed}}, 1)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	hold := func(day, qty string) {
+		if _, err := f.p.ApplyHoldings(ctx, "ann", "conn", fed, []connector.Holding{{AccountID: "x", Ticker: "XEQT", Name: "XEQT",
+			Type: "etf", Currency: "CAD", Quantity: qty, Price: "10", PriceAsOf: day}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.p.Snapshot(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hold("2026-11-16", "30")
+	f.now = f.now.AddDate(0, 0, 1)
+	hold("2026-11-17", "50")
+	f.account("ann", "", "Found later", ledger.Checking, "", "CAD", 7000)
+	h, err := f.p.NetWorthHistory(ctx, "ann", "", "2026-11-16", "", "day", "CAD")
+	if err != nil || len(h) != 2 {
+		t.Fatalf("%+v %v", h, err)
+	}
+	eq(t, "the day before", h[0].Total, 30000+7000, "CAD")
+	eq(t, "today", h[1].Total, 50000+7000, "CAD")
 }

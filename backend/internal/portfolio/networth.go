@@ -75,6 +75,18 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 		a := a
 		incomplete := func() { nw.Incomplete = append(nw.Incomplete, a.ID) }
 		if a.Type == string(ledger.Investment) && traded[a.ID] {
+			if known, ok := hist.known(a.ID, date); ok && date < t.today {
+				c, ok, err := conv.convert(known, date)
+				if err != nil {
+					return nw, err
+				}
+				if ok {
+					if nw.Investments, err = nw.Investments.Add(c); err != nil {
+						return nw, wrapMoney(err)
+					}
+					continue
+				}
+			}
 			v, err := s.valueAccount(ctx, l, conv, hist, a, date)
 			if err != nil {
 				return nw, err
@@ -170,9 +182,8 @@ func (s *Service) EarliestDate(ctx context.Context, actor, householdID, interval
 }
 
 // NetWorthHistory is the Net worth of a tree at each day (IntervalDay) or month end (IntervalMonth) from..to
-// ("" to = today, "" from = a year earlier), plus the last day itself. A day with a stored snapshot (taken by
-// the daily job, in that currency) uses it, except today; any other day is computed from the ledger as it is
-// now. At most MaxDayPoints (day) or MaxMonthPoints (month) points (ErrTooManyItems). The Operations and Prices are loaded once and replayed in memory.
+// ("" to = today, "" from = a year earlier), plus the last day itself. Every day is computed
+// from the ledger as it is now; only an investment Account fed by a Connector takes the value stored that day. At most MaxDayPoints (day) or MaxMonthPoints (month) points (ErrTooManyItems). The Operations and Prices are loaded once and replayed in memory.
 func (s *Service) NetWorthHistory(ctx context.Context, actor, householdID, from, to, interval, currency string) ([]NetWorth, error) {
 	t, err := s.treeOf(ctx, actor, householdID, currency)
 	if err != nil {
@@ -234,31 +245,35 @@ func (s *Service) NetWorthHistory(ctx context.Context, actor, householdID, from,
 	if err != nil {
 		return nil, err
 	}
+	if err := hist.loadKnown(ctx, from, to); err != nil {
+		return nil, err
+	}
 	out := make([]NetWorth, 0, len(dates))
 	for _, d := range dates {
-		if sn, ok := stored[d]; ok && d < t.today {
-			out = append(out, snapshotNetWorth(sn))
-			continue
-		}
 		nw, err := s.netWorthOf(ctx, l, t, d, hist)
 		if err != nil {
 			return nil, err
+		}
+		if sn, ok := stored[d]; ok && d < t.today && hist.onlyKnownToSnapshot(d) {
+			if nw.Investments, err = money.New(sn.InvestmentsMinor, t.currency); err != nil {
+				return nil, err
+			}
+			total, err := nw.Assets.Add(nw.Investments)
+			if err == nil {
+				total, err = total.Sub(nw.Liabilities)
+			}
+			if err != nil {
+				return nil, wrapMoney(err)
+			}
+			nw.Total = total
 		}
 		out = append(out, nw)
 	}
 	return out, nil
 }
 
-func snapshotNetWorth(sn store.SnapshotRow) NetWorth {
-	a, _ := money.New(sn.AssetsMinor, sn.Currency) // stored currencies were validated on write
-	i, _ := money.New(sn.InvestmentsMinor, sn.Currency)
-	li, _ := money.New(sn.LiabilitiesMinor, sn.Currency)
-	t, _ := money.New(sn.AssetsMinor+sn.InvestmentsMinor-sn.LiabilitiesMinor, sn.Currency)
-	return NetWorth{Currency: sn.Currency, Date: sn.Date, Assets: a, Investments: i, Liabilities: li, Total: t, Incomplete: []string{}}
-}
-
-// Snapshot stores today's Net worth of every Household (joint Accounts, its Reference currency) and of every
-// User with Accounts (personal Accounts, see Portfolio for the currency). Idempotent per day: it replaces.
+// Snapshot stores what every investment Account fed by a Connector is worth today, in its own currency: the part of a
+// Net worth history that cannot be computed later, since past Positions are not kept. Idempotent per day: it replaces.
 func (s *Service) Snapshot(ctx context.Context) error {
 	l := s.st.LedgerRead()
 	hs, err := l.HouseholdIDs(ctx)
@@ -303,33 +318,44 @@ func (s *Service) Snapshot(ctx context.Context) error {
 		if len(t.accounts) == 0 {
 			continue
 		}
-		today := t.today
-		day, _ := time.Parse(time.DateOnly, today)
-		yesterday := day.AddDate(0, 0, -1).Format(time.DateOnly)
-		// the first run of a day also covers the day before, which the job may have missed (down, or not yet
-		// started): computed from the ledger as it is now
-		dates := []string{today}
-		if have, err := l.Snapshots(ctx, t.scope, t.scopeID, t.currency, yesterday, yesterday); err == nil && len(have) == 0 {
-			dates = []string{yesterday, today}
-		}
-		for _, date := range dates {
-			if err := s.snapshotOne(ctx, l, t, date, now); err != nil {
-				slog.ErrorContext(ctx, "net worth snapshot failed", "scope", t.scope, "id", t.scopeID, "date", date, "err", err)
-				failed = append(failed, fmt.Errorf("%s %s: %w", t.scope, t.scopeID, err))
-			}
+		if err := s.snapshotTree(ctx, l, t, now); err != nil {
+			slog.ErrorContext(ctx, "account value snapshot failed", "scope", t.scope, "id", t.scopeID, "date", t.today, "err", err)
+			failed = append(failed, fmt.Errorf("%s %s: %w", t.scope, t.scopeID, err))
 		}
 	}
 	return errors.Join(failed...)
 }
 
-func (s *Service) snapshotOne(ctx context.Context, l store.Ledger, t tree, date string, now int64) error {
-	nw, err := s.netWorthOf(ctx, l, t, date, nil)
+func (s *Service) snapshotTree(ctx context.Context, l store.Ledger, t tree, now int64) error {
+	feeds, err := l.Feeds(ctx, ids(t.accounts))
 	if err != nil {
 		return err
 	}
-	sn := store.SnapshotRow{Scope: t.scope, ScopeID: t.scopeID, Date: date, Currency: t.currency,
-		AssetsMinor: nw.Assets.Minor(), InvestmentsMinor: nw.Investments.Minor(), LiabilitiesMinor: nw.Liabilities.Minor(), CreatedAt: now}
-	return s.st.LedgerWrite(ctx, func(w store.Ledger) error { return w.PutSnapshot(ctx, sn) })
+	var rows []store.AccountValueRow
+	for _, a := range t.accounts {
+		f, fed := feeds[a.ID]
+		if !fed || s.staleFeed(f) {
+			continue
+		}
+		v, err := s.valueAccount(ctx, l, newConverter(ctx, l, t.householdID, a.Currency, t.today), nil, a, t.today)
+		if err != nil {
+			return err
+		}
+		if v.Incomplete == 0 {
+			rows = append(rows, store.AccountValueRow{AccountID: a.ID, Date: t.today, Currency: a.Currency, Minor: v.Value.Minor(), CreatedAt: now})
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	return s.st.LedgerWrite(ctx, func(w store.Ledger) error {
+		for _, r := range rows {
+			if err := w.PutAccountValue(ctx, r); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func treeOfRows(t tree, rows []store.AccountRow) tree {
