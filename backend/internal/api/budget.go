@@ -94,6 +94,18 @@ func (s Server) GetCapHistory(ctx context.Context, req GetCapHistoryRequestObjec
 
 // GetLeftToLive is a month's Left to live.
 func (s Server) GetLeftToLive(ctx context.Context, req GetLeftToLiveRequestObject) (GetLeftToLiveResponseObject, error) {
+	if householdParam(req.Params.HouseholdId) == "" {
+		p, err := s.ledger.PersonalLeftToLive(ctx, actor(ctx), ledger.Month(req.Params.Month))
+		if err != nil {
+			code, body, err := ledgerError(err)
+			return GetLeftToLivedefaultJSONResponse{StatusCode: code, Body: body}, err
+		}
+		parts, together := []HouseholdPart{}, totalsJSON(p.Together)
+		for _, x := range p.Parts {
+			parts = append(parts, HouseholdPart{HouseholdId: x.HouseholdID, Totals: totalsJSON(x.Totals), Unresolved: x.Unresolved})
+		}
+		return GetLeftToLive200JSONResponse{Month: req.Params.Month, Totals: totalsJSON(p.Own), Parts: &parts, Together: &together}, nil
+	}
 	r, err := s.ledger.LeftToLive(ctx, actor(ctx), householdParam(req.Params.HouseholdId), ledger.Month(req.Params.Month))
 	if err != nil {
 		code, body, err := ledgerError(err)

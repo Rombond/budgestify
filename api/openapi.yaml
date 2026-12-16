@@ -6262,6 +6262,32 @@ components:
           description: By currency code.
           items:
             $ref: '#/components/schemas/ForecastTotals'
+        parts:
+          type: array
+          description: |
+            Personal view only: the User's part of each of their Households, their share of its Shared charges, incomes
+            and spending outside charges (who bears them, not who paid).
+          items:
+            $ref: '#/components/schemas/HouseholdPart'
+        together:
+          type: array
+          description: Personal view only, `totals` with every part added.
+          items:
+            $ref: '#/components/schemas/ForecastTotals'
+    HouseholdPart:
+      type: object
+      additionalProperties: false
+      required: [householdId, totals, unresolved]
+      properties:
+        householdId:
+          type: string
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/ForecastTotals'
+        unresolved:
+          type: integer
+          description: Charges and lines left out because their Split rule or exchange rate is missing.
     ScenarioLineKind:
       type: string
       enum: [income, charge]

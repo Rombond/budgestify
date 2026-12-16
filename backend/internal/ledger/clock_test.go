@@ -160,3 +160,36 @@ func TestARaiseDoesNotReopenSettledBalances(t *testing.T) {
 	}
 	net(57143 + 51429)
 }
+
+// Ann earns 4000 and Bob 3000; the rent of 2000 is Shared in proportion. What is left for Ann counts her 1142.86 of it,
+// half of nothing she paid for herself, and her part of the groceries Bob paid.
+func TestPersonalLeftToLiveCountsMyPartOfTheSharedCosts(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	income := func(user string, minor int64) {
+		must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, user, ledger.RecurringChargeInput{Name: "Salary", Amount: eur(t, minor), Rule: monthly(1)}))
+	}
+	income("ann", 400000)
+	income("bob", 300000)
+	if _, err := f.l.SetHouseholdSplitRule(ctx, "ann", h.ID, ledger.SplitRule{Kind: ledger.SplitIncomeProportional}, "2026-01-01"); err != nil {
+		t.Fatal(err)
+	}
+	joint, bobs := f.account("ann", h.ID, "Joint", "EUR"), f.account("bob", "", "Bob", "EUR")
+	must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{Name: "Rent", Amount: eur(t, -200000), AccountID: joint.ID, Rule: monthly(2)}))
+	f.record("bob", ledger.TransactionInput{AccountID: bobs.ID, Amount: eur(t, -7000), Date: "2026-11-18", HouseholdID: h.ID, Shared: yes})
+
+	left := func(user string) (own, together int64) {
+		p := must[ledger.PersonalLeft](t)(f.l.PersonalLeftToLive(ctx, user, "2026-11"))
+		if len(p.Parts) != 1 || p.Parts[0].Unresolved != 0 {
+			t.Fatalf("%s's parts = %+v", user, p.Parts)
+		}
+		o, all := p.Own["EUR"], p.Together["EUR"]
+		return o.LeftToLive.Minor(), all.LeftToLive.Minor()
+	}
+	if own, all := left("ann"); own != 400000 || all != 400000-114286-4000 {
+		t.Errorf("ann: %d alone, %d with her part", own, all)
+	}
+	if own, all := left("bob"); own != 300000 || all != 300000-85714-3000 {
+		t.Errorf("bob: %d alone, %d with his part", own, all)
+	}
+}

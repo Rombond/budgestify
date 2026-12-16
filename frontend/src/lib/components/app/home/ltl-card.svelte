@@ -7,12 +7,17 @@
 	import type { ForecastTotals } from '#lib/budget/scenario.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
+	import { households } from '#lib/ledger/household.svelte.js';
+	import type { components } from '#lib/api/schema.js';
 	import HomeCard from './home-card.svelte';
 
 	/** The month's Left to live of a scope, one hero figure per currency (smoothed, with the cash one below). */
 	let { householdId, month }: { householdId?: string; month: string } = $props();
 
+	// the personal view counts the User's part of the Shared costs; `own` is the same without it
 	let totals = $state<ForecastTotals[] | null>(null);
+	let own = $state<ForecastTotals[]>([]);
+	let parts = $state<components['schemas']['HouseholdPart'][]>([]);
 	let error = $state('');
 
 	$effect(() => {
@@ -22,8 +27,11 @@
 		error = '';
 		void request(api.GET('/budget/left-to-live', { params: { query } })).then((res) => {
 			if (stale) return;
-			if (res.ok) totals = res.data.totals;
-			else error = res.message;
+			if (res.ok) {
+				own = res.data.totals;
+				parts = res.data.parts ?? [];
+				totals = res.data.together ?? own;
+			} else error = res.message;
 		});
 		return () => {
 			stale = true;
@@ -59,6 +67,28 @@
 					>
 						{formatMoney(left, tot.currency)}
 					</p>
+					{#if parts.length > 0}
+						{@const mine = own.find((o) => o.currency === tot.currency)}
+						<dl class="my-1 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-sm tabular-nums">
+							<dt class="text-muted-foreground">{t('home.ltl.own')}</dt>
+							<dd class="text-right">
+								{formatMoney(mine ? minorOf(mine.leftToLive) : 0n, tot.currency)}
+							</dd>
+							{#each parts as p (p.householdId)}
+								{@const part = p.totals.find((x) => x.currency === tot.currency)}
+								{#if part}
+									<dt class="text-muted-foreground">
+										{t('home.ltl.part', {
+											household: households.list.find((h) => h.id === p.householdId)?.name ?? ''
+										})}
+									</dt>
+									<dd class="text-right">
+										{formatMoney(minorOf(part.leftToLive), tot.currency)}
+									</dd>
+								{/if}
+							{/each}
+						</dl>
+					{/if}
 					<p class="text-sm text-muted-foreground tabular-nums">
 						{t('home.ltl.cash', {
 							amount: formatMoney(minorOf(tot.cashLeftToLive), tot.currency)
@@ -67,5 +97,13 @@
 				</div>
 			{/each}
 		</div>
+		{#if parts.length > 0}
+			<p class="text-xs text-muted-foreground">
+				{t('home.ltl.partHint')}
+				{#if parts.some((p) => p.unresolved > 0)}
+					{t('home.ltl.unresolved', { count: parts.reduce((n, p) => n + p.unresolved, 0) })}
+				{/if}
+			</p>
+		{/if}
 	{/if}
 </HomeCard>

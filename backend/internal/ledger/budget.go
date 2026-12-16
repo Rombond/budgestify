@@ -415,6 +415,7 @@ type planInfo struct {
 	cats    map[string]string
 	charges map[string]store.RecurringChargeRow
 	skipped map[string]int64 // the month's skipped Due items
+	settled map[string]bool  // the month's Transactions that settle a Due item of the plan
 }
 
 // adjustLines sets each Line's Adjust from what happened to its Due items, and counts the skipped ones per charge.
@@ -619,6 +620,7 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, planIn
 			settled[stored[i].TransactionID] = true
 		}
 	}
+	info.settled = settled
 	net, err := monthSpending(ctx, sc, t, m, settled)
 	if err != nil {
 		return p, info, err

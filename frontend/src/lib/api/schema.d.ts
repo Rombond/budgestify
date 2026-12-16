@@ -4165,6 +4165,19 @@ export interface components {
             month: string;
             /** @description By currency code. */
             totals: components["schemas"]["ForecastTotals"][];
+            /**
+             * @description Personal view only: the User's part of each of their Households, their share of its Shared charges, incomes
+             *     and spending outside charges (who bears them, not who paid).
+             */
+            parts?: components["schemas"]["HouseholdPart"][];
+            /** @description Personal view only, `totals` with every part added. */
+            together?: components["schemas"]["ForecastTotals"][];
+        };
+        HouseholdPart: {
+            householdId: string;
+            totals: components["schemas"]["ForecastTotals"][];
+            /** @description Charges and lines left out because their Split rule or exchange rate is missing. */
+            unresolved: number;
         };
         /** @enum {string} */
         ScenarioLineKind: "income" | "charge";

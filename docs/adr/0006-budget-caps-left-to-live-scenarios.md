@@ -40,6 +40,12 @@ and its matchability rule.
   is added in the Transaction's month. A skipped Due item gives its planned amount back in its own month, in both
   views (so charges can be negative in a month where a yearly bill is skipped), is no longer "still to come" in a
   Scenario comparison and leaves Planned vs actual. A payment with no exchange rate stays at the planned amount.
+- **My part** (2026-12-16, #79): the personal Left to live comes with the User's part of each Household (`parts`) and both
+  together, which the home card shows. With personal salaries and Shared costs, the usual setup, neither tree alone said
+  what is left for someone. A Shared charge is divided by its override, else by the default rule in force at the end of
+  the month (today at most); a Shared line outside charges by its own rule, as the balances and Savings do. It counts by
+  who bears it, not by who paid. What has no computable rule or rate is counted apart, never guessed. The Household's
+  figure with everyone's income is not shown: it would reveal incomes.
 - **Provision start:** the plan's Lines carry the charge's `provisionFrom` (ADR 0005) into `forecast.Line`, so
   Left to live smooths the first Due item of a finite charge from that month; Scenario lines that replace a
   charge are rebuilt from the Scenario and do not carry it.
