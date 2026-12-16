@@ -32,6 +32,7 @@
 		type TransactionFilters
 	} from '#lib/ledger/filters.js';
 	import { minorOf } from '#lib/ledger/money.js';
+	import { households } from '#lib/ledger/household.svelte.js';
 	import { request } from '#lib/ledger/request.js';
 	import { MAX_RUN_LINES } from '#lib/ledger/review.js';
 	import { announceRun, createRun } from '#lib/ledger/runs.js';
@@ -195,6 +196,26 @@
 		void fetchPage(true, { accountId, householdId });
 	}
 
+	/** Shares the ticked lines with a Household, or makes them private again (an undoable run). */
+	async function share(shareWithHouseholdId?: string) {
+		applying = true;
+		error = '';
+		const res = await createRun({
+			mode: 'share',
+			transactionIds: [...selected],
+			...(setCategory ? { categoryId: setCategory } : {}),
+			...(shareWithHouseholdId ? { shareWithHouseholdId } : {})
+		});
+		applying = false;
+		if (!res.ok) {
+			error = res.message;
+			return;
+		}
+		announceRun(res.data, () => void fetchPage(true, { accountId, householdId }));
+		stopSelecting();
+		void fetchPage(true, { accountId, householdId });
+	}
+
 	function navigate(next: TransactionFilters) {
 		const q = filtersToParams(next, page.url.searchParams).toString();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- same page, only the query changes
@@ -325,6 +346,26 @@
 				<Button disabled={applying || !setCategory || selected.size === 0} onclick={applyCategory}>
 					{t('tx.select.apply')}
 				</Button>
+				{#if households.list.length > 0}
+					<label class="sr-only" for="select-share">{t('tx.select.share')}</label>
+					<select
+						id="select-share"
+						class={[SELECT_CLASS, 'sm:max-w-56']}
+						value=""
+						disabled={applying || selected.size === 0}
+						onchange={(e) => {
+							const to = e.currentTarget.value;
+							e.currentTarget.value = '';
+							if (to) void share(to === 'private' ? undefined : to);
+						}}
+					>
+						<option value="">{t('tx.select.share')}</option>
+						{#each households.list as h (h.id)}
+							<option value={h.id}>{t('tx.select.shareWith', { household: h.name })}</option>
+						{/each}
+						<option value="private">{t('tx.select.private')}</option>
+					</select>
+				{/if}
 				<Button variant="ghost" onclick={stopSelecting}>{t('common.cancel')}</Button>
 				<p class="w-full text-xs text-muted-foreground">{t('tx.select.hint')}</p>
 			{:else}

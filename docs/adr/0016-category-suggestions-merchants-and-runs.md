@@ -86,3 +86,10 @@ User, without leaking one User's lines to another (ADR 0004), and with every bul
 - Delivered in slices: category source, Merchant normalisation, connector details, suggestion engine, runs, review
   screen, Merchant rules, auto-apply setting, Recurring charge suggestions.
 - Past Transactions are the learning material; History remains the audit trail.
+
+
+## Amendment (2026-12-16, #94): runs that share
+Mode `share` shares up to 500 ticked lines with a Household, or makes them private again. Only their owner's lines on a
+personal Account that settle nothing; the others are skipped. Without a category each keeps its own when the other set has
+the same default one. The run keeps how it found each line (`before_sharing`), so undoing it takes the sharing back, with
+any Split override set since.

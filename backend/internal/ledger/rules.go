@@ -52,9 +52,11 @@ type Rule struct {
 	AmountMax   *money.Amount
 	CategoryID  string
 	ChargeID    string
-	CreatedBy   string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// ShareWith: a personal rule also shares the line with this Household, where its category then is.
+	ShareWith string
+	CreatedBy string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // RuleInput creates or replaces a Rule. HouseholdID is read on create only ("" = personal); a rule never moves.
@@ -72,6 +74,7 @@ type RuleInput struct {
 	AmountMax   *money.Amount
 	CategoryID  string
 	ChargeID    string
+	ShareWith   string // personal rules only: the Household to share the line with
 }
 
 // ApplyResult is what ApplyRules did (see RunResult).
@@ -80,7 +83,7 @@ type ApplyResult = RunResult
 func categorisationRule(r store.RuleRow) Rule {
 	out := Rule{ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Position: r.Position,
 		Contains: r.Contains, StartsWith: r.StartsWith, MerchantKey: r.MerchantKey, AccountID: r.AccountID, Sign: Sign(r.Sign), CategoryID: r.CategoryID,
-		ChargeID: r.ChargeID, CreatedBy: r.CreatedBy, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
+		ChargeID: r.ChargeID, ShareWith: r.ShareHouseholdID, CreatedBy: r.CreatedBy, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 	bound := func(v *int64) *money.Amount {
 		if v == nil {
 			return nil
@@ -138,7 +141,18 @@ func (s *Service) ruleRow(ctx context.Context, sc scope, in RuleInput, household
 		return r, invalid("categoryId: required")
 	}
 	row := store.RuleRow{HouseholdID: household, OwnerUserID: owner, Name: name, Contains: contains, StartsWith: starts,
-		MerchantKey: mkey, AccountID: in.AccountID, Sign: string(sign), CategoryID: in.CategoryID, ChargeID: in.ChargeID}
+		MerchantKey: mkey, AccountID: in.AccountID, Sign: string(sign), CategoryID: in.CategoryID, ChargeID: in.ChargeID, ShareHouseholdID: in.ShareWith}
+	if in.ShareWith != "" {
+		if owner == "" || owner != sc.actor {
+			return r, invalid("shareWithHouseholdId: only a personal rule shares, its User's own lines")
+		}
+		if err := sc.member(in.ShareWith); err != nil {
+			return r, err
+		}
+		if in.ChargeID != "" {
+			return r, invalid("chargeId: not with shareWithHouseholdId")
+		}
+	}
 	for _, b := range []struct {
 		a   *money.Amount
 		dst **int64
@@ -181,7 +195,12 @@ func (s *Service) ruleRow(ctx context.Context, sc scope, in RuleInput, household
 	if err != nil {
 		return r, err
 	}
-	if c.HouseholdID != household || (household == "" && c.OwnerUserID != owner) {
+	if in.ShareWith != "" {
+		// the line will be in that Household: so is its category
+		if c.HouseholdID != in.ShareWith {
+			return r, invalid("categoryId: not a category of the household the line is shared with")
+		}
+	} else if c.HouseholdID != household || (household == "" && c.OwnerUserID != owner) {
 		return r, invalid("categoryId: not a category of this rule's household (or personal set)")
 	}
 	if in.ChargeID != "" {

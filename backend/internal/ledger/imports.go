@@ -306,7 +306,7 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 			return err
 		}
 		if rule != nil {
-			row.CategoryID, row.CategorySource = rule.CategoryID, store.SourceRule
+			applyRule(imp.owner.roles, imp.owner.actor, &row, rule)
 		} else {
 			sign := "out"
 			if row.AmountMinor > 0 {

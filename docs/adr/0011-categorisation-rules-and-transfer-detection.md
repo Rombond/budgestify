@@ -67,3 +67,10 @@ unrelated lines, which then count as income and spending.
   spending.
 - A provider update that keeps the amount and the date never breaks a link made by hand; a one-legged one only
   follows its amount.
+
+
+## Amendment (2026-12-16, #94): a personal rule may share
+A personal rule may also share its User's line with a Household they belong to (`share_household_id`, migration 041). Its
+category is then one of that Household, the exception to "same owner", and it names no charge. Only its User's own private
+lines on their personal Accounts are shared. Membership is checked each time: the rule does nothing once they left. Sharing
+shows a line to others, so past lines are only shared when the rules are applied by hand, in an undoable run.

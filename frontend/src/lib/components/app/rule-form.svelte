@@ -8,7 +8,8 @@
 	import { decimalSeparator } from '#lib/i18n/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { CategoryOption } from '#lib/ledger/categories.js';
-	import { SELECT_CLASS, type Account } from '#lib/ledger/data.js';
+	import { SELECT_CLASS, type Account, loadCategories } from '#lib/ledger/data.js';
+	import { households } from '#lib/ledger/household.svelte.js';
 	import {
 		amountPlaceholder,
 		amountText,
@@ -80,6 +81,7 @@
 			min: text(rule?.amountMin),
 			max: text(rule?.amountMax),
 			categoryId: rule?.categoryId ?? '',
+			shareWith: rule?.shareWithHouseholdId ?? '',
 			chargeId: rule?.chargeId ?? ''
 		};
 	})();
@@ -134,6 +136,21 @@
 		};
 	});
 
+	// the categories of the Household a sharing rule puts its lines in
+	let shared = $state<CategoryOption[]>([]);
+	$effect(() => {
+		const hh = form.shareWith;
+		shared = [];
+		if (!hh) return;
+		let stale = false;
+		void loadCategories(hh).then((res) => {
+			if (!stale && res.ok) shared = res.data;
+		});
+		return () => {
+			stale = true;
+		};
+	});
+
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		error = '';
@@ -144,7 +161,8 @@
 		const c = conditions();
 		if (!c.ok) return void (error = c.message);
 		const body: RuleInput = { ...c.body, name, categoryId: form.categoryId };
-		if (form.chargeId) body.chargeId = form.chargeId;
+		if (form.shareWith) body.shareWithHouseholdId = form.shareWith;
+		else if (form.chargeId) body.chargeId = form.chargeId;
 		if (!hasCondition(body)) return void (error = t('rules.error.condition'));
 		if (!rule && householdId) body.householdId = householdId;
 		busy = true;
@@ -275,19 +293,41 @@
 	{/if}
 
 	<h3 class="text-sm font-semibold text-muted-foreground">{t('rules.action')}</h3>
+	{#if !householdId && households.list.length > 0}
+		<div class="grid gap-2">
+			<Label for="rule-share">{t('rules.field.share')}</Label>
+			<select
+				id="rule-share"
+				class={SELECT_CLASS}
+				bind:value={
+					() => form.shareWith,
+					(v) => {
+						form.shareWith = v;
+						form.categoryId = ''; // the category is one of where the line goes
+					}
+				}
+			>
+				<option value="">{t('rules.share.no')}</option>
+				{#each households.list as h (h.id)}
+					<option value={h.id}>{t('tx.select.shareWith', { household: h.name })}</option>
+				{/each}
+			</select>
+			<p class="text-xs text-muted-foreground">{t('rules.share.hint')}</p>
+		</div>
+	{/if}
 	<div class="grid gap-2">
 		<Label for="rule-category">{t('rules.field.category')}</Label>
 		<CategorySelect
 			id="rule-category"
 			bind:value={form.categoryId}
-			options={categories}
-			{householdId}
+			options={form.shareWith ? shared : categories}
+			householdId={form.shareWith || householdId}
 			empty={t('rules.error.category')}
 			emptyDisabled
 			required
 		/>
 	</div>
-	{#if charges.length > 0 || form.chargeId}
+	{#if !form.shareWith && (charges.length > 0 || form.chargeId)}
 		<div class="grid gap-2">
 			<Label for="rule-charge">{t('rules.field.charge')}</Label>
 			<select id="rule-charge" class={SELECT_CLASS} bind:value={form.chargeId}>

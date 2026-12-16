@@ -319,3 +319,65 @@ func TestARunStopsAtItsBoundAndSaysSoButManySmallGroupsDoNot(t *testing.T) {
 		t.Fatalf("second pass = %+v", res)
 	}
 }
+
+func TestShareLinesInBulkAndUndo(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	mine, theirs := must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", "")), must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", h.ID))
+	card, joint := f.account("ann", "", "Card", "EUR"), f.account("ann", h.ID, "Joint", "EUR")
+	a := f.record("ann", ledger.TransactionInput{AccountID: card.ID, Amount: eur(t, -1000), Date: "2026-11-18", CategoryID: seeded(mine, "groceries")})
+	b := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -1000), Date: "2026-11-18"})
+	res := must[ledger.RunResult](t)(f.l.Run(ctx, "ann", ledger.RunInput{Mode: ledger.RunShare, TransactionIDs: []string{a.ID, b.ID}, ShareWith: h.ID}))
+	if res.Categorised != 1 || res.Skipped != 1 {
+		t.Fatalf("result = %+v", res)
+	}
+	got := must[ledger.Transaction](t)(f.l.Transaction(ctx, "bob", a.ID)) // bob sees it now
+	if got.OwnerUserID != "" || got.HouseholdID != h.ID || got.CategoryID != seeded(theirs, "groceries") {
+		t.Errorf("shared = %+v", got)
+	}
+	if _, err := f.l.Run(ctx, "bob", ledger.RunInput{Mode: ledger.RunShare, TransactionIDs: []string{a.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := must[ledger.Transaction](t)(f.l.Transaction(ctx, "ann", a.ID)); got.OwnerUserID != "" {
+		t.Error("bob took back a line of ann's")
+	}
+	must[ledger.UndoResult](t)(f.l.UndoRun(ctx, "ann", res.RunID))
+	if got := must[ledger.Transaction](t)(f.l.Transaction(ctx, "ann", a.ID)); got.OwnerUserID != "ann" || got.HouseholdID != "" || got.CategoryID != seeded(mine, "groceries") {
+		t.Errorf("undone = %+v", got)
+	}
+	if _, err := f.l.Transaction(ctx, "bob", a.ID); !errors.Is(err, ledger.ErrNotFound) {
+		t.Errorf("bob still sees it: %v", err)
+	}
+}
+
+func TestAPersonalRuleSharesNewLines(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	groceries := seeded(must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", h.ID)), "groceries")
+	card := f.account("ann", "", "Card", "EUR")
+	past := f.record("ann", ledger.TransactionInput{AccountID: card.ID, Amount: eur(t, -900), Date: "2026-11-18", Description: "SUPER U"})
+	in := ledger.RuleInput{Name: "Groceries", Contains: "super u", CategoryID: groceries, ShareWith: h.ID}
+	must[ledger.Rule](t)(f.l.CreateRule(ctx, "ann", in))
+	bad := in
+	bad.HouseholdID = h.ID
+	if _, err := f.l.CreateRule(ctx, "bob", bad); !errors.Is(err, ledger.ErrInvalid) {
+		t.Errorf("a household rule that shares: %v", err)
+	}
+	line := func() ledger.Transaction {
+		return f.record("ann", ledger.TransactionInput{AccountID: card.ID, Amount: eur(t, -1000), Date: "2026-11-19", Description: "Super U 12"})
+	}
+	if got := line(); got.OwnerUserID != "" || got.HouseholdID != h.ID || got.CategoryID != groceries {
+		t.Errorf("a new line = %+v", got)
+	}
+	if got := must[ledger.Transaction](t)(f.l.Transaction(ctx, "ann", past.ID)); got.OwnerUserID != "ann" {
+		t.Error("a past line was shared without asking")
+	}
+	run := must[ledger.RunResult](t)(f.l.ApplyRules(ctx, "ann"))
+	if got := must[ledger.Transaction](t)(f.l.Transaction(ctx, "ann", past.ID)); got.OwnerUserID != "" || run.RunID == "" {
+		t.Errorf("applied by hand = %+v", got)
+	}
+	f.forgive(h, "ann", "bob")
+	if err := f.l.RemoveMember(ctx, "bob", h.ID, "bob"); err != nil {
+		t.Fatal(err)
+	}
+}

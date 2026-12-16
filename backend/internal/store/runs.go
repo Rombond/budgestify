@@ -17,6 +17,7 @@ type RunLineRow struct {
 	AfterCategoryID, AfterSource   string
 	Stamp                          int64
 	SettledChargeID, SettledDate   string
+	BeforeSharing                  string // how the run found a line it shared or made private, "" otherwise
 }
 
 // RunsKept and RunsKeptSeconds bound the runs kept per actor: the newest 50, none older than 90 days.
@@ -44,9 +45,9 @@ func (l Ledger) MarkRunUndone(ctx context.Context, id string, at int64) error {
 
 func (l Ledger) InsertRunLine(ctx context.Context, r RunLineRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO categorisation_run_lines (run_id, transaction_id, before_category_id,
-		before_source, after_category_id, after_source, stamp, settled_charge_id, settled_date)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.RunID, r.TransactionID, nullable(r.BeforeCategoryID), nullable(r.BeforeSource),
-		r.AfterCategoryID, r.AfterSource, r.Stamp, nullable(r.SettledChargeID), nullable(r.SettledDate))
+		before_source, after_category_id, after_source, stamp, settled_charge_id, settled_date,
+		before_sharing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.RunID, r.TransactionID, nullable(r.BeforeCategoryID), nullable(r.BeforeSource),
+		r.AfterCategoryID, r.AfterSource, r.Stamp, nullable(r.SettledChargeID), nullable(r.SettledDate), nullable(r.BeforeSharing))
 	return err
 }
 
@@ -84,7 +85,7 @@ func (l Ledger) RunsOf(ctx context.Context, actorID string, since int64, limit i
 // RunLines reads up to limit lines of a run after the transaction id afterID, in id order.
 func (l Ledger) RunLines(ctx context.Context, runID, afterID string, limit int) ([]RunLineRow, error) {
 	rows, err := l.q.QueryContext(ctx, `SELECT run_id, transaction_id, COALESCE(before_category_id, ''), COALESCE(before_source, ''),
-		after_category_id, after_source, stamp, COALESCE(settled_charge_id, ''), COALESCE(settled_date, '')
+		after_category_id, after_source, stamp, COALESCE(settled_charge_id, ''), COALESCE(settled_date, ''), COALESCE(before_sharing, '')
 		FROM categorisation_run_lines WHERE run_id = ? AND transaction_id > ? ORDER BY transaction_id LIMIT ?`, runID, afterID, limit)
 	if err != nil {
 		return nil, err
@@ -94,7 +95,7 @@ func (l Ledger) RunLines(ctx context.Context, runID, afterID string, limit int) 
 	for rows.Next() {
 		var r RunLineRow
 		if err := rows.Scan(&r.RunID, &r.TransactionID, &r.BeforeCategoryID, &r.BeforeSource, &r.AfterCategoryID, &r.AfterSource,
-			&r.Stamp, &r.SettledChargeID, &r.SettledDate); err != nil {
+			&r.Stamp, &r.SettledChargeID, &r.SettledDate, &r.BeforeSharing); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

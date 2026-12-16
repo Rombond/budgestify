@@ -24,6 +24,8 @@ const (
 	RunLines RunMode = "lines"
 	// RunSuggestions: every group whose best Category suggestion is confident enough (Transfer-like groups never).
 	RunSuggestions RunMode = "suggestions"
+	// RunShare: the given lines, shared with a Household or made private again, undone like any other run.
+	RunShare RunMode = "share"
 	// RunRules: the Categorisation rules, on every uncategorised line.
 	RunRules RunMode = "rules"
 )
@@ -54,8 +56,9 @@ type RunInput struct {
 	HouseholdID    string
 	Mode           RunMode
 	Groups         []RunGroupInput // groups
-	TransactionIDs []string        // lines
-	CategoryID     string          // lines
+	TransactionIDs []string        // lines, share
+	CategoryID     string          // lines; share: the category to use there, "" for the same one when it has a twin
+	ShareWith      string          // share: the Household, "" for private
 	MinConfidence  int             // suggestions: 0-100
 	// ReplaceAutomatic (lines only): may replace a category of an automatic source.
 	ReplaceAutomatic bool
@@ -67,6 +70,9 @@ type RunInput struct {
 // RunKindMatchPast marks the run that matched past lines to the Due items of a charge just accepted from a
 // suggestion: it changes no category, its undo only unmatches those Due items.
 const RunKindMatchPast = "match_past"
+
+// runKindShare marks a RunShare run: the stored mode is lines (its column only takes the modes of migration 020).
+const runKindShare = "share"
 
 // RunResult counts what a run did. RunID is "" when it changed nothing (no run is recorded). Skipped counts lines
 // it looked at and left alone (a User's category, another category set, a Transfer leg, not found). Truncated:
@@ -99,6 +105,9 @@ type UndoResult struct {
 func runOf(r store.RunRow) Run {
 	out := Run{ID: r.ID, HouseholdID: r.HouseholdID, Kind: r.Kind, Mode: RunMode(r.Mode), CreatedAt: time.Unix(r.CreatedAt, 0).UTC(),
 		Categorised: r.Categorised, Settled: r.Settled, Skipped: r.Skipped}
+	if r.Kind == runKindShare {
+		out.Mode, out.Kind = RunShare, ""
+	}
 	if r.UndoneAt != 0 {
 		t := time.Unix(r.UndoneAt, 0).UTC()
 		out.UndoneAt = &t
@@ -290,6 +299,11 @@ func (s *Service) planRun(ctx context.Context, actor string, in RunInput) (runPl
 				return invalid("transactionIds: give 1 to %d lines", MaxRunLines)
 			}
 			return category(in.CategoryID)
+		case RunShare:
+			if len(in.TransactionIDs) == 0 || len(in.TransactionIDs) > MaxRunLines {
+				return invalid("transactionIds: give 1 to %d lines", MaxRunLines)
+			}
+			return sc.shareTarget(ctx, in.ShareWith, in.CategoryID)
 		case RunSuggestions:
 			if in.MinConfidence < 0 || in.MinConfidence > 100 {
 				return invalid("minConfidence: between 0 and 100")
@@ -310,7 +324,7 @@ func (s *Service) planRun(ctx context.Context, actor string, in RunInput) (runPl
 			}
 		case RunRules:
 		default:
-			return invalid("mode: groups, lines, suggestions or rules")
+			return invalid("mode: groups, lines, share, suggestions or rules")
 		}
 		return nil
 	})
@@ -326,7 +340,7 @@ func (s *Service) Run(ctx context.Context, actor string, in RunInput) (RunResult
 		return RunResult{}, err
 	}
 	limiter := s.applies
-	if in.Mode == RunGroups || in.Mode == RunLines {
+	if in.Mode == RunGroups || in.Mode == RunLines || in.Mode == RunShare {
 		limiter = s.edits
 	}
 	release, ok := limiter.reserve(actor, s.now())
@@ -346,8 +360,22 @@ func (s *Service) Run(ctx context.Context, actor string, in RunInput) (RunResult
 			if err != nil || rule == nil {
 				return err
 			}
+			if rule.ShareHouseholdID != "" {
+				ok, err := sc.shareable(ctx, row)
+				if err != nil {
+					return err
+				}
+				if !ok || row.OwnerUserID != actor || sc.member(rule.ShareHouseholdID) != nil {
+					st.res.Skipped++
+					return nil
+				}
+				return s.shareLine(ctx, sc, st, row, rule.ShareHouseholdID, rule.CategoryID, store.SourceRule)
+			}
 			return s.change(ctx, sc, st, row, rule.CategoryID, store.SourceRule, rule.ChargeID)
 		})
+	case RunShare:
+		st.mode, st.kind = RunLines, runKindShare
+		err = s.runShare(ctx, st, in)
 	case RunLines:
 		cat := plan.cats[in.CategoryID]
 		err = s.runLines(ctx, st, cat, in.TransactionIDs)
@@ -519,8 +547,14 @@ func (s *Service) revert(ctx context.Context, sc scope, l store.RunLineRow, now 
 		}
 	}
 	// a run that left the category as it was (matching past lines) has nothing to put back on the line itself
-	if l.BeforeCategoryID != l.AfterCategoryID || l.BeforeSource != l.AfterSource {
+	if l.BeforeCategoryID != l.AfterCategoryID || l.BeforeSource != l.AfterSource || l.BeforeSharing != "" {
 		back := t
+		if l.BeforeSharing != "" {
+			back = unshare(t, l.BeforeSharing, sc.actor)
+			if err := s.dropStaleSharing(ctx, sc, t, back); err != nil {
+				return false, err
+			}
+		}
 		back.CategoryID, back.CategorySource, back.UpdatedAt = l.BeforeCategoryID, l.BeforeSource, now
 		if err := sc.l.UpdateTransaction(ctx, back); err != nil {
 			return false, err

@@ -5270,6 +5270,11 @@ components:
           $ref: '#/components/schemas/Money'
         categoryId:
           type: string
+        shareWithHouseholdId:
+          type: string
+          maxLength: 191
+          description: |
+            A personal rule that also shares the line with this Household, where `categoryId` is.
         chargeId:
           type: string
           description: A Recurring charge whose nearest open Due item the matching line settles.
@@ -5411,6 +5416,12 @@ components:
           type: string
           minLength: 1
           maxLength: 191
+        shareWithHouseholdId:
+          type: string
+          maxLength: 191
+          description: |
+            Personal rules only: also share the line with this Household, of which `categoryId` must then be a category. Not with
+            `chargeId`. New lines from now on; past ones only when the rules are applied by hand.
         chargeId:
           type: string
           maxLength: 191
@@ -5554,7 +5565,7 @@ components:
       properties:
         mode:
           type: string
-          enum: [groups, lines, suggestions, rules]
+          enum: [groups, lines, share, suggestions, rules]
         householdId:
           type: string
           maxLength: 191
@@ -5568,14 +5579,22 @@ components:
         transactionIds:
           type: array
           maxItems: 500
-          description: For mode `lines`.
+          description: For modes `lines` and `share`.
           items:
             type: string
             maxLength: 191
         categoryId:
           type: string
           maxLength: 191
-          description: For mode `lines`.
+          description: |
+            For mode `lines`. For mode `share`, the category to use where the lines go; absent, each keeps its own when
+            there is the same default category there.
+        shareWithHouseholdId:
+          type: string
+          maxLength: 191
+          description: |
+            For mode `share`: the Household to share the lines with; absent, they become private again. Only the User's own
+            lines on their personal Accounts, that settle nothing; the others are counted in `skipped`.
         minConfidence:
           type: integer
           minimum: 0
@@ -5620,7 +5639,7 @@ components:
           type: string
         mode:
           type: string
-          enum: [groups, lines, suggestions, rules]
+          enum: [groups, lines, share, suggestions, rules]
         kind:
           type: string
           enum: [match_past]

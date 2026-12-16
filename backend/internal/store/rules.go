@@ -12,27 +12,28 @@ type RuleRow struct {
 	Sign, AmountCurrency               string
 	MinMinor, MaxMinor                 *int64
 	CategoryID, ChargeID, CreatedBy    string
+	ShareHouseholdID                   string // a personal rule that also shares with this Household
 	CreatedAt, UpdatedAt               int64
 }
 
 const ruleCols = `id, COALESCE(household_id, ''), COALESCE(owner_user_id, ''), name, position, contains, starts_with,
 	COALESCE(account_id, ''), merchant_key, sign, amount_currency, min_minor, max_minor, category_id, COALESCE(charge_id, ''),
-	COALESCE(created_by, ''), created_at, updated_at`
+	COALESCE(created_by, ''), created_at, updated_at, COALESCE(share_household_id, '')`
 
 func scanRule(row interface{ Scan(...any) error }) (RuleRow, error) {
 	var r RuleRow
 	err := row.Scan(&r.ID, &r.HouseholdID, &r.OwnerUserID, &r.Name, &r.Position, &r.Contains, &r.StartsWith, &r.AccountID,
-		&r.MerchantKey, &r.Sign, &r.AmountCurrency, &r.MinMinor, &r.MaxMinor, &r.CategoryID, &r.ChargeID, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt)
+		&r.MerchantKey, &r.Sign, &r.AmountCurrency, &r.MinMinor, &r.MaxMinor, &r.CategoryID, &r.ChargeID, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt, &r.ShareHouseholdID)
 	return r, one(err)
 }
 
 func (l Ledger) InsertRule(ctx context.Context, r RuleRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO categorisation_rules (id, household_id, owner_user_id, name, position, contains,
 		starts_with, account_id, merchant_key, sign, amount_currency, min_minor, max_minor, category_id, charge_id, created_by, created_at,
-		updated_at) VALUES (`+placeholders(18)+`)`,
+		updated_at, share_household_id) VALUES (`+placeholders(19)+`)`,
 		r.ID, nullable(r.HouseholdID), nullable(r.OwnerUserID), r.Name, r.Position, r.Contains, r.StartsWith,
 		nullable(r.AccountID), r.MerchantKey, r.Sign, r.AmountCurrency, r.MinMinor, r.MaxMinor, r.CategoryID, nullable(r.ChargeID),
-		nullable(r.CreatedBy), r.CreatedAt, r.UpdatedAt)
+		nullable(r.CreatedBy), r.CreatedAt, r.UpdatedAt, nullable(r.ShareHouseholdID))
 	return err
 }
 
@@ -40,8 +41,8 @@ func (l Ledger) InsertRule(ctx context.Context, r RuleRow) error {
 func (l Ledger) UpdateRule(ctx context.Context, r RuleRow) error {
 	return affected(l.q.ExecContext(ctx, `UPDATE categorisation_rules SET name = ?, contains = ?, starts_with = ?,
 		account_id = ?, merchant_key = ?, sign = ?, amount_currency = ?, min_minor = ?, max_minor = ?, category_id = ?, charge_id = ?,
-		updated_at = ? WHERE id = ?`, r.Name, r.Contains, r.StartsWith, nullable(r.AccountID), r.MerchantKey, r.Sign, r.AmountCurrency,
-		r.MinMinor, r.MaxMinor, r.CategoryID, nullable(r.ChargeID), r.UpdatedAt, r.ID))
+		share_household_id = ?, updated_at = ? WHERE id = ?`, r.Name, r.Contains, r.StartsWith, nullable(r.AccountID), r.MerchantKey, r.Sign, r.AmountCurrency,
+		r.MinMinor, r.MaxMinor, r.CategoryID, nullable(r.ChargeID), nullable(r.ShareHouseholdID), r.UpdatedAt, r.ID))
 }
 
 func (l Ledger) SetRulePosition(ctx context.Context, id string, position int, now int64) error {

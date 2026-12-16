@@ -3652,6 +3652,8 @@ export interface components {
             amountMin?: components["schemas"]["Money"];
             amountMax?: components["schemas"]["Money"];
             categoryId: string;
+            /** @description A personal rule that also shares the line with this Household, where `categoryId` is. */
+            shareWithHouseholdId?: string;
             /** @description A Recurring charge whose nearest open Due item the matching line settles. */
             chargeId?: string;
             /** Format: date-time */
@@ -3725,6 +3727,11 @@ export interface components {
             /** @description Upper bound of the absolute amount, in the same currency as `amountMin`. */
             amountMax?: components["schemas"]["Money"];
             categoryId: string;
+            /**
+             * @description Personal rules only: also share the line with this Household, of which `categoryId` must then be a category. Not with
+             *     `chargeId`. New lines from now on; past ones only when the rules are applied by hand.
+             */
+            shareWithHouseholdId?: string;
             chargeId?: string;
         };
         CategorisationRulePreviewInput: {
@@ -3794,15 +3801,23 @@ export interface components {
         };
         CategorisationRunInput: {
             /** @enum {string} */
-            mode: "groups" | "lines" | "suggestions" | "rules";
+            mode: "groups" | "lines" | "share" | "suggestions" | "rules";
             /** @description Confine the run to this Household's lines and categories (404 for a non-Member). */
             householdId?: string;
             /** @description For mode `groups`. */
             groups?: components["schemas"]["CategorisationRunGroup"][];
-            /** @description For mode `lines`. */
+            /** @description For modes `lines` and `share`. */
             transactionIds?: string[];
-            /** @description For mode `lines`. */
+            /**
+             * @description For mode `lines`. For mode `share`, the category to use where the lines go; absent, each keeps its own when
+             *     there is the same default category there.
+             */
             categoryId?: string;
+            /**
+             * @description For mode `share`: the Household to share the lines with; absent, they become private again. Only the User's own
+             *     lines on their personal Accounts, that settle nothing; the others are counted in `skipped`.
+             */
+            shareWithHouseholdId?: string;
             /** @description For mode `suggestions`; 0 when absent. */
             minConfidence?: number;
             /** @description Mode `lines` only; may replace a category of an automatic source. */
@@ -3827,7 +3842,7 @@ export interface components {
         CategorisationRun: {
             id: string;
             /** @enum {string} */
-            mode: "groups" | "lines" | "suggestions" | "rules";
+            mode: "groups" | "lines" | "share" | "suggestions" | "rules";
             /**
              * @description Set for the run that matched past Transactions to the Due items of an accepted Recurring charge suggestion (it changes no category; undoing it unmatches them).
              * @enum {string}

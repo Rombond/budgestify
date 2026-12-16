@@ -305,7 +305,7 @@ func (s *Service) Record(ctx context.Context, actor string, in TransactionInput)
 			return err
 		}
 		if rule != nil {
-			row.CategoryID, row.CategorySource = rule.CategoryID, store.SourceRule
+			applyRule(sc.roles, actor, &row, rule)
 		}
 		if err := sc.l.InsertTransaction(ctx, row); err != nil {
 			return err
