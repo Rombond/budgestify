@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -95,6 +96,9 @@ func TestACopyIsMadeBeforeMigratingOnlyWhenAsked(t *testing.T) {
 	}
 	if err := s.migrate(ctx, two, o); err != nil || count() != 1 {
 		t.Fatalf("an upgrade: %v, %d copies", err, count())
+	}
+	if err := s.migrate(ctx, one, o); !errors.Is(err, ErrNewerDatabase) {
+		t.Errorf("an older build on a newer database: %v", err)
 	}
 	if err := s.migrate(ctx, two, o); err != nil || count() != 1 {
 		t.Fatalf("nothing pending: %v, %d copies", err, count())

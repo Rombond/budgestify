@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"sort"
@@ -9,6 +10,10 @@ import (
 	"strings"
 	"time"
 )
+
+// ErrNewerDatabase: the database was migrated by a newer Budgestify. Running on a schema this build does not know would
+// write rows the newer version misreads, so it refuses to start.
+var ErrNewerDatabase = errors.New("this database was upgraded by a newer Budgestify")
 
 type migration struct {
 	version int
@@ -59,6 +64,10 @@ func (s *Store) migrate(ctx context.Context, fsys fs.FS, o Options) error {
 	top := 0
 	for v := range applied {
 		top = max(top, v)
+	}
+	if known := all[len(all)-1].version; top > known {
+		return fmt.Errorf("%w: it is at schema version %d, this build knows up to %d. Run the newer version again, or restore a copy made before the upgrade",
+			ErrNewerDatabase, top, known)
 	}
 	if err := s.backupBeforeMigration(ctx, o, top, all[len(all)-1].version); err != nil {
 		return err
