@@ -74,7 +74,7 @@ func ptr(s string) *string {
 func flag(p *bool) bool { return p != nil && *p }
 
 func householdJSON(h ledger.Household) Household {
-	return Household{Id: h.ID, Name: h.Name, ReferenceCurrency: h.ReferenceCurrency, Kind: HouseholdKind(h.Kind), Timezone: h.Timezone, CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt}
+	return Household{Id: h.ID, Name: h.Name, ReferenceCurrency: h.ReferenceCurrency, Kind: HouseholdKind(h.Kind), Timezone: h.Timezone, Archived: h.Archived, CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt}
 }
 
 func memberJSON(m ledger.Member) Member {
@@ -200,6 +200,15 @@ func (s Server) UpdateHousehold(ctx context.Context, req UpdateHouseholdRequestO
 		return UpdateHouseholddefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
 	return UpdateHousehold200JSONResponse(householdJSON(h)), nil
+}
+
+// DeleteHousehold deletes an unused Household.
+func (s Server) DeleteHousehold(ctx context.Context, req DeleteHouseholdRequestObject) (DeleteHouseholdResponseObject, error) {
+	if err := s.ledger.DeleteHousehold(ctx, actor(ctx), req.HouseholdId); err != nil {
+		code, body, err := ledgerError(err)
+		return DeleteHouseholddefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return DeleteHousehold204Response{}, nil
 }
 
 // ListMembers lists a Household's Members.
@@ -610,7 +619,7 @@ func (s Server) CreateTransfer(ctx context.Context, req CreateTransferRequestObj
 }
 
 func householdInput(b *HouseholdInput) ledger.HouseholdInput {
-	in := ledger.HouseholdInput{Name: b.Name, ReferenceCurrency: b.ReferenceCurrency, Timezone: str(b.Timezone)}
+	in := ledger.HouseholdInput{Name: b.Name, ReferenceCurrency: b.ReferenceCurrency, Timezone: str(b.Timezone), Archived: b.Archived}
 	if b.Kind != nil {
 		in.Kind = ledger.HouseholdKind(*b.Kind)
 	}

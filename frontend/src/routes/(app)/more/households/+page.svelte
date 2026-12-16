@@ -13,7 +13,7 @@
 	import { formatDate } from '#lib/i18n/format.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
 	import { loadMembers, SELECT_CLASS, type Member } from '#lib/ledger/data.js';
-	import { households } from '#lib/ledger/household.svelte.js';
+	import { households, type Household } from '#lib/ledger/household.svelte.js';
 	import { request } from '#lib/ledger/request.js';
 	import { allZones, browserZone } from '#lib/zone.js';
 	import { session } from '#lib/session.svelte.js';
@@ -156,32 +156,95 @@
 		}
 	}
 
-	let zone = $derived(household?.timezone ?? '');
-	let zoneError = $state('');
-	let savingZone = $state(false);
+	// the settings of the picked Household start from it again when it changes
+	let settings = $derived({
+		name: household?.name ?? '',
+		currency: household?.referenceCurrency ?? '',
+		timezone: household?.timezone ?? ''
+	});
+	let settingsError = $state('');
+	let saving = $state(false);
+	let deleting = $state(false);
 
-	async function saveZone(e: SubmitEvent) {
-		e.preventDefault();
-		if (!household) return;
-		zoneError = '';
-		savingZone = true;
+	/** Saves the Household with some of its settings changed. */
+	async function put(h: Household, change: { archived?: boolean } = {}, from = settings) {
+		const currency = from.currency.trim().toUpperCase();
+		if (!/^[A-Z]{3}$/.test(currency)) {
+			settingsError = t('accounts.error.currency');
+			return;
+		}
+		settingsError = '';
+		saving = true;
 		const res = await request(
 			api.PUT('/households/{householdId}', {
-				params: { path: { householdId: household.id } },
+				params: { path: { householdId: h.id } },
 				body: {
-					name: household.name,
-					referenceCurrency: household.referenceCurrency,
-					timezone: zone
+					name: from.name.trim(),
+					referenceCurrency: currency,
+					timezone: from.timezone,
+					...change
 				}
 			})
 		);
-		savingZone = false;
+		saving = false;
 		if (!res.ok) {
-			zoneError = res.message;
+			settingsError = res.message;
 			return;
 		}
-		toast.success(t('households.timezone.saved'));
+		toast.success(t('households.settings.saved'));
 		await households.load();
+	}
+
+	const restore = (h: Household) =>
+		put(
+			h,
+			{ archived: false },
+			{ name: h.name, currency: h.referenceCurrency, timezone: h.timezone }
+		);
+
+	async function remove(h: Household) {
+		settingsError = '';
+		saving = true;
+		const res = await request(
+			api.DELETE('/households/{householdId}', { params: { path: { householdId: h.id } } })
+		);
+		saving = false;
+		deleting = false;
+		if (!res.ok) {
+			settingsError = res.status === 409 ? t('households.delete.used') : res.message;
+			return;
+		}
+		toast.success(t('households.deleted'));
+		await households.load();
+	}
+
+	async function setRole(m: Member, role: Role) {
+		if (!household || role === m.role) return;
+		leaveError = '';
+		const res = await request(
+			api.PUT('/households/{householdId}/members/{userId}', {
+				params: { path: { householdId: household.id, userId: m.userId } },
+				body: { role }
+			})
+		);
+		if (!res.ok) leaveError = res.status === 409 ? t('households.role.lastAdmin') : res.message;
+		const next = await loadMembers(household.id);
+		if (next.ok) members = next.data;
+	}
+
+	async function revoke(invitationId: string) {
+		if (!household) return;
+		const res = await request(
+			api.DELETE('/households/{householdId}/invitations/{invitationId}', {
+				params: { path: { householdId: household.id, invitationId } }
+			})
+		);
+		if (!res.ok) {
+			inviteError = res.message;
+			return;
+		}
+		toast.success(t('households.sent.revoked'));
+		sent = await loadSent(household.id);
 	}
 
 	async function createHousehold(e: SubmitEvent) {
@@ -301,7 +364,19 @@
 					{@const self = m.userId === session.user?.id}
 					<div class="flex flex-wrap items-center gap-3 px-5 py-3">
 						<span class="flex-1 font-medium">{m.displayName}</span>
-						<Badge variant="outline">{t(`households.role.${m.role}`)}</Badge>
+						{#if isAdmin}
+							<select
+								class="{SELECT_CLASS} w-auto"
+								aria-label={t('households.role.of', { name: m.displayName })}
+								value={m.role}
+								onchange={(e) => setRole(m, e.currentTarget.value as Role)}
+							>
+								<option value="member">{t('households.role.member')}</option>
+								<option value="admin">{t('households.role.admin')}</option>
+							</select>
+						{:else}
+							<Badge variant="outline">{t(`households.role.${m.role}`)}</Badge>
+						{/if}
 						{#if self || isAdmin}
 							{#if leaving === m.userId}
 								<span class="text-sm">
@@ -358,6 +433,14 @@
 								{:else}
 									<Badge variant="secondary">{t('households.sent.pending')}</Badge>
 								{/if}
+								<Button
+									size="sm"
+									variant="ghost"
+									aria-label={t('households.sent.revokeLabel', { login: s.inviteeLogin })}
+									onclick={() => revoke(s.id)}
+								>
+									{t('households.sent.revoke')}
+								</Button>
 							</div>
 						{/each}
 					</Card.Root>
@@ -398,28 +481,69 @@
 
 		<Card.Root class="rounded-2xl border-none shadow-sm">
 			<Card.Header>
-				<Card.Title>{t('households.timezone.title')}</Card.Title>
-				<Card.Description>{t('households.timezone.hint')}</Card.Description>
+				<Card.Title>{t('households.settings.title')}</Card.Title>
 			</Card.Header>
 			<Card.Content>
 				{#if isAdmin}
-					<form class="flex flex-col gap-4" onsubmit={saveZone}>
-						<FormError message={zoneError} />
-						<div class="flex flex-wrap items-center gap-3">
-							<select
-								aria-label={t('households.timezone.title')}
-								class="{SELECT_CLASS} max-w-sm"
-								bind:value={zone}
-							>
+					<form
+						class="flex flex-col gap-4"
+						onsubmit={(e) => {
+							e.preventDefault();
+							void put(household);
+						}}
+					>
+						<FormError message={settingsError} />
+						<div class="grid gap-4 sm:grid-cols-[2fr_1fr]">
+							<div class="grid gap-2">
+								<Label for="hs-name">{t('households.field.name')}</Label>
+								<Input id="hs-name" required maxlength={100} bind:value={settings.name} />
+							</div>
+							<div class="grid gap-2">
+								<Label for="hs-currency">{t('households.field.referenceCurrency')}</Label>
+								<Input
+									id="hs-currency"
+									required
+									maxlength={3}
+									class="uppercase"
+									bind:value={settings.currency}
+								/>
+							</div>
+						</div>
+						<div class="grid gap-2">
+							<Label for="hs-zone">{t('households.timezone.title')}</Label>
+							<select id="hs-zone" class={SELECT_CLASS} bind:value={settings.timezone}>
 								{#each allZones(household.timezone) as z (z)}<option value={z}>{z}</option>{/each}
 							</select>
-							<Button type="submit" disabled={savingZone || zone === household.timezone}>
-								{t('common.save')}
-							</Button>
+							<p class="text-xs text-muted-foreground">{t('households.timezone.hint')}</p>
 						</div>
+						<div class="flex flex-wrap gap-2">
+							<Button type="submit" disabled={saving}>{t('common.save')}</Button>
+							<Button
+								variant="outline"
+								disabled={saving}
+								onclick={() => put(household, { archived: true })}
+							>
+								{t(household.kind === 'trip' ? 'households.endTrip' : 'households.archive')}
+							</Button>
+							{#if members.length === 1}
+								{#if deleting}
+									<Button variant="destructive" disabled={saving} onclick={() => remove(household)}>
+										{t('households.delete.confirm')}
+									</Button>
+									<Button variant="ghost" onclick={() => (deleting = false)}>
+										{t('common.cancel')}
+									</Button>
+								{:else}
+									<Button variant="ghost" onclick={() => (deleting = true)}>
+										{t('households.delete')}
+									</Button>
+								{/if}
+							{/if}
+						</div>
+						<p class="text-xs text-muted-foreground">{t('households.archive.hint')}</p>
 					</form>
 				{:else}
-					<p>{household.timezone}</p>
+					<p class="text-sm">{household.referenceCurrency} · {household.timezone}</p>
 				{/if}
 			</Card.Content>
 		</Card.Root>
@@ -430,6 +554,23 @@
 			referenceCurrency={household.referenceCurrency}
 			{isAdmin}
 		/>
+	{/if}
+
+	{#if households.archived.length > 0}
+		<section class="space-y-2">
+			<h2 class="px-1 text-lg font-semibold">{t('households.archived.title')}</h2>
+			{#if !household}<FormError message={settingsError} />{/if}
+			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+				{#each households.archived as h (h.id)}
+					<div class="flex items-center gap-3 px-5 py-3">
+						<span class="flex-1 font-medium">{h.name}</span>
+						<Button size="sm" variant="outline" disabled={saving} onclick={() => restore(h)}>
+							{t('households.restore')}
+						</Button>
+					</div>
+				{/each}
+			</Card.Root>
+		</section>
 	{/if}
 
 	<Card.Root class="rounded-2xl border-none shadow-sm">

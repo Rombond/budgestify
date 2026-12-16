@@ -57,7 +57,7 @@ func PersonalDefault(hs []store.HouseholdRow) (store.HouseholdRow, bool) {
 	var out store.HouseholdRow
 	found := false
 	for _, h := range hs {
-		if HouseholdKind(h.Kind) == KindHome && (!found || h.CreatedAt < out.CreatedAt || (h.CreatedAt == out.CreatedAt && h.ID < out.ID)) {
+		if HouseholdKind(h.Kind) == KindHome && h.ArchivedAt == 0 && (!found || h.CreatedAt < out.CreatedAt || (h.CreatedAt == out.CreatedAt && h.ID < out.ID)) {
 			out, found = h, true
 		}
 	}

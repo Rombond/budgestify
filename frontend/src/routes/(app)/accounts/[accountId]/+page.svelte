@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { toast } from 'svelte-sonner';
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/client.js';
 	import AccountBankBalance from '#lib/components/app/account-bank-balance.svelte';
@@ -125,6 +127,25 @@
 		names = map;
 		history = res.data;
 	}
+
+	let deleting = $state(false);
+	let deleteError = $state('');
+
+	/** Only an Account nothing was ever recorded on can be deleted. */
+	async function removeAccount() {
+		if (!account) return;
+		deleteError = '';
+		const res = await request(
+			api.DELETE('/accounts/{accountId}', { params: { path: { accountId: account.id } } })
+		);
+		deleting = false;
+		if (!res.ok) {
+			deleteError = res.status === 409 ? t('accounts.delete.used') : res.message;
+			return;
+		}
+		toast.success(t('accounts.deleted'));
+		await goto(resolve('/(app)/accounts'));
+	}
 </script>
 
 <svelte:head>
@@ -208,6 +229,21 @@
 				history = null;
 			}}
 		/>
+		<div class="mb-6 flex flex-wrap items-center gap-2">
+			<FormError message={deleteError} />
+			{#if deleting}
+				<Button variant="destructive" size="sm" onclick={removeAccount}>
+					{t('accounts.delete.confirm')}
+				</Button>
+				<Button variant="ghost" size="sm" onclick={() => (deleting = false)}>
+					{t('common.cancel')}
+				</Button>
+			{:else}
+				<Button variant="ghost" size="sm" onclick={() => (deleting = true)}>
+					{t('accounts.delete')}
+				</Button>
+			{/if}
+		</div>
 	{/if}
 
 	{#if account.type === 'investment'}

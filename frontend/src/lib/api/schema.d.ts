@@ -400,7 +400,8 @@ export interface paths {
          */
         put: operations["updateHousehold"];
         post?: never;
-        delete?: never;
+        /** Delete a Household nothing was ever recorded in, by its only Member (409 `conflict` otherwise) */
+        delete: operations["deleteHousehold"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3178,6 +3179,8 @@ export interface components {
             kind: components["schemas"]["HouseholdKind"];
             /** @description IANA time zone its civil days follow; the server's default when none was chosen. */
             timezone: string;
+            /** @description Left out of the picker and of alerts, still readable. */
+            archived: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -3198,6 +3201,11 @@ export interface components {
              *     alerts. Default the server's on create, unchanged on update; an unknown one is 400.
              */
             timezone?: string;
+            /**
+             * @description On update, archives the Household or brings it back; unchanged when absent. 409 `balance_not_settled` while a
+             *     Member balance is not zero.
+             */
+            archived?: boolean;
         };
         /** @enum {string} */
         SplitKind: "equal" | "income_proportional" | "fixed_shares" | "exact_amounts";
@@ -5159,6 +5167,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Household"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteHousehold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                householdId: components["parameters"]["HouseholdId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

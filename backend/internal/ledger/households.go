@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -30,6 +31,7 @@ type Household struct {
 	ReferenceCurrency string
 	Kind              HouseholdKind
 	Timezone          string // IANA name; the server's default when none was chosen
+	Archived          bool
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -42,6 +44,8 @@ type HouseholdInput struct {
 	Kind HouseholdKind
 	// Timezone is an IANA name; "" is the server's default on create and "unchanged" on update.
 	Timezone string
+	// Archived nil is unchanged on update, and not archived on create.
+	Archived *bool
 }
 
 // HouseholdKind tells a home Household from a trip (which may have Guests and a payer without an Account).
@@ -79,7 +83,7 @@ type HouseholdInvitation struct {
 
 func (s *Service) householdOf(r store.HouseholdRow) Household {
 	return Household{ID: r.ID, Name: r.Name, ReferenceCurrency: r.ReferenceCurrency, Kind: HouseholdKind(r.Kind),
-		Timezone:  s.zoneOf(r).String(),
+		Timezone: s.zoneOf(r).String(), Archived: r.ArchivedAt != 0,
 		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
 
@@ -193,9 +197,49 @@ func (s *Service) UpdateHousehold(ctx context.Context, actor, id string, in Hous
 		if in.Timezone != "" {
 			row.Timezone = in.Timezone
 		}
+		if in.Archived != nil && *in.Archived != (row.ArchivedAt != 0) {
+			row.ArchivedAt = 0
+			if *in.Archived {
+				// an archived Household must not hide money owed
+				b, err := sc.balances(ctx, id)
+				if err != nil {
+					return err
+				}
+				for _, m := range b.Members {
+					if m.Net.Minor() != 0 {
+						return fmt.Errorf("%w: balance of %s is %v", ErrBalanceNotSettled, m.Name, m.Net)
+					}
+				}
+				row.ArchivedAt = s.now().Unix()
+			}
+		}
 		return sc.l.UpdateHousehold(ctx, row)
 	})
 	return s.householdOf(row), err
+}
+
+// DeleteHousehold deletes a Household nothing was ever recorded in, by its only Member (ErrConflict otherwise: archive it).
+func (s *Service) DeleteHousehold(ctx context.Context, actor, id string) error {
+	return s.write(ctx, actor, func(sc scope) error {
+		if err := sc.admin(id); err != nil {
+			return err
+		}
+		ms, err := sc.l.Members(ctx, id)
+		if err != nil {
+			return err
+		}
+		if len(ms) > 1 {
+			return conflict("the household has other members")
+		}
+		used, err := sc.l.HouseholdInUse(ctx, id)
+		if err != nil {
+			return err
+		}
+		if used {
+			return conflict("something was recorded in the household: archive it")
+		}
+		return notFound(sc.l.DeleteHousehold(ctx, id))
+	})
 }
 
 // Members lists a Household's Members (Members only).

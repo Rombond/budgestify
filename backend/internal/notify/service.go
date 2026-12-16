@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -556,6 +557,11 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, loca
 	if err != nil {
 		return Snapshot{}, err
 	}
+	archived := map[string]bool{}
+	hs = slices.DeleteFunc(hs, func(h ledger.Household) bool {
+		archived[h.ID] = h.Archived
+		return h.Archived
+	})
 	// the day, and the month, of each tree follow its time zone (ADR 0020)
 	days := map[string]string{}
 	// nothing is computed for a tree where it is night: alerts derive from the state, the morning's sweep finds them
@@ -577,7 +583,7 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, loca
 			return snap, err
 		}
 		for _, d := range items {
-			if quiet[d.SharedWith] || string(d.Date) > days[d.SharedWith] {
+			if archived[d.SharedWith] || quiet[d.SharedWith] || string(d.Date) > days[d.SharedWith] {
 				continue // night there, or not yet that day
 			}
 			snap.Due = append(snap.Due, DueItem{ChargeID: d.ChargeID, ChargeName: d.ChargeName, Household: d.SharedWith,

@@ -32,6 +32,7 @@ type HouseholdRow struct {
 	Kind                                   string // home | trip
 	Timezone                               string // IANA name, "" for the server's default
 	CreatedAt, UpdatedAt                   int64
+	ArchivedAt                             int64 // 0: not archived
 }
 
 // MemberRow is a row of members joined with its user.
@@ -125,15 +126,30 @@ func (l Ledger) InsertHousehold(ctx context.Context, h HouseholdRow) error {
 }
 
 func (l Ledger) UpdateHousehold(ctx context.Context, h HouseholdRow) error {
-	return affected(l.q.ExecContext(ctx, `UPDATE households SET name = ?, reference_currency = ?, timezone = ?, updated_at = ?
-		WHERE id = ?`, h.Name, h.ReferenceCurrency, h.Timezone, h.UpdatedAt, h.ID))
+	return affected(l.q.ExecContext(ctx, `UPDATE households SET name = ?, reference_currency = ?, timezone = ?, archived_at = ?, updated_at = ?
+		WHERE id = ?`, h.Name, h.ReferenceCurrency, h.Timezone, nullableInt(h.ArchivedAt), h.UpdatedAt, h.ID))
 }
 
-const householdCols = `h.id, h.name, h.reference_currency, COALESCE(h.created_by, ''), h.created_at, h.updated_at, h.kind, h.timezone`
+// HouseholdInUse reports whether anything was ever recorded in a Household: an Account, a Transaction, a Recurring
+// charge (deleted ones included) or a Settlement.
+func (l Ledger) HouseholdInUse(ctx context.Context, id string) (bool, error) {
+	var n int
+	err := l.q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM accounts WHERE household_id = ?) + (SELECT count(*) FROM transactions
+		WHERE household_id = ?) + (SELECT count(*) FROM recurring_charges WHERE household_id = ?) + (SELECT count(*) FROM settlements
+		WHERE household_id = ?)`, id, id, id, id).Scan(&n)
+	return n > 0, err
+}
+
+// DeleteHousehold removes a Household and everything that only describes it (categories, Caps, rules, members).
+func (l Ledger) DeleteHousehold(ctx context.Context, id string) error {
+	return affected(l.q.ExecContext(ctx, `DELETE FROM households WHERE id = ?`, id))
+}
+
+const householdCols = `h.id, h.name, h.reference_currency, COALESCE(h.created_by, ''), h.created_at, h.updated_at, h.kind, h.timezone, COALESCE(h.archived_at, 0)`
 
 func scanHousehold(row interface{ Scan(...any) error }) (HouseholdRow, error) {
 	var h HouseholdRow
-	err := row.Scan(&h.ID, &h.Name, &h.ReferenceCurrency, &h.CreatedBy, &h.CreatedAt, &h.UpdatedAt, &h.Kind, &h.Timezone)
+	err := row.Scan(&h.ID, &h.Name, &h.ReferenceCurrency, &h.CreatedBy, &h.CreatedAt, &h.UpdatedAt, &h.Kind, &h.Timezone, &h.ArchivedAt)
 	return h, one(err)
 }
 

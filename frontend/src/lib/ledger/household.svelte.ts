@@ -12,7 +12,9 @@ const STORAGE_KEY = 'budgestify-household';
 export const PERSONAL = 'personal';
 
 class Households {
+	/** The Households in use; `archived` the others, which only their own page lists. */
 	list = $state<Household[]>([]);
+	archived = $state<Household[]>([]);
 	loaded = $state(false);
 	selectedId = $state<string>(PERSONAL);
 
@@ -31,7 +33,8 @@ class Households {
 		} catch {
 			/* offline: the personal view only */
 		}
-		this.list = list;
+		this.list = list.filter((h) => !h.archived);
+		this.archived = list.filter((h) => h.archived);
 		this.loaded = true;
 		let saved: string | null = null;
 		try {

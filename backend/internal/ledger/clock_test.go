@@ -218,3 +218,32 @@ func TestThePersonalZoneIsTheOldestHomesOrTheUsersChoice(t *testing.T) {
 	}
 	want("2026-11-18")
 }
+
+func TestArchiveAHouseholdOnceSettledAndDeleteAnUnusedOne(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	in := ledger.HouseholdInput{Name: h.Name, ReferenceCurrency: h.ReferenceCurrency, Archived: yes}
+	mine := f.account("ann", "", "Mine", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: mine.ID, Amount: eur(t, -1000), Date: "2026-11-18", HouseholdID: h.ID, Shared: yes})
+	if _, err := f.l.UpdateHousehold(ctx, "ann", h.ID, in); !errors.Is(err, ledger.ErrBalanceNotSettled) {
+		t.Errorf("archived with money owed: %v", err)
+	}
+	f.forgive(h, "ann", "bob")
+	if got := must[ledger.Household](t)(f.l.UpdateHousehold(ctx, "ann", h.ID, in)); !got.Archived {
+		t.Error("not archived")
+	}
+	in.Archived = nil // unchanged
+	if got := must[ledger.Household](t)(f.l.UpdateHousehold(ctx, "ann", h.ID, in)); !got.Archived {
+		t.Error("an update without it brought it back")
+	}
+	if err := f.l.DeleteHousehold(ctx, "ann", h.ID); !errors.Is(err, ledger.ErrConflict) {
+		t.Errorf("deleted a used household: %v", err)
+	}
+	test := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Test", ReferenceCurrency: "EUR"}))
+	if err := f.l.DeleteHousehold(ctx, "ann", test.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.l.Household(ctx, "ann", test.ID); !errors.Is(err, ledger.ErrNotFound) {
+		t.Errorf("still there: %v", err)
+	}
+}

@@ -552,6 +552,15 @@ paths:
                 $ref: '#/components/schemas/Household'
         default:
           $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteHousehold
+      summary: Delete a Household nothing was ever recorded in, by its only Member (409 `conflict` otherwise)
+      tags: [ledger]
+      responses:
+        '204':
+          description: Deleted.
+        default:
+          $ref: '#/components/responses/Error'
   /households/{householdId}/fx-rates:
     parameters:
       - $ref: '#/components/parameters/HouseholdId'
@@ -4419,7 +4428,7 @@ components:
     Household:
       type: object
       additionalProperties: false
-      required: [id, name, referenceCurrency, kind, timezone, createdAt, updatedAt]
+      required: [id, name, referenceCurrency, kind, timezone, archived, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -4432,6 +4441,9 @@ components:
         timezone:
           type: string
           description: IANA time zone its civil days follow; the server's default when none was chosen.
+        archived:
+          type: boolean
+          description: Left out of the picker and of alerts, still readable.
         createdAt:
           type: string
           format: date-time
@@ -4464,6 +4476,11 @@ components:
           description: |
             IANA time zone (`America/Toronto`): what "today" is for Due items, balances, the current month and
             alerts. Default the server's on create, unchanged on update; an unknown one is 400.
+        archived:
+          type: boolean
+          description: |
+            On update, archives the Household or brings it back; unchanged when absent. 409 `balance_not_settled` while a
+            Member balance is not zero.
     SplitKind:
       type: string
       enum: [equal, income_proportional, fixed_shares, exact_amounts]
