@@ -267,7 +267,7 @@ export interface paths {
         /** One Household (Members only; 404 otherwise) */
         get: operations["getHousehold"];
         /**
-         * Rename a Household or change its Reference currency (admins; 403 for other Members)
+         * Rename a Household, change its Reference currency or its time zone (admins; 403 for other Members)
          * @description The Reference currency cannot change while the Household has Caps (409 `caps_exist`).
          */
         put: operations["updateHousehold"];
@@ -2968,6 +2968,8 @@ export interface components {
             name: string;
             referenceCurrency: string;
             kind: components["schemas"]["HouseholdKind"];
+            /** @description IANA time zone its civil days follow; the server's default when none was chosen. */
+            timezone: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2983,6 +2985,11 @@ export interface components {
             referenceCurrency: string;
             /** @description Default `home` on create; on update, when given, it must be the current one (400 otherwise). */
             kind?: components["schemas"]["HouseholdKind"];
+            /**
+             * @description IANA time zone (`America/Toronto`): what "today" is for Due items, balances, the current month and
+             *     alerts. Default the server's on create, unchanged on update; an unknown one is 400.
+             */
+            timezone?: string;
         };
         /** @enum {string} */
         SplitKind: "equal" | "income_proportional" | "fixed_shares" | "exact_amounts";

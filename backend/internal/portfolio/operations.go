@@ -39,10 +39,14 @@ func operationOf(r store.OperationRow) Operation {
 func (s *Service) build(ctx context.Context, l store.Ledger, a acct, in OperationInput) (store.OperationRow, error) {
 	row := store.OperationRow{AccountID: a.ID, Kind: string(in.Kind), Date: in.Date, SecurityID: in.SecurityID,
 		ExternalID: in.ExternalID, Currency: a.Currency}
+	today, err := s.todayOf(ctx, a.OwnerUserID, a.HouseholdID)
+	if err != nil {
+		return row, err
+	}
 	switch {
 	case !opKinds[in.Kind]:
 		return row, invalid("kind")
-	case !validDate(in.Date) || in.Date > s.today():
+	case !validDate(in.Date) || in.Date > today:
 		return row, invalid("date: a past or current date YYYY-MM-DD")
 	case len(in.ExternalID) > 191:
 		return row, invalid("externalId")

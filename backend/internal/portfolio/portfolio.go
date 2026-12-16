@@ -94,7 +94,17 @@ func New(st *store.Store, led *ledger.Service, o Options) *Service {
 
 func newID() string { return uuid.Must(uuid.NewV7()).String() }
 
-func (s *Service) today() string { return s.now().UTC().Format(time.DateOnly) }
+// utcToday is the UTC date, for market data and for what no tree is concerned by.
+func (s *Service) utcToday() string { return s.now().UTC().Format(time.DateOnly) }
+
+// todayOf is the civil date of an Account: its Household's, else its owner's personal tree's.
+func (s *Service) todayOf(ctx context.Context, owner, householdID string) (string, error) {
+	if householdID == "" {
+		return s.led.Today(ctx, owner, "")
+	}
+	h, err := s.st.LedgerRead().Household(ctx, householdID)
+	return s.led.TodayInHousehold(h), err
+}
 
 // validDate reports whether d is a civil date YYYY-MM-DD.
 func validDate(d string) bool {
@@ -132,6 +142,7 @@ type tree struct {
 	householdID    string // forced rates apply for a Household tree
 	currency       string
 	accounts       []acct
+	today          string // the civil date in the tree's time zone (ADR 0020)
 }
 
 // treeOf resolves a tree for actor: householdID "" is their personal Accounts (currency optional: the User's
@@ -161,6 +172,9 @@ func (s *Service) treeOf(ctx context.Context, actor, householdID, currency strin
 		if t.currency, err = defaultCurrency(ctx, s.st.LedgerRead(), actor); err != nil {
 			return tree{}, err
 		}
+	}
+	if t.today, err = s.led.Today(ctx, actor, householdID); err != nil {
+		return tree{}, err
 	}
 	for _, a := range all {
 		if a.Archived {

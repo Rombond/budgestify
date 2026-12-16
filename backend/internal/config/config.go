@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 
@@ -52,6 +53,9 @@ type Config struct {
 	// the Bank of Canada and the ECB on or off (ADR 0012). Off, only the rates already stored and the Households'
 	// forced rates are used.
 	FXFetch bool
+	// Timezone, from BUDGESTIFY_TIMEZONE (an IANA name such as America/Toronto, default UTC), is the time zone of
+	// the Households that have not chosen one, and of a User without Household (ADR 0020).
+	Timezone *time.Location
 	// Prices, from BUDGESTIFY_PRICES (off | yahoo | fake, default off), picks where the daily Prices of held
 	// Securities come from (ADR 0014): Yahoo Finance's public chart endpoint (no key), an in-memory development
 	// provider with invented Prices, or none (Prices then come from the Operations only).
@@ -113,6 +117,11 @@ func Load() (Config, error) {
 		Plaid: Plaid{ClientID: getenv("PLAID_CLIENT_ID", ""), Secret: getenv("PLAID_SECRET", ""),
 			Env: getenv("PLAID_ENV", "sandbox")},
 	}
+	zone, err := time.LoadLocation(getenv("BUDGESTIFY_TIMEZONE", "UTC"))
+	if err != nil {
+		return Config{}, errors.New("BUDGESTIFY_TIMEZONE must be an IANA time zone, such as America/Toronto")
+	}
+	c.Timezone = zone
 	c.Secret = Secret{KeyFile: getenv("BUDGESTIFY_SECRET_KEY_FILE", ""), Key: getenv("BUDGESTIFY_SECRET_KEY", ""),
 		Passphrase: getenv("BUDGESTIFY_SECRET_PASSPHRASE", "")}
 	if c.Secret.Key != "" {

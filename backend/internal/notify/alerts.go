@@ -59,7 +59,7 @@ type Tree struct {
 
 // Snapshot is what one User sees now.
 type Snapshot struct {
-	Today string // YYYY-MM-DD, UTC like the ledger's Due states
+	Today string // YYYY-MM-DD, the latest civil date among the User's trees
 	Due   []DueItem
 	Trees []Tree
 }

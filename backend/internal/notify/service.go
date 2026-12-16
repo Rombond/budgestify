@@ -534,18 +534,40 @@ func (s *Service) sweepUser(ctx context.Context, userID string, tg targets) erro
 	return nil
 }
 
+func householdIDs(hs []ledger.Household) []string {
+	ids := make([]string, len(hs))
+	for i, h := range hs {
+		ids[i] = h.ID
+	}
+	return ids
+}
+
 // snapshot reads what the User sees, through the ledger (its visibility rules), skipping what prefs turn off.
 func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, locale string) (Snapshot, error) {
-	now := s.now().UTC()
-	today := schedule.DateOf(now)
-	snap := Snapshot{Today: today.String()}
+	hs, err := s.ledger.Households(ctx, userID)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	// the day, and the month, of each tree follow its time zone (ADR 0020)
+	days := map[string]string{}
+	var snap Snapshot
+	for _, h := range append([]string{""}, householdIDs(hs)...) {
+		if days[h], err = s.ledger.Today(ctx, userID, h); err != nil {
+			return snap, err
+		}
+		snap.Today = max(snap.Today, days[h])
+	}
 	if prefs.DueItems {
+		today, _ := schedule.ParseDate(snap.Today)
 		items, err := s.ledger.DueItems(ctx, userID, ledger.DueFilter{
-			From: ledger.Date(today.AddDays(-dueLookback).String()), To: ledger.Date(today.String())})
+			From: ledger.Date(today.AddDays(-dueLookback).String()), To: ledger.Date(snap.Today)})
 		if err != nil {
 			return snap, err
 		}
 		for _, d := range items {
+			if string(d.Date) > days[d.SharedWith] {
+				continue // not yet that day there
+			}
 			snap.Due = append(snap.Due, DueItem{ChargeID: d.ChargeID, ChargeName: d.ChargeName, Household: d.SharedWith,
 				Date: string(d.Date), GraceEnd: string(d.GraceEnd), State: string(d.State)})
 		}
@@ -553,19 +575,14 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, loca
 	if !prefs.CapOver && !prefs.Coherence {
 		return snap, nil
 	}
-	hs, err := s.ledger.Households(ctx, userID)
-	if err != nil {
-		return snap, err
-	}
 	trees := []string{""}
 	for _, h := range hs {
 		if !prefs.Muted[h.ID] {
 			trees = append(trees, h.ID)
 		}
 	}
-	month := now.Format("2006-01")
 	for _, h := range trees {
-		t, err := s.tree(ctx, userID, h, month, locale)
+		t, err := s.tree(ctx, userID, h, days[h][:len("2006-01")], locale)
 		if err != nil {
 			return snap, err
 		}

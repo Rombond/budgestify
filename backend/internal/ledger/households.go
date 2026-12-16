@@ -29,6 +29,7 @@ type Household struct {
 	Name              string
 	ReferenceCurrency string
 	Kind              HouseholdKind
+	Timezone          string // IANA name; the server's default when none was chosen
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -39,6 +40,8 @@ type HouseholdInput struct {
 	ReferenceCurrency string
 	// Kind: "" is home on create and "unchanged" on update; a Household's kind never changes.
 	Kind HouseholdKind
+	// Timezone is an IANA name; "" is the server's default on create and "unchanged" on update.
+	Timezone string
 }
 
 // HouseholdKind tells a home Household from a trip (which may have Guests and a payer without an Account).
@@ -74,8 +77,9 @@ type HouseholdInvitation struct {
 	Undelivered bool
 }
 
-func householdOf(r store.HouseholdRow) Household {
+func (s *Service) householdOf(r store.HouseholdRow) Household {
 	return Household{ID: r.ID, Name: r.Name, ReferenceCurrency: r.ReferenceCurrency, Kind: HouseholdKind(r.Kind),
+		Timezone:  s.zoneOf(r).String(),
 		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
 
@@ -94,6 +98,9 @@ func (in HouseholdInput) validate() error {
 	if in.Kind != "" && in.Kind != KindHome && in.Kind != KindTrip {
 		return invalid("kind")
 	}
+	if in.Timezone != "" && !validZone(in.Timezone) {
+		return invalid("timezone")
+	}
 	return nil
 }
 
@@ -105,7 +112,7 @@ func (s *Service) CreateHousehold(ctx context.Context, actor string, in Househol
 	}
 	now := s.now().Unix()
 	row := store.HouseholdRow{ID: newID(), Name: strings.TrimSpace(in.Name), ReferenceCurrency: in.ReferenceCurrency,
-		CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Kind: string(KindHome)}
+		CreatedBy: actor, CreatedAt: now, UpdatedAt: now, Kind: string(KindHome), Timezone: in.Timezone}
 	if in.Kind != "" {
 		row.Kind = string(in.Kind)
 	}
@@ -125,7 +132,7 @@ func (s *Service) CreateHousehold(ctx context.Context, actor string, in Househol
 		}
 		return seedCategories(ctx, sc.l, locale, row.ID, "", now)
 	})
-	return householdOf(row), err
+	return s.householdOf(row), err
 }
 
 // Households lists the Households actor is a Member of, by name.
@@ -133,7 +140,7 @@ func (s *Service) Households(ctx context.Context, actor string) ([]Household, er
 	rows, err := s.st.LedgerRead().HouseholdsOf(ctx, actor)
 	out := make([]Household, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, householdOf(r))
+		out = append(out, s.householdOf(r))
 	}
 	return out, err
 }
@@ -149,7 +156,7 @@ func (s *Service) Household(ctx context.Context, actor, id string) (Household, e
 		r, err = sc.l.Household(ctx, id)
 		return notFound(err)
 	})
-	return householdOf(r), err
+	return s.householdOf(r), err
 }
 
 // UpdateHousehold renames a Household or changes its Reference currency (Household admins).
@@ -183,9 +190,12 @@ func (s *Service) UpdateHousehold(ctx context.Context, actor, id string, in Hous
 			}
 		}
 		row.Name, row.ReferenceCurrency, row.UpdatedAt = strings.TrimSpace(in.Name), in.ReferenceCurrency, s.now().Unix()
+		if in.Timezone != "" {
+			row.Timezone = in.Timezone
+		}
 		return sc.l.UpdateHousehold(ctx, row)
 	})
-	return householdOf(row), err
+	return s.householdOf(row), err
 }
 
 // Members lists a Household's Members (Members only).
@@ -361,7 +371,7 @@ func (s *Service) AcceptHouseholdInvitation(ctx context.Context, actor, id strin
 		h, err = sc.l.Household(ctx, inv.HouseholdID)
 		return err
 	})
-	return householdOf(h), err
+	return s.householdOf(h), err
 }
 
 // DeclineHouseholdInvitation refuses an invitation.

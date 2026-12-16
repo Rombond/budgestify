@@ -75,7 +75,7 @@ func (s *Service) HoldingDetail(ctx context.Context, actor, securityID, accountI
 	if err != nil {
 		return HoldingDetail{}, notFound(err)
 	}
-	asOf := s.today()
+	asOf := t.today
 	conv := newConverter(ctx, l, t.householdID, t.currency, asOf)
 	d := HoldingDetail{Security: securityOf(sec), Currency: t.currency, AsOf: asOf, AccountID: accountID, Accounts: []HoldingAccount{},
 		CostBasis: zero(sec.Currency), Realized: zero(sec.Currency), Operations: []Operation{}}

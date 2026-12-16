@@ -106,7 +106,11 @@ func (s *Service) ApplyHoldings(ctx context.Context, actor, connectionID, accoun
 	if len(hs) > MaxHoldingsPerAccount {
 		return HoldingsResult{}, ErrTooManyHoldings
 	}
-	today, now := s.today(), s.now().Unix()
+	today, err := s.todayOf(ctx, a.OwnerUserID, a.HouseholdID)
+	if err != nil {
+		return HoldingsResult{}, err
+	}
+	now := s.now().Unix()
 	res := HoldingsResult{Reasons: map[string]int{}}
 	skip := func(reason string) {
 		res.Skipped++

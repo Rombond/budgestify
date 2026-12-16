@@ -110,7 +110,7 @@ func (s *Service) applyBalances(ctx context.Context, sc scope, accounts map[stri
 					return err
 				}
 			default:
-				sum, err := sc.l.AccountAnchorSum(ctx, acc.ID, sc.today, anchorCutoff(asOf))
+				sum, err := sc.l.AccountAnchorSum(ctx, acc.ID, sc.clock.in(acc.HouseholdID), anchorCutoff(asOf))
 				if err != nil {
 					return err
 				}
@@ -139,7 +139,7 @@ func (s *Service) applyBalances(ctx context.Context, sc scope, accounts map[stri
 // recordDrift updates the Drift counters of an Account after a sync: zero Drift clears them, a non-zero one counts
 // one more sync and keeps the time it was first seen (now when it just appeared).
 func (s *Service) recordDrift(ctx context.Context, sc scope, acc store.AccountRow, bank int64, syncs int, since, now int64) error {
-	sum, err := sc.l.AccountLiveSum(ctx, acc.ID, sc.today)
+	sum, err := sc.l.AccountLiveSum(ctx, acc.ID, sc.clock.in(acc.HouseholdID))
 	if err != nil {
 		return err
 	}
@@ -156,7 +156,7 @@ func (s *Service) recordDrift(ctx context.Context, sc scope, acc store.AccountRo
 // last days at asOf, see AccountAnchorSum) equals bank, records it in the History with its source and marks the
 // Account anchored. Nothing is written to the Account (nor the History) when the opening balance is already right.
 func (s *Service) anchor(ctx context.Context, sc scope, acc store.AccountRow, bank money.Amount, asOf, now int64, source string) (store.AccountRow, error) {
-	sum, err := sc.l.AccountAnchorSum(ctx, acc.ID, sc.today, anchorCutoff(asOf))
+	sum, err := sc.l.AccountAnchorSum(ctx, acc.ID, sc.clock.in(acc.HouseholdID), anchorCutoff(asOf))
 	if err != nil {
 		return acc, err
 	}
@@ -239,13 +239,20 @@ func (s *Service) bankInfos(ctx context.Context, sc scope, out []Account) error 
 	if err != nil || len(rows) == 0 {
 		return err
 	}
-	all, err := sc.l.AccountBalances(ctx, ids, sc.today)
-	if err != nil {
-		return err
+	byDay := map[string][]string{}
+	for _, id := range ids {
+		day := sc.clock.in(out[idx[id]].HouseholdID)
+		byDay[day] = append(byDay[day], id)
 	}
 	full := map[string]int64{}
-	for _, r := range all {
-		full[r.AccountID] = r.Minor
+	for day, ids := range byDay {
+		all, err := sc.l.AccountBalances(ctx, ids, day)
+		if err != nil {
+			return err
+		}
+		for _, r := range all {
+			full[r.AccountID] = r.Minor
+		}
 	}
 	now := s.now().Unix()
 	for _, r := range rows {
@@ -262,7 +269,7 @@ func (s *Service) bankInfos(ctx context.Context, sc scope, out []Account) error 
 		if err != nil {
 			continue
 		}
-		sum, err := sc.l.AccountAnchorSum(ctx, r.AccountID, sc.today, anchorCutoff(r.AsOf))
+		sum, err := sc.l.AccountAnchorSum(ctx, r.AccountID, sc.clock.in(a.HouseholdID), anchorCutoff(r.AsOf))
 		if err != nil {
 			return err
 		}

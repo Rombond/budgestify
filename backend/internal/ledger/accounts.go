@@ -256,17 +256,20 @@ func (s *Service) AccountWithBalance(ctx context.Context, actor, id string) (Acc
 }
 
 func (s *Service) withBalances(ctx context.Context, sc scope, actor string, rows []store.AccountRow) ([]Account, error) {
-	ids := make([]string, len(rows))
-	for i, r := range rows {
-		ids[i] = r.ID
+	byDay := map[string][]string{}
+	for _, r := range rows {
+		day := sc.clock.in(r.HouseholdID)
+		byDay[day] = append(byDay[day], r.ID)
 	}
-	bs, err := sc.l.AccountBalancesFor(ctx, actor, sc.householdIDs(), ids, s.now().UTC().Format(time.DateOnly))
-	if err != nil {
-		return nil, err
-	}
-	bal := make(map[string]int64, len(bs))
-	for _, b := range bs {
-		bal[b.AccountID] = b.Minor
+	bal := make(map[string]int64, len(rows))
+	for day, ids := range byDay {
+		bs, err := sc.l.AccountBalancesFor(ctx, actor, sc.householdIDs(), ids, day)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range bs {
+			bal[b.AccountID] = b.Minor
+		}
 	}
 	out := make([]Account, len(rows))
 	for i, r := range rows {

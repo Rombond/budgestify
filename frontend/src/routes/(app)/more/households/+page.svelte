@@ -15,6 +15,7 @@
 	import { loadMembers, SELECT_CLASS, type Member } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { request } from '#lib/ledger/request.js';
+	import { allZones, browserZone } from '#lib/zone.js';
 	import { session } from '#lib/session.svelte.js';
 
 	type HouseholdInvitation = components['schemas']['HouseholdInvitation'];
@@ -155,6 +156,34 @@
 		}
 	}
 
+	let zone = $derived(household?.timezone ?? '');
+	let zoneError = $state('');
+	let savingZone = $state(false);
+
+	async function saveZone(e: SubmitEvent) {
+		e.preventDefault();
+		if (!household) return;
+		zoneError = '';
+		savingZone = true;
+		const res = await request(
+			api.PUT('/households/{householdId}', {
+				params: { path: { householdId: household.id } },
+				body: {
+					name: household.name,
+					referenceCurrency: household.referenceCurrency,
+					timezone: zone
+				}
+			})
+		);
+		savingZone = false;
+		if (!res.ok) {
+			zoneError = res.message;
+			return;
+		}
+		toast.success(t('households.timezone.saved'));
+		await households.load();
+	}
+
 	async function createHousehold(e: SubmitEvent) {
 		e.preventDefault();
 		createError = '';
@@ -166,7 +195,12 @@
 		creating = true;
 		const res = await request(
 			api.POST('/households', {
-				body: { name: create.name.trim(), referenceCurrency: currency, kind: create.kind }
+				body: {
+					name: create.name.trim(),
+					referenceCurrency: currency,
+					kind: create.kind,
+					timezone: browserZone()
+				}
 			})
 		);
 		creating = false;
@@ -361,6 +395,34 @@
 				</Card.Root>
 			{/if}
 		</section>
+
+		<Card.Root class="rounded-2xl border-none shadow-sm">
+			<Card.Header>
+				<Card.Title>{t('households.timezone.title')}</Card.Title>
+				<Card.Description>{t('households.timezone.hint')}</Card.Description>
+			</Card.Header>
+			<Card.Content>
+				{#if isAdmin}
+					<form class="flex flex-col gap-4" onsubmit={saveZone}>
+						<FormError message={zoneError} />
+						<div class="flex flex-wrap items-center gap-3">
+							<select
+								aria-label={t('households.timezone.title')}
+								class="{SELECT_CLASS} max-w-sm"
+								bind:value={zone}
+							>
+								{#each allZones(household.timezone) as z (z)}<option value={z}>{z}</option>{/each}
+							</select>
+							<Button type="submit" disabled={savingZone || zone === household.timezone}>
+								{t('common.save')}
+							</Button>
+						</div>
+					</form>
+				{:else}
+					<p>{household.timezone}</p>
+				{/if}
+			</Card.Content>
+		</Card.Root>
 
 		<FxRates
 			householdId={household.id}

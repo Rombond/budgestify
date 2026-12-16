@@ -1,6 +1,7 @@
 // The Households of the current User and the one picked in the header. The pick is kept per tab
 // (sessionStorage), so two tabs can look at two Households.
 import { api } from '#lib/api/client.js';
+import { setZone } from '#lib/zone.js';
 import type { components } from '#lib/api/schema.js';
 
 export type Household = components['schemas']['Household'];
@@ -42,6 +43,7 @@ class Households {
 
 	select(id: string) {
 		this.selectedId = id === PERSONAL || this.list.some((h) => h.id === id) ? id : PERSONAL;
+		setZone(this.selected?.timezone);
 		try {
 			sessionStorage.setItem(STORAGE_KEY, this.selectedId);
 		} catch {

@@ -341,7 +341,7 @@ func (s *Service) HouseholdSplitRule(ctx context.Context, actor, householdID str
 			return err
 		}
 		if date == "" {
-			date = Date(sc.today)
+			date = Date(sc.clock.in(householdID))
 		} else if !date.valid() {
 			return invalid("date")
 		}
@@ -363,7 +363,7 @@ func (s *Service) SetHouseholdSplitRule(ctx context.Context, actor, householdID 
 			return err
 		}
 		if from == "" {
-			from = Date(sc.today)
+			from = Date(sc.clock.in(householdID))
 		} else if !from.valid() {
 			return invalid("effectiveFrom")
 		}
@@ -455,7 +455,7 @@ func (sc scope) mayLeave(ctx context.Context, householdID, id string) error {
 	// the version in force today and every later one
 	from := 0
 	for i, v := range vs {
-		if v.EffectiveFrom <= sc.today {
+		if v.EffectiveFrom <= sc.clock.in(householdID) {
 			from = i
 		}
 	}

@@ -270,25 +270,26 @@ func (s *Service) CompareScenario(ctx context.Context, actor, id string, month M
 	if err != nil {
 		return out, err
 	}
-	future := month > Month(s.now().UTC().Format("2006-01"))
-	if future {
-		switch b.Mode {
-		case "", BaselineMedians:
-			if b.Months == 0 {
-				b.Months = DefaultMedianMonths
-			}
-			if b.Months < 1 || b.Months > MaxMedianMonths {
-				return out, invalid("baseline.months: 1 to %d", MaxMedianMonths)
-			}
-		case BaselineManual:
-		default:
-			return out, invalid("baseline.mode")
-		}
-	}
 	err = s.readTx(ctx, actor, func(sc scope) error {
 		row, err := sc.scenario(ctx, id)
 		if err != nil {
 			return err
+		}
+		cur := Month(sc.clock.in(row.HouseholdID)[:len("2006-01")])
+		future := month > cur
+		if future {
+			switch b.Mode {
+			case "", BaselineMedians:
+				if b.Months == 0 {
+					b.Months = DefaultMedianMonths
+				}
+				if b.Months < 1 || b.Months > MaxMedianMonths {
+					return invalid("baseline.months: 1 to %d", MaxMedianMonths)
+				}
+			case BaselineManual:
+			default:
+				return invalid("baseline.mode")
+			}
 		}
 		t := tree{householdID: row.HouseholdID, owner: row.OwnerUserID}
 		p, info, err := plan(ctx, sc, t, month)
@@ -297,7 +298,6 @@ func (s *Service) CompareScenario(ctx context.Context, actor, id string, month M
 		}
 		w := forecast.WhatIf{Plan: p.Lines, LineCategory: info.cats}
 		var base forecast.Baseline
-		cur := Month(s.now().UTC().Format("2006-01"))
 		switch {
 		case !future:
 			out.Basis = BasisActuals

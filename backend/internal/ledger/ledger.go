@@ -63,12 +63,15 @@ func notFound(err error) error {
 // Options are the ledger's settings.
 type Options struct {
 	Now func() time.Time // default time.Now
+	// Zone is the time zone of a Household that has none, and of a User without Household (default UTC).
+	Zone *time.Location
 }
 
 // Service is the ledger.
 type Service struct {
 	st       *store.Store
 	now      func() time.Time
+	zone     *time.Location
 	invites  *window
 	applies  *window
 	edits    *window
@@ -80,7 +83,10 @@ func New(st *store.Store, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Service{st: st, now: o.Now, invites: newWindow(invitesPerWindow, invitesWindow), applies: newWindow(appliesPerWindow, appliesWindow),
+	if o.Zone == nil {
+		o.Zone = time.UTC
+	}
+	return &Service{st: st, now: o.Now, zone: o.Zone, invites: newWindow(invitesPerWindow, invitesWindow), applies: newWindow(appliesPerWindow, appliesWindow),
 		edits: newWindow(editsPerWindow, appliesWindow), previews: newWindow(previewsPerWindow, appliesWindow)}
 }
 
@@ -93,15 +99,19 @@ type scope struct {
 	l     store.Ledger
 	actor string
 	roles map[string]Role
-	today string // "YYYY-MM-DD": rates of a later date are those of today
+	clock clock // what day it is in each tree: rates of a later date are those of today
 }
 
 func (s *Service) scopeOf(ctx context.Context, l store.Ledger, actor string) (scope, error) {
 	ms, err := l.Memberships(ctx, actor)
-	sc := scope{l: l, actor: actor, roles: map[string]Role{}, today: isoDay(s.now())}
+	sc := scope{l: l, actor: actor, roles: map[string]Role{}}
 	for _, m := range ms {
 		sc.roles[m.HouseholdID] = Role(m.Role)
 	}
+	if err != nil {
+		return sc, err
+	}
+	sc.clock, err = s.clock(ctx, l, actor)
 	return sc, err
 }
 

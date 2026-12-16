@@ -3,7 +3,6 @@ package ledger
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/shopspring/decimal"
 
@@ -29,7 +28,7 @@ type converter struct {
 
 // converter is the converter of a tree; for a personal tree its convert leaves every amount as is.
 func (sc scope) converter(ctx context.Context, t tree) *converter {
-	return &converter{ctx: ctx, r: fx.StoreReader{L: sc.l}, hh: t.householdID, ref: t.currency, today: sc.today,
+	return &converter{ctx: ctx, r: fx.StoreReader{L: sc.l}, hh: t.householdID, ref: t.currency, today: sc.clock.in(t.householdID),
 		cache: map[[2]string]*decimal.Decimal{}}
 }
 
@@ -157,7 +156,7 @@ func (s *Service) HouseholdFX(ctx context.Context, actor, householdID string) ([
 
 func (sc scope) fxRate(ctx context.Context, householdID, from, ref string) (FXRate, error) {
 	e := FXRate{Currency: from, Reference: ref}
-	q, err := fx.Resolve(ctx, fx.StoreReader{L: sc.l}, householdID, from, ref, sc.today)
+	q, err := fx.Resolve(ctx, fx.StoreReader{L: sc.l}, householdID, from, ref, sc.clock.in(householdID))
 	switch {
 	case errors.Is(err, fx.ErrNoRate):
 		return e, nil
@@ -222,6 +221,3 @@ func (s *Service) ClearForcedRate(ctx context.Context, actor, householdID, curre
 		return notFound(sc.l.DeleteHouseholdFXRate(ctx, householdID, currency, h.ReferenceCurrency))
 	})
 }
-
-// isoDay is a time as "YYYY-MM-DD", for rate lookups.
-func isoDay(now time.Time) string { return now.UTC().Format("2006-01-02") }

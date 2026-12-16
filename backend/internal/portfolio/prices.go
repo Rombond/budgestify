@@ -304,7 +304,7 @@ func (s *Service) refreshOne(ctx context.Context, l store.Ledger, row store.Secu
 	if len(pts) > 0 {
 		trading = pts[len(pts)-1].TradingCurrency
 	}
-	today := s.today()
+	today := s.utcToday()
 	rows := make([]store.PriceRow, 0, len(pts))
 	for _, p := range pts {
 		if _, err := parsePositive("price", p.Price); !validDate(p.Date) || p.Date > today || err != nil {

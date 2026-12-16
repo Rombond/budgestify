@@ -19,6 +19,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	_ "time/tzdata" // the runtime image may have no time zone database
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -111,7 +112,7 @@ func serve() error {
 		RedirectURL: cfg.OIDC.RedirectURL, AutoCreate: cfg.OIDC.AutoCreate},
 		OnUserCreate: ledger.SeedPersonalCategories})
 	go purgeLoop(ctx, authSvc)
-	led := ledger.New(st, ledger.Options{})
+	led := ledger.New(st, ledger.Options{Zone: cfg.Timezone})
 	box, err := sealingBox(ctx, cfg, st)
 	if err != nil {
 		return err

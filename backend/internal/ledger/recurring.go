@@ -142,7 +142,12 @@ func DayModeByName(s string) schedule.DayMode {
 
 func dateOf(d schedule.Date) Date        { return Date(d.String()) }
 func civil(d Date) (schedule.Date, bool) { return schedule.ParseDate(string(d)) }
-func today(now time.Time) schedule.Date  { return schedule.DateOf(now.UTC()) }
+
+// today is the civil date in a charge's Household, or in the personal tree.
+func (sc scope) today(householdID string) schedule.Date {
+	d, _ := schedule.ParseDate(sc.clock.in(householdID))
+	return d
+}
 
 func ruleEnd(r schedule.Rule) string {
 	if r.End == nil {
@@ -561,7 +566,6 @@ func (s *Service) DueItems(ctx context.Context, actor string, f DueFilter) ([]Du
 		return nil, invalid("date range: at most 400 days")
 	}
 	out := []DueItem{}
-	now := today(s.now())
 	err := s.st.LedgerReadTx(ctx, func(l store.Ledger) error {
 		sc, err := s.scopeOf(ctx, l, actor)
 		if err != nil {
@@ -608,6 +612,7 @@ func (s *Service) DueItems(ctx context.Context, actor string, f DueFilter) ([]Du
 			if len(out)+len(dates) > MaxDueItems {
 				return ErrTooManyItems
 			}
+			now := sc.today(c.HouseholdID)
 			for _, d := range dates {
 				out = append(out, dueItem(c, d, byKey[c.ID+"|"+d.String()], now))
 			}
@@ -658,7 +663,7 @@ func (s *Service) changeDue(ctx context.Context, actor, chargeID string, date Da
 		}
 		_, d, stored, err := occurrence(ctx, sc, chargeID, date)
 		if err == nil {
-			it = dueItem(c, d, stored, today(s.now()))
+			it = dueItem(c, d, stored, sc.today(c.HouseholdID))
 		}
 		return err
 	})

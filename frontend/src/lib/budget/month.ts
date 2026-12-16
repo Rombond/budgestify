@@ -1,4 +1,6 @@
 // The month a budget screen looks at, as YYYY-MM (the API's BudgetMonth).
+import { civilDate } from '#lib/zone.js';
+
 const MONTH = /^(19[0-9]{2}|2[01][0-9]{2}|2200)-(0[1-9]|1[0-2])$/;
 
 /** Whether text is a month the API accepts (1900-01 to 2200-12). */
@@ -6,9 +8,9 @@ export function validMonth(text: string | null | undefined): text is string {
 	return !!text && MONTH.test(text);
 }
 
-/** The month of a date, in the browser's time zone. */
+/** The month of an instant, in the picked Household's time zone (else the browser's). */
 export function monthOf(d: Date = new Date()): string {
-	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+	return civilDate(d).slice(0, 7);
 }
 
 /** The month `delta` months after (or before) `month`. */

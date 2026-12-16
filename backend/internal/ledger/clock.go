@@ -1,0 +1,67 @@
+package ledger
+
+import (
+	"context"
+	"time"
+
+	"github.com/Rombond/budgestify/backend/internal/store"
+)
+
+// clock says what day it is for each tree a User sees (ADR 0020): a Household's day follows its time zone; the
+// personal tree follows that of the User's first Household (by name, like its default currency), else the server's.
+type clock struct {
+	now      time.Time
+	zones    map[string]*time.Location // by Household
+	personal *time.Location
+}
+
+// in is the civil date "YYYY-MM-DD" in a Household ("" for the personal tree).
+func (c clock) in(householdID string) string {
+	z := c.zones[householdID]
+	if z == nil {
+		z = c.personal
+	}
+	return c.now.In(z).Format(time.DateOnly)
+}
+
+func (s *Service) clock(ctx context.Context, l store.Ledger, user string) (clock, error) {
+	c := clock{now: s.now(), zones: map[string]*time.Location{}, personal: s.zone}
+	hs, err := l.HouseholdsOf(ctx, user)
+	for i, h := range hs {
+		c.zones[h.ID] = s.zoneOf(h)
+		if i == 0 {
+			c.personal = c.zones[h.ID]
+		}
+	}
+	return c, err
+}
+
+// zoneOf is a Household's time zone; the server's when it has none, or one this build does not know.
+func (s *Service) zoneOf(h store.HouseholdRow) *time.Location {
+	if h.Timezone != "" {
+		if z, err := time.LoadLocation(h.Timezone); err == nil {
+			return z
+		}
+	}
+	return s.zone
+}
+
+// validZone reports a usable IANA name ("Local" depends on the machine, "" means none).
+func validZone(name string) bool {
+	if name == "" || name == "Local" || len(name) > 64 {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
+// Today is the civil date "YYYY-MM-DD" in one of actor's Households, or in their personal tree (householdID "").
+func (s *Service) Today(ctx context.Context, actor, householdID string) (string, error) {
+	c, err := s.clock(ctx, s.st.LedgerRead(), actor)
+	return c.in(householdID), err
+}
+
+// TodayInHousehold is the civil date in a Household, for background jobs (no visibility check).
+func (s *Service) TodayInHousehold(h store.HouseholdRow) string {
+	return s.now().In(s.zoneOf(h)).Format(time.DateOnly)
+}

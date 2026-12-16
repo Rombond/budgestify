@@ -31,7 +31,7 @@ func isLiabilityType(t string) bool {
 func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date string, hist *history) (NetWorth, error) {
 	nw := NetWorth{Currency: t.currency, Date: date, Assets: zero(t.currency), Investments: zero(t.currency),
 		Liabilities: zero(t.currency), Total: zero(t.currency), Incomplete: []string{}}
-	conv := newConverter(ctx, l, t.householdID, t.currency, s.today())
+	conv := newConverter(ctx, l, t.householdID, t.currency, t.today)
 	bals, err := l.AccountBalances(ctx, ids(t.accounts), date)
 	if err != nil {
 		return nw, err
@@ -79,7 +79,7 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 			if err != nil {
 				return nw, err
 			}
-			if f, fed := feeds[a.ID]; v.Incomplete > 0 || (fed && date >= s.today() && s.staleFeed(f)) {
+			if f, fed := feeds[a.ID]; v.Incomplete > 0 || (fed && date >= t.today && s.staleFeed(f)) {
 				incomplete() // (a snapshot older than StaleFeedAfter is not trusted as complete)
 			}
 			if nw.Investments, err = nw.Investments.Add(v.Value); err != nil {
@@ -128,12 +128,11 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 // NetWorth is the Net worth of a tree on date ("" = today): the actor's personal Accounts (householdID ""), or
 // the joint Accounts of one of their Households. currency as for Portfolio.
 func (s *Service) NetWorth(ctx context.Context, actor, householdID, date, currency string) (NetWorth, error) {
-	date, err := s.valueDate(date)
+	t, err := s.treeOf(ctx, actor, householdID, currency)
 	if err != nil {
 		return NetWorth{}, err
 	}
-	t, err := s.treeOf(ctx, actor, householdID, currency)
-	if err != nil {
+	if date, err = t.valueDate(date); err != nil {
 		return NetWorth{}, err
 	}
 	return s.netWorthOf(ctx, s.st.LedgerRead(), t, date, nil)
@@ -152,7 +151,7 @@ func (s *Service) EarliestDate(ctx context.Context, actor, householdID, interval
 	if err != nil {
 		return "", err
 	}
-	today := s.today()
+	today := t.today
 	first, err := s.st.LedgerRead().EarliestDataDate(ctx, ids(t.accounts))
 	if err != nil || first == "" || first > today {
 		return today, err
@@ -175,8 +174,11 @@ func (s *Service) EarliestDate(ctx context.Context, actor, householdID, interval
 // the daily job, in that currency) uses it, except today; any other day is computed from the ledger as it is
 // now. At most MaxDayPoints (day) or MaxMonthPoints (month) points (ErrTooManyItems). The Operations and Prices are loaded once and replayed in memory.
 func (s *Service) NetWorthHistory(ctx context.Context, actor, householdID, from, to, interval, currency string) ([]NetWorth, error) {
-	to, err := s.valueDate(to)
+	t, err := s.treeOf(ctx, actor, householdID, currency)
 	if err != nil {
+		return nil, err
+	}
+	if to, err = t.valueDate(to); err != nil {
 		return nil, err
 	}
 	end, _ := time.Parse(time.DateOnly, to)
@@ -213,10 +215,6 @@ func (s *Service) NetWorthHistory(ctx context.Context, actor, householdID, from,
 		}
 		dates = append(dates, to)
 	}
-	t, err := s.treeOf(ctx, actor, householdID, currency)
-	if err != nil {
-		return nil, err
-	}
 	l := s.st.LedgerRead()
 	snaps, err := l.Snapshots(ctx, t.scope, t.scopeID, t.currency, from, to)
 	if err != nil {
@@ -232,13 +230,13 @@ func (s *Service) NetWorthHistory(ctx context.Context, actor, householdID, from,
 			invIDs = append(invIDs, a.ID)
 		}
 	}
-	hist, err := newHistory(ctx, l, invIDs, to, s.today())
+	hist, err := newHistory(ctx, l, invIDs, to, t.today)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]NetWorth, 0, len(dates))
 	for _, d := range dates {
-		if sn, ok := stored[d]; ok && d < s.today() {
+		if sn, ok := stored[d]; ok && d < t.today {
 			out = append(out, snapshotNetWorth(sn))
 			continue
 		}
@@ -281,7 +279,8 @@ func (s *Service) Snapshot(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		trees = append(trees, treeOfRows(tree{scope: "household", scopeID: h, householdID: h, currency: row.ReferenceCurrency}, rows))
+		trees = append(trees, treeOfRows(tree{scope: "household", scopeID: h, householdID: h, currency: row.ReferenceCurrency,
+			today: s.led.TodayInHousehold(row)}, rows))
 	}
 	for _, u := range us {
 		cur, err := defaultCurrency(ctx, l, u)
@@ -292,16 +291,21 @@ func (s *Service) Snapshot(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		trees = append(trees, treeOfRows(tree{scope: "user", scopeID: u, currency: cur}, rows))
+		day, err := s.led.Today(ctx, u, "")
+		if err != nil {
+			return err
+		}
+		trees = append(trees, treeOfRows(tree{scope: "user", scopeID: u, currency: cur, today: day}, rows))
 	}
-	today := s.today()
-	yesterday := s.now().UTC().AddDate(0, 0, -1).Format(time.DateOnly)
 	now := s.now().Unix()
 	var failed []error
 	for _, t := range trees {
 		if len(t.accounts) == 0 {
 			continue
 		}
+		today := t.today
+		day, _ := time.Parse(time.DateOnly, today)
+		yesterday := day.AddDate(0, 0, -1).Format(time.DateOnly)
 		// the first run of a day also covers the day before, which the job may have missed (down, or not yet
 		// started): computed from the ledger as it is now
 		dates := []string{today}

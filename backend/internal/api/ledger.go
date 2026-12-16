@@ -74,7 +74,7 @@ func ptr(s string) *string {
 func flag(p *bool) bool { return p != nil && *p }
 
 func householdJSON(h ledger.Household) Household {
-	return Household{Id: h.ID, Name: h.Name, ReferenceCurrency: h.ReferenceCurrency, Kind: HouseholdKind(h.Kind), CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt}
+	return Household{Id: h.ID, Name: h.Name, ReferenceCurrency: h.ReferenceCurrency, Kind: HouseholdKind(h.Kind), Timezone: h.Timezone, CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt}
 }
 
 func memberJSON(m ledger.Member) Member {
@@ -591,7 +591,7 @@ func (s Server) CreateTransfer(ctx context.Context, req CreateTransferRequestObj
 }
 
 func householdInput(b *HouseholdInput) ledger.HouseholdInput {
-	in := ledger.HouseholdInput{Name: b.Name, ReferenceCurrency: b.ReferenceCurrency}
+	in := ledger.HouseholdInput{Name: b.Name, ReferenceCurrency: b.ReferenceCurrency, Timezone: str(b.Timezone)}
 	if b.Kind != nil {
 		in.Kind = ledger.HouseholdKind(*b.Kind)
 	}

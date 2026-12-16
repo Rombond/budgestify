@@ -85,7 +85,7 @@ func (s *Service) roomStatus(ctx context.Context, l store.Ledger, user string, s
 	if err != nil {
 		return rs, err
 	}
-	conv := newConverter(ctx, l, "", cur, s.today())
+	conv := newConverter(ctx, l, "", cur, s.utcToday())
 	for _, o := range ops {
 		amt, _ := money.New(o.AmountMinor, o.Currency)
 		c, ok, err := conv.convert(amt, o.Date)

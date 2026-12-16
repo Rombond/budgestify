@@ -74,7 +74,7 @@ func (s *Service) ChargeSuggestions(ctx context.Context, actor, householdID stri
 			}
 			f.HouseholdID = householdID
 		}
-		today, _ := schedule.ParseDate(sc.today)
+		today, _ := schedule.ParseDate(sc.clock.in(householdID))
 		rows, err := sc.l.RecurringCandidates(ctx, f, today.AddDays(-chargeSuggestionDays).String(), maxChargeCandidates)
 		if err != nil {
 			return err

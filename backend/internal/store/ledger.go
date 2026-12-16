@@ -30,6 +30,7 @@ func (s *Store) LedgerWrite(ctx context.Context, fn func(Ledger) error) error {
 type HouseholdRow struct {
 	ID, Name, ReferenceCurrency, CreatedBy string
 	Kind                                   string // home | trip
+	Timezone                               string // IANA name, "" for the server's default
 	CreatedAt, UpdatedAt                   int64
 }
 
@@ -119,20 +120,20 @@ func (l Ledger) InsertHousehold(ctx context.Context, h HouseholdRow) error {
 		h.Kind = "home"
 	}
 	_, err := l.q.ExecContext(ctx, `INSERT INTO households (id, name, reference_currency, created_by, created_at,
-		updated_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?)`, h.ID, h.Name, h.ReferenceCurrency, nullable(h.CreatedBy), h.CreatedAt, h.UpdatedAt, h.Kind)
+		updated_at, kind, timezone) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, h.ID, h.Name, h.ReferenceCurrency, nullable(h.CreatedBy), h.CreatedAt, h.UpdatedAt, h.Kind, h.Timezone)
 	return err
 }
 
 func (l Ledger) UpdateHousehold(ctx context.Context, h HouseholdRow) error {
-	return affected(l.q.ExecContext(ctx, `UPDATE households SET name = ?, reference_currency = ?, updated_at = ?
-		WHERE id = ?`, h.Name, h.ReferenceCurrency, h.UpdatedAt, h.ID))
+	return affected(l.q.ExecContext(ctx, `UPDATE households SET name = ?, reference_currency = ?, timezone = ?, updated_at = ?
+		WHERE id = ?`, h.Name, h.ReferenceCurrency, h.Timezone, h.UpdatedAt, h.ID))
 }
 
-const householdCols = `h.id, h.name, h.reference_currency, COALESCE(h.created_by, ''), h.created_at, h.updated_at, h.kind`
+const householdCols = `h.id, h.name, h.reference_currency, COALESCE(h.created_by, ''), h.created_at, h.updated_at, h.kind, h.timezone`
 
 func scanHousehold(row interface{ Scan(...any) error }) (HouseholdRow, error) {
 	var h HouseholdRow
-	err := row.Scan(&h.ID, &h.Name, &h.ReferenceCurrency, &h.CreatedBy, &h.CreatedAt, &h.UpdatedAt, &h.Kind)
+	err := row.Scan(&h.ID, &h.Name, &h.ReferenceCurrency, &h.CreatedBy, &h.CreatedAt, &h.UpdatedAt, &h.Kind, &h.Timezone)
 	return h, one(err)
 }
 

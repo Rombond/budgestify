@@ -81,7 +81,7 @@ func (s *Service) holdingsAt(ctx context.Context, l store.Ledger, accountID, asO
 		}
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return nil, err
-	} else if asOf >= s.today() {
+	} else if asOf >= s.utcToday() { // (a tree still on the day before replays its Operations: same Holdings)
 		return storedHoldings(ctx, l, accountID)
 	}
 	rows, err := l.Operations(ctx, store.OperationFilter{AccountIDs: []string{accountID}, To: asOf})
@@ -264,15 +264,16 @@ func dayChange(ctx context.Context, l store.Ledger, pv *PositionValue, sec store
 	return nil
 }
 
-func (s *Service) valueDate(asOf string) (string, error) {
+// valueDate is asOf capped to the tree's today, which "" stands for.
+func (t tree) valueDate(asOf string) (string, error) {
 	if asOf == "" {
-		return s.today(), nil
+		return t.today, nil
 	}
 	if !validDate(asOf) {
 		return "", invalid("date: YYYY-MM-DD")
 	}
-	if asOf > s.today() {
-		return s.today(), nil
+	if asOf > t.today {
+		return t.today, nil
 	}
 	return asOf, nil
 }
@@ -285,35 +286,33 @@ func (s *Service) AccountPortfolio(ctx context.Context, actor, accountID, asOf, 
 	if err != nil {
 		return Valuation{}, err
 	}
-	asOf, err = s.valueDate(asOf)
-	if err != nil {
-		return Valuation{}, err
-	}
 	t, err := s.treeOf(ctx, actor, a.HouseholdID, currency)
 	if err != nil {
 		return Valuation{}, err
 	}
+	if asOf, err = t.valueDate(asOf); err != nil {
+		return Valuation{}, err
+	}
 	l := s.st.LedgerRead()
-	return s.valueAccount(ctx, l, newConverter(ctx, l, t.householdID, t.currency, s.today()), nil, a, asOf)
+	return s.valueAccount(ctx, l, newConverter(ctx, l, t.householdID, t.currency, t.today), nil, a, asOf)
 }
 
 // Portfolio values every investment Account of a tree on asOf: the actor's personal Accounts (householdID ""),
 // or the joint Accounts of one of their Households. The personal Reference currency is currency, else that of
 // the User's first Household (by name), else CAD.
 func (s *Service) Portfolio(ctx context.Context, actor, householdID, asOf, currency string) (Portfolio, error) {
-	asOf, err := s.valueDate(asOf)
+	t, err := s.treeOf(ctx, actor, householdID, currency)
 	if err != nil {
 		return Portfolio{}, err
 	}
-	t, err := s.treeOf(ctx, actor, householdID, currency)
-	if err != nil {
+	if asOf, err = t.valueDate(asOf); err != nil {
 		return Portfolio{}, err
 	}
 	return s.portfolioOf(ctx, s.st.LedgerRead(), t, asOf)
 }
 
 func (s *Service) portfolioOf(ctx context.Context, l store.Ledger, t tree, asOf string) (Portfolio, error) {
-	conv := newConverter(ctx, l, t.householdID, t.currency, s.today())
+	conv := newConverter(ctx, l, t.householdID, t.currency, t.today)
 	p := Portfolio{Currency: t.currency, AsOf: asOf, Accounts: []Valuation{}, Value: zero(t.currency), Cost: zero(t.currency), Gain: zero(t.currency)}
 	for _, a := range t.accounts {
 		if a.Type != string(ledger.Investment) {
@@ -360,14 +359,28 @@ func (s *Service) AccountValues(ctx context.Context, accounts []ledger.Account) 
 	if len(ids) == 0 {
 		return out, nil
 	}
-	today := s.today()
 	l := s.st.LedgerRead()
-	hist, err := newHistory(ctx, l, ids, today, today)
+	// the Accounts may be in several time zones: the Operations are read up to the latest day, each Account then
+	// valued on its own
+	days, latest := map[string]string{}, ""
+	for _, a := range accounts {
+		k := a.OwnerUserID + "/" + a.HouseholdID
+		if days[k] == "" {
+			d, err := s.todayOf(ctx, a.OwnerUserID, a.HouseholdID)
+			if err != nil {
+				return nil, err
+			}
+			days[k] = d
+		}
+		latest = max(latest, days[k])
+	}
+	hist, err := newHistory(ctx, l, ids, latest, latest)
 	if err != nil {
 		return nil, err
 	}
 	convs := map[[2]string]*converter{}
 	for _, a := range accounts {
+		today := days[a.OwnerUserID+"/"+a.HouseholdID]
 		if a.Type != ledger.Investment || !hist.traded(a.ID, today) {
 			continue
 		}

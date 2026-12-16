@@ -1,4 +1,5 @@
 // Small loaders shared by the ledger screens.
+import { civilDate } from '#lib/zone.js';
 import { api } from '#lib/api/client.js';
 import type { components } from '#lib/api/schema.js';
 import { flattenCategories, type CategoryOption } from './categories.js';
@@ -44,11 +45,9 @@ export function loadMembers(householdId: string): Promise<Result<Member[]>> {
 	);
 }
 
-/** Today in the browser's time zone, as YYYY-MM-DD. */
+/** Today in the picked Household's time zone (else the browser's), as YYYY-MM-DD. */
 export function today(): string {
-	const d = new Date();
-	const pad = (n: number) => String(n).padStart(2, '0');
-	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+	return civilDate();
 }
 
 /** Classes of a native <select>, matching the Input component. */

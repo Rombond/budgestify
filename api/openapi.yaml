@@ -325,7 +325,7 @@ paths:
           $ref: '#/components/responses/Error'
     put:
       operationId: updateHousehold
-      summary: Rename a Household or change its Reference currency (admins; 403 for other Members)
+      summary: Rename a Household, change its Reference currency or its time zone (admins; 403 for other Members)
       description: The Reference currency cannot change while the Household has Caps (409 `caps_exist`).
       tags: [ledger]
       requestBody:
@@ -4073,7 +4073,7 @@ components:
     Household:
       type: object
       additionalProperties: false
-      required: [id, name, referenceCurrency, kind, createdAt, updatedAt]
+      required: [id, name, referenceCurrency, kind, timezone, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -4083,6 +4083,9 @@ components:
           type: string
         kind:
           $ref: '#/components/schemas/HouseholdKind'
+        timezone:
+          type: string
+          description: IANA time zone its civil days follow; the server's default when none was chosen.
         createdAt:
           type: string
           format: date-time
@@ -4108,6 +4111,13 @@ components:
         kind:
           description: Default `home` on create; on update, when given, it must be the current one (400 otherwise).
           $ref: '#/components/schemas/HouseholdKind'
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: |
+            IANA time zone (`America/Toronto`): what "today" is for Due items, balances, the current month and
+            alerts. Default the server's on create, unchanged on update; an unknown one is 400.
     SplitKind:
       type: string
       enum: [equal, income_proportional, fixed_shares, exact_amounts]

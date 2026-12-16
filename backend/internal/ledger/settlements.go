@@ -169,7 +169,7 @@ func (s *Service) CreateSettlement(ctx context.Context, actor, householdID strin
 			return invalid("a Member cannot pay themselves")
 		case in.Amount.Minor() <= 0:
 			return invalid("amount: positive")
-		case in.Date != "" && (!in.Date.valid() || string(in.Date) > sc.today):
+		case in.Date != "" && (!in.Date.valid() || string(in.Date) > sc.clock.in(householdID)):
 			return invalid("date: not in the future")
 		}
 		forgive := in.To == actor && in.From != actor
@@ -184,7 +184,7 @@ func (s *Service) CreateSettlement(ctx context.Context, actor, householdID strin
 		}
 		date := string(in.Date)
 		if date == "" {
-			date = sc.today
+			date = sc.clock.in(householdID)
 		}
 		now := s.now().Unix()
 		row = store.SettlementRow{ID: newID(), HouseholdID: householdID, From: in.From, To: in.To,
