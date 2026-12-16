@@ -497,7 +497,7 @@ func (s Server) ListTransactions(ctx context.Context, req ListTransactionsReques
 	p := req.Params
 	f := ledger.Filter{AccountID: str(p.AccountId), HouseholdID: str(p.HouseholdId), CategoryID: str(p.CategoryId),
 		MerchantKey: str(p.MerchantKey), Uncategorised: p.Uncategorised != nil && *p.Uncategorised,
-		From: ledger.Date(str(p.From)), To: ledger.Date(str(p.To)), Cursor: str(p.Cursor), ExcludeTransfers: flag(p.ExcludeTransfers)}
+		From: ledger.Date(str(p.From)), To: ledger.Date(str(p.To)), Cursor: str(p.Cursor), ExcludeTransfers: flag(p.ExcludeTransfers), Search: str(p.Q), Tag: str(p.Tag)}
 	if p.Owner != nil {
 		f.Owner = ledger.Owner(*p.Owner)
 	}
@@ -527,6 +527,16 @@ func (s Server) CreateTransaction(ctx context.Context, req CreateTransactionRequ
 		return CreateTransactiondefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
 	return CreateTransaction201JSONResponse(transactionJSON(t)), nil
+}
+
+// ListTags lists the tags in use.
+func (s Server) ListTags(ctx context.Context, req ListTagsRequestObject) (ListTagsResponseObject, error) {
+	tags, err := s.ledger.Tags(ctx, actor(ctx), str(req.Params.HouseholdId))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListTagsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return ListTags200JSONResponse(tags), nil
 }
 
 // GetTransaction is one visible Transaction.

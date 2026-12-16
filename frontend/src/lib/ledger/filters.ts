@@ -18,6 +18,10 @@ export type TransactionFilters = {
 	sign: '' | 'in' | 'out';
 	/** Leaves out Transfers and Settlement payments. */
 	noTransfers: boolean;
+	/** Words, or an amount, to find. */
+	q: string;
+	tag: string;
+	accountId: string;
 };
 
 export const EMPTY_FILTERS: TransactionFilters = {
@@ -27,7 +31,10 @@ export const EMPTY_FILTERS: TransactionFilters = {
 	uncategorised: false,
 	owner: '',
 	sign: '',
-	noTransfers: false
+	noTransfers: false,
+	q: '',
+	tag: '',
+	accountId: ''
 };
 
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -47,7 +54,10 @@ export function filtersFromParams(params: Pick<URLSearchParams, 'get'>): Transac
 		uncategorised: params.get('uncategorised') === '1',
 		owner: one('owner', ['me', 'shared']),
 		sign: one('sign', ['in', 'out']),
-		noTransfers: params.get('transfers') === '0'
+		noTransfers: params.get('transfers') === '0',
+		q: (params.get('q') ?? '').slice(0, 200),
+		tag: (params.get('tag') ?? '').slice(0, 200),
+		accountId: params.get('account') ?? ''
 	};
 }
 
@@ -65,6 +75,9 @@ export function filtersToParams(
 	set('owner', filters.owner);
 	set('sign', filters.sign);
 	set('transfers', filters.noTransfers ? '0' : '');
+	set('q', filters.q.trim());
+	set('tag', filters.tag);
+	set('account', filters.accountId);
 	return out;
 }
 
@@ -100,6 +113,9 @@ export function transactionQuery(
 	if (filters.owner) q.owner = filters.owner;
 	if (filters.sign) q.sign = filters.sign;
 	if (filters.noTransfers) q.excludeTransfers = true;
+	if (filters.q.trim()) q.q = filters.q.trim();
+	if (filters.tag) q.tag = filters.tag;
+	if (filters.accountId && !scope.accountId) q.accountId = filters.accountId;
 	if (cursor) q.cursor = cursor;
 	return q;
 }

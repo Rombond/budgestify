@@ -602,9 +602,9 @@ func tagsJSON(tags []string) string {
 func (l Ledger) InsertTransaction(ctx context.Context, t TransactionRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO transactions (id, account_id, amount_minor, currency, date,
 		description, household_id, owner_user_id, charged_user_id, category_id, note, tags, transfer_id, rate, created_by,
-		created_at, updated_at, external_id, connection_id, category_source, merchant_key) VALUES (`+placeholders(21)+`)`, t.ID, t.AccountID, t.AmountMinor, t.Currency, t.Date,
+		created_at, updated_at, external_id, connection_id, category_source, merchant_key, search_text) VALUES (`+placeholders(22)+`)`, t.ID, t.AccountID, t.AmountMinor, t.Currency, t.Date,
 		t.Description, nullable(t.HouseholdID), nullable(t.OwnerUserID), nullable(t.ChargedUserID), nullable(t.CategoryID), t.Note, tagsJSON(t.Tags),
-		nullable(t.TransferID), nullable(t.Rate), nullable(t.CreatedBy), t.CreatedAt, t.UpdatedAt, nullable(t.ExternalID), nullable(t.ConnectionID), categorySource(t), t.MerchantKey)
+		nullable(t.TransferID), nullable(t.Rate), nullable(t.CreatedBy), t.CreatedAt, t.UpdatedAt, nullable(t.ExternalID), nullable(t.ConnectionID), categorySource(t), t.MerchantKey, searchText(t))
 	return err
 }
 
@@ -612,9 +612,9 @@ func (l Ledger) InsertTransaction(ctx context.Context, t TransactionRow) error {
 func (l Ledger) UpdateTransaction(ctx context.Context, t TransactionRow) error {
 	return affected(l.q.ExecContext(ctx, `UPDATE transactions SET account_id = ?, amount_minor = ?, currency = ?,
 		date = ?, description = ?, household_id = ?, owner_user_id = ?, charged_user_id = ?, category_id = ?, note = ?,
-		tags = ?, updated_at = ?, deleted_at = ?, category_source = ?, merchant_key = ? WHERE id = ?`, t.AccountID, t.AmountMinor, t.Currency, t.Date,
+		tags = ?, updated_at = ?, deleted_at = ?, category_source = ?, merchant_key = ?, search_text = ? WHERE id = ?`, t.AccountID, t.AmountMinor, t.Currency, t.Date,
 		t.Description, nullable(t.HouseholdID), nullable(t.OwnerUserID), nullable(t.ChargedUserID), nullable(t.CategoryID), t.Note, tagsJSON(t.Tags),
-		t.UpdatedAt, nullableInt(t.DeletedAt), categorySource(t), t.MerchantKey, t.ID))
+		t.UpdatedAt, nullableInt(t.DeletedAt), categorySource(t), t.MerchantKey, searchText(t), t.ID))
 }
 
 // Category sources (ADR 0016).
@@ -707,8 +707,13 @@ type TransactionFilter struct {
 	// SharedOnly keeps only Shared lines that are nobody's Personal charge; ExcludeTransfers drops Transfer legs and the
 	// lines that pay a Settlement.
 	SharedOnly, ExcludeTransfers bool
-	Sign                         string
-	From, To                     string // civil dates, inclusive; "" for open
+	// Search keeps the lines with every word of it (see searchCondition), or of the absolute amount SearchMinor when
+	// set; Tag those with this tag.
+	Search      string
+	SearchMinor *int64
+	Tag         string
+	Sign        string
+	From, To    string // civil dates, inclusive; "" for open
 	// AfterDate/AfterID: the last row of the previous page ("" for the first page).
 	AfterDate, AfterID string
 	Limit              int // 0: no limit
@@ -807,6 +812,14 @@ func (f TransactionFilter) whereAs(p string) (string, []any) {
 	}
 	if f.PersonalOnly {
 		q += ` AND ` + p + `household_id IS NULL`
+	}
+	if f.Search != "" {
+		cond, vs := searchCondition(p, f.Search, f.SearchMinor)
+		q += ` AND (` + cond + `)`
+		args = append(args, vs...)
+	}
+	if f.Tag != "" {
+		add(p+`tags LIKE ? ESCAPE '\'`, tagLike(f.Tag))
 	}
 	if f.SharedOnly {
 		q += ` AND ` + p + `owner_user_id IS NULL AND ` + p + `charged_user_id IS NULL`

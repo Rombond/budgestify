@@ -4099,6 +4099,11 @@ type ListSecurityPricesParams struct {
 	To *Date `form:"to,omitempty" json:"to,omitempty"`
 }
 
+// ListTagsParams defines parameters for ListTags.
+type ListTagsParams struct {
+	HouseholdId *string `form:"householdId,omitempty" json:"householdId,omitempty"`
+}
+
 // ListTransactionsParams defines parameters for ListTransactions.
 type ListTransactionsParams struct {
 	AccountId   *string `form:"accountId,omitempty" json:"accountId,omitempty"`
@@ -4109,6 +4114,13 @@ type ListTransactionsParams struct {
 
 	// MerchantKey Only lines of this Merchant (`merchantKey` of a Transaction).
 	MerchantKey *string `form:"merchantKey,omitempty" json:"merchantKey,omitempty"`
+
+	// Q Only lines with every word of it, whatever the case and accents, in their description, note, tags, Merchant or
+	// the bank's own wording. One that reads as an amount ("84.20", "84,20") also finds lines of that amount.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Tag Only lines with this tag.
+	Tag *string `form:"tag,omitempty" json:"tag,omitempty"`
 
 	// Owner `me`: the User's own lines and their Personal charges, what their personal figures count. `shared`: Shared
 	// lines that are nobody's Personal charge, what a Household's figures count. Every visible line when absent.
@@ -4770,6 +4782,9 @@ type ServerInterface interface {
 	// MatchSettlement Link one of the actor's own Transactions to a Settlement
 	// (PUT /settlements/{settlementId}/match)
 	MatchSettlement(w http.ResponseWriter, r *http.Request, settlementId SettlementId)
+	// ListTags The tags of the Transactions the current User can see, the most used first
+	// (GET /tags)
+	ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams)
 	// ListTransactions Transactions the current User can see, newest first
 	// (GET /transactions)
 	ListTransactions(w http.ResponseWriter, r *http.Request, params ListTransactionsParams)
@@ -5727,6 +5742,12 @@ func (_ Unimplemented) ConfirmSettlement(w http.ResponseWriter, r *http.Request,
 // MatchSettlement Link one of the actor's own Transactions to a Settlement
 // (PUT /settlements/{settlementId}/match)
 func (_ Unimplemented) MatchSettlement(w http.ResponseWriter, r *http.Request, settlementId SettlementId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListTags The tags of the Transactions the current User can see, the most used first
+// (GET /tags)
+func (_ Unimplemented) ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -10096,6 +10117,39 @@ func (siw *ServerInterfaceWrapper) MatchSettlement(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListTags operation middleware
+func (siw *ServerInterfaceWrapper) ListTags(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTagsParams
+
+	// ------------- Optional query parameter "householdId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "householdId", r.URL.Query(), &params.HouseholdId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "householdId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "householdId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTags(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTransactions operation middleware
 func (siw *ServerInterfaceWrapper) ListTransactions(w http.ResponseWriter, r *http.Request) {
 
@@ -10153,6 +10207,32 @@ func (siw *ServerInterfaceWrapper) ListTransactions(w http.ResponseWriter, r *ht
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "merchantKey"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "merchantKey", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tag" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tag", r.URL.Query(), &params.Tag, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tag"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tag", Err: err})
 		}
 		return
 	}
@@ -10963,6 +11043,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/transactions/{transactionId}/history", wrapper.GetTransactionHistory)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/tags", wrapper.ListTags)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/transactions/{transactionId}/transfer-candidates", wrapper.ListTransferCandidates)
@@ -17001,6 +17084,45 @@ func (response MatchSettlementdefaultJSONResponse) VisitMatchSettlementResponse(
 	return err
 }
 
+type ListTagsRequestObject struct {
+	Params ListTagsParams
+}
+
+type ListTagsResponseObject interface {
+	VisitListTagsResponse(w http.ResponseWriter) error
+}
+
+type ListTags200JSONResponse []string
+
+func (response ListTags200JSONResponse) VisitListTagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTagsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListTagsdefaultJSONResponse) VisitListTagsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTransactionsRequestObject struct {
 	Params ListTransactionsParams
 }
@@ -18062,6 +18184,9 @@ type StrictServerInterface interface {
 	// MatchSettlement Link one of the actor's own Transactions to a Settlement
 	// (PUT /settlements/{settlementId}/match)
 	MatchSettlement(ctx context.Context, request MatchSettlementRequestObject) (MatchSettlementResponseObject, error)
+	// ListTags The tags of the Transactions the current User can see, the most used first
+	// (GET /tags)
+	ListTags(ctx context.Context, request ListTagsRequestObject) (ListTagsResponseObject, error)
 	// ListTransactions Transactions the current User can see, newest first
 	// (GET /transactions)
 	ListTransactions(ctx context.Context, request ListTransactionsRequestObject) (ListTransactionsResponseObject, error)
@@ -22355,6 +22480,32 @@ func (sh *strictHandler) MatchSettlement(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// ListTags operation middleware
+func (sh *strictHandler) ListTags(w http.ResponseWriter, r *http.Request, params ListTagsParams) {
+	var request ListTagsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTags(ctx, request.(ListTagsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTags")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTagsResponseObject); ok {
+		if err := validResponse.VisitListTagsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListTransactions operation middleware
 func (sh *strictHandler) ListTransactions(w http.ResponseWriter, r *http.Request, params ListTransactionsParams) {
 	var request ListTransactionsRequestObject
@@ -23452,44 +23603,46 @@ var swaggerSpec = []string{
 	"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",
-	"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",
+	"4C0G3B2vctQTaHbh0tjvTTfpHPW/r4yTp+UwPxT6JqJIEVNvO2LZCBn13MtU6NcVFW4+yuv/KEg6nYY3",
+	"g8qBBdgN54eW/L6096IXfI6ifPpqv1PpXb9RUYvrsh6WgBfZQwIMpuXaSSAu+iIB8EISzM4ONXNH8IMQ",
+	"9wnhF6Ez1nlSLDPyynjTM2fjxzETxg21f9xGcgzGoazNb4NzLAEFsQbXsQNGtAGxh6ToXSA6PgAgsluC",
+	"ulzEW1tEoEIMA6oX3itn6yt+iPHuaaOS//wRRhZAkQajGf/5R7UY4SjjA7TfN7boq50NDu2RdALuTJX7",
+	"GxcMmfArW2QtiT9yPFa+7j8Re9QuZhPBGZeQRhQmCyn1ZEvQN3xgoCOEMQKwA5aMZI4BETI4hAfDvd+/",
+	"PHxxPNzLBPyZwZ/7BD41KXRu49WVjj/rL/jc65t5cXx8jyXDHXXyum+vnLx+WIejmRql+Zr3GBdVN0rM",
+	"0sZ1GZEPUSOU4xB0dRJSkCOEPuJFVyYH/3yneW5dJiPmuHHKArmNstFYtsKwk/7twczn1or5yteIVUpD",
+	"3vtlg4XDnSKx2yITgH+zqNx77CGRLdl7AT+b2m3U9Z9hpq6qVeZ1B1N3Euz85sWoiHO5aAkvfYPkkAHf",
+	"nl1bwLx3dKZDzdrEt0lU3qY19r5x1Zo/LqzKtxzU35N7Ifucrnp0W5jaovEZAke1+uTO68qaatR7CeHj",
+	"Pv7xux7+kWoJkcnSiMlfH2fQajGrZ8yTZoWmfzV3SKGdApns10cNkoguv/cyDQUCVwWs4M4THftE1Z4U",
+	"tCCjrqo504EjBjBPCEDiOAyq2kjy1EbgC0mQ4qFuoRSTKr+EnPBuWaD1zGctRrMs7+QiSL/cVle6bUJ4",
+	"V8I2x0jPS2tu7rTtiSYil3sbY+AxNOqohy/ieI9nuML3Hr22EwRTkPj6IBx6tbGjz9G/lgDLErBjlAQW",
+	"rhIqUs1al7oOwkKiJMwSAFNc3WcZqQ4H0SWWp0dGi0awDhRt/1CklgiWhb7BSt7TcP0m2FAfRtrKdTh+",
+	"SsrdKdW+ayPK7AYbLebqW1mUY76xwqTcBT4jpLMW9FiEdeanQ5hnDLIdZU+hrCwGQEwBgb5xfrJFZolR",
+	"k5fC6P3NgNBEFwdtqONzCEb92BYClNwWdJtkDUIdXrqdTnknGgPShLAvh7oi1lQ4SgPqh0v7rd4MT3q+",
+	"PETajm8Hj5P2wOthLfLCazmeihHBKY+ORnLiVDUSlvEYgGjtlEKaQLFLFAy0SlkhWdkk5Vy60IA/MAQZ",
+	"H8kmJpeLU49/QB9qRirBMFE1caC/Eeegx0bz721oYbC0YT27cNZy/llgnuagtkoc8XmyR5/DyQqLs98T",
+	"Sh2t/X9iIIloFdqCuRgwM28boL1q9ygsfi29e4fDOuiIqOEL/mQL9IidQfa5KI88WCfmctHKIdkOIwJP",
+	"Yhsh4nRThIjDNcegd6keheX63voCduhxnN38eOgPBES9UFUrKT/Nne8PAbGhRMPXA4mnJ0J6C58YWY+Y",
+	"MGpheiyBBxQee55SWXQP8sdQo3f82wXJGSCNFBwlVxXzVtHllmUtuHq6ZeXgFhlwPELGGQc+nTXzbvR9",
+	"BMKCp2M6buKqJYKRgAJb0Sr+QyENpLU0mkqcmEDGcNrGqPxAJz++K7xljK0YObNSviqqmqrNUF/JUmJ4",
+	"39lSJjGbDfxN16BsCI2TobENlo4rXFFd9A+0cNh65nU3Hj49X8Ib89ZhWmvM7ci9kQRMEdzKULdK/iWG",
+	"kYID6WERjyoQckdfWi78EkxqE7yQ1rWNQtTUNHEqSewQGFx/RNDKa9exBnHQoKKtzMk187mxhQvWOjbM",
+	"EaKct8lxOMrzY4xHYUYFPkX+CL4gNehOLtKYGK2IlkPRl7VCdyZh8zeqkyQUV6uUeP/TRxHmCCEq+yu9",
+	"uxNVnTcL8RRCY0tT2bAC3g4B7H5oHCqEXHelou2BZWxkSVA0GzceBixBQFdZJJDtXhx/GTGytderbGzf",
+	"Mdsu4D/gZhXFbG4qjDcz17qwBGMXTR0y/goLF8FJY15Cg1QWxb9SGBSdXNDAEHUlZKmSYr6GnNE8HZsF",
+	"QAz8qnmr2Zu2tDj0tYIwcTCl/YPP8sa3vLdZOXua0A4EtLqi4UMQPC5dm7IQeA3LHaGjW1aLvupPj213",
+	"ItJAMf9KuTsFy35nGmEIT4s2ywRD8YxNeIppf5hRTFbt2KqmRKEzYnUNE2UWGTabWWLRgKXQe3jHx9JS",
+	"PNToo5Bl7UMZjVZR9UcLsygXlNmBlYixzdZKjZaprhVhgzRIUqvKUXfPmtJASNKIt7IiMvQwlEriabL8",
+	"eCpevf7h9cfX4rq4pbnMkE6WThBGy3JnHvDaBybibZDhL0tiXVzuwINJmZTHBmVej9+N2GxDTeBsVdsL",
+	"nbxdOofufuKVzPPCYbWd9xV0QKnFXMJ1Hv30eW95DzeKePG/mKt/VeP7F475YUcc4628IW6RZAjEMJmP",
+	"BMT0iapSnCLcGxgB0FtLaESHApUllHOKWxWA3yFFPuGBPBTfpk8eVrnCpvwaisFHI2pdODvUc1VRi/Dv",
+	"/QxD5UWPLzM63EuyVtF4TA3Zy0F98eQbjGvPrD+6ieCY065O1LzN5oXVTsaH0fVa6Wiiqi/nXpygH39J",
+	"Dvu28S/t1qOIV2Hq1hnAvzjImkCnvTbKDFWbKjDU/b5DUFtVxRL+shz8k6UgmaeAcNbyWuXQ4Sai7+sA",
+	"itBOytyFEGxdhLkgBks5FrJ203gFjz7Df9iNmwoEnUuEhvCxPvjyXpd4t4x/TpcQEnlh5VWp8lY0a2mu",
+	"SbHKsQwiY6wpa5F1Kh0VbfU2HwvnnS3DWRQuB8LxUI+N1oo5L3rdJkqhSBvFZdjkvWy0Av2s3x2FBPAk",
+	"96JfqnSUVbQ7Pzev/nKva/F4h2kL0SlJK4Qo7z/cE08zFrLxjyqNv6DcharLNkfjaC6thajVg0pZ5Z70",
+	"pCRv9z/JssjFi5diaurKnorKW2M58tPHnBnNgPvO3ChN4m5JoCzsVCN8nyabtnUE+y/L97wgH3A9Hnhz",
+	"bUH26tO8qJQ9w1Yhm1C6vZM9OHoHrqCq9ktJETD1RLpE55TQa1nUQ/q4JHPFbnYkIkphC31dqoOagCNv",
+	"yEpxNy3GU6ZmYZWzQmI4kCfLFbQMfXhQDyBUZpx7Jz//AuRFKdpEw3VV7p3sHcl5cXT7HCwU/+8A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

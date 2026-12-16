@@ -1445,6 +1445,20 @@ paths:
           schema:
             type: string
             maxLength: 191
+        - name: q
+          in: query
+          description: |
+            Only lines with every word of it, whatever the case and accents, in their description, note, tags, Merchant or
+            the bank's own wording. One that reads as an amount ("84.20", "84,20") also finds lines of that amount.
+          schema:
+            type: string
+            maxLength: 200
+        - name: tag
+          in: query
+          description: Only lines with this tag.
+          schema:
+            type: string
+            maxLength: 200
         - name: owner
           in: query
           description: |
@@ -1594,6 +1608,28 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/AuditEntry'
+        default:
+          $ref: '#/components/responses/Error'
+  /tags:
+    get:
+      operationId: listTags
+      summary: The tags of the Transactions the current User can see, the most used first
+      tags: [ledger]
+      parameters:
+        - name: householdId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+      responses:
+        '200':
+          description: The tags.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
         default:
           $ref: '#/components/responses/Error'
   /transactions/{transactionId}/transfer-candidates:

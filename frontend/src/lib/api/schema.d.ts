@@ -1167,6 +1167,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The tags of the Transactions the current User can see, the most used first */
+        get: operations["listTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transactions/{transactionId}/transfer-candidates": {
         parameters: {
             query?: never;
@@ -6240,6 +6257,13 @@ export interface operations {
                 /** @description Only lines of this Merchant (`merchantKey` of a Transaction). */
                 merchantKey?: string;
                 /**
+                 * @description Only lines with every word of it, whatever the case and accents, in their description, note, tags, Merchant or
+                 *     the bank's own wording. One that reads as an amount ("84.20", "84,20") also finds lines of that amount.
+                 */
+                q?: string;
+                /** @description Only lines with this tag. */
+                tag?: string;
+                /**
                  * @description `me`: the User's own lines and their Personal charges, what their personal figures count. `shared`: Shared
                  *     lines that are nobody's Personal charge, what a Household's figures count. Every visible line when absent.
                  */
@@ -6390,6 +6414,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEntry"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listTags: {
+        parameters: {
+            query?: {
+                householdId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tags. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
                 };
             };
             default: components["responses"]["Error"];

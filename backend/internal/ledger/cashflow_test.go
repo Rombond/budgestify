@@ -333,3 +333,40 @@ func TestTheFilterOfACashflowNodeListsWhatItCounts(t *testing.T) {
 		t.Errorf("the household's lists %v", got)
 	}
 }
+
+func TestSearchFindsWordsTagsAndAmountsAmongVisibleLines(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	own, joint := f.account("ann", "", "Mine", "EUR"), f.account("ann", h.ID, "Joint", "EUR")
+	rec := func(acc string, minor int64, desc, note string, tags ...string) {
+		f.record("ann", ledger.TransactionInput{AccountID: acc, Amount: eur(t, minor), Date: "2026-11-18", Description: desc, Note: note, Tags: tags})
+	}
+	rec(own.ID, -8420, "Plombier Rénov'Express", "fuite sous l'évier", "réno")
+	rec(joint.ID, -5000, "Peinture 100%", "", "réno", "cuisine")
+	rec(joint.ID, -8420, "Épicerie", "")
+	find := func(user string, q ledger.Filter) []string {
+		got := descriptions(must[ledger.Page](t)(f.l.Transactions(ctx, user, q)))
+		sort.Strings(got)
+		return got
+	}
+	for _, c := range []struct {
+		user string
+		q    ledger.Filter
+		want []string
+	}{
+		{"ann", ledger.Filter{Search: "evier plombier"}, []string{"Plombier Rénov'Express"}},
+		{"ann", ledger.Filter{Search: "100%"}, []string{"Peinture 100%"}},
+		{"ann", ledger.Filter{Search: "84,20"}, []string{"Plombier Rénov'Express", "Épicerie"}},
+		{"ann", ledger.Filter{Search: "RENO"}, []string{"Peinture 100%", "Plombier Rénov'Express"}},
+		{"ann", ledger.Filter{Tag: "réno"}, []string{"Peinture 100%", "Plombier Rénov'Express"}},
+		{"bob", ledger.Filter{Search: "reno"}, []string{"Peinture 100%"}},
+		{"ann", ledger.Filter{Search: "nothing"}, nil},
+	} {
+		if got := find(c.user, c.q); !equal(got, c.want) {
+			t.Errorf("%s, %+v: %v, want %v", c.user, c.q, got, c.want)
+		}
+	}
+	if got := must[[]string](t)(f.l.Tags(ctx, "ann", "")); !equal(got, []string{"réno", "cuisine"}) {
+		t.Errorf("ann's tags = %v", got)
+	}
+}

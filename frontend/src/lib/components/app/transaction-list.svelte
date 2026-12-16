@@ -128,6 +128,11 @@
 				label: t(filters.sign === 'in' ? 'tx.chip.in' : 'tx.chip.out'),
 				without: { sign: '' as const }
 			},
+			filters.tag && {
+				key: 'tag',
+				label: t('tx.chip.tag', { tag: filters.tag }),
+				without: { tag: '' }
+			},
 			filters.noTransfers && {
 				key: 'transfers',
 				label: t('tx.chip.noTransfers'),
@@ -210,6 +215,25 @@
 	<Card.Root class="rounded-2xl border-none shadow-sm">
 		<Card.Content>
 			<form class="grid gap-3 sm:grid-cols-[1fr_1fr_1.5fr_auto_auto] sm:items-end" onsubmit={apply}>
+				<div class="grid w-full gap-1.5">
+					<Label for="f-q">{t('tx.filter.search')}</Label>
+					<Input
+						id="f-q"
+						type="search"
+						maxlength={200}
+						placeholder={t('tx.filter.searchHint')}
+						bind:value={draft.q}
+					/>
+				</div>
+				{#if !accountId && accounts.length > 1}
+					<div class="grid gap-1.5">
+						<Label for="f-account">{t('tx.field.account')}</Label>
+						<select id="f-account" class={SELECT_CLASS} bind:value={draft.accountId}>
+							<option value="">{t('tx.filter.allAccounts')}</option>
+							{#each accounts as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
+						</select>
+					</div>
+				{/if}
 				<div class="grid grid-cols-2 gap-3 sm:contents">
 					<div class="grid gap-1.5">
 						<Label for="f-from">{t('tx.filter.from')}</Label>
@@ -350,6 +374,7 @@
 									<Badge variant="outline">{t(`review.source.${tx.categorySource}`)}</Badge>
 								{/if}
 								{#if tx.shared}<Badge variant="secondary">{t('tx.shared')}</Badge>{/if}
+								{#each tx.tags as tag (tag)}<Badge variant="outline">#{tag}</Badge>{/each}
 								{#if tx.personalChargeUserId}
 									<Badge variant="outline">
 										{memberNames[tx.personalChargeUserId]

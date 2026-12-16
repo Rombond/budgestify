@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -96,7 +99,10 @@ type Filter struct {
 	// lines but Personal charges; "" every visible line.
 	Owner Owner
 	// Sign keeps only inflows or outflows; ExcludeTransfers drops what is neither income nor spending.
-	Sign             Sign
+	Sign Sign
+	// Search keeps the lines with every word of it in their description, note, tags, Merchant or the bank's wording, or
+	// of that amount when it reads as one; Tag those with this tag.
+	Search, Tag      string
 	ExcludeTransfers bool
 	From, To         Date // inclusive
 	Cursor           string
@@ -420,6 +426,10 @@ func query(ctx context.Context, sc scope, f Filter) (store.TransactionFilter, er
 	q.AccountID, q.HouseholdID, q.CategoryID, q.From, q.To = f.AccountID, f.HouseholdID, f.CategoryID, string(f.From), string(f.To)
 	q.MerchantKey, q.Uncategorised = f.MerchantKey, f.Uncategorised
 	q.Sign, q.ExcludeTransfers = string(f.Sign), f.ExcludeTransfers
+	if len(f.Search) > 200 || len(f.Tag) > 200 {
+		return q, invalid("q")
+	}
+	q.Search, q.SearchMinor, q.Tag = f.Search, searchedAmount(f.Search), f.Tag
 	switch f.Owner {
 	case "":
 	case OwnerMine:
@@ -493,4 +503,42 @@ func (s *Service) Transactions(ctx context.Context, actor string, f Filter) (Pag
 		return nil
 	})
 	return p, err
+}
+
+var amountPattern = regexp.MustCompile(`^[0-9]{1,12}([.,][0-9]{2})$`)
+
+// searchedAmount is the amount a search reads as ("84.20", "84,20"), in minor units of a currency with two decimals.
+func searchedAmount(q string) *int64 {
+	q = strings.TrimSpace(q)
+	if !amountPattern.MatchString(q) {
+		return nil
+	}
+	n, err := strconv.ParseInt(q[:len(q)-3]+q[len(q)-2:], 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &n
+}
+
+// Tags lists the tags of the lines actor can see (of one Household with householdID), the most used first.
+func (s *Service) Tags(ctx context.Context, actor, householdID string) ([]string, error) {
+	out := []string{}
+	err := s.read(ctx, actor, func(sc scope) error {
+		q, err := query(ctx, sc, Filter{HouseholdID: householdID})
+		if err != nil {
+			return err
+		}
+		n, err := sc.l.Tags(ctx, q)
+		for t := range n {
+			out = append(out, t)
+		}
+		sort.Slice(out, func(i, j int) bool {
+			if n[out[i]] != n[out[j]] {
+				return n[out[i]] > n[out[j]]
+			}
+			return out[i] < out[j]
+		})
+		return err
+	})
+	return out, err
 }

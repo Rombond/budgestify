@@ -61,6 +61,10 @@ func OpenWith(ctx context.Context, dbURL string, o Options) (*Store, error) {
 		_ = s.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
 	}
+	if err := s.fillSearchText(ctx); err != nil {
+		_ = s.Close()
+		return nil, fmt.Errorf("index %s for search: %w", path, err)
+	}
 	return s, nil
 }
 

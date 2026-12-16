@@ -17,7 +17,10 @@ describe('transaction filters', () => {
 			uncategorised: true,
 			owner: 'me' as const,
 			sign: 'out' as const,
-			noTransfers: true
+			noTransfers: true,
+			q: 'plumber',
+			tag: 'reno',
+			accountId: 'a9'
 		};
 		expect(filtersFromParams(filtersToParams(f))).toEqual(f);
 		expect(filtersFromParams(new URLSearchParams('from=yesterday&to=2026-13-01'))).toEqual(
@@ -53,7 +56,10 @@ describe('transaction filters', () => {
 					uncategorised: true,
 					owner: 'me' as const,
 					sign: 'out' as const,
-					noTransfers: true
+					noTransfers: true,
+					q: 'plumber',
+					tag: 'reno',
+					accountId: 'a9'
 				},
 				'next',
 				20
@@ -67,6 +73,9 @@ describe('transaction filters', () => {
 			owner: 'me',
 			sign: 'out',
 			excludeTransfers: true,
+			accountId: 'a9',
+			q: 'plumber',
+			tag: 'reno',
 			cursor: 'next'
 		});
 	});

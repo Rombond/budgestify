@@ -27,6 +27,7 @@
 		toMoney
 	} from '#lib/ledger/money.js';
 	import { session } from '#lib/session.svelte.js';
+	import { addTag, parseTags } from '#lib/ledger/tags.js';
 	import { changed } from '#lib/ledger/changed.js';
 	import { request } from '#lib/ledger/request.js';
 
@@ -63,7 +64,8 @@
 			shared: tx?.shared ?? false,
 			sharedHouseholdId: tx?.householdId ?? households.selected?.id ?? '',
 			personalChargeUserId: tx?.personalChargeUserId ?? '',
-			note: tx?.note ?? ''
+			note: tx?.note ?? '',
+			tags: (tx?.tags ?? []).join(', ')
 		};
 	})();
 	let form = $state(start);
@@ -114,6 +116,22 @@
 		};
 	});
 
+	// the tags already used, proposed under the field
+	let known = $state<string[]>([]);
+	$effect(() => {
+		const hh = lineHousehold;
+		let stale = false;
+		void request(api.GET('/tags', { params: { query: hh ? { householdId: hh } : {} } })).then(
+			(res) => {
+				if (!stale && res.ok) known = res.data;
+			}
+		);
+		return () => {
+			stale = true;
+		};
+	});
+	const proposed = $derived(known.filter((k) => !parseTags(form.tags).includes(k)).slice(0, 8));
+
 	// a joint Account's Members, for the Personal charge marker
 	$effect(() => {
 		const hh = joint ? account?.householdId : undefined;
@@ -151,7 +169,7 @@
 			date: form.date,
 			description: form.description.trim(),
 			note: form.note.trim(),
-			tags: transaction?.tags ?? []
+			tags: parseTags(form.tags)
 		};
 		if (form.categoryId) body.categoryId = form.categoryId;
 		if (joint) {
@@ -306,6 +324,31 @@
 			class="min-h-20 rounded-md border border-input bg-transparent px-2.5 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
 			maxlength={2000}
 			bind:value={form.note}></textarea>
+	</div>
+
+	<div class="grid gap-2">
+		<Label for="tx-tags">{t('tx.field.tags')}</Label>
+		<Input
+			id="tx-tags"
+			maxlength={500}
+			autocomplete="off"
+			placeholder={t('tx.field.tagsHint')}
+			bind:value={form.tags}
+		/>
+		{#if proposed.length > 0}
+			<div class="flex flex-wrap gap-1" role="group" aria-label={t('tx.field.tagsKnown')}>
+				{#each proposed as tag (tag)}
+					<Button
+						type="button"
+						size="sm"
+						variant="secondary"
+						onclick={() => (form.tags = addTag(form.tags, tag))}
+					>
+						#{tag}
+					</Button>
+				{/each}
+			</div>
+		{/if}
 	</div>
 
 	<Button type="submit" disabled={busy}>{transaction ? t('common.save') : t('tx.create')}</Button>
