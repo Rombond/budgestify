@@ -64,6 +64,12 @@ type Snapshot struct {
 	Trees []Tree
 }
 
+// Alerts go out from FirstAlertHour until LastAlertHour on the wall clock of the tree they concern (#78).
+const (
+	FirstAlertHour = 8
+	LastAlertHour  = 21
+)
+
 // Prefs are a User's alert preferences.
 type Prefs struct {
 	DueItems, CapOver, Coherence bool

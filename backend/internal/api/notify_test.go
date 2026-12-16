@@ -390,3 +390,32 @@ func TestCapAlertNamesSeededCategoriesInTheRecipientsLanguage(t *testing.T) {
 		t.Fatalf("sweep = %s, want the French seed name", got)
 	}
 }
+
+// The clock is at noon UTC, 9 pm in Tokyo: a Household there is left alone until its morning, and the alert is not
+// lost meanwhile.
+func TestAlertsWaitForTheMorningOfTheirHousehold(t *testing.T) {
+	e, ann, _ := ledgerUsers(t)
+	v1 := "/api/v1"
+	ctx := context.Background()
+	home := map[string]any{"name": "Home", "referenceCurrency": "EUR", "timezone": "Asia/Tokyo"}
+	hh := e.do(ann, "POST", v1+"/households", home).body["id"].(string)
+	joint := e.do(ann, "POST", v1+"/accounts", map[string]any{"householdId": hh, "name": "Joint", "type": "checking",
+		"currency": "EUR", "openingBalance": eurJSON("0")}).body["id"].(string)
+	e.expect(e.do(ann, "POST", v1+"/recurring-charges", map[string]any{"name": "Rent", "amount": eurJSON("-90000"),
+		"accountId": joint, "schedule": map[string]any{"every": 1, "unit": "month", "start": "2026-11-18"}}), 201, "")
+	e.expect(e.do(ann, "POST", v1+"/notifications/subscriptions", pushSub("https://fcm.googleapis.com/fcm/send/a")), 204, "")
+	if err := e.notify.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.push.take(t); len(got) != 0 {
+		t.Fatalf("alerted at 9 pm: %v", got)
+	}
+	home["timezone"] = "Europe/Paris" // 1 pm
+	e.expect(e.do(ann, "PUT", v1+"/households/"+hh, home), 200, "")
+	if err := e.notify.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(e.push.take(t)); got != "[due_item_due Rent<nil>]" {
+		t.Fatalf("in the daytime = %s", got)
+	}
+}

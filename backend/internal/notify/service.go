@@ -550,11 +550,15 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, loca
 	}
 	// the day, and the month, of each tree follow its time zone (ADR 0020)
 	days := map[string]string{}
+	// nothing is computed for a tree where it is night: alerts derive from the state, the morning's sweep finds them
+	quiet := map[string]bool{}
 	var snap Snapshot
 	for _, h := range append([]string{""}, householdIDs(hs)...) {
-		if days[h], err = s.ledger.Today(ctx, userID, h); err != nil {
+		local, err := s.ledger.LocalTime(ctx, userID, h)
+		if err != nil {
 			return snap, err
 		}
+		days[h], quiet[h] = local.Format(time.DateOnly), local.Hour() < FirstAlertHour || local.Hour() >= LastAlertHour
 		snap.Today = max(snap.Today, days[h])
 	}
 	if prefs.DueItems {
@@ -565,8 +569,8 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, loca
 			return snap, err
 		}
 		for _, d := range items {
-			if string(d.Date) > days[d.SharedWith] {
-				continue // not yet that day there
+			if quiet[d.SharedWith] || string(d.Date) > days[d.SharedWith] {
+				continue // night there, or not yet that day
 			}
 			snap.Due = append(snap.Due, DueItem{ChargeID: d.ChargeID, ChargeName: d.ChargeName, Household: d.SharedWith,
 				Date: string(d.Date), GraceEnd: string(d.GraceEnd), State: string(d.State)})
@@ -582,6 +586,9 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, loca
 		}
 	}
 	for _, h := range trees {
+		if quiet[h] {
+			continue
+		}
 		t, err := s.tree(ctx, userID, h, days[h][:len("2006-01")], locale)
 		if err != nil {
 			return snap, err

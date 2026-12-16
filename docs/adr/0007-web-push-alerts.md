@@ -64,6 +64,10 @@ self-hosted, so no third-party notification service beyond the browsers' own pus
 - `POST /notifications/test` pushes a test alert to the User's browsers and returns how many accepted it.
 
 ## Consequences
-- Months and "today" are UTC, like Due states. Alerts arrive up to 15 minutes late.
+- Months and "today" follow each tree's time zone (0020).
+- Alerts are computed only between 08:00 and 21:00 on the wall clock of the tree they concern (2026-12-16, #78): a
+  Due item becomes due at midnight, and nobody wants to be woken by it. Nothing is queued: alerts derive from the
+  state, so the first sweep of the morning finds them. During the day they arrive up to 15 minutes late. Test
+  notifications ignore the hours.
 - A User with no subscription costs nothing; the sweep is sequential, fine for a household server.
 - No retry queue: a push service outage loses those alerts (they stay visible in the app).

@@ -16,12 +16,15 @@ type clock struct {
 }
 
 // in is the civil date "YYYY-MM-DD" in a Household ("" for the personal tree).
-func (c clock) in(householdID string) string {
+func (c clock) in(householdID string) string { return c.local(householdID).Format(time.DateOnly) }
+
+// local is now on the wall clock of a Household ("" for the personal tree).
+func (c clock) local(householdID string) time.Time {
 	z := c.zones[householdID]
 	if z == nil {
 		z = c.personal
 	}
-	return c.now.In(z).Format(time.DateOnly)
+	return c.now.In(z)
 }
 
 func (s *Service) clock(ctx context.Context, l store.Ledger, user string) (clock, error) {
@@ -59,6 +62,12 @@ func validZone(name string) bool {
 func (s *Service) Today(ctx context.Context, actor, householdID string) (string, error) {
 	c, err := s.clock(ctx, s.st.LedgerRead(), actor)
 	return c.in(householdID), err
+}
+
+// LocalTime is now on the wall clock of one of actor's Households, or of their personal tree (householdID "").
+func (s *Service) LocalTime(ctx context.Context, actor, householdID string) (time.Time, error) {
+	c, err := s.clock(ctx, s.st.LedgerRead(), actor)
+	return c.local(householdID), err
 }
 
 // TodayInHousehold is the civil date in a Household, for background jobs (no visibility check).
