@@ -45,8 +45,12 @@ jobs:
         working-directory: frontend
       - run: make lint-frontend
       - run: make test-frontend
-      - run: npm run build
-        working-directory: frontend
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      # builds the web app, then a few journeys in the runner's Chrome against the real binary
+      - run: make test-e2e
 
   generated-code-is-current:
     # Go server types and the TS client are generated from api/openapi.yaml; fail if they drifted.
