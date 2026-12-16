@@ -37,8 +37,18 @@ type Store struct {
 	dialect dialect
 }
 
-// Open connects to the database described by dbURL ("sqlite:<path>") and applies pending migrations.
-func Open(ctx context.Context, dbURL string) (*Store, error) {
+// Options of OpenWith. With a BackupDir, the database is copied there before pending migrations, the BackupKeep latest
+// copies being kept.
+type Options struct {
+	BackupDir  string
+	BackupKeep int
+}
+
+// Open is OpenWith without options.
+func Open(ctx context.Context, dbURL string) (*Store, error) { return OpenWith(ctx, dbURL, Options{}) }
+
+// OpenWith connects to the database described by dbURL ("sqlite:<path>") and applies pending migrations.
+func OpenWith(ctx context.Context, dbURL string, o Options) (*Store, error) {
 	path, ok := strings.CutPrefix(dbURL, "sqlite:")
 	if !ok {
 		return nil, fmt.Errorf("unsupported database URL (only sqlite:<path> for now)")
@@ -47,7 +57,7 @@ func Open(ctx context.Context, dbURL string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open database %s: %w", path, err)
 	}
-	if err := s.migrate(ctx, migrationsFS); err != nil {
+	if err := s.migrate(ctx, migrationsFS, o); err != nil {
 		_ = s.Close()
 		return nil, fmt.Errorf("migrate %s: %w", path, err)
 	}

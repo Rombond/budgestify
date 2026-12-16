@@ -67,6 +67,7 @@ A Docker image and a compose file will be published with the first alpha.
 |---|---|---|
 | `BUDGESTIFY_ADDR` | `:8080` | Listen address |
 | `BUDGESTIFY_DATABASE_URL` | `sqlite:data/budgestify.db` | Database (SQLite now, PostgreSQL before 1.0) |
+| `BUDGESTIFY_BACKUP_DIR`, `_KEEP` | –, `7` | Directory for a consistent copy of the database every day and before each migration, and how many of each to keep. Off by default, see [Backups](#backups) |
 | `BUDGESTIFY_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (client IP, secure cookies). The proxy must keep the public `Host` header. |
 | `BUDGESTIFY_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_REDIRECT_URL` | – | Enable OpenID Connect sign-in |
 | `BUDGESTIFY_OIDC_AUTO_CREATE` | `false` | Create a user on first OIDC sign-in |
@@ -75,6 +76,20 @@ A Docker image and a compose file will be published with the first alpha.
 | `BUDGESTIFY_PRICES` | `off` | Where the daily Prices of held Securities come from: `off` (default: nothing leaves the server, Positions are valued with your own buys and sales), `yahoo` (opt-in: sends the symbols you hold to Yahoo Finance's public chart endpoint, no key), `fake` (invented Prices, development only) |
 | `BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS` | – | Comma-separated exact origins (host and port) allowed to resolve to private addresses (a ntfy server or push relay on the LAN). Never opens a whole host |
 | `BUDGESTIFY_PUSH_RELAY_URL`, `_KEY` | – | Self-hosted push relay for the native apps (both or neither); plain `http` only for an origin listed above. See ADR 0009 for the relay app it needs |
+
+### Backups
+
+The SQLite database is spread over several files while the server runs: a tool that copies the data directory may get a
+damaged copy. Give it a consistent one instead:
+
+- on demand: `docker exec budgestify /budgestify backup /data/backups/today.db`;
+- every day: set `BUDGESTIFY_BACKUP_DIR=/data/backups`, and exclude `budgestify.db`, `budgestify.db-wal` and
+  `budgestify.db-shm` from your backup tool (Backrest, restic, Borg…), which then saves the copies.
+
+To restore: stop the server, replace `budgestify.db` with the copy, delete `budgestify.db-wal` and `budgestify.db-shm`,
+make sure the file belongs to the container's user (65532), start. Restore `budgestify.key` too: without it the
+server refuses to start when bank connections or notification channels hold encrypted tokens. A copy made by a newer
+version needs that version.
 
 **Secret key.** Notification channel tokens (and bank access tokens) are encrypted with a key that is now created at every first start, as `budgestify.key` next to the database, unless `BUDGESTIFY_SECRET_KEY_FILE`, `BUDGESTIFY_SECRET_KEY` or `BUDGESTIFY_SECRET_PASSPHRASE` is set. Back it up apart from the database: without it the stored tokens are unreadable, and the server refuses to start when encrypted secrets exist and the key is missing.
 

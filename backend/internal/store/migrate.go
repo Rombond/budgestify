@@ -47,7 +47,7 @@ func loadMigrations(fsys fs.FS) ([]migration, error) {
 // database and the binary disagree: that is an error, never silently patched.
 //
 // TODO(postgres): take pg_advisory_lock around the run so two instances never migrate at once.
-func (s *Store) migrate(ctx context.Context, fsys fs.FS) error {
+func (s *Store) migrate(ctx context.Context, fsys fs.FS, o Options) error {
 	all, err := loadMigrations(fsys)
 	if err != nil {
 		return err
@@ -59,6 +59,9 @@ func (s *Store) migrate(ctx context.Context, fsys fs.FS) error {
 	top := 0
 	for v := range applied {
 		top = max(top, v)
+	}
+	if err := s.backupBeforeMigration(ctx, o, top, all[len(all)-1].version); err != nil {
+		return err
 	}
 	for _, m := range all {
 		if applied[m.version] {

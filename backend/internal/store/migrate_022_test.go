@@ -10,7 +10,7 @@ import (
 func TestMigration022MarksLinkedAndImportedAccountsLegacy(t *testing.T) {
 	ctx := context.Background()
 	s := openEmpty(t)
-	if err := s.migrate(ctx, upTo(t, 21)); err != nil {
+	if err := s.migrate(ctx, upTo(t, 21), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.write.ExecContext(ctx, `
@@ -32,7 +32,7 @@ INSERT INTO transactions (id, account_id, amount_minor, currency, date, descript
 	('t2', 'typed', -100, 'CAD', '2026-01-01', 'd', 'u', '', '[]', 1, 1, NULL);`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.migrate(ctx, migrationsFS); err != nil {
+	if err := s.migrate(ctx, migrationsFS, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{"mapped": "legacy", "unlinked": "legacy"}

@@ -63,7 +63,7 @@ END;
 INSERT INTO note (id, body) VALUES ('a', 'semi; colon');
 `,
 	})
-	if err := s.migrate(ctx, fsys); err != nil {
+	if err := s.migrate(ctx, fsys, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	var body string
@@ -99,7 +99,7 @@ func TestMigrateRefusesHoleBelowMax(t *testing.T) {
 		"002_b.sql":              "CREATE TABLE b (id INTEGER);",
 		"003_c.sql":              "CREATE TABLE c (id INTEGER);",
 	})
-	err := s.migrate(ctx, fsys)
+	err := s.migrate(ctx, fsys, Options{})
 	if err == nil || !strings.Contains(err.Error(), "002_b.sql") {
 		t.Fatalf("err = %v, want a refusal naming 002_b.sql", err)
 	}

@@ -24,4 +24,5 @@ Out of scope: your reverse proxy, your identity provider, and third-party servic
 
 - Run it behind HTTPS and set `BUDGESTIFY_TRUST_PROXY=true`; the proxy must keep the public `Host` header.
 - Keep registration closed (the default) and invite people.
-- Back up the data directory: it holds the database and, later, encrypted connector tokens.
+- Back up consistent copies of the database (`BUDGESTIFY_BACKUP_DIR` or `budgestify backup`, see the README), not the live
+  file, and keep `budgestify.key` in another place: the two together open the bank tokens.

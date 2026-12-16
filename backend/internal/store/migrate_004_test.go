@@ -29,7 +29,7 @@ func upTo(t *testing.T, v int) fstest.MapFS {
 func TestMigration004BackFillsTheIncomeSubtree(t *testing.T) {
 	ctx := context.Background()
 	s := openEmpty(t)
-	if err := s.migrate(ctx, upTo(t, 3)); err != nil {
+	if err := s.migrate(ctx, upTo(t, 3), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.write.ExecContext(ctx, `
@@ -43,7 +43,7 @@ INSERT INTO categories (id, owner_user_id, parent_id, seed_key, name, created_at
 	('salary', 'u', 'other', 'salary', 'Salary', 1, 1);`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.migrate(ctx, migrationsFS); err != nil {
+	if err := s.migrate(ctx, migrationsFS, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{"income": "income", "bonus": "income", "tips": "income", "other": "expense", "salary": "expense"}
@@ -62,7 +62,7 @@ INSERT INTO categories (id, owner_user_id, parent_id, seed_key, name, created_at
 func TestMigration009BackFillsNameCustom(t *testing.T) {
 	ctx := context.Background()
 	s := openEmpty(t)
-	if err := s.migrate(ctx, upTo(t, 7)); err != nil {
+	if err := s.migrate(ctx, upTo(t, 7), Options{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.write.ExecContext(ctx, `
@@ -75,7 +75,7 @@ INSERT INTO categories (id, owner_user_id, parent_id, seed_key, name, kind, crea
 	('mine', 'u', NULL, NULL, 'Groceries', 'expense', 1, 1);`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.migrate(ctx, migrationsFS); err != nil {
+	if err := s.migrate(ctx, migrationsFS, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]int{"en": 0, "fr": 0, "renamed": 1, "mine": 0}

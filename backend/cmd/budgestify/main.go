@@ -1,6 +1,7 @@
 // Command budgestify runs the Budgestify server: the JSON API under /api/v1 and the embedded web app.
 //
 //	budgestify              run the server
+//	budgestify backup FILE  copy the database to FILE, safely while the server runs
 //	budgestify healthcheck  exit 0 if the local server answers /api/v1/health (Docker HEALTHCHECK)
 package main
 
@@ -42,12 +43,57 @@ import (
 
 func main() {
 	run := serve
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		run = healthcheck
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "healthcheck":
+			run = healthcheck
+		case "backup":
+			run = backup
+		default:
+			run = func() error {
+				return fmt.Errorf("unknown command %q (backup, healthcheck, or none to serve)", os.Args[1])
+			}
+		}
 	}
 	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
+	}
+}
+
+// backup is the "budgestify backup FILE" command.
+func backup() error {
+	if len(os.Args) != 3 {
+		return errors.New("usage: budgestify backup FILE")
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if err := store.BackupFile(context.Background(), cfg.DatabaseURL, os.Args[2]); err != nil {
+		return err
+	}
+	slog.Info("database copied", "file", os.Args[2])
+	return nil
+}
+
+// backupLoop makes the day's copy of the database, checking every hour (a day the server was off has none).
+func backupLoop(ctx context.Context, st *store.Store, cfg config.Config) {
+	for {
+		path, err := st.BackupDaily(ctx, cfg.BackupDir, time.Now().In(cfg.Timezone), cfg.BackupKeep)
+		switch {
+		case ctx.Err() != nil:
+			return
+		case err != nil:
+			slog.Error("daily backup", "err", err)
+		case path != "":
+			slog.Info("database copied", "file", path)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour):
+		}
 	}
 }
 
@@ -96,7 +142,7 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	st, err := store.OpenWith(ctx, cfg.DatabaseURL, store.Options{BackupDir: cfg.BackupDir, BackupKeep: cfg.BackupKeep})
 	if err != nil {
 		return err
 	}
@@ -153,6 +199,9 @@ func serve() error {
 	defer cancelLoops()
 	loops.Go(func() { alertLoop(loopCtx, notifySvc) })
 	loops.Go(func() { rekeyMerchants(loopCtx, led) })
+	if cfg.BackupDir != "" {
+		loops.Go(func() { backupLoop(loopCtx, st, cfg) })
+	}
 	if cfg.FXFetch {
 		client := fxhttp.NewClient()
 		fxSvc := fx.New(st, fx.Options{Sources: []fx.Source{fxhttp.BoC{Client: client}, fxhttp.ECB{Client: client}}})

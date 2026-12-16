@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,6 +54,10 @@ type Config struct {
 	// the Bank of Canada and the ECB on or off (ADR 0012). Off, only the rates already stored and the Households'
 	// forced rates are used.
 	FXFetch bool
+	// BackupDir, from BUDGESTIFY_BACKUP_DIR (default none), is where a consistent copy of the database goes every day and
+	// before a migration; BackupKeep, from BUDGESTIFY_BACKUP_KEEP (default 7), is how many of each are kept.
+	BackupDir  string
+	BackupKeep int
 	// Timezone, from BUDGESTIFY_TIMEZONE (an IANA name such as America/Toronto, default UTC), is the time zone of
 	// the Households that have not chosen one, and of a User without Household (ADR 0020).
 	Timezone *time.Location
@@ -117,6 +122,12 @@ func Load() (Config, error) {
 		Plaid: Plaid{ClientID: getenv("PLAID_CLIENT_ID", ""), Secret: getenv("PLAID_SECRET", ""),
 			Env: getenv("PLAID_ENV", "sandbox")},
 	}
+	c.BackupDir = getenv("BUDGESTIFY_BACKUP_DIR", "")
+	keep, err := strconv.Atoi(getenv("BUDGESTIFY_BACKUP_KEEP", "7"))
+	if err != nil || keep < 1 || keep > 1000 {
+		return Config{}, errors.New("BUDGESTIFY_BACKUP_KEEP must be a number from 1 to 1000")
+	}
+	c.BackupKeep = keep
 	zone, err := time.LoadLocation(getenv("BUDGESTIFY_TIMEZONE", "UTC"))
 	if err != nil {
 		return Config{}, errors.New("BUDGESTIFY_TIMEZONE must be an IANA time zone, such as America/Toronto")
