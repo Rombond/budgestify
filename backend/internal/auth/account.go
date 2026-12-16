@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
@@ -135,8 +136,8 @@ func (s *Service) ChangePassword(ctx context.Context, u User, token, current, ne
 	return s.st.SetPassword(ctx, u.ID, hash, hashToken(token), now.Unix())
 }
 
-// UpdateProfile changes u's display name and language.
-func (s *Service) UpdateProfile(ctx context.Context, u User, displayName, locale string) (User, error) {
+// UpdateProfile changes u's display name, language, and personal currency and time zone ("" for the default).
+func (s *Service) UpdateProfile(ctx context.Context, u User, displayName, locale, currency, timezone string) (User, error) {
 	displayName = strings.TrimSpace(displayName)
 	if n := utf8.RuneCountInString(displayName); n < 1 || n > 100 {
 		return User{}, fmt.Errorf("%w: displayName", ErrInvalidInput)
@@ -144,7 +145,17 @@ func (s *Service) UpdateProfile(ctx context.Context, u User, displayName, locale
 	if locale == "" || len(locale) > 35 {
 		return User{}, fmt.Errorf("%w: locale", ErrInvalidInput)
 	}
-	return s.st.SetProfile(ctx, u.ID, displayName, locale, s.now().Unix())
+	if currency != "" {
+		if _, err := money.ParseCurrency(currency); err != nil {
+			return User{}, fmt.Errorf("%w: currency", ErrInvalidInput)
+		}
+	}
+	if timezone != "" {
+		if _, err := time.LoadLocation(timezone); err != nil || timezone == "Local" || len(timezone) > 64 {
+			return User{}, fmt.Errorf("%w: timezone", ErrInvalidInput)
+		}
+	}
+	return s.st.SetProfile(ctx, u.ID, displayName, locale, currency, timezone, s.now().Unix())
 }
 
 // SetDisabled disables a User (all their sessions end, they cannot log in) or enables them again. Admin only, and never

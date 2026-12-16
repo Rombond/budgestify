@@ -187,12 +187,23 @@ func (s *Service) treeOf(ctx context.Context, actor, householdID, currency strin
 	return t, nil
 }
 
+// defaultCurrency is a User's personal Reference currency: the one they chose, else their oldest home's, else CAD.
 func defaultCurrency(ctx context.Context, l store.Ledger, user string) (string, error) {
-	hs, err := l.HouseholdsOf(ctx, user)
-	if err != nil || len(hs) == 0 {
-		return DefaultCurrency, err
+	cur, _, err := l.UserPersonal(ctx, user)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
 	}
-	return hs[0].ReferenceCurrency, nil
+	if cur != "" {
+		return cur, nil
+	}
+	hs, err := l.HouseholdsOf(ctx, user)
+	if err != nil {
+		return "", err
+	}
+	if h, ok := ledger.PersonalDefault(hs); ok {
+		return h.ReferenceCurrency, nil
+	}
+	return DefaultCurrency, nil
 }
 
 // writableAccount is an investment Account the actor sees that is not archived: Operations are only recorded,

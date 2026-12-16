@@ -3086,6 +3086,10 @@ export interface components {
             isAdmin: boolean;
             /** @description False for a User who only logs in through OIDC. */
             hasPassword: boolean;
+            /** @description The personal Reference currency they chose; absent for the one of their oldest home Household. */
+            currency?: string;
+            /** @description The personal time zone they chose; absent for the one of their oldest home Household. */
+            timezone?: string;
         };
         Session: {
             id: string;
@@ -4770,6 +4774,10 @@ export interface operations {
                 "application/json": {
                     displayName: string;
                     locale: string;
+                    /** @description Personal Reference currency; absent for the default. */
+                    currency?: string;
+                    /** @description Personal time zone (IANA); absent for the default. */
+                    timezone?: string;
                 };
             };
         };

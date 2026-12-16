@@ -193,3 +193,28 @@ func TestPersonalLeftToLiveCountsMyPartOfTheSharedCosts(t *testing.T) {
 		t.Errorf("bob: %d alone, %d with his part", own, all)
 	}
 }
+
+// A trip never decides what the personal view is in, whatever its name; a User's own choice does.
+func TestThePersonalZoneIsTheOldestHomesOrTheUsersChoice(t *testing.T) {
+	f := newFixture(t)
+	f.now = time.Date(2026, 11, 18, 3, 0, 0, 0, time.UTC)
+	create := func(name, zone string, kind ledger.HouseholdKind) {
+		f.now = f.now.Add(time.Minute)
+		must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: name, ReferenceCurrency: "EUR", Kind: kind, Timezone: zone}))
+	}
+	want := func(day string) {
+		t.Helper()
+		if got := must[string](t)(f.l.Today(ctx, "ann", "")); got != day {
+			t.Errorf("today = %s, want %s", got, day)
+		}
+	}
+	create("Home", "America/Toronto", ledger.KindHome)
+	want("2026-11-17")
+	create("Barcelona", "Europe/Madrid", ledger.KindTrip)
+	create("Another home", "Europe/Paris", ledger.KindHome)
+	want("2026-11-17")
+	if _, err := f.st.SetProfile(ctx, "ann", "Ann", "en", "CAD", "Asia/Tokyo", 1); err != nil {
+		t.Fatal(err)
+	}
+	want("2026-11-18")
+}

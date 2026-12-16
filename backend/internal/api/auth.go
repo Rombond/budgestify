@@ -12,7 +12,7 @@ import (
 
 func userJSON(u auth.User) User {
 	return User{Id: u.ID, Login: u.Login, DisplayName: u.DisplayName, Locale: u.Locale, IsAdmin: u.IsAdmin,
-		HasPassword: u.PasswordHash != ""}
+		HasPassword: u.PasswordHash != "", Currency: ptr(u.Currency), Timezone: ptr(u.Timezone)}
 }
 
 // authError maps the auth module's errors to the spec's Error; unknown errors are returned as is (500).

@@ -22,7 +22,7 @@ func retryAfter(ctx context.Context, err error) {
 // UpdateMe changes the current User's display name and language.
 func (s Server) UpdateMe(ctx context.Context, req UpdateMeRequestObject) (UpdateMeResponseObject, error) {
 	u, _ := currentUser(ctx)
-	u, err := s.auth.UpdateProfile(ctx, u, req.Body.DisplayName, req.Body.Locale)
+	u, err := s.auth.UpdateProfile(ctx, u, req.Body.DisplayName, req.Body.Locale, str(req.Body.Currency), str(req.Body.Timezone))
 	if err != nil {
 		code, body, err := authError(err)
 		return UpdateMedefaultJSONResponse{StatusCode: code, Body: body}, err

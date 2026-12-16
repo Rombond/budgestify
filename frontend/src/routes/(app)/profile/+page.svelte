@@ -10,6 +10,8 @@
 	import { i18n, LOCALES, pageTitle, supported, t } from '#lib/i18n/index.svelte.js';
 	import { SELECT_CLASS } from '#lib/ledger/data.js';
 	import { request } from '#lib/ledger/request.js';
+	import { households } from '#lib/ledger/household.svelte.js';
+	import { allZones, browserZone } from '#lib/zone.js';
 	import { session } from '#lib/session.svelte.js';
 	import type { PageProps } from './$types';
 
@@ -18,17 +20,34 @@
 	const user = $derived(session.user ?? data.user);
 	// the form starts from the User once
 	// svelte-ignore state_referenced_locally
-	let form = $state({ displayName: data.user.displayName, locale: i18n.locale });
+	let form = $state({
+		displayName: data.user.displayName,
+		locale: i18n.locale,
+		currency: data.user.currency ?? '',
+		timezone: data.user.timezone ?? ''
+	});
 	let error = $state('');
 	let busy = $state(false);
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
-		busy = true;
 		error = '';
+		const currency = form.currency.trim().toUpperCase();
+		if (currency && !/^[A-Z]{3}$/.test(currency)) {
+			error = t('accounts.error.currency');
+			return;
+		}
+		busy = true;
 		const tag = LOCALES.find((l) => l.code === supported(form.locale))?.tag ?? 'en-US';
 		const res = await request(
-			api.PUT('/me', { body: { displayName: form.displayName.trim(), locale: tag } })
+			api.PUT('/me', {
+				body: {
+					displayName: form.displayName.trim(),
+					locale: tag,
+					...(currency ? { currency } : {}),
+					...(form.timezone ? { timezone: form.timezone } : {})
+				}
+			})
 		);
 		busy = false;
 		if (!res.ok) {
@@ -37,6 +56,7 @@
 		}
 		session.user = res.data;
 		i18n.set(form.locale);
+		households.applyZone();
 		toast.success(t('page.profile.saved'));
 	}
 </script>
@@ -71,6 +91,28 @@
 					{#each LOCALES as l (l.code)}<option value={l.code}>{l.name}</option>{/each}
 				</select>
 			</div>
+			<div class="grid gap-4 sm:grid-cols-2">
+				<div class="grid gap-2">
+					<Label for="pf-currency">{t('page.profile.currency')}</Label>
+					<Input
+						id="pf-currency"
+						maxlength={3}
+						class="uppercase"
+						placeholder={t('page.profile.default')}
+						bind:value={form.currency}
+					/>
+				</div>
+				<div class="grid gap-2">
+					<Label for="pf-zone">{t('households.timezone.title')}</Label>
+					<select id="pf-zone" class={SELECT_CLASS} bind:value={form.timezone}>
+						<option value="">{t('page.profile.default')}</option>
+						{#each allZones(form.timezone || browserZone()) as z (z)}
+							<option value={z}>{z}</option>
+						{/each}
+					</select>
+				</div>
+			</div>
+			<p class="-mt-2 text-xs text-muted-foreground">{t('page.profile.personalHint')}</p>
 			<Button type="submit" class="self-start" disabled={busy}>{t('common.save')}</Button>
 		</form>
 	</Card.Content>

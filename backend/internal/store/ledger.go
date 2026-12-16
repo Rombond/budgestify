@@ -237,6 +237,12 @@ func (l Ledger) UserIDByLogin(ctx context.Context, login string) (string, error)
 	return id, one(err)
 }
 
+// UserPersonal is the currency and time zone a User chose for their personal tree ("" for none).
+func (l Ledger) UserPersonal(ctx context.Context, userID string) (currency, timezone string, err error) {
+	err = l.q.QueryRowContext(ctx, `SELECT COALESCE(currency, ''), COALESCE(timezone, '') FROM users WHERE id = ?`, userID).Scan(&currency, &timezone)
+	return currency, timezone, one(err)
+}
+
 // UserLocale is a User's locale.
 func (l Ledger) UserLocale(ctx context.Context, userID string) (string, error) {
 	var loc string

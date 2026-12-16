@@ -1,6 +1,7 @@
 // The Households of the current User and the one picked in the header. The pick is kept per tab
 // (sessionStorage), so two tabs can look at two Households.
 import { api } from '#lib/api/client.js';
+import { session } from '#lib/session.svelte.js';
 import { setZone } from '#lib/zone.js';
 import type { components } from '#lib/api/schema.js';
 
@@ -41,9 +42,14 @@ class Households {
 		this.select(saved && this.list.some((h) => h.id === saved) ? saved : PERSONAL);
 	}
 
+	/** Civil dates follow the picked Household, or the zone the User chose for their personal view. */
+	applyZone() {
+		setZone(this.selected ? this.selected.timezone : session.user?.timezone);
+	}
+
 	select(id: string) {
 		this.selectedId = id === PERSONAL || this.list.some((h) => h.id === id) ? id : PERSONAL;
-		setZone(this.selected?.timezone);
+		this.applyZone();
 		try {
 			sessionStorage.setItem(STORAGE_KEY, this.selectedId);
 		} catch {

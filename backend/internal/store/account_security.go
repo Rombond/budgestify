@@ -126,9 +126,10 @@ func (s *Store) SetUserDisabled(ctx context.Context, userID string, disabled boo
 	return scanUser(s.read.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, userID))
 }
 
-// SetProfile changes a User's display name and language.
-func (s *Store) SetProfile(ctx context.Context, userID, displayName, locale string, now int64) (User, error) {
-	if err := affected(s.write.ExecContext(ctx, `UPDATE users SET display_name = ?, locale = ?, updated_at = ? WHERE id = ?`, displayName, locale, now, userID)); err != nil {
+// SetProfile changes a User's display name, language, and personal currency and time zone ("" for the default).
+func (s *Store) SetProfile(ctx context.Context, userID, displayName, locale, currency, timezone string, now int64) (User, error) {
+	if err := affected(s.write.ExecContext(ctx, `UPDATE users SET display_name = ?, locale = ?, currency = ?, timezone = ?,
+		updated_at = ? WHERE id = ?`, displayName, locale, nullable(currency), nullable(timezone), now, userID)); err != nil {
 		return User{}, err
 	}
 	return scanUser(s.read.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, userID))

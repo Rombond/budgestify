@@ -2,13 +2,14 @@ package ledger
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
 // clock says what day it is for each tree a User sees (ADR 0020): a Household's day follows its time zone; the
-// personal tree follows that of the User's first Household (by name, like its default currency), else the server's.
+// personal tree follows the one its User chose, else that of their oldest home (PersonalDefault), else the server's.
 type clock struct {
 	now      time.Time
 	zones    map[string]*time.Location // by Household
@@ -32,13 +33,35 @@ func (c clock) zone(householdID string) *time.Location {
 func (s *Service) clock(ctx context.Context, l store.Ledger, user string) (clock, error) {
 	c := clock{now: s.now(), zones: map[string]*time.Location{}, personal: s.zone}
 	hs, err := l.HouseholdsOf(ctx, user)
-	for i, h := range hs {
+	if err != nil {
+		return c, err
+	}
+	for _, h := range hs {
 		c.zones[h.ID] = s.zoneOf(h)
-		if i == 0 {
-			c.personal = c.zones[h.ID]
+	}
+	_, zone, err := l.UserPersonal(ctx, user)
+	if err != nil && !errors.Is(err, store.ErrNotFound) { // (the connector is no User)
+		return c, err
+	}
+	if h, ok := PersonalDefault(hs); zone != "" {
+		c.personal = s.zoneOf(store.HouseholdRow{Timezone: zone})
+	} else if ok {
+		c.personal = c.zones[h.ID]
+	}
+	return c, nil
+}
+
+// PersonalDefault is the Household whose currency and time zone the personal tree takes while its User chose none:
+// the oldest home. A trip never decides, nor a name.
+func PersonalDefault(hs []store.HouseholdRow) (store.HouseholdRow, bool) {
+	var out store.HouseholdRow
+	found := false
+	for _, h := range hs {
+		if HouseholdKind(h.Kind) == KindHome && (!found || h.CreatedAt < out.CreatedAt || (h.CreatedAt == out.CreatedAt && h.ID < out.ID)) {
+			out, found = h, true
 		}
 	}
-	return c, err
+	return out, found
 }
 
 // zoneOf is a Household's time zone; the server's when it has none, or one this build does not know.

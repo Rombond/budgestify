@@ -23,3 +23,8 @@ evening: Due items became due, tomorrow's lines counted in balances and the mont
 - A list that mixes Households computes each item on its own day.
 - The zone database is embedded in the binary. Net worth snapshots already stored keep their UTC day.
 - Changing the zone rewrites nothing.
+
+## Addendum (2026-12-16): personal time zone (#85)
+The personal time zone was the first Household's by name: creating or joining a trip called "Barcelona" changed every personal figure.
+A User now chooses it in their profile (`users.currency`, `users.timezone`, migration 033). While unset it is that of their
+**oldest home** Household, never a trip's, else the server's default. The migration froze what each User saw.

@@ -110,3 +110,8 @@ is a later decision.
 
 ## Amendment (2026-11-20, ADR 0017)
 - "Plaid Investments: pending" is superseded: the owner consented, and ADR 0017 imports Holdings snapshots as the Positions source of Connector-fed Accounts (Operations buy/sell/split are then refused on them). `InvestmentFeed` stays the unused Operations hook.
+
+## Addendum (2026-12-16): personal Reference currency (#85)
+The personal Reference currency was the first Household's by name: creating or joining a trip called "Barcelona" changed every personal figure.
+A User now chooses it in their profile (`users.currency`, `users.timezone`, migration 033). While unset it is that of their
+**oldest home** Household, never a trip's, else the server's default. The migration froze what each User saw.
