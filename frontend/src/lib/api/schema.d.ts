@@ -2676,6 +2676,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{accountId}/projection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The expected balance of an Account over the next weeks
+         * @description Today's balance and the open Due items (overdue, due, upcoming) of the Recurring charges attached to the Account,
+         *     day by day. Everyday spending is not in it. A joint Account only takes Shared charges.
+         */
+        get: operations["getAccountProjection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{accountId}/operations": {
         parameters: {
             query?: never;
@@ -3906,6 +3929,10 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        ProjectionPoint: {
+            date: components["schemas"]["Date"];
+            balance: components["schemas"]["Money"];
         };
         /**
          * @description What a Recurring charge now really costs: its last two payments agree and differ from the plan by more than 2 %,
@@ -8511,6 +8538,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HoldingDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAccountProjection: {
+        parameters: {
+            query?: {
+                /** @description 45 when absent. */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                accountId: components["parameters"]["AccountId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The projection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Today, then each day something happens. */
+                        points: components["schemas"]["ProjectionPoint"][];
+                        lowest: components["schemas"]["ProjectionPoint"];
+                        items: components["schemas"]["DueItem"][];
+                        /** @description Active charges that name no Account, left out. */
+                        notIncluded: number;
+                    };
                 };
             };
             default: components["responses"]["Error"];

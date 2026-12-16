@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ProjectionCard from '#lib/components/app/projection-card.svelte';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import { resolve } from '$app/paths';
@@ -217,6 +218,10 @@
 			{/if}
 		</div>
 	</header>
+
+	{#if account.type !== 'investment' && !account.archived}<ProjectionCard
+			accountId={account.id}
+		/>{/if}
 
 	{#if editing && canEdit}
 		<AccountEdit

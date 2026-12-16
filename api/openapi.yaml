@@ -3428,6 +3428,50 @@ paths:
                 $ref: '#/components/schemas/HoldingDetail'
         default:
           $ref: '#/components/responses/Error'
+  /accounts/{accountId}/projection:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    get:
+      operationId: getAccountProjection
+      summary: The expected balance of an Account over the next weeks
+      description: |
+        Today's balance and the open Due items (overdue, due, upcoming) of the Recurring charges attached to the Account,
+        day by day. Everyday spending is not in it. A joint Account only takes Shared charges.
+      tags: [ledger]
+      parameters:
+        - name: days
+          in: query
+          description: 45 when absent.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 120
+      responses:
+        '200':
+          description: The projection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [points, lowest, items, notIncluded]
+                properties:
+                  points:
+                    type: array
+                    description: Today, then each day something happens.
+                    items:
+                      $ref: '#/components/schemas/ProjectionPoint'
+                  lowest:
+                    $ref: '#/components/schemas/ProjectionPoint'
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DueItem'
+                  notIncluded:
+                    type: integer
+                    description: Active charges that name no Account, left out.
+        default:
+          $ref: '#/components/responses/Error'
   /accounts/{accountId}/operations:
     parameters:
       - $ref: '#/components/parameters/AccountId'
@@ -5729,6 +5773,15 @@ components:
         updatedAt:
           type: string
           format: date-time
+    ProjectionPoint:
+      type: object
+      additionalProperties: false
+      required: [date, balance]
+      properties:
+        date:
+          $ref: '#/components/schemas/Date'
+        balance:
+          $ref: '#/components/schemas/Money'
     PriceChange:
       type: object
       additionalProperties: false

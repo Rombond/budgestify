@@ -579,6 +579,30 @@ func (s Server) GetTransactionHistory(ctx context.Context, req GetTransactionHis
 	return GetTransactionHistory200JSONResponse(out), err
 }
 
+// GetAccountProjection is an Account's expected balance.
+func (s Server) GetAccountProjection(ctx context.Context, req GetAccountProjectionRequestObject) (GetAccountProjectionResponseObject, error) {
+	days := 0
+	if req.Params.Days != nil {
+		days = *req.Params.Days
+	}
+	p, err := s.ledger.ProjectAccount(ctx, actor(ctx), req.AccountId, days)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return GetAccountProjectiondefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	point := func(x ledger.ProjectionPoint) ProjectionPoint {
+		return ProjectionPoint{Date: Date(x.Date), Balance: x.Balance}
+	}
+	out := GetAccountProjection200JSONResponse{Lowest: point(p.Lowest), NotIncluded: p.NotIncluded, Points: []ProjectionPoint{}, Items: []DueItem{}}
+	for _, x := range p.Points {
+		out.Points = append(out.Points, point(x))
+	}
+	for _, it := range p.Items {
+		out.Items = append(out.Items, dueJSON(it))
+	}
+	return out, nil
+}
+
 // GetAccountHistory is an Account's audit trail.
 func (s Server) GetAccountHistory(ctx context.Context, req GetAccountHistoryRequestObject) (GetAccountHistoryResponseObject, error) {
 	es, err := s.ledger.AccountHistory(ctx, actor(ctx), req.AccountId)

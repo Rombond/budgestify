@@ -619,3 +619,29 @@ func TestABillThatChangesPriceIsSaid(t *testing.T) {
 		t.Errorf("a variable amount is flagged: %+v", got.PriceChange)
 	}
 }
+
+func TestProjectedBalanceFindsTheGapBeforeThePay(t *testing.T) {
+	f := newFixture(t) // 2026-11-18
+	h := f.household()
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, 100000), Date: "2026-11-10"})
+	charge := func(user, name string, minor int64, day int, acc string, shared *bool) {
+		must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, user, ledger.RecurringChargeInput{Name: name, Amount: eur(t, minor), AccountID: acc,
+			HouseholdID: h.ID, Shared: shared, Rule: schedule.Rule{Every: 1, Unit: schedule.Months, Anchor: schedule.NewDate(2026, 11, day)}}))
+	}
+	charge("ann", "Rent", -120000, 20, joint.ID, nil)
+	charge("ann", "Pay", 200000, 22, joint.ID, nil)
+	charge("ann", "Phone", -5000, 15, joint.ID, nil) // due three days ago, still to be paid
+	charge("ann", "Nowhere", -7000, 25, "", yes)
+	charge("bob", "Secret", -9999, 21, "", no)
+	p := must[ledger.Projection](t)(f.l.ProjectAccount(ctx, "ann", joint.ID, 10))
+	if p.Points[0].Balance.Minor() != 95000 || p.Lowest.Date != "2026-11-20" || p.Lowest.Balance.Minor() != -25000 || len(p.Items) != 3 || p.NotIncluded != 1 {
+		t.Errorf("projection = %+v", p)
+	}
+	if last := p.Points[len(p.Points)-1]; last.Balance.Minor() != 175000 {
+		t.Errorf("ends at %+v", last)
+	}
+	if _, err := f.l.ProjectAccount(ctx, "cid", joint.ID, 10); !errors.Is(err, ledger.ErrNotFound) {
+		t.Errorf("outsider: %v", err)
+	}
+}

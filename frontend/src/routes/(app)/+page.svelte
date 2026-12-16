@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import BankBanner from '#lib/components/app/home/bank-banner.svelte';
+	import OverdraftBanner from '#lib/components/app/home/overdraft-banner.svelte';
 	import CashflowCard from '#lib/components/app/home/cashflow-card.svelte';
 	import CapsCard from '#lib/components/app/home/caps-card.svelte';
 	import DueCard from '#lib/components/app/home/due-card.svelte';
@@ -67,7 +68,9 @@
 
 {#if households.loaded}
 	<!-- each card loads on its own, and again when the Household or the day changes -->
-	<div class="mb-4 flex flex-col gap-2 empty:hidden"><BankBanner /></div>
+	<div class="mb-4 flex flex-col gap-2 empty:hidden">
+		<BankBanner /><OverdraftBanner {householdId} />
+	</div>
 	<div class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
 		<div class="lg:col-span-2"><LtlCard {householdId} {month} /></div>
 		<div class="lg:col-span-2"><NetworthCard {householdId} /></div>
