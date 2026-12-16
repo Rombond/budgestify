@@ -34,6 +34,12 @@ and its matchability rule.
   Transactions are read by their own date in the month (one query joining due_items, charges and
   transactions), so a Due item settled in another month counts in the month of its payment. Per currency,
   smoothed and cash; forecast refusals (an overflowing sum) are 400. No conversion.
+  **What really happened replaces the plan** (2026-12-16, #71, decision of 2026-11-18): a settled Due item counts for
+  what was paid, in the month of the payment. Cash view: its planned amount leaves its own month and the payment
+  enters the Transaction's. Smoothed: the Monthly-equivalent amount stays and the difference between paid and planned
+  is added in the Transaction's month. A skipped Due item gives its planned amount back in its own month, in both
+  views (so charges can be negative in a month where a yearly bill is skipped), is no longer "still to come" in a
+  Scenario comparison and leaves Planned vs actual. A payment with no exchange rate stays at the planned amount.
 - **Provision start:** the plan's Lines carry the charge's `provisionFrom` (ADR 0005) into `forecast.Line`, so
   Left to live smooths the first Due item of a finite charge from that month; Scenario lines that replace a
   charge are rebuilt from the Scenario and do not carry it.

@@ -44,7 +44,13 @@ type Line struct {
 	// first Due item is provisioned evenly up to its own month; it must lie in
 	// 1900-2200 and not after that Due item. Ignored by open-ended Lines.
 	ProvisionFrom *schedule.Date
+	// Adjust is what the month's Due items really came to, against the plan. A Scenario's replacement has none.
+	Adjust Adjustment
 }
+
+// Adjustment corrects a Line's month once its Due items are settled or skipped: what is added (negative: taken off)
+// to its Monthly-equivalent and cash amounts. Both are in the Line's currency; the zero value changes nothing.
+type Adjustment struct{ Smoothed, Cash money.Amount }
 
 // Plan is the base plan for a month: its Lines and the real spending so far
 // outside Recurring charges (each non-negative).
@@ -114,6 +120,20 @@ func Evaluate(p Plan, year int, month time.Month, opts ...Option) (Result, error
 		smooth, cash, active, err := lineMonth(l, year, month, o.sched)
 		if err != nil {
 			return nil, fmt.Errorf("forecast: line %q: %w", l.ID, err)
+		}
+		if l.Adjust != (Adjustment{}) {
+			active = true
+			for _, x := range []struct {
+				to  *money.Amount
+				add money.Amount
+			}{{&smooth, l.Adjust.Smoothed}, {&cash, l.Adjust.Cash}} {
+				if x.add == (money.Amount{}) {
+					continue // only the other view changes
+				}
+				if err := add(x.to, x.add); err != nil {
+					return nil, fmt.Errorf("forecast: line %q: %w", l.ID, err)
+				}
+			}
 		}
 		if !active {
 			continue

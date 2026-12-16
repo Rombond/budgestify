@@ -1673,7 +1673,8 @@ export interface paths {
          * Left to live of a month, per currency, smoothed and cash
          * @description Planned incomes (Recurring charges with a positive amount) − Monthly-equivalent charges − real spending
          *     outside charges (the month's Spending without the Transactions that settle a Due item). The Cash view
-         *     counts the Due items that fall in the month instead. Active charges only (not archived). A Household uses
+         *     counts the Due items that fall in the month instead. A settled Due item counts for what was really paid, in
+         *     the month of the payment; a skipped one for nothing. Active charges only (not archived). A Household uses
          *     its Shared charges and lines; without `householdId`, the User's own. A Household converts amounts in another
          *     currency into its Reference currency (ADR 0012): lines at the rate of their date, charges at the rate of the
          *     month's last day (today's for a later month); an amount with no rate keeps its own currency's entry. A

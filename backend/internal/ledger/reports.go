@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"slices"
 	"sort"
 
 	"github.com/Rombond/budgestify/backend/internal/money"
@@ -202,6 +203,18 @@ func (sc scope) plannedItems(ctx context.Context, t tree, cats []reports.Categor
 	if err != nil {
 		return nil, err
 	}
+	first, _ := Month(from).bounds()
+	_, last := Month(to).bounds()
+	items, err := sc.l.DueItems(ctx, treeChargeFilter(sc, t), first, last)
+	if err != nil {
+		return nil, err
+	}
+	skipped := map[string]bool{} // not happening: never planned
+	for _, d := range items {
+		if d.Skipped {
+			skipped[d.ChargeID+"|"+d.Date] = true
+		}
+	}
 	kinds := map[string]reports.Kind{}
 	for _, c := range cats {
 		kinds[c.ID] = c.Kind
@@ -229,6 +242,7 @@ func (sc scope) plannedItems(ctx context.Context, t tree, cats []reports.Categor
 			if err != nil {
 				return nil, forecastError(err)
 			}
+			dates = slices.DeleteFunc(dates, func(d schedule.Date) bool { return skipped[c.ID+"|"+d.String()] })
 			if len(dates) == 0 {
 				continue
 			}

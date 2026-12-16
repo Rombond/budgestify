@@ -397,6 +397,117 @@ func (s *Service) CapStatus(ctx context.Context, actor, householdID string, mont
 type planInfo struct {
 	cats    map[string]string
 	charges map[string]store.RecurringChargeRow
+	skipped map[string]int64 // the month's skipped Due items
+}
+
+// adjustLines sets each Line's Adjust from what happened to its Due items, and counts the skipped ones per charge.
+// A Due item settled by a Transaction counts for what was really paid, in the Transaction's month (as Spending
+// does): its planned amount leaves the cash view of its own month. Smoothed, the difference between paid and planned
+// is added in the Transaction's month. A skipped one gives its planned amount back in its own month. A payment that
+// has no rate into the Line's currency is left at the planned amount.
+func adjustLines(ctx context.Context, sc scope, f store.ChargeFilter, m Month, lines []forecast.Line,
+	charges map[string]store.RecurringChargeRow, settled []store.DueItemRow, conv *converter) (map[string]int64, error) {
+	from, to := m.bounds()
+	own, err := sc.l.DueItems(ctx, f, from, to)
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]*forecast.Line{}
+	for i := range lines {
+		byID[lines[i].ID] = &lines[i]
+	}
+	// the item's date may no longer be one of the charge's: then nothing was planned for it
+	planned := func(d store.DueItemRow) (money.Amount, error) {
+		l := byID[d.ChargeID]
+		day, ok := civil(Date(d.Date))
+		if ok {
+			dates, err := schedule.Occurrences(l.Rule, day, day)
+			if err != nil {
+				return money.Amount{}, err
+			}
+			if len(dates) > 0 {
+				return l.Amount, nil
+			}
+		}
+		return money.New(0, l.Amount.Currency().Code())
+	}
+	paid := func(d store.DueItemRow) (money.Amount, bool, error) {
+		c, ok := charges[d.ChargeID]
+		if !ok || !matched(&d, c) {
+			return money.Amount{}, false, nil
+		}
+		a, err := absAmount(d.Tx.AmountMinor, d.Tx.Currency)
+		if err == nil {
+			a, _, err = conv.convert(a, d.Tx.Date)
+		}
+		return a, err == nil && a.Currency() == byID[d.ChargeID].Amount.Currency(), err
+	}
+	move := func(total *money.Amount, plus, minus money.Amount) error {
+		diff, err := plus.Sub(minus)
+		if err != nil {
+			return forecastError(err)
+		}
+		if *total != (money.Amount{}) {
+			if diff, err = total.Add(diff); err != nil {
+				return forecastError(err)
+			}
+		}
+		*total = diff
+		return nil
+	}
+	skipped := map[string]int64{}
+	for _, d := range own {
+		l := byID[d.ChargeID]
+		if l == nil {
+			continue
+		}
+		plan, err := planned(d)
+		if err != nil {
+			return nil, err
+		}
+		none, _ := money.New(0, l.Amount.Currency().Code())
+		if d.Skipped {
+			if plan.Minor() != 0 {
+				skipped[d.ChargeID]++
+			}
+			if err := move(&l.Adjust.Smoothed, none, plan); err != nil {
+				return nil, err
+			}
+		} else if _, ok, err := paid(d); err != nil || !ok {
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if err := move(&l.Adjust.Cash, none, plan); err != nil {
+			return nil, err
+		}
+	}
+	for _, d := range settled {
+		l := byID[d.ChargeID]
+		if l == nil {
+			continue
+		}
+		real, ok, err := paid(d)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		plan, err := planned(d)
+		if err != nil {
+			return nil, err
+		}
+		none, _ := money.New(0, l.Amount.Currency().Code())
+		if err := move(&l.Adjust.Cash, real, none); err != nil {
+			return nil, err
+		}
+		if err := move(&l.Adjust.Smoothed, real, plan); err != nil {
+			return nil, err
+		}
+	}
+	return skipped, nil
 }
 
 // treeChargeFilter selects the charges and Due items of a tree.
@@ -446,6 +557,9 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, planIn
 	from, to := m.bounds()
 	stored, err := sc.l.DueItemsSettledBetween(ctx, f, from, to)
 	if err != nil {
+		return p, info, err
+	}
+	if info.skipped, err = adjustLines(ctx, sc, f, m, p.Lines, charges, stored, conv); err != nil {
 		return p, info, err
 	}
 	settled := map[string]bool{}

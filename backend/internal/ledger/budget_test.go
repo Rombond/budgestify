@@ -2,11 +2,14 @@ package ledger_test
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Rombond/budgestify/backend/internal/forecast"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/money"
+	"github.com/Rombond/budgestify/backend/internal/reports"
 	"github.com/Rombond/budgestify/backend/internal/schedule"
 )
 
@@ -517,5 +520,42 @@ func TestCategoryOverrideSetsTheSubtreeAndPersonalScenariosSeeHouseholdCategorie
 	c = must[ledger.Comparison](t)(f.l.CompareScenario(ctx, "ann", p.ID, "2026-10", ledger.BaselineInput{}))
 	if r := rowOf(t, c, forecast.Charge, mine); r.Baseline.Minor() != 900 || r.Scenario.Minor() != 500 || c.Currency != "EUR" {
 		t.Errorf("personal = %+v in %q (ignored %v)", r, c.Currency, c.IgnoredCategories)
+	}
+}
+
+// Planned Hydro 100 and Gym 50. What was really paid replaces the plan, in the month of the payment, and a skipped Due
+// item costs nothing, in both views.
+func TestLeftToLiveFollowsWhatDueItemsReallyCost(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	charge := func(name string, minor int64, day int) string {
+		return must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{Name: name,
+			Amount: eur(t, minor), AccountID: joint.ID, Rule: monthly(day)})).ID
+	}
+	hydro, gym := charge("Hydro", -10000, 5), charge("Gym", -5000, 6)
+	left := func(m ledger.Month, smoothed, cash int64) {
+		t.Helper()
+		got := must[map[string]ledgerTotals](t)(leftToLive(f, "bob", h.ID, m))["EUR"]
+		if got[3] != smoothed || got[6] != cash {
+			t.Errorf("%s: left %d, cash %d, want %d and %d (%v)", m, got[3], got[6], smoothed, cash, got)
+		}
+	}
+	left("2026-11", -15000, -15000)
+	paid := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -18000), Date: "2026-11-05"})
+	must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", hydro, "2026-11-05", paid.ID))
+	left("2026-11", -23000, -23000)
+	must[ledger.DueItem](t)(f.l.SkipDueItem(ctx, "ann", gym, "2026-11-06"))
+	left("2026-11", -18000, -18000)
+
+	// December's bill paid on November 30: the cash leaves December for November, the plan stays smooth
+	early := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -11000), Date: "2026-11-30"})
+	must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", hydro, "2026-12-05", early.ID))
+	left("2026-11", -19000, -29000)
+	left("2026-12", -15000, -5000)
+
+	rep := must[reports.PlanReport](t)(f.l.PlannedVsActualReport(ctx, "ann", h.ID, "2026-11", "2026-11"))
+	if got := fmt.Sprint(rep); strings.Contains(got, "15000") {
+		t.Errorf("the skipped Due item is still planned: %s", got)
 	}
 }

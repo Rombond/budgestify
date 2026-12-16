@@ -150,13 +150,24 @@ func splitMonth(ctx context.Context, sc scope, t tree, m Month, info planInfo) (
 
 // contributions is what each Line of the plan amounts to in a month, in cash. With a split (actuals) it is what
 // its matched payments came to, plus, in the current month, its Due items still unsettled at their planned
-// amount; without one (a future month) it is the Line's Due items at their planned amount.
-func contributions(p forecast.Plan, y int, m time.Month, split *monthSplit, current bool) (map[string]money.Amount, error) {
+// amount; without one (a future month) it is the Line's Due items at their planned amount. Skipped Due items count
+// for nothing.
+func contributions(p forecast.Plan, info planInfo, y int, m time.Month, split *monthSplit, current bool) (map[string]money.Amount, error) {
 	out := map[string]money.Amount{}
 	for _, l := range p.Lines {
 		c, err := forecast.LineCash(l, y, m)
 		if err != nil {
 			return nil, err
+		}
+		skipped := info.skipped[l.ID]
+		if split == nil && skipped > 0 {
+			off, err := money.MulRatio(l.Amount, skipped, 1)
+			if err != nil {
+				return nil, err
+			}
+			if c, err = c.Sub(off); err != nil {
+				return nil, err
+			}
 		}
 		if split != nil {
 			paid, ok := split.paid[l.ID]
@@ -166,7 +177,7 @@ func contributions(p forecast.Plan, y int, m time.Month, split *monthSplit, curr
 			c = paid
 			if current && l.Amount.Minor() > 0 {
 				planned, _ := forecast.LineCash(l, y, m)
-				if left := planned.Minor()/l.Amount.Minor() - split.settled[l.ID]; left > 0 {
+				if left := planned.Minor()/l.Amount.Minor() - split.settled[l.ID] - skipped; left > 0 {
 					extra, err := money.MulRatio(l.Amount, left, 1)
 					if err != nil {
 						return nil, err
@@ -304,7 +315,7 @@ func (s *Service) CompareScenario(ctx context.Context, actor, id string, month M
 			var split monthSplit
 			if split, err = splitMonth(ctx, sc, t, month, info); err == nil {
 				base = split.outside
-				w.Contribution, err = contributions(p, y, m, &split, month == cur)
+				w.Contribution, err = contributions(p, info, y, m, &split, month == cur)
 			}
 		case b.Mode == BaselineManual:
 			out.Basis = BasisManual
@@ -322,7 +333,7 @@ func (s *Service) CompareScenario(ctx context.Context, actor, id string, month M
 				base, err = forecast.MedianBaseline(history)
 			}
 			if err == nil {
-				w.Contribution, err = contributions(p, y, m, nil, false)
+				w.Contribution, err = contributions(p, info, y, m, nil, false)
 			}
 		}
 		if err != nil {
