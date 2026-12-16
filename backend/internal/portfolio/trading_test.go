@@ -2,6 +2,7 @@ package portfolio_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -115,5 +116,66 @@ func TestTradingCurrencyReplacesConnectorPricesAndAListingChangeRefetches(t *tes
 	}
 	if ps, _ := l.Prices(ctx, sec.ID, "", ""); len(ps) != 2 {
 		t.Errorf("the whole window was not fetched again: %+v", ps)
+	}
+}
+
+// listings is a provider whose Security moves from one listing to another in the same currency.
+type listings struct {
+	symbol, price string
+	tentative     bool
+	since         []string
+}
+
+func (*listings) Name() string { return "yahoo" }
+func (l *listings) History(_ context.Context, sec portfolio.Security, since string) ([]portfolio.PricePoint, error) {
+	l.since = append(l.since, since)
+	*sec.Answer = portfolio.Answer{Symbol: l.symbol, Tentative: l.tentative}
+	out := []portfolio.PricePoint{}
+	for _, d := range []string{"2026-06-01", "2026-11-16", "2026-11-17"} {
+		if d >= since {
+			out = append(out, portfolio.PricePoint{Date: d, Price: l.price})
+		}
+	}
+	return out, nil
+}
+
+// A homonym on the TSX answered at first (the ISIN search had failed), then the right listing in the same currency: its
+// whole history replaces the other's.
+func TestTwoListingsInOneCurrencyNeverJoin(t *testing.T) {
+	f := newFixture(t)
+	src := &listings{symbol: "ABC.TO", price: "10", tentative: true}
+	p := portfolio.New(f.st, f.led, portfolio.Options{Prices: src, Now: func() time.Time { return f.now }})
+	acc := f.account("ann", "", "Inv", ledger.Investment, ledger.TFSA, "CAD", 0)
+	sec := f.security("ABC", "CAD", "stock")
+	f.buy("ann", acc, sec.ID, "2026-05-01", "1", "10", 0)
+	prices := func() (out []string) {
+		list, err := p.PriceHistory(ctx, "ann", sec.ID, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range list {
+			out = append(out, x.Price)
+		}
+		return out
+	}
+	refresh := func() {
+		f.now = f.now.Add(7 * time.Hour)
+		if err := p.RefreshPrices(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refresh()
+	src.symbol, src.price, src.tentative = "ABC.V", "4", false
+	refresh()
+	if got := prices(); !slices.Equal(got, []string{"4", "4", "4"}) {
+		t.Fatalf("prices = %v", got)
+	}
+	src.since = nil
+	refresh()
+	if len(src.since) != 1 || src.since[0] < "2026-11-01" {
+		t.Errorf("a known listing is fetched again from %v", src.since)
+	}
+	if got := prices(); len(got) != 3 {
+		t.Errorf("prices = %v", got)
 	}
 }

@@ -57,6 +57,17 @@ type Security struct {
 	// RefPrice is a Price the Security is known to have (its latest, from a Connector), in Currency, so a provider
 	// can tell a homonym or a CDR from the right listing; "" when none. Only set when asking a provider.
 	RefPrice string
+	// ProviderSymbol is the listing that answered before, asked first; "" while unknown.
+	ProviderSymbol string
+	// Answer, when not nil, receives which listing answered. A provider with no notion of listing leaves it alone.
+	Answer *Answer
+}
+
+// Answer is the listing behind a provider's Prices. Tentative: found without all the provider could ask (a failed ISIN
+// search), so another one may answer next time.
+type Answer struct {
+	Symbol    string
+	Tentative bool
 }
 
 // PricePoint is the Price of a Security on a date: Price is exact decimal text in the Security's currency. A
@@ -191,7 +202,7 @@ func (f *FakePrices) History(_ context.Context, sec Security, since string) ([]P
 
 func securityOf(r store.SecurityRow) Security {
 	return Security{ID: r.ID, Symbol: r.Symbol, Name: r.Name, Currency: r.Currency, Kind: r.Kind, ISIN: r.ISIN, CUSIP: r.CUSIP,
-		TradingCurrency: r.TradingCurrency}
+		TradingCurrency: r.TradingCurrency, ProviderSymbol: r.ProviderSymbol}
 }
 
 // RefreshPrices asks the provider for the Prices of every held Security, from its newest stored Price (less a
@@ -296,9 +307,20 @@ func (s *Service) refreshOne(ctx context.Context, l store.Ledger, row store.Secu
 	if sec.RefPrice, err = l.LatestConnectorPrice(ctx, row.ID); err != nil {
 		return err
 	}
+	var answer Answer
+	sec.Answer = &answer
 	pts, err := s.prices.History(ctx, sec, since)
 	if err != nil {
 		return err
+	}
+	// another listing answered than the one the stored history came from, or nobody knows which one that was: its
+	// whole window replaces that history, so the chart and the day change never join two listings
+	relisted := answer.Symbol != "" && answer.Symbol != row.ProviderSymbol
+	if relisted && !full {
+		full, since = true, s.now().UTC().AddDate(-BackfillYears, 0, 0).Format(time.DateOnly)
+		if pts, err = s.prices.History(ctx, sec, since); err != nil {
+			return err
+		}
 	}
 	trading := ""
 	if len(pts) > 0 {
@@ -326,10 +348,22 @@ func (s *Service) refreshOne(ctx context.Context, l store.Ledger, row store.Secu
 				return err
 			}
 		}
+		if relisted && len(pts) > 0 {
+			if err := w.ForgetProviderPrices(ctx, row.ID, s.prices.Name()); err != nil {
+				return err
+			}
+			symbol := answer.Symbol
+			if answer.Tentative {
+				symbol = "" // asked again next time
+			}
+			if err := w.SetProviderSymbol(ctx, row.ID, symbol); err != nil {
+				return err
+			}
+		}
 		if err := w.PutPrices(ctx, rows); err != nil {
 			return err
 		}
-		if full {
+		if full && !answer.Tentative {
 			return w.MarkPriceBackfilled(ctx, row.ID, s.prices.Name(), since, s.now().Unix())
 		}
 		return nil

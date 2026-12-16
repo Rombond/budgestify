@@ -358,6 +358,9 @@
 				{#if sources.length > 0}
 					<p class="text-xs text-muted-foreground">
 						{t('holding.history.sources', { sources: sources.join(', ') })}
+						{#if holding?.security.priceSymbol}
+							{t('holding.history.symbol', { symbol: holding.security.priceSymbol })}
+						{/if}
 					</p>
 				{/if}
 			</Card.Root>

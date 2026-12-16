@@ -15,14 +15,15 @@ type SecurityRow struct {
 	ISIN, CUSIP                                 string // "" when unknown
 	Source                                      string // "user" (default) or "connector"
 	TradingCurrency                             string // the trading currency when it is not Currency, else ""
+	ProviderSymbol                              string // the listing its provider Prices come from; "" while unknown
 	CreatedAt                                   int64
 }
 
-const securityCols = `id, symbol, name, currency, kind, COALESCE(created_by, ''), created_at, COALESCE(isin, ''), COALESCE(cusip, ''), source, trading_currency`
+const securityCols = `id, symbol, name, currency, kind, COALESCE(created_by, ''), created_at, COALESCE(isin, ''), COALESCE(cusip, ''), source, trading_currency, provider_symbol`
 
 func scanSecurity(row interface{ Scan(...any) error }) (SecurityRow, error) {
 	var s SecurityRow
-	err := row.Scan(&s.ID, &s.Symbol, &s.Name, &s.Currency, &s.Kind, &s.CreatedBy, &s.CreatedAt, &s.ISIN, &s.CUSIP, &s.Source, &s.TradingCurrency)
+	err := row.Scan(&s.ID, &s.Symbol, &s.Name, &s.Currency, &s.Kind, &s.CreatedBy, &s.CreatedAt, &s.ISIN, &s.CUSIP, &s.Source, &s.TradingCurrency, &s.ProviderSymbol)
 	return s, one(err)
 }
 
@@ -316,6 +317,11 @@ func (l Ledger) PriceBackfilled(ctx context.Context, securityID, provider string
 	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM security_price_backfills WHERE security_id = ? AND provider = ?`,
 		securityID, provider).Scan(&n)
 	return n > 0, err
+}
+
+// SetProviderSymbol records which listing a Security's provider Prices come from.
+func (l Ledger) SetProviderSymbol(ctx context.Context, id, symbol string) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE securities SET provider_symbol = ? WHERE id = ?`, symbol, id))
 }
 
 // MarkPriceBackfilled records that provider backfilled the Security's history from fromDate.

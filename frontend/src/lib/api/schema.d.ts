@@ -4329,6 +4329,8 @@ export interface components {
              *     CAD. Its Prices stay in `currency` (converted on the day's rate) and carry `tradingPrice`.
              */
             tradingCurrency?: string;
+            /** @description The listing its Prices come from at the Price provider, once known (`AMZN`, `XEQT.TO`). */
+            priceSymbol?: string;
         };
         SecurityInput: {
             symbol: string;

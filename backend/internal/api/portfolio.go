@@ -11,7 +11,7 @@ import (
 
 func securityJSON(s portfolio.Security) Security {
 	return Security{Id: s.ID, Symbol: s.Symbol, Name: s.Name, Currency: s.Currency, Kind: SecurityKind(s.Kind),
-		Isin: ptr(s.ISIN), Cusip: ptr(s.CUSIP), TradingCurrency: ptr(s.TradingCurrency)}
+		Isin: ptr(s.ISIN), Cusip: ptr(s.CUSIP), TradingCurrency: ptr(s.TradingCurrency), PriceSymbol: ptr(s.ProviderSymbol)}
 }
 
 func priceJSON(p portfolio.Price) SecurityPrice {

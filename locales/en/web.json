@@ -1439,6 +1439,7 @@
   "holding.history.unavailable": "The price provider could not give this security's history. It will be tried again later.",
   "holding.history.few": "Not enough prices stored yet to draw a chart.",
   "holding.history.off": "Daily price history is off: only the prices your bank and your trades gave are stored. The server administrator can turn it on with BUDGESTIFY_PRICES=yahoo, which sends the held symbols to Yahoo Finance.",
+  "holding.history.symbol": "Listing: {symbol}.",
   "holding.history.sources": "Prices from: {sources}.",
   "holding.accounts": "Accounts",
   "holding.account": "Account",

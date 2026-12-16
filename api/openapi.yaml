@@ -6623,6 +6623,9 @@ components:
           description: |
             The currency the Security trades in when it is not `currency` (ADR 0019): a US share a broker reports in
             CAD. Its Prices stay in `currency` (converted on the day's rate) and carry `tradingPrice`.
+        priceSymbol:
+          type: string
+          description: The listing its Prices come from at the Price provider, once known (`AMZN`, `XEQT.TO`).
     SecurityInput:
       type: object
       additionalProperties: false

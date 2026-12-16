@@ -93,3 +93,10 @@ Sanofi in Paris and Santander in Madrid.
 - An ISIN tells Yahoo which security is held, as a ticker already did; prices stay opt-in (`BUDGESTIFY_PRICES=yahoo`).
 - Without an ISIN or a Connector Price, a homonym on an earlier exchange of the same currency can still answer: type
   the symbol with its suffix (`SAN.MC`).
+
+## Addendum (2026-12-16): the listing is remembered (#92)
+The stored history was dropped only when the trading currency changed, so two listings in one currency could join. The
+symbol that answered is stored (`securities.provider_symbol`, migration 038). When another one answers, or none is known
+yet, its whole five-year window replaces the stored one in the same refresh. A symbol found without its ISIN search (it
+failed) is tentative: its Prices are kept, not its name nor the backfill mark, so the next refresh asks again. The ISIN
+search is no longer repeated after each restart.

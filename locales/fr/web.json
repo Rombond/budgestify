@@ -1439,6 +1439,7 @@
   "holding.history.unavailable": "Le fournisseur de prix n'a pas pu donner l'historique de ce titre. Il sera réessayé plus tard.",
   "holding.history.few": "Pas encore assez de prix enregistrés pour tracer un graphique.",
   "holding.history.off": "L'historique quotidien des prix est désactivé : seuls les prix donnés par ta banque et par tes transactions sont conservés. L'administrateur du serveur peut l'activer avec BUDGESTIFY_PRICES=yahoo, ce qui envoie les symboles détenus à Yahoo Finance.",
+  "holding.history.symbol": "Cotation : {symbol}.",
   "holding.history.sources": "Prix issus de : {sources}.",
   "holding.accounts": "Comptes",
   "holding.account": "Compte",

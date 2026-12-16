@@ -147,6 +147,9 @@ func (c *Client) History(ctx context.Context, sec portfolio.Security, since stri
 	c.mu.Lock()
 	known, ok := c.resolved[sec.ID]
 	c.mu.Unlock()
+	if !ok && sec.ProviderSymbol != "" {
+		known, ok = sec.ProviderSymbol, true
+	}
 	switch isin := isinOf(sec); {
 	case ok:
 		cands = first([]string{known}, cands)
@@ -164,6 +167,9 @@ func (c *Client) History(ctx context.Context, sec portfolio.Security, since stri
 	for _, sym := range cands {
 		pts, err := c.candidate(ctx, sym, sec, since)
 		if err == nil {
+			if sec.Answer != nil {
+				*sec.Answer = portfolio.Answer{Symbol: sym, Tentative: !settled}
+			}
 			if settled {
 				c.mu.Lock()
 				if c.resolved == nil {
