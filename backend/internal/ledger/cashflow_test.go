@@ -239,3 +239,37 @@ func TestAPersonalChargeIsNotTheHouseholdsSpending(t *testing.T) {
 		}
 	}
 }
+
+// A salary on a personal Account belongs to no Household: it is still the caller's savings, in their own row only.
+func TestSavingsCountTheCallersPrivateLines(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	other := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Other", ReferenceCurrency: "EUR"}))
+	mine := must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", ""))
+	own, joint := f.account("ann", "", "Mine", "EUR"), f.account("ann", h.ID, "Joint", "EUR")
+	for _, l := range []ledger.TransactionInput{
+		{AccountID: own.ID, Amount: eur(t, 400000), CategoryID: seeded(mine, "salary")},
+		{AccountID: own.ID, Amount: eur(t, -50000), CategoryID: seeded(mine, "shopping")},
+		{AccountID: own.ID, Amount: eur(t, -777), HouseholdID: other.ID}, // another Household's business
+		{AccountID: joint.ID, Amount: eur(t, -200000)},
+	} {
+		l.Date = "2026-11-19"
+		f.record("ann", l)
+	}
+	row := func(caller, member string) reports.Flow {
+		rep := must[reports.SavingsReport](t)(f.l.SavingsReport(ctx, caller, h.ID, "2026-11", "2026-11"))
+		for _, m := range rep.Months[0].Members {
+			if m.MemberID == member {
+				return m.Total
+			}
+		}
+		t.Fatal("no row")
+		return reports.Flow{}
+	}
+	if got := row("ann", "ann"); got.Income.Minor() != 400000 || got.Expenses.Minor() != 150000 || got.Savings.Minor() != 250000 {
+		t.Errorf("ann's own row = %+v", got)
+	}
+	if got := row("bob", "ann"); got.Income.Minor() != 0 || got.Expenses.Minor() != 100000 {
+		t.Errorf("bob must not see ann's private lines: %+v", got)
+	}
+}

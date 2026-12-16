@@ -62,6 +62,31 @@ func (sc scope) reportInput(ctx context.Context, householdID string, from, to Mo
 	var weights map[string]map[string]int64
 	var members []reports.Member
 	if savings {
+		// the actor's own row counts all their private lines, not only those recorded in this Household: a salary on a
+		// personal Account belongs to none. Their categories may be the personal ones.
+		shared := rows[:0]
+		for _, r := range rows {
+			if r.OwnerUserID == "" {
+				shared = append(shared, r)
+			}
+		}
+		own, err := sc.l.SpendingRows(ctx, store.TransactionFilter{OwnerUserID: sc.actor, From: start, To: end})
+		if err != nil {
+			return d, err
+		}
+		for _, r := range own {
+			if r.HouseholdID == "" || r.HouseholdID == householdID {
+				shared = append(shared, r)
+			}
+		}
+		rows = shared
+		mine, err := sc.l.Categories(ctx, "", sc.actor)
+		if err != nil {
+			return d, err
+		}
+		for _, c := range mine {
+			d.input.Categories = append(d.input.Categories, reports.Category{ID: c.ID, Parent: c.ParentID, Kind: reports.Kind(c.Kind)})
+		}
 		inRange := map[string]bool{}
 		for _, r := range rows {
 			if r.OwnerUserID == "" {

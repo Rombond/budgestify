@@ -51,3 +51,9 @@ conversion (ADR 0012), sharing (ADR 0013) and plan (ADR 0005, 0006). Net worth i
 - A personal (no Household) report is not offered: a personal tree has no Reference currency to aggregate in.
 - Because Members are counted from the day they join (ADR 0013), back-dated Shared lines before a Member's arrival
   are attributed to the Members present then.
+
+## Addendum (2026-12-16): the caller's private lines (#80)
+The caller's own row of Savings counts **all** their private lines except those recorded in another Household, with their
+personal categories. It used to keep only those recorded in this Household, so a salary on a personal Account, which
+belongs to none, never counted. A User in two Households sees the same private lines in both reports. Other Members still
+see only the Shared part.
