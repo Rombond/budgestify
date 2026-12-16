@@ -68,6 +68,7 @@ type ImportBatch struct {
 	Targets             []string
 	Lines               []ImportedLine
 	Removed             []string
+	Pending             []ImportedLine // announced by the bank, not posted yet (see PendingLine)
 	PreSkipped          map[string]int
 	DetailsOnly         bool
 	// History are the target Accounts whose past is still to be imported: a DetailsOnly batch imports their lines like
@@ -214,6 +215,9 @@ func (s *Service) Import(ctx context.Context, b ImportBatch) (ImportResult, erro
 			res.Removed++
 		}
 		if !b.DetailsOnly {
+			if err := s.applyPending(ctx, sc, imp, b, accounts); err != nil {
+				return err
+			}
 			if err := s.applyBalances(ctx, sc, accounts, b.Balances, b.HistoryComplete, b.History, now); err != nil {
 				return err
 			}

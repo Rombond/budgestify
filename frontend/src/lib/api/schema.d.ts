@@ -1167,6 +1167,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pending-transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Purchases a bank announced and has not posted yet, newest first
+         * @description Of the User's personal Accounts, of a Household's joint Accounts with `householdId`, or of one Account. They are not
+         *     Transactions: no figure counts them, and their amount may still change. Gone once posted, or after 10 days.
+         */
+        get: operations["listPending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tags": {
         parameters: {
             query?: never;
@@ -3930,6 +3951,15 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        PendingLine: {
+            id: string;
+            accountId: string;
+            description: string;
+            /** @description The category a rule would give it. */
+            categoryId?: string;
+            amount: components["schemas"]["Money"];
+            date: components["schemas"]["Date"];
+        };
         ProjectionPoint: {
             date: components["schemas"]["Date"];
             balance: components["schemas"]["Money"];
@@ -6508,6 +6538,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEntry"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listPending: {
+        parameters: {
+            query?: {
+                householdId?: string;
+                accountId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pending lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingLine"][];
                 };
             };
             default: components["responses"]["Error"];

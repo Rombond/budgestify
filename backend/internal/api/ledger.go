@@ -529,6 +529,20 @@ func (s Server) CreateTransaction(ctx context.Context, req CreateTransactionRequ
 	return CreateTransaction201JSONResponse(transactionJSON(t)), nil
 }
 
+// ListPending lists purchases not posted yet.
+func (s Server) ListPending(ctx context.Context, req ListPendingRequestObject) (ListPendingResponseObject, error) {
+	ps, err := s.ledger.Pending(ctx, actor(ctx), str(req.Params.HouseholdId), str(req.Params.AccountId))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListPendingdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := ListPending200JSONResponse{}
+	for _, p := range ps {
+		out = append(out, PendingLine{Id: p.ID, AccountId: p.AccountID, Description: p.Description, CategoryId: ptr(p.CategoryID), Amount: p.Amount, Date: Date(p.Date)})
+	}
+	return out, nil
+}
+
 // ListTags lists the tags in use.
 func (s Server) ListTags(ctx context.Context, req ListTagsRequestObject) (ListTagsResponseObject, error) {
 	tags, err := s.ledger.Tags(ctx, actor(ctx), str(req.Params.HouseholdId))

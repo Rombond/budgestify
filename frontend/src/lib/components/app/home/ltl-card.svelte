@@ -7,6 +7,7 @@
 	import type { ForecastTotals } from '#lib/budget/scenario.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
+	import { loadPending, pendingSpending, type PendingLine } from '#lib/ledger/pending.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import type { components } from '#lib/api/schema.js';
 	import HomeCard from './home-card.svelte';
@@ -19,11 +20,16 @@
 	let own = $state<ForecastTotals[]>([]);
 	let parts = $state<components['schemas']['HouseholdPart'][]>([]);
 	let error = $state('');
+	let pending = $state<PendingLine[]>([]);
 
 	$effect(() => {
 		const query = { month, ...(householdId ? { householdId } : {}) };
 		let stale = false;
 		totals = null;
+		pending = [];
+		void loadPending(householdId ? { householdId } : {}).then((list) => {
+			if (!stale) pending = list.filter((l) => l.date.startsWith(month));
+		});
 		error = '';
 		void request(api.GET('/budget/left-to-live', { params: { query } })).then((res) => {
 			if (stale) return;
@@ -88,6 +94,13 @@
 								{/if}
 							{/each}
 						</dl>
+					{/if}
+					{#if minorOf(pendingSpending(pending, tot.currency)) > 0n}
+						<p class="text-sm tabular-nums">
+							{t('home.ltl.pending', {
+								amount: formatMoney(minorOf(pendingSpending(pending, tot.currency)), tot.currency)
+							})}
+						</p>
 					{/if}
 					<p class="text-sm text-muted-foreground tabular-nums">
 						{t('home.ltl.cash', {

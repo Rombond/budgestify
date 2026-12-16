@@ -880,3 +880,36 @@ func TestAConnectionSaysWhenItNeedsItsUser(t *testing.T) {
 		t.Error("the Account does not say when its bank last synced")
 	}
 }
+
+func TestPendingPurchasesAreShownApartUntilPosted(t *testing.T) {
+	f := newFixture(t)
+	f.advance(0)
+	day := f.clock().Format("2006-01-02")
+	chq := f.account("ann", "", "Everyday")
+	c := f.connect("ann", "item-p", chq.ID)
+	pend := func(id string, minor int64, date string) connector.Transaction {
+		p := tx(id, "chq", minor, date, "RESTAURANT")
+		p.Pending = true
+		return p
+	}
+	f.bank.Added("item-p", pend("p1", -5000, day), pend("p2", -700, day), pend("old", -100, "2020-01-01"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	list := func(user string) []ledger.PendingLine {
+		return ok[[]ledger.PendingLine](t)(f.led.Pending(ctx, user, "", ""))
+	}
+	if got := list("ann"); len(got) != 2 || len(f.lines("ann", chq.ID)) != 0 {
+		t.Fatalf("pending = %+v", got)
+	}
+	if got := list("bob"); len(got) != 0 {
+		t.Errorf("bob sees ann's: %+v", got)
+	}
+	// posted with the tip, under another id; the other one under its own
+	f.advance(2 * time.Minute)
+	f.bank.Added("item-p", tx("posted", "chq", -5900, day, "RESTAURANT"))
+	f.bank.RemovedTx("item-p", "p1")
+	f.bank.Modified("item-p", tx("p2", "chq", -700, day, "RESTAURANT"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if got := list("ann"); len(got) != 0 || len(f.lines("ann", chq.ID)) != 2 {
+		t.Errorf("once posted: pending %+v, %d lines", got, len(f.lines("ann", chq.ID)))
+	}
+}

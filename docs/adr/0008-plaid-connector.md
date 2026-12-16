@@ -140,3 +140,9 @@ not anchored until it is done.
 A new account at the bank used to stop the whole connection until it was mapped, because the cursor would go past its
 lines. Since its past can be imported later (#88), a connection that has synced once and has a mapped account goes on; only
 the undecided account waits. A first mapping still has to be complete.
+
+## Addendum (2026-12-16): pending purchases (#96)
+Pending lines are kept apart (`pending_lines`, migration 044), updated by each sync with what the bank announces, posts and
+removes, and dropped after 10 days. They are not Transactions: no History, edit, match nor balance, and no figure counts
+them, since their amount may change when posted. They show at the top of the lists, with the category a rule would give, and
+their total beside Left to live. Visibility is the Account's.

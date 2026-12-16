@@ -841,7 +841,7 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 			}
 		}
 	}
-	var lines []ledger.ImportedLine
+	var lines, pending []ledger.ImportedLine
 	var removed []string
 	pre := map[string]int{}
 	start := r.Cursor
@@ -861,7 +861,7 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 		page, err := s.conn.Sync(ctx, tok, cursor)
 		if errors.Is(err, connector.ErrCursorReset) && restarts < maxRestarts {
 			restarts++
-			cursor, lines, removed, pages, pre = restartAt, nil, nil, -1, map[string]int{}
+			cursor, lines, pending, removed, pages, pre = restartAt, nil, nil, nil, -1, map[string]int{}
 			continue
 		}
 		if err != nil {
@@ -869,8 +869,15 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 		}
 		for _, t := range append(page.Added, page.Modified...) {
 			acc, ok := target[t.AccountID]
-			if !ok || t.Pending {
-				continue // ignored account, or pending: imported once posted (under its posted id)
+			if !ok {
+				continue // ignored account
+			}
+			if t.Pending { // shown apart, imported once posted (under its posted id)
+				if t.Unsupported == "" {
+					pending = append(pending, ledger.ImportedLine{ExternalID: s.provider + ":" + t.ID, AccountID: acc, Amount: t.Amount,
+						Date: ledger.Date(t.Date), Description: t.Description, MerchantName: t.MerchantName})
+				}
+				continue
 			}
 			if t.Unsupported != "" {
 				pre[t.Unsupported]++
@@ -896,7 +903,7 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 		balances = importedBalances(r, accs.List)
 	}
 	return s.led.Import(ctx, ledger.ImportBatch{Owner: r.UserID, ConnectionID: r.ID, Targets: targets, Lines: lines,
-		Removed: removed, PreSkipped: pre, DetailsOnly: resync, History: history, Balances: balances, HistoryComplete: historyComplete, Commit: func(l store.Ledger, res ledger.ImportResult) error {
+		Removed: removed, Pending: pending, PreSkipped: pre, DetailsOnly: resync, History: history, Balances: balances, HistoryComplete: historyComplete, Commit: func(l store.Ledger, res ledger.ImportResult) error {
 			if resync { // the lines are applied together with where the next step resumes; the cursor stays
 				return l.SetResyncProgress(ctx, r.ID, cursor, !more, s.now().Unix())
 			}

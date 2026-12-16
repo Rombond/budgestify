@@ -1610,6 +1610,36 @@ paths:
                   $ref: '#/components/schemas/AuditEntry'
         default:
           $ref: '#/components/responses/Error'
+  /pending-transactions:
+    get:
+      operationId: listPending
+      summary: Purchases a bank announced and has not posted yet, newest first
+      description: |
+        Of the User's personal Accounts, of a Household's joint Accounts with `householdId`, or of one Account. They are not
+        Transactions: no figure counts them, and their amount may still change. Gone once posted, or after 10 days.
+      tags: [ledger]
+      parameters:
+        - name: householdId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+        - name: accountId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+      responses:
+        '200':
+          description: The pending lines.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PendingLine'
+        default:
+          $ref: '#/components/responses/Error'
   /tags:
     get:
       operationId: listTags
@@ -5773,6 +5803,24 @@ components:
         updatedAt:
           type: string
           format: date-time
+    PendingLine:
+      type: object
+      additionalProperties: false
+      required: [id, accountId, description, amount, date]
+      properties:
+        id:
+          type: string
+        accountId:
+          type: string
+        description:
+          type: string
+        categoryId:
+          type: string
+          description: The category a rule would give it.
+        amount:
+          $ref: '#/components/schemas/Money'
+        date:
+          $ref: '#/components/schemas/Date'
     ProjectionPoint:
       type: object
       additionalProperties: false

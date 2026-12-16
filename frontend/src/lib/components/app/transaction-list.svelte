@@ -33,6 +33,7 @@
 	} from '#lib/ledger/filters.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { households } from '#lib/ledger/household.svelte.js';
+	import { loadPending, type PendingLine } from '#lib/ledger/pending.js';
 	import { request } from '#lib/ledger/request.js';
 	import { MAX_RUN_LINES } from '#lib/ledger/review.js';
 	import { announceRun, createRun } from '#lib/ledger/runs.js';
@@ -141,6 +142,19 @@
 			}
 		].filter((c) => !!c)
 	);
+
+	let pending = $state<PendingLine[]>([]);
+	$effect(() => {
+		const scope = accountId ? { accountId } : householdId ? { householdId } : {};
+		let stale = false;
+		pending = [];
+		void loadPending(scope).then((list) => {
+			if (!stale) pending = list;
+		});
+		return () => {
+			stale = true;
+		};
+	});
 
 	// multi-select: set one category on the ticked lines (a `lines` run, undoable)
 	let selecting = $state(false);
@@ -309,6 +323,28 @@
 				</li>
 			{/each}
 		</ul>
+	{/if}
+
+	{#if pending.length > 0 && !isFiltered(filters)}
+		<Card.Root
+			class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 text-muted-foreground shadow-sm"
+			role="region"
+			aria-label={t('tx.pending.title')}
+		>
+			<p class="px-5 py-2 text-xs">{t('tx.pending.hint')}</p>
+			{#each pending as p (p.id)}
+				<div class="flex items-center gap-3 px-5 py-2 text-sm">
+					<span class="min-w-0 flex-1 truncate">
+						{formatDate(p.date + 'T00:00:00')} · {p.description || t('tx.noDescription')}
+						{#if p.categoryId && categoryName.has(p.categoryId)}· {categoryName.get(
+								p.categoryId
+							)}{/if}
+					</span>
+					<Badge variant="outline">{t('tx.pending.badge')}</Badge>
+					<span class="tabular-nums">{formatMoney(minorOf(p.amount), p.amount.currency)}</span>
+				</div>
+			{/each}
+		</Card.Root>
 	{/if}
 
 	<FormError message={error} />
