@@ -99,17 +99,18 @@ type person struct {
 	Guest    bool
 	Active   bool // a Member today
 	periods  []store.PeriodRow
+	zone     *time.Location // the Household's: the day someone joined or left is the one it was there
 }
 
-// day is the civil date (UTC) of a unix time.
-func day(unix int64) string { return time.Unix(unix, 0).UTC().Format("2006-01-02") }
+// day is the civil date of a unix time in the Household.
+func (p person) day(unix int64) string { return time.Unix(unix, 0).In(p.zone).Format(time.DateOnly) }
 
 // presentOn: p was a Member on the civil date (joined on or before it, left after it) as far as a line
 // changed at changedAt (unix seconds) is concerned: someone who left does not count for a line created or last
 // edited after they left, whatever its date.
 func (p person) presentOn(date string, changedAt int64) bool {
 	for _, pr := range p.periods {
-		if day(pr.JoinedAt) <= date && (pr.LeftAt == 0 || (date < day(pr.LeftAt) && changedAt < pr.LeftAt)) {
+		if p.day(pr.JoinedAt) <= date && (pr.LeftAt == 0 || (date < p.day(pr.LeftAt) && changedAt < pr.LeftAt)) {
 			return true
 		}
 	}
@@ -131,12 +132,13 @@ func (sc scope) people(ctx context.Context, householdID string, former bool) ([]
 	if err != nil {
 		return nil, err
 	}
+	zone := sc.clock.zone(householdID)
 	byID := map[string][]store.PeriodRow{}
 	for _, pr := range periods {
 		byID[pr.MemberID] = append(byID[pr.MemberID], pr)
 	}
 	add := func(out []person, p person) []person {
-		p.periods = byID[p.ID]
+		p.periods, p.zone = byID[p.ID], zone
 		if p.Active && (len(p.periods) == 0 || p.periods[len(p.periods)-1].LeftAt != 0) {
 			p.periods = append(p.periods, store.PeriodRow{MemberID: p.ID}) // no record: a Member from the start
 		}
@@ -378,9 +380,10 @@ func (s *Service) SetHouseholdSplitRule(ctx context.Context, actor, householdID 
 		if err != nil {
 			return err
 		}
+		in := person{zone: sc.clock.zone(householdID)}
 		for _, pr := range periods {
-			if pr.LeftAt != 0 && string(from) < day(pr.LeftAt) {
-				return fmt.Errorf("%w: someone left on %s", ErrRuleBeforeDeparture, day(pr.LeftAt))
+			if pr.LeftAt != 0 && string(from) < in.day(pr.LeftAt) {
+				return fmt.Errorf("%w: someone left on %s", ErrRuleBeforeDeparture, in.day(pr.LeftAt))
 			}
 		}
 		vs, err := sc.l.SplitVersions(ctx, householdID)

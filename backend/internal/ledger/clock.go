@@ -19,12 +19,14 @@ type clock struct {
 func (c clock) in(householdID string) string { return c.local(householdID).Format(time.DateOnly) }
 
 // local is now on the wall clock of a Household ("" for the personal tree).
-func (c clock) local(householdID string) time.Time {
-	z := c.zones[householdID]
-	if z == nil {
-		z = c.personal
+func (c clock) local(householdID string) time.Time { return c.now.In(c.zone(householdID)) }
+
+// zone is the time zone of a Household ("" for the personal tree).
+func (c clock) zone(householdID string) *time.Location {
+	if z := c.zones[householdID]; z != nil {
+		return z
 	}
-	return c.now.In(z)
+	return c.personal
 }
 
 func (s *Service) clock(ctx context.Context, l store.Ledger, user string) (clock, error) {

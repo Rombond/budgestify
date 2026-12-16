@@ -15,7 +15,7 @@ evening: Due items became due, tomorrow's lines counted in balances and the mont
 - `ledger.clock` is the one place that turns an instant into a civil date (`scope.clock.in(householdID)`,
   `Service.Today`). It decides: Due item states, balances and bank Drift, the current month of Scenarios, default
   dates and "not in the future" checks of Settlements, Split rules and Operations, valuations, Net worth and its
-  snapshots, alerts. An Account's day is its Household's.
+  snapshots, alerts, the day a Member or Guest joined or left (#72). An Account's day is its Household's.
 - Still UTC: timestamps, market data (Prices, exchange rates), whose dates are those of their markets.
 - The web app uses the picked Household's zone for its default dates and current month, the browser's otherwise.
 

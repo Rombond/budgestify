@@ -53,3 +53,30 @@ func TestTodayFollowsTheHouseholdsTimeZone(t *testing.T) {
 		}
 	}
 }
+
+// At 8:30 pm in Toronto it is the next day in UTC: a Guest added then shares that evening's dinner, and someone who
+// leaves that evening does not block a Split rule "from today".
+func TestMembershipDaysFollowTheHouseholdsTimeZone(t *testing.T) {
+	f := newFixture(t)
+	f.now = time.Date(2026, 12, 1, 1, 30, 0, 0, time.UTC)
+	trip := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Trip", ReferenceCurrency: "EUR",
+		Kind: ledger.KindTrip, Timezone: "America/Toronto"}))
+	paul := must[ledger.Guest](t)(f.l.CreateGuest(ctx, "ann", trip.ID, "Paul"))
+	mine := f.account("ann", "", "Mine", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: mine.ID, Amount: eur(t, -10000), Date: "2026-11-30", HouseholdID: trip.ID, Shared: yes})
+	b := must[ledger.Balances](t)(f.l.Balances(ctx, "ann", trip.ID))
+	for _, m := range b.Members {
+		if want := map[string]int64{"ann": 5000, paul.ID: -5000}[m.ID]; m.Net.Minor() != want {
+			t.Errorf("%s = %d, want %d", m.Name, m.Net.Minor(), want)
+		}
+	}
+	other := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Other", ReferenceCurrency: "EUR",
+		Kind: ledger.KindTrip, Timezone: "America/Toronto"}))
+	gone := must[ledger.Guest](t)(f.l.CreateGuest(ctx, "ann", other.ID, "Gone"))
+	if err := f.l.RemoveGuest(ctx, "ann", other.ID, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.l.SetHouseholdSplitRule(ctx, "ann", other.ID, ledger.SplitRule{Kind: ledger.SplitEqual}, ""); err != nil {
+		t.Errorf("a rule from today, after a departure the same evening: %v", err)
+	}
+}
