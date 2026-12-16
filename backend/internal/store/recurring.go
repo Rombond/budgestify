@@ -42,6 +42,8 @@ type RecurringChargeRow struct {
 	Archived                           bool
 	CreatedBy                          string
 	CreatedAt, UpdatedAt, DeletedAt    int64
+	AmountVaries                       bool  // an estimate: no price change is ever flagged
+	IgnoredPriceMinor                  int64 // 0: none
 	// Amounts are the amounts over time, oldest first; empty when AmountMinor has always been the one.
 	Amounts []ChargeAmountRow
 }
@@ -76,23 +78,23 @@ type DueItemRow struct {
 const chargeCols = `id, COALESCE(household_id, ''), COALESCE(owner_user_id, ''), name, amount_minor, currency,
 	COALESCE(account_id, ''), COALESCE(category_id, ''), every_n, unit, day_mode, start_date, COALESCE(end_date, ''),
 	occurrence_count, grace_days, archived, COALESCE(created_by, ''), created_at, updated_at, COALESCE(deleted_at, 0),
-	COALESCE(provision_from, '')`
+	COALESCE(provision_from, ''), amount_varies, COALESCE(ignored_price_minor, 0)`
 
 func scanCharge(row interface{ Scan(...any) error }) (RecurringChargeRow, error) {
 	var c RecurringChargeRow
 	err := row.Scan(&c.ID, &c.HouseholdID, &c.OwnerUserID, &c.Name, &c.AmountMinor, &c.Currency, &c.AccountID,
 		&c.CategoryID, &c.Every, &c.Unit, &c.DayMode, &c.StartDate, &c.EndDate, &c.Count, &c.GraceDays, &c.Archived,
-		&c.CreatedBy, &c.CreatedAt, &c.UpdatedAt, &c.DeletedAt, &c.ProvisionFrom)
+		&c.CreatedBy, &c.CreatedAt, &c.UpdatedAt, &c.DeletedAt, &c.ProvisionFrom, &c.AmountVaries, &c.IgnoredPriceMinor)
 	return c, one(err)
 }
 
 func (l Ledger) InsertRecurringCharge(ctx context.Context, c RecurringChargeRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO recurring_charges (id, household_id, owner_user_id, name,
 		amount_minor, currency, account_id, category_id, every_n, unit, day_mode, start_date, end_date,
-		occurrence_count, grace_days, archived, created_by, created_at, updated_at, provision_from) VALUES (`+placeholders(20)+`)`,
+		occurrence_count, grace_days, archived, created_by, created_at, updated_at, provision_from, amount_varies) VALUES (`+placeholders(21)+`)`,
 		c.ID, nullable(c.HouseholdID), nullable(c.OwnerUserID), c.Name, c.AmountMinor, c.Currency, nullable(c.AccountID),
 		nullable(c.CategoryID), c.Every, c.Unit, c.DayMode, c.StartDate, nullable(c.EndDate), c.Count, c.GraceDays,
-		c.Archived, nullable(c.CreatedBy), c.CreatedAt, c.UpdatedAt, nullable(c.ProvisionFrom))
+		c.Archived, nullable(c.CreatedBy), c.CreatedAt, c.UpdatedAt, nullable(c.ProvisionFrom), c.AmountVaries)
 	return err
 }
 
@@ -101,9 +103,14 @@ func (l Ledger) UpdateRecurringCharge(ctx context.Context, c RecurringChargeRow)
 	return affected(l.q.ExecContext(ctx, `UPDATE recurring_charges SET household_id = ?, owner_user_id = ?, name = ?,
 		amount_minor = ?, currency = ?, account_id = ?, category_id = ?, every_n = ?, unit = ?, day_mode = ?,
 		start_date = ?, end_date = ?, occurrence_count = ?, grace_days = ?, archived = ?, updated_at = ?, deleted_at = ?,
-		provision_from = ? WHERE id = ?`, nullable(c.HouseholdID), nullable(c.OwnerUserID), c.Name, c.AmountMinor, c.Currency,
+		provision_from = ?, amount_varies = ? WHERE id = ?`, nullable(c.HouseholdID), nullable(c.OwnerUserID), c.Name, c.AmountMinor, c.Currency,
 		nullable(c.AccountID), nullable(c.CategoryID), c.Every, c.Unit, c.DayMode, c.StartDate, nullable(c.EndDate),
-		c.Count, c.GraceDays, c.Archived, c.UpdatedAt, nullableInt(c.DeletedAt), nullable(c.ProvisionFrom), c.ID))
+		c.Count, c.GraceDays, c.Archived, c.UpdatedAt, nullableInt(c.DeletedAt), nullable(c.ProvisionFrom), c.AmountVaries, c.ID))
+}
+
+// SetIgnoredPrice records the real price of a charge its User chose not to be told about.
+func (l Ledger) SetIgnoredPrice(ctx context.Context, id string, minor int64) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE recurring_charges SET ignored_price_minor = ? WHERE id = ?`, minor, id))
 }
 
 // RecurringCharge reads a Recurring charge, deleted or not.

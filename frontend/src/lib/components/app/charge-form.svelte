@@ -84,6 +84,7 @@
 			count: String(s?.count ?? 12),
 			graceDays: String(c?.graceDays ?? DEFAULT_GRACE_DAYS),
 			provisionFrom: c?.provisionFrom ?? '',
+			varies: c?.amountVaries ?? false,
 			since: 'today' as 'today' | 'date' | 'start',
 			amountFrom: today()
 		};
@@ -208,6 +209,7 @@
 		const body: ChargeInput = {
 			name,
 			amount: toMoney(form.kind === 'spending' ? -parsed : parsed, currency),
+			amountVaries: form.varies,
 			schedule,
 			graceDays: grace
 		};
@@ -312,6 +314,10 @@
 		{/if}
 	</div>
 
+	<label class="-mt-2 flex items-center gap-2 text-sm">
+		<input type="checkbox" bind:checked={form.varies} />
+		{t('recurring.field.varies')}
+	</label>
 	{#if amountChanged}
 		<fieldset class="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
 			<legend class="sr-only">{t('recurring.amountFrom.legend')}</legend>

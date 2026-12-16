@@ -74,3 +74,9 @@ no row while the amount never changed, so nothing moves on upgrade).
   smoothed view uses the one in force at the end of the month. Income weights use the one in force on the **first** day
   of the month, so a raise in the middle of a month never moves the lines already split that month.
 - Not versioned: the schedule, archiving and deletion. The form says so for an income: end it to keep the past.
+
+## Addendum (2026-12-16): a bill that changes price (#103)
+A charge says what it now really costs (`priceChange`, computed on read) when its last two matched payments agree within
+1 % and differ from the plan by more than 2 %, or at once when the last one differs by more than 15 %. Updating the plan
+applies the amount from the first Due item at that price. Ignoring remembers that price (`ignored_price_minor`, migration
+043); another one is said again. A charge whose amount is an estimate (`amount_varies`) is never flagged.

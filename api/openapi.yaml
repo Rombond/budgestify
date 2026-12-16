@@ -2230,6 +2230,18 @@ paths:
           description: Dismissed.
         default:
           $ref: '#/components/responses/Error'
+  /recurring-charges/{chargeId}/price-change:
+    parameters:
+      - $ref: '#/components/parameters/ChargeId'
+    delete:
+      operationId: ignorePriceChange
+      summary: Stop flagging the price a Recurring charge now has (409 `conflict` without one); another is flagged again
+      tags: [recurring]
+      responses:
+        '204':
+          description: Ignored.
+        default:
+          $ref: '#/components/responses/Error'
   /recurring-charges/{chargeId}:
     parameters:
       - $ref: '#/components/parameters/ChargeId'
@@ -5689,6 +5701,11 @@ components:
           type: string
         amount:
           $ref: '#/components/schemas/Money'
+        amountVaries:
+          type: boolean
+          description: The amount is an estimate; no price change is flagged.
+        priceChange:
+          $ref: '#/components/schemas/PriceChange'
         amounts:
           type: array
           description: The amounts over time, oldest first, the last one being `amount`; absent when it never changed.
@@ -5712,6 +5729,22 @@ components:
         updatedAt:
           type: string
           format: date-time
+    PriceChange:
+      type: object
+      additionalProperties: false
+      required: [amount, since, yearly]
+      description: |
+        What a Recurring charge now really costs: its last two payments agree and differ from the plan by more than 2 %,
+        or the last one by more than 15 %.
+      properties:
+        amount:
+          $ref: '#/components/schemas/Money'
+        since:
+          $ref: '#/components/schemas/Date'
+        yearly:
+          description: The difference with the plan over a year, negative when it costs more.
+          allOf:
+            - $ref: '#/components/schemas/Money'
     ChargeAmount:
       type: object
       additionalProperties: false
@@ -5842,6 +5875,9 @@ components:
           maxLength: 191
         amount:
           $ref: '#/components/schemas/Money'
+        amountVaries:
+          type: boolean
+          description: The amount is an estimate. Omitted is false on create and unchanged on update.
         amountFrom:
           description: |
             On update, the first day of a changed `amount`: today when absent. Earlier months keep the former amount,

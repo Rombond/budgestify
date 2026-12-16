@@ -41,10 +41,13 @@ type RecurringCharge struct {
 	Name        string
 	Amount      money.Amount
 	// Amounts is the history of Amount, oldest first; empty when it never changed (ADR 0005 addendum).
-	Amounts    []ChargeAmount
-	AccountID  string
-	CategoryID string
-	Rule       schedule.Rule
+	Amounts []ChargeAmount
+	// AmountVaries: an estimate. PriceChange: what it now really costs, set on reads (nil for none).
+	AmountVaries bool
+	PriceChange  *PriceChange
+	AccountID    string
+	CategoryID   string
+	Rule         schedule.Rule
 	// ProvisionFrom: finite charges provision their first Due item from this date's month (nil: the period rule).
 	ProvisionFrom *schedule.Date
 	GraceDays     int
@@ -73,9 +76,11 @@ type RecurringChargeInput struct {
 	// AmountFrom is the date a changed Amount applies from, on update: "" is today. One not after the charge's start
 	// applies to its whole life (a correction).
 	AmountFrom Date
-	AccountID  string
-	CategoryID string
-	Rule       schedule.Rule
+	// AmountVaries nil is unchanged on update, false on create.
+	AmountVaries *bool
+	AccountID    string
+	CategoryID   string
+	Rule         schedule.Rule
 	// ProvisionFrom: optional, 1900-2200 and not after the first Due item; nil clears it (a replace).
 	ProvisionFrom *schedule.Date
 	GraceDays     *int
@@ -191,7 +196,7 @@ func chargeOf(r store.RecurringChargeRow) RecurringCharge {
 		a, _ := money.New(x.Minor, r.Currency)
 		hist = append(hist, ChargeAmount{From: Date(x.From), Amount: a})
 	}
-	return RecurringCharge{Amounts: hist, ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Amount: amt,
+	return RecurringCharge{Amounts: hist, AmountVaries: r.AmountVaries, ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Amount: amt,
 		AccountID: r.AccountID, CategoryID: r.CategoryID, Rule: ruleOf(r), ProvisionFrom: provisionOf(r), GraceDays: r.GraceDays, Archived: r.Archived,
 		CreatedBy: r.CreatedBy, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
@@ -238,9 +243,12 @@ func (sc scope) charge(ctx context.Context, id string, withDeleted bool) (store.
 func (s *Service) chargeRow(ctx context.Context, sc scope, in RecurringChargeInput, before *store.RecurringChargeRow) (store.RecurringChargeRow, error) {
 	var r store.RecurringChargeRow
 	name := strings.TrimSpace(in.Name)
-	grace, archived := DefaultGraceDays, false
+	grace, archived, varies := DefaultGraceDays, false, false
 	if before != nil {
-		grace, archived = before.GraceDays, before.Archived
+		grace, archived, varies = before.GraceDays, before.Archived, before.AmountVaries
+	}
+	if in.AmountVaries != nil {
+		varies = *in.AmountVaries
 	}
 	if in.GraceDays != nil {
 		grace = *in.GraceDays
@@ -343,7 +351,7 @@ func (s *Service) chargeRow(ctx context.Context, sc scope, in RecurringChargeInp
 		}
 		provisionFrom = pf.String()
 	}
-	return store.RecurringChargeRow{ProvisionFrom: provisionFrom, HouseholdID: household, OwnerUserID: owner, Name: name, AmountMinor: in.Amount.Minor(),
+	return store.RecurringChargeRow{AmountVaries: varies, ProvisionFrom: provisionFrom, HouseholdID: household, OwnerUserID: owner, Name: name, AmountMinor: in.Amount.Minor(),
 		Currency: in.Amount.Currency().Code(), AccountID: in.AccountID, CategoryID: in.CategoryID, Every: rule.Every,
 		Unit: unitNames[rule.Unit], DayMode: dayModeNames[rule.DayMode], StartDate: rule.Anchor.String(),
 		EndDate: ruleEnd(rule), Count: rule.Count, GraceDays: grace, Archived: archived}, nil
@@ -375,13 +383,18 @@ func (s *Service) insertCharge(ctx context.Context, sc scope, actor string, in R
 
 // RecurringCharge is one Recurring charge actor can see (not deleted).
 func (s *Service) RecurringCharge(ctx context.Context, actor, id string) (RecurringCharge, error) {
-	var r store.RecurringChargeRow
+	var out RecurringCharge
 	err := s.read(ctx, actor, func(sc scope) error {
-		var err error
-		r, err = sc.charge(ctx, id, false)
+		r, err := sc.charge(ctx, id, false)
+		if err != nil {
+			return err
+		}
+		items, err := sc.l.AllDueItems(ctx, id)
+		out = chargeOf(r)
+		out.PriceChange = priceChange(r, items, s.now())
 		return err
 	})
-	return chargeOf(r), err
+	return out, err
 }
 
 // RecurringCharges lists the Recurring charges actor can see, by name; householdID keeps one Household's
@@ -402,7 +415,10 @@ func (s *Service) RecurringCharges(ctx context.Context, actor, householdID strin
 				out = append(out, chargeOf(r))
 			}
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return s.withPriceChanges(ctx, sc, f, rows, out)
 	})
 	return out, err
 }

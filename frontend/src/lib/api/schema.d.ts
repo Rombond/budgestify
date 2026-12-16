@@ -1647,6 +1647,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/recurring-charges/{chargeId}/price-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop flagging the price a Recurring charge now has (409 `conflict` without one); another is flagged again */
+        delete: operations["ignorePriceChange"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recurring-charges/{chargeId}": {
         parameters: {
             query?: never;
@@ -3872,6 +3891,9 @@ export interface components {
             ownerUserId?: string;
             name: string;
             amount: components["schemas"]["Money"];
+            /** @description The amount is an estimate; no price change is flagged. */
+            amountVaries?: boolean;
+            priceChange?: components["schemas"]["PriceChange"];
             /** @description The amounts over time, oldest first, the last one being `amount`; absent when it never changed. */
             amounts?: components["schemas"]["ChargeAmount"][];
             accountId?: string;
@@ -3884,6 +3906,16 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        /**
+         * @description What a Recurring charge now really costs: its last two payments agree and differ from the plan by more than 2 %,
+         *     or the last one by more than 15 %.
+         */
+        PriceChange: {
+            amount: components["schemas"]["Money"];
+            since: components["schemas"]["Date"];
+            /** @description The difference with the plan over a year, negative when it costs more. */
+            yearly: components["schemas"]["Money"];
         };
         ChargeAmount: {
             /** @description First day of this amount; absent for the one since the beginning. */
@@ -3950,6 +3982,8 @@ export interface components {
         RecurringChargeInput: {
             name: string;
             amount: components["schemas"]["Money"];
+            /** @description The amount is an estimate. Omitted is false on create and unchanged on update. */
+            amountVaries?: boolean;
             /**
              * @description On update, the first day of a changed `amount`: today when absent. Earlier months keep the former amount,
              *     so plans and income-proportional shares of the past do not move. A date not after the start of the
@@ -7028,6 +7062,27 @@ export interface operations {
         };
         responses: {
             /** @description Dismissed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    ignorePriceChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ignored. */
             204: {
                 headers: {
                     [name: string]: unknown;

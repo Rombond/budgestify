@@ -85,6 +85,13 @@
 							{#if c.archived}<Badge variant="outline">{t('recurring.archived')}</Badge>{/if}
 						</div>
 						<p class="text-sm text-muted-foreground">{ruleText(c.schedule)}</p>
+						{#if c.priceChange}
+							<p class="text-sm text-destructive">
+								{t('recurring.price.now', {
+									amount: formatMoney(minorOf(c.priceChange.amount), c.priceChange.amount.currency)
+								})}
+							</p>
+						{/if}
 					</div>
 					<span class="font-medium tabular-nums">
 						{formatMoney(minorOf(c.amount), c.amount.currency)}

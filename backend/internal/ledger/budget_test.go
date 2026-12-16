@@ -584,3 +584,38 @@ func TestACapIsNearAtEightyPercentUnlessItsPlannedChargesFillIt(t *testing.T) {
 		t.Errorf("over: %v", got)
 	}
 }
+
+func TestABillThatChangesPriceIsSaid(t *testing.T) {
+	f := newFixture(t)
+	acc := f.account("ann", "", "Mine", "EUR")
+	c := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{Name: "Netflix", Amount: eur(t, -1000), AccountID: acc.ID, Rule: monthly(5)}))
+	pay := func(day ledger.Date, minor int64) *ledger.PriceChange {
+		tx := f.record("ann", ledger.TransactionInput{AccountID: acc.ID, Amount: eur(t, minor), Date: day})
+		must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", c.ID, day, tx.ID))
+		list := must[[]ledger.RecurringCharge](t)(f.l.RecurringCharges(ctx, "ann", "", false))
+		return list[0].PriceChange
+	}
+	if got := pay("2026-09-05", -1010); got != nil {
+		t.Errorf("1%% more: %+v", got)
+	}
+	if got := pay("2026-10-05", -1100); got != nil {
+		t.Errorf("10%% more, once: %+v", got)
+	}
+	got := pay("2026-11-05", -1100)
+	if got == nil || got.Amount.Minor() != -1100 || got.Since != "2026-10-05" || got.Yearly.Minor() != -1200 {
+		t.Fatalf("twice: %+v", got)
+	}
+	if err := f.l.IgnorePriceChange(ctx, "ann", c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := must[ledger.RecurringCharge](t)(f.l.RecurringCharge(ctx, "ann", c.ID)); got.PriceChange != nil {
+		t.Errorf("ignored: %+v", got.PriceChange)
+	}
+	if got := pay("2026-12-05", -1400); got == nil || got.Since != "2026-12-05" {
+		t.Errorf("a jump, at once, after an ignored price: %+v", got)
+	}
+	varies := must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "ann", c.ID, ledger.RecurringChargeInput{Name: "Netflix", Amount: eur(t, -1000), AccountID: acc.ID, Rule: c.Rule, AmountVaries: yes}))
+	if got := must[ledger.RecurringCharge](t)(f.l.RecurringCharge(ctx, "ann", varies.ID)); got.PriceChange != nil {
+		t.Errorf("a variable amount is flagged: %+v", got.PriceChange)
+	}
+}

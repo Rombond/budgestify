@@ -7,6 +7,7 @@
 	import ChargeForm from '#lib/components/app/charge-form.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import HistoryList from '#lib/components/app/history-list.svelte';
+	import PriceChange from '#lib/components/app/price-change.svelte';
 	import SharingOverride from '#lib/components/app/sharing-override.svelte';
 	import { ruleText } from '#lib/components/app/rule-text.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -172,6 +173,7 @@
 		</a>
 	</div>
 	<div class="flex flex-col gap-6">
+		<PriceChange {charge} onchanged={() => version++} />
 		<Card.Root class="rounded-2xl border-none shadow-sm">
 			<Card.Content class="flex flex-col gap-4">
 				{#key `${charge.id}:${charge.updatedAt}`}

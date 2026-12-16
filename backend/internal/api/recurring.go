@@ -45,6 +45,12 @@ func chargeJSON(c ledger.RecurringCharge) RecurringCharge {
 		OwnerUserId: ptr(c.OwnerUserID), Name: c.Name, Amount: c.Amount, AccountId: ptr(c.AccountID),
 		CategoryId: ptr(c.CategoryID), Schedule: scheduleJSON(c.Rule), GraceDays: c.GraceDays, Archived: c.Archived,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
+	if c.AmountVaries {
+		out.AmountVaries = &c.AmountVaries
+	}
+	if ch := c.PriceChange; ch != nil {
+		out.PriceChange = &PriceChange{Amount: ch.Amount, Since: Date(ch.Since), Yearly: ch.Yearly}
+	}
 	if len(c.Amounts) > 0 {
 		hist := make([]ChargeAmount, len(c.Amounts))
 		for i, a := range c.Amounts {
@@ -60,7 +66,7 @@ func chargeJSON(c ledger.RecurringCharge) RecurringCharge {
 }
 
 func chargeInput(b *RecurringChargeInput) ledger.RecurringChargeInput {
-	in := ledger.RecurringChargeInput{HouseholdID: str(b.HouseholdId), Shared: b.Shared, Name: b.Name, Amount: b.Amount, AmountFrom: ledger.Date(str(b.AmountFrom)),
+	in := ledger.RecurringChargeInput{HouseholdID: str(b.HouseholdId), Shared: b.Shared, Name: b.Name, Amount: b.Amount, AmountFrom: ledger.Date(str(b.AmountFrom)), AmountVaries: b.AmountVaries,
 		AccountID: str(b.AccountId), CategoryID: str(b.CategoryId), Rule: scheduleRule(b.Schedule), GraceDays: b.GraceDays,
 		Archived: b.Archived}
 	if b.ProvisionFrom != nil {
@@ -117,6 +123,15 @@ func (s Server) UpdateRecurringCharge(ctx context.Context, req UpdateRecurringCh
 		return UpdateRecurringChargedefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
 	return UpdateRecurringCharge200JSONResponse(chargeJSON(c)), nil
+}
+
+// IgnorePriceChange stops flagging a charge's new price.
+func (s Server) IgnorePriceChange(ctx context.Context, req IgnorePriceChangeRequestObject) (IgnorePriceChangeResponseObject, error) {
+	if err := s.ledger.IgnorePriceChange(ctx, actor(ctx), req.ChargeId); err != nil {
+		code, body, err := ledgerError(err)
+		return IgnorePriceChangedefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return IgnorePriceChange204Response{}, nil
 }
 
 // DeleteRecurringCharge soft-deletes a Recurring charge.
