@@ -9,20 +9,22 @@ import (
 // User already sees, never amounts.
 var texts = map[string]map[Kind][2]string{
 	"en": {
-		KindTest:      {"Budgestify", "Notifications work on this channel."},
-		KindDue:       {"Due: {name}", "{name} is due ({date})."},
-		KindOverdue:   {"Overdue: {name}", "{name} ({date}) has not been paid yet."},
-		KindCapOver:   {"Cap over: {category}", "Spending in {category} is over its Cap for {month}."},
-		KindCoherence: {"Caps to check: {category}", "The Caps of the subcategories of {category} add up to more than its own Cap."},
-		KindSummary:   {"Budgestify", "{count} new alerts: open the app to see them."},
+		KindTest:       {"Budgestify", "Notifications work on this channel."},
+		KindDue:        {"Due: {name}", "{name} is due ({date})."},
+		KindOverdue:    {"Overdue: {name}", "{name} ({date}) has not been paid yet."},
+		KindCapOver:    {"Cap over: {category}", "Spending in {category} is over its Cap for {month}."},
+		KindCoherence:  {"Caps to check: {category}", "The Caps of the subcategories of {category} add up to more than its own Cap."},
+		KindConnection: {"{bank} needs you", "{bank} no longer updates your accounts. Open the app to fix it."},
+		KindSummary:    {"Budgestify", "{count} new alerts: open the app to see them."},
 	},
 	"fr": {
-		KindTest:      {"Budgestify", "Les notifications fonctionnent sur ce canal."},
-		KindDue:       {"À payer : {name}", "{name} arrive à échéance ({date})."},
-		KindOverdue:   {"En retard : {name}", "{name} ({date}) n’est pas encore payé."},
-		KindCapOver:   {"Plafond dépassé : {category}", "Les dépenses de {category} dépassent leur plafond pour {month}."},
-		KindCoherence: {"Plafonds à vérifier : {category}", "Les plafonds des sous-catégories de {category} dépassent son propre plafond."},
-		KindSummary:   {"Budgestify", "{count} nouvelles alertes : ouvre l’app pour les voir."},
+		KindTest:       {"Budgestify", "Les notifications fonctionnent sur ce canal."},
+		KindDue:        {"À payer : {name}", "{name} arrive à échéance ({date})."},
+		KindOverdue:    {"En retard : {name}", "{name} ({date}) n’est pas encore payé."},
+		KindCapOver:    {"Plafond dépassé : {category}", "Les dépenses de {category} dépassent leur plafond pour {month}."},
+		KindCoherence:  {"Plafonds à vérifier : {category}", "Les plafonds des sous-catégories de {category} dépassent son propre plafond."},
+		KindConnection: {"{bank} a besoin de toi", "{bank} ne met plus tes comptes à jour. Ouvre l’app pour réparer."},
+		KindSummary:    {"Budgestify", "{count} nouvelles alertes : ouvre l’app pour les voir."},
 	},
 }
 

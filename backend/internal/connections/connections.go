@@ -111,6 +111,7 @@ type Connection struct {
 	CreatedAt  time.Time
 	Accounts   []BankAccount
 	Resyncing  bool // a full re-sync is under way
+	Attention  Attention
 	// Investments is the Plaid Investments state: Status (Investments*), the last failure's code, and when the
 	// last Holdings snapshot was applied (zero: never).
 	Investments Investments
@@ -251,10 +252,10 @@ func (s *Service) unlock(id string) {
 	delete(s.busy, id)
 }
 
-func connectionOf(r store.BankConnectionRow) Connection {
+func (s *Service) connectionOf(r store.BankConnectionRow) Connection {
 	c := Connection{ID: r.ID, InstitutionName: r.InstitutionName, Status: r.Status, ErrorCode: r.ErrorCode,
 		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), Accounts: []BankAccount{}, Skipped: r.Skipped, SkipReason: r.SkipReason,
-		Resyncing: r.FullResync, Investments: Investments{Enabled: r.InvestmentsEnabled, Status: r.InvestmentsStatus, ErrorCode: r.InvestmentsErrorCode,
+		Resyncing: r.FullResync, Attention: AttentionOf(r, s.now()), Investments: Investments{Enabled: r.InvestmentsEnabled, Status: r.InvestmentsStatus, ErrorCode: r.InvestmentsErrorCode,
 			Skipped: r.HoldingsSkipped, SkipReason: r.HoldingsSkipReason}}
 	if r.HoldingsSyncAt != 0 {
 		c.Investments.SyncedAt = time.Unix(r.HoldingsSyncAt, 0).UTC()
@@ -466,7 +467,7 @@ func (s *Service) Connections(ctx context.Context, actor string) ([]Connection, 
 	rows, err := s.st.BankConnectionsOf(ctx, actor)
 	out := make([]Connection, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, connectionOf(r))
+		out = append(out, s.connectionOf(r))
 	}
 	return out, err
 }
@@ -477,7 +478,7 @@ func (s *Service) Connection(ctx context.Context, actor, id string) (Connection,
 	if err != nil {
 		return Connection{}, err
 	}
-	return connectionOf(r), nil
+	return s.connectionOf(r), nil
 }
 
 // accountType derives an Account type from the provider's type and subtype (Plaid's vocabulary).
@@ -688,10 +689,10 @@ func (s *Service) SyncAll(ctx context.Context) error {
 			continue
 		}
 		unreadableWait := r.ErrorCode == TokenUnreadable && r.LastAttemptAt > s.now().Add(-unreadableRetry).Unix()
-		if r.FullResync && r.Status != StatusLoginRequired && !unreadableWait && !undecided(r.Accounts) {
+		if r.FullResync && r.Status != StatusLoginRequired && !unreadableWait && !blocked(r) {
 			s.resyncStep(ctx, r)
 		}
-		if r.LastAttemptAt > due || r.Status == StatusLoginRequired || unreadableWait || undecided(r.Accounts) {
+		if r.LastAttemptAt > due || r.Status == StatusLoginRequired || unreadableWait || blocked(r) {
 			s.holdingsDue(ctx, r, unreadableWait)
 			continue
 		}
@@ -736,7 +737,7 @@ func (s *Service) Refresh(ctx context.Context, actor, id string) error {
 	if err != nil {
 		return err
 	}
-	if undecided(r.Accounts) {
+	if blocked(r) {
 		return fmt.Errorf("%w: decide where every account of the connection goes first", ledger.ErrConflict)
 	}
 	return s.st.ScheduleFullResync(ctx, id, s.now().Unix())
@@ -823,7 +824,7 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 	if r, err = s.st.BankConnection(ctx, r.ID); err != nil {
 		return ledger.ImportResult{}, err
 	}
-	if undecided(r.Accounts) {
+	if blocked(r) {
 		return ledger.ImportResult{}, fmt.Errorf("%w: decide where every account of the connection goes first", ledger.ErrConflict)
 	}
 	target, seen, history := map[string]string{}, map[string]bool{}, map[string]bool{}
@@ -938,7 +939,7 @@ func importedBalances(r store.BankConnectionRow, list []connector.Account) []led
 // A connection still lacking the consent (consent_required) is asked again once a day, in case the User has given
 // it since.
 func (s *Service) holdingsDue(ctx context.Context, r store.BankConnectionRow, unreadableWait bool) {
-	if s.holdings == nil || ctx.Err() != nil || unreadableWait || undecided(r.Accounts) {
+	if s.holdings == nil || ctx.Err() != nil || unreadableWait || blocked(r) {
 		return
 	}
 	cur, err := s.st.BankConnection(ctx, r.ID)

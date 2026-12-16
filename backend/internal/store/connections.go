@@ -379,3 +379,26 @@ func (s *Store) HasBankConnections(ctx context.Context) (bool, error) {
 	err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM bank_connections`).Scan(&n)
 	return n > 0, err
 }
+
+// BankUpdates is when the bank feeding each Account last synced (unix seconds), for those a connection feeds.
+func (l Ledger) BankUpdates(ctx context.Context, accountIDs []string) (map[string]int64, error) {
+	out := map[string]int64{}
+	if len(accountIDs) == 0 {
+		return out, nil
+	}
+	rows, err := l.q.QueryContext(ctx, `SELECT a.account_id, c.last_sync_at FROM bank_connection_accounts a
+		JOIN bank_connections c ON c.id = a.connection_id WHERE c.last_sync_at > 0 AND a.account_id IN (`+placeholders(len(accountIDs))+`)`, anys(accountIDs)...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		var at int64
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, err
+		}
+		out[id] = max(out[id], at)
+	}
+	return out, rows.Err()
+}

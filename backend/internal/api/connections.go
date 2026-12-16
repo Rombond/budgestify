@@ -52,6 +52,10 @@ func connectionJSON(c connections.Connection) BankConnection {
 	out := BankConnection{Id: c.ID, InstitutionName: c.InstitutionName, Status: BankConnectionStatus(c.Status),
 		ErrorCode: ptr(c.ErrorCode), CreatedAt: c.CreatedAt, Accounts: []BankConnectionAccount{}, Skipped: c.Skipped,
 		SkipReason: ptr(c.SkipReason)}
+	if c.Attention != "" {
+		a := BankConnectionAttention(c.Attention)
+		out.Attention = &a
+	}
 	inv := InvestmentsState{Enabled: c.Investments.Enabled, Status: InvestmentsStateStatus(c.Investments.Status),
 		ErrorCode: ptr(c.Investments.ErrorCode), SkipReason: ptr(c.Investments.SkipReason)}
 	if c.Investments.Skipped > 0 {

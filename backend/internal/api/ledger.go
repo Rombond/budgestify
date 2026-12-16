@@ -85,6 +85,9 @@ func accountJSON(a ledger.Account, incomplete bool) Account {
 	out := Account{Id: a.ID, OwnerUserId: ptr(a.OwnerUserID), HouseholdId: ptr(a.HouseholdID), Name: a.Name,
 		Type: AccountType(a.Type), Currency: a.Currency(), OpeningBalance: a.OpeningBalance, Balance: a.Balance, BalanceIncomplete: incomplete, Hidden: a.Hidden,
 		Archived: a.Archived, Color: a.Color, Icon: AccountIcon(a.Icon), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt}
+	if !a.BankUpdatedAt.IsZero() {
+		out.BankUpdatedAt = &a.BankUpdatedAt
+	}
 	if a.InvestmentSubtype != "" {
 		st := InvestmentSubtype(a.InvestmentSubtype)
 		out.InvestmentSubtype = &st

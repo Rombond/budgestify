@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Rombond/budgestify/backend/internal/connections"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/schedule"
 	"github.com/Rombond/budgestify/backend/internal/secretbox"
@@ -459,7 +460,7 @@ func (s *Service) sweepUser(ctx context.Context, userID string, tg targets) erro
 	if err != nil {
 		return err
 	}
-	prefs := Prefs{DueItems: p.DueItems, CapOver: p.CapOver, Coherence: p.Coherence, Muted: map[string]bool{}}
+	prefs := Prefs{DueItems: p.DueItems, CapOver: p.CapOver, Coherence: p.Coherence, Connections: p.Connections, Muted: map[string]bool{}}
 	for _, h := range p.MutedHouseholds {
 		prefs.Muted[h] = true
 	}
@@ -581,6 +582,18 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, loca
 			}
 			snap.Due = append(snap.Due, DueItem{ChargeID: d.ChargeID, ChargeName: d.ChargeName, Household: d.SharedWith,
 				Date: string(d.Date), GraceEnd: string(d.GraceEnd), State: string(d.State)})
+		}
+	}
+	if prefs.Connections && !quiet[""] {
+		rows, err := s.st.BankConnectionsOf(ctx, userID)
+		if err != nil {
+			return snap, err
+		}
+		for _, r := range rows {
+			if cause := connections.AttentionOf(r, s.now()); cause != "" {
+				snap.Banks = append(snap.Banks, Bank{ConnectionID: r.ID, Institution: r.InstitutionName, Cause: string(cause),
+					Since: time.Unix(r.LastSyncAt, 0).UTC().Format(time.DateOnly)})
+			}
 		}
 	}
 	if !prefs.CapOver && !prefs.Coherence {

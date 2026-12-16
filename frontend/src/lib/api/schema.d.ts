@@ -2883,6 +2883,12 @@ export interface components {
             id: string;
             institutionName: string;
             status: components["schemas"]["BankConnectionStatus"];
+            /**
+             * @description Why the connection needs its User: a new login, an account to map, or no successful sync for 48 hours.
+             *     Absent when it is fine.
+             * @enum {string}
+             */
+            attention?: "login_required" | "to_map" | "stale";
             /** @description The provider's code of the last failure. */
             errorCode?: string;
             /**
@@ -2980,6 +2986,8 @@ export interface components {
             capOver: boolean;
             /** @description A new Coherence alert. */
             coherence: boolean;
+            /** @description A Bank connection of theirs needs them. Omitted on PUT is true. */
+            connections?: boolean;
             /** @description Households whose Shared charges and Caps never alert. */
             mutedHouseholdIds: string[];
         };
@@ -3407,6 +3415,12 @@ export interface components {
             driftPersistent?: boolean;
             hidden: boolean;
             archived: boolean;
+            /**
+             * Format: date-time
+             * @description Last successful sync of the bank that feeds it, for whoever sees the Account (not which connection, nor
+             *     whose). Absent for an Account no bank feeds, or never synced.
+             */
+            bankUpdatedAt?: string;
             color: components["schemas"]["AccountColor"];
             icon: components["schemas"]["AccountIcon"];
             /** Format: date-time */

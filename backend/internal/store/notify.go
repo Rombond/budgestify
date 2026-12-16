@@ -161,14 +161,15 @@ func (s *Store) PushSubscriptions(ctx context.Context, userID string) ([]PushSub
 // NotificationPrefs is a User's alert preferences.
 type NotificationPrefs struct {
 	DueItems, CapOver, Coherence bool
+	Connections                  bool // a Bank connection needs its User
 	MutedHouseholds              []string
 }
 
 // NotificationPrefs reads a User's preferences (every kind on when none are stored).
 func (s *Store) NotificationPrefs(ctx context.Context, userID string) (NotificationPrefs, error) {
-	p := NotificationPrefs{DueItems: true, CapOver: true, Coherence: true, MutedHouseholds: []string{}}
-	err := s.read.QueryRowContext(ctx, `SELECT due_items, cap_over, coherence FROM notification_prefs WHERE user_id = ?`,
-		userID).Scan(&p.DueItems, &p.CapOver, &p.Coherence)
+	p := NotificationPrefs{DueItems: true, CapOver: true, Coherence: true, Connections: true, MutedHouseholds: []string{}}
+	err := s.read.QueryRowContext(ctx, `SELECT due_items, cap_over, coherence, connections FROM notification_prefs WHERE user_id = ?`,
+		userID).Scan(&p.DueItems, &p.CapOver, &p.Coherence, &p.Connections)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return p, err
 	}
@@ -191,10 +192,10 @@ func (s *Store) NotificationPrefs(ctx context.Context, userID string) (Notificat
 // PutNotificationPrefs replaces a User's preferences.
 func (s *Store) PutNotificationPrefs(ctx context.Context, userID string, p NotificationPrefs, now int64) error {
 	return s.inWrite(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO notification_prefs (user_id, due_items, cap_over, coherence, updated_at)
-			VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET due_items = excluded.due_items,
-			cap_over = excluded.cap_over, coherence = excluded.coherence, updated_at = excluded.updated_at`,
-			userID, p.DueItems, p.CapOver, p.Coherence, now); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO notification_prefs (user_id, due_items, cap_over, coherence, connections, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET due_items = excluded.due_items,
+			cap_over = excluded.cap_over, coherence = excluded.coherence, connections = excluded.connections, updated_at = excluded.updated_at`,
+			userID, p.DueItems, p.CapOver, p.Coherence, p.Connections, now); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM notification_muted_households WHERE user_id = ?`, userID); err != nil {

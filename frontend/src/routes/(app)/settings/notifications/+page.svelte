@@ -112,7 +112,7 @@
 		} else toast.error(errorMessage(err?.code, response));
 	}
 
-	function toggle(field: 'dueItems' | 'capOver' | 'coherence', on: boolean) {
+	function toggle(field: 'dueItems' | 'capOver' | 'coherence' | 'connections', on: boolean) {
 		if (prefs) save({ ...prefs, [field]: on });
 	}
 
@@ -160,7 +160,7 @@
 				<Card.Title>{t('notifications.prefs.title')}</Card.Title>
 			</Card.Header>
 			<Card.Content class="flex flex-col gap-3">
-				{#each [['dueItems', t('notifications.prefs.dueItems')], ['capOver', t('notifications.prefs.capOver')], ['coherence', t('notifications.prefs.coherence')]] as const as [field, label] (field)}
+				{#each [['dueItems', t('notifications.prefs.dueItems')], ['capOver', t('notifications.prefs.capOver')], ['coherence', t('notifications.prefs.coherence')], ['connections', t('notifications.prefs.connections')]] as const as [field, label] (field)}
 					<label class="flex items-center gap-3">
 						<input
 							type="checkbox"

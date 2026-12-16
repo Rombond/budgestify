@@ -11,7 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { decimalSeparator, formatMoney } from '#lib/i18n/format.js';
+	import { decimalSeparator, formatDate, formatMoney } from '#lib/i18n/format.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
 	import { loadAccounts, loadMembers, SELECT_CLASS, type Account } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
@@ -117,6 +117,10 @@
 		showForm = false;
 		await load();
 	}
+
+	/** The bank that feeds it has not synced for two days: its balance may be old. */
+	const staleSince = (a: Account) =>
+		Boolean(a.bankUpdatedAt && Date.now() - Date.parse(a.bankUpdatedAt) > 2 * 86_400_000);
 </script>
 
 <svelte:head>
@@ -221,6 +225,11 @@
 							<AccountBadge account={a} iconOnly size="md" />
 							<div class="flex min-w-0 flex-1 flex-col gap-1">
 								<span class="truncate font-medium">{a.name}</span>
+								{#if staleSince(a)}
+									<span class="text-xs text-destructive">
+										{t('accounts.stale', { date: formatDate(a.bankUpdatedAt!) })}
+									</span>
+								{/if}
 								<span class="flex flex-wrap gap-1">
 									<Badge variant="secondary">{t(`accounts.type.${a.type}`)}</Badge>
 									<Badge variant="outline">

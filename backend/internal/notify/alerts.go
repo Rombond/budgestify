@@ -19,7 +19,9 @@ const (
 	KindOverdue   Kind = "due_item_overdue"
 	KindCapOver   Kind = "cap_over"
 	KindCoherence Kind = "coherence_alert"
-	KindTest      Kind = "test"
+	// KindConnection: a Bank connection of the User needs them (a new login, an account to map, no sync for days).
+	KindConnection Kind = "connection_attention"
+	KindTest       Kind = "test"
 	// KindSummary replaces more than MaxAlertsPerSweep alerts of one sweep.
 	KindSummary Kind = "summary"
 )
@@ -62,7 +64,13 @@ type Snapshot struct {
 	Today string // YYYY-MM-DD, the latest civil date among the User's trees
 	Due   []DueItem
 	Trees []Tree
+	// Banks are the User's Bank connections that need them.
+	Banks []Bank
 }
+
+// Bank is a Bank connection that needs its User. Since is the day of its last successful sync, so an incident alerts
+// once, and the next one again.
+type Bank struct{ ConnectionID, Institution, Cause, Since string }
 
 // Alerts go out from FirstAlertHour until LastAlertHour on the wall clock of the tree they concern (#78).
 const (
@@ -73,6 +81,7 @@ const (
 // Prefs are a User's alert preferences.
 type Prefs struct {
 	DueItems, CapOver, Coherence bool
+	Connections                  bool
 	Muted                        map[string]bool // Households
 }
 
@@ -133,6 +142,12 @@ func Compute(s Snapshot, p Prefs, sent map[string]bool) []Alert {
 				add(Alert{Key: string(KindCoherence) + "|" + tree + "|" + c.CategoryID + "|" + c.Signature,
 					Kind: KindCoherence, URL: "/", Params: map[string]string{"category": c.CategoryName}})
 			}
+		}
+	}
+	if p.Connections {
+		for _, b := range s.Banks {
+			add(Alert{Key: string(KindConnection) + "|" + b.ConnectionID + "|" + b.Cause + "|" + b.Since, Kind: KindConnection,
+				URL: "/settings/connections", Params: map[string]string{"bank": b.Institution}})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })

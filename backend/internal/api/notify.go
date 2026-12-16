@@ -34,7 +34,7 @@ func notifyError(err error) (int, Error, error) {
 }
 
 func prefsJSON(p store.NotificationPrefs) NotificationPreferences {
-	return NotificationPreferences{DueItems: p.DueItems, CapOver: p.CapOver, Coherence: p.Coherence,
+	return NotificationPreferences{DueItems: p.DueItems, CapOver: p.CapOver, Coherence: p.Coherence, Connections: &p.Connections,
 		MutedHouseholdIds: p.MutedHouseholds}
 }
 
@@ -76,7 +76,7 @@ func (s Server) GetNotificationPreferences(ctx context.Context, _ GetNotificatio
 func (s Server) PutNotificationPreferences(ctx context.Context, req PutNotificationPreferencesRequestObject) (PutNotificationPreferencesResponseObject, error) {
 	b := req.Body
 	p, err := s.notify.PutPrefs(ctx, actor(ctx), store.NotificationPrefs{DueItems: b.DueItems, CapOver: b.CapOver,
-		Coherence: b.Coherence, MutedHouseholds: b.MutedHouseholdIds})
+		Coherence: b.Coherence, Connections: b.Connections == nil || *b.Connections, MutedHouseholds: b.MutedHouseholdIds})
 	if err != nil {
 		code, body, err := notifyError(err)
 		return PutNotificationPreferencesdefaultJSONResponse{StatusCode: code, Body: body}, err

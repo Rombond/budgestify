@@ -3885,6 +3885,12 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/BankConnectionStatus'
+        attention:
+          type: string
+          enum: [login_required, to_map, stale]
+          description: |
+            Why the connection needs its User: a new login, an account to map, or no successful sync for 48 hours.
+            Absent when it is fine.
         errorCode:
           type: string
           description: The provider's code of the last failure.
@@ -4067,6 +4073,9 @@ components:
         coherence:
           type: boolean
           description: A new Coherence alert.
+        connections:
+          type: boolean
+          description: A Bank connection of theirs needs them. Omitted on PUT is true.
         mutedHouseholdIds:
           type: array
           description: Households whose Shared charges and Caps never alert.
@@ -4842,6 +4851,12 @@ components:
           type: boolean
         archived:
           type: boolean
+        bankUpdatedAt:
+          type: string
+          format: date-time
+          description: |
+            Last successful sync of the bank that feeds it, for whoever sees the Account (not which connection, nor
+            whose). Absent for an Account no bank feeds, or never synced.
         color:
           $ref: '#/components/schemas/AccountColor'
         icon:

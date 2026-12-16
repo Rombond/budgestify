@@ -54,6 +54,8 @@ type Account struct {
 	Type              AccountType
 	InvestmentSubtype InvestmentSubtype // only for Investment
 	OpeningBalance    money.Amount      // in the Account's currency, which never changes
+	// BankUpdatedAt is the last successful sync of the bank that feeds the Account (zero: none), set with the Balance.
+	BankUpdatedAt time.Time
 	// Balance is the opening balance plus the Transactions the reader sees, up to today; only AccountsWithBalance
 	// and AccountWithBalance fill it (elsewhere it equals the opening balance).
 	Balance money.Amount
@@ -271,9 +273,20 @@ func (s *Service) withBalances(ctx context.Context, sc scope, actor string, rows
 			bal[b.AccountID] = b.Minor
 		}
 	}
+	all := make([]string, len(rows))
+	for i, r := range rows {
+		all[i] = r.ID
+	}
+	fed, err := sc.l.BankUpdates(ctx, all)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Account, len(rows))
 	for i, r := range rows {
 		out[i] = accountOf(r)
+		if at := fed[r.ID]; at > 0 {
+			out[i].BankUpdatedAt = time.Unix(at, 0).UTC()
+		}
 		if m, err := money.New(bal[r.ID], r.Currency); err == nil {
 			out[i].Balance = m
 		}

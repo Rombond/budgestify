@@ -192,9 +192,9 @@ func TestBankConnectionLinkMapAndSyncOverHTTP(t *testing.T) {
 		t.Fatalf("deleted line revived: %v", r.body)
 	}
 
-	// a new account at the bank blocks the sync until mapped
+	// a new account at the bank waits to be mapped
 	e.bank.AddAccount("item-1", connector.Account{ID: "sav", Name: "Savings", Type: "depository", Subtype: "savings", Currency: "CAD"})
-	e.expect(sync(), 409, "conflict")
+	e.expect(sync(), 200, "") // the new account waits, the others go on
 	e.expect(e.do(ann, "PUT", put, maps(map[string]any{"externalId": "sav", "ignore": true})), 200, "")
 
 	// login required: status changes, update-mode link token, then a good sync clears it

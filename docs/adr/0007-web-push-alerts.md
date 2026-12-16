@@ -71,3 +71,11 @@ self-hosted, so no third-party notification service beyond the browsers' own pus
   notifications ignore the hours.
 - A User with no subscription costs nothing; the sweep is sequential, fine for a household server.
 - No retry queue: a push service outage loses those alerts (they stay visible in the app).
+
+
+## Addendum (2026-12-16): a bank that stopped (#83)
+A fourth kind, `connection_attention`, tells the User of a Bank connection that it needs them: a new login, an account to
+map, or no successful sync for 48 hours. Once per incident (connection, cause, day of the last success), with the
+institution's name only, and its own preference. The push relay needs a template for it (0009). The home page shows the
+same as a banner, and whoever sees an Account fed by a bank sees the date of its last sync once it is two days old, not
+which connection nor whose.

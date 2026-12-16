@@ -134,3 +134,9 @@ The connection's cursor is already past the lines of a bank account that was ign
 an account is marked (`import_history`, migration 036) and a full re-sync is scheduled: it replays the history from the first
 cursor, imports that account's lines with the ordinary rules and only completes the details of the others. The Account is
 not anchored until it is done.
+
+
+## Addendum (2026-12-16): an account that waits does not stop the others (#83)
+A new account at the bank used to stop the whole connection until it was mapped, because the cursor would go past its
+lines. Since its past can be imported later (#88), a connection that has synced once and has a mapped account goes on; only
+the undecided account waits. A first mapping still has to be complete.

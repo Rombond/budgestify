@@ -850,3 +850,33 @@ func TestMappingAnAccountLaterImportsItsPast(t *testing.T) {
 		t.Errorf("the other account changed: %+v", l)
 	}
 }
+
+// A new account at the bank waits for its User without stopping the others, and is said to; a login that expired or two
+// days without a sync are too.
+func TestAConnectionSaysWhenItNeedsItsUser(t *testing.T) {
+	f := newFixture(t)
+	chq := f.account("ann", "", "Everyday")
+	c := f.connect("ann", "item-z", chq.ID)
+	want := func(a connections.Attention) {
+		t.Helper()
+		if got := ok[connections.Connection](t)(f.svc.Connection(ctx, "ann", c.ID)); got.Attention != a {
+			t.Errorf("attention = %q, want %q", got.Attention, a)
+		}
+	}
+	f.bank.Added("item-z", tx("z1", "chq", -700, "2026-11-01", "SHOP"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	want("")
+	f.advance(49 * time.Hour)
+	want(connections.AttentionStale)
+	f.bank.AddAccount("item-z", connector.Account{ID: "new", Name: "New", Type: "depository", Currency: "CAD"})
+	f.bank.Added("item-z", tx("z2", "chq", -800, "2026-11-02", "SHOP"), tx("z3", "new", -900, "2026-11-02", "SHOP"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	want(connections.AttentionMap)
+	if n := len(f.lines("ann", chq.ID)); n != 2 {
+		t.Errorf("the mapped account has %d lines", n)
+	}
+	accs := ok[[]ledger.Account](t)(f.led.AccountsWithBalance(ctx, "ann"))
+	if accs[0].BankUpdatedAt.IsZero() {
+		t.Error("the Account does not say when its bank last synced")
+	}
+}
