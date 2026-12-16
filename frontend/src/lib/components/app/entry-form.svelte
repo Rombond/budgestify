@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import CategorySelect from '#lib/components/app/category-select.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { decimalSeparator } from '#lib/i18n/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { optionTreeLabel, type CategoryOption } from '#lib/ledger/categories.js';
+	import type { CategoryOption } from '#lib/ledger/categories.js';
 	import {
 		loadCategories,
 		loadMembers,
@@ -235,20 +236,16 @@
 
 	<div class="grid gap-2">
 		<Label for="tx-category">{t('tx.field.category')}</Label>
-		<select
+		<CategorySelect
 			id="tx-category"
-			class={SELECT_CLASS}
 			bind:value={form.categoryId}
-			aria-describedby={categoryElsewhere ? 'tx-category-hint' : undefined}
-		>
-			<option value="">{t('tx.noCategory')}</option>
-			{#if categoryElsewhere}
-				<option value={form.categoryId}>{t('tx.categoryElsewhere')}</option>
-			{/if}
-			{#each categories as c (c.id)}
-				<option value={c.id}>{optionTreeLabel(c)}</option>
-			{/each}
-		</select>
+			options={categories}
+			householdId={lineHousehold}
+			empty={t('tx.noCategory')}
+			elsewhere={categoryElsewhere ? t('tx.categoryElsewhere') : undefined}
+			describedby={categoryElsewhere ? 'tx-category-hint' : undefined}
+			oncreated={(list) => (categories = list)}
+		/>
 		{#if categoryElsewhere}
 			<p id="tx-category-hint" class="text-xs text-destructive">{t('tx.error.category')}</p>
 		{/if}

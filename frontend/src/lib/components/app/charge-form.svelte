@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
+	import CategorySelect from '#lib/components/app/category-select.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { decimalSeparator, formatDate, formatMoney } from '#lib/i18n/format.js';
 	import { t, type Key } from '#lib/i18n/index.svelte.js';
-	import { optionTreeLabel, type CategoryOption } from '#lib/ledger/categories.js';
+	import type { CategoryOption } from '#lib/ledger/categories.js';
 	import { loadCategories, SELECT_CLASS, today, type Account } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import {
@@ -354,15 +355,15 @@
 
 	<div class="grid gap-2">
 		<Label for="rc-category">{t('tx.field.category')}</Label>
-		<select id="rc-category" class={SELECT_CLASS} bind:value={form.categoryId}>
-			<option value="">{categories ? t('tx.noCategory') : t('common.loading')}</option>
-			{#if categoryElsewhere}
-				<option value={form.categoryId}>{t('tx.categoryElsewhere')}</option>
-			{/if}
-			{#each categories ?? [] as c (c.id)}
-				<option value={c.id}>{optionTreeLabel(c)}</option>
-			{/each}
-		</select>
+		<CategorySelect
+			id="rc-category"
+			bind:value={form.categoryId}
+			options={categories ?? []}
+			householdId={chargeHousehold}
+			empty={categories ? t('tx.noCategory') : t('common.loading')}
+			elsewhere={categoryElsewhere ? t('tx.categoryElsewhere') : undefined}
+			oncreated={(list) => (categories = list)}
+		/>
 	</div>
 
 	<div class="grid gap-4 sm:grid-cols-3">

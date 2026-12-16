@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { api } from '#lib/api/client.js';
+	import CategorySelect from '#lib/components/app/category-select.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { formatDate, formatMoney } from '#lib/i18n/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { optionTreeLabel, type CategoryOption } from '#lib/ledger/categories.js';
-	import { SELECT_CLASS, type Transaction } from '#lib/ledger/data.js';
+	import type { CategoryOption } from '#lib/ledger/categories.js';
+	import type { Transaction } from '#lib/ledger/data.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
 	import { similarLines, type SuggestionGroup } from '#lib/ledger/review.js';
@@ -21,7 +22,8 @@
 		options,
 		category = $bindable(''),
 		selected = $bindable(false),
-		busy
+		busy,
+		oncreated
 	}: {
 		group: SuggestionGroup;
 		/** The categories of the group's set (a Household's, or the personal ones). */
@@ -29,6 +31,8 @@
 		category: string;
 		selected: boolean;
 		busy: boolean;
+		/** The set with a category created from this row. */
+		oncreated?: (options: CategoryOption[]) => void;
 	} = $props();
 
 	const LIST_LIMIT = 200;
@@ -118,12 +122,17 @@
 			<label class="sr-only" for={`${id}-pick`}>
 				{t('review.pickLabel', { merchant: group.merchant })}
 			</label>
-			<select id={`${id}-pick`} class={SELECT_CLASS} bind:value={category} disabled={busy}>
-				<option value="">{t('review.pick')}</option>
-				{#each options as c (c.id)}
-					<option value={c.id}>{optionTreeLabel(c)}</option>
-				{/each}
-			</select>
+			<div class="flex min-w-0 flex-1 flex-col gap-2">
+				<CategorySelect
+					id={`${id}-pick`}
+					bind:value={category}
+					{options}
+					householdId={group.householdId}
+					empty={t('review.pick')}
+					disabled={busy}
+					{oncreated}
+				/>
+			</div>
 			{#if suggestion}
 				<Badge variant="outline" class="shrink-0" title={t(`review.source.${suggestion.source}`)}>
 					{t('review.confidence', { percent: suggestion.confidence })}

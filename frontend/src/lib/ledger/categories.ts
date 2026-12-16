@@ -60,3 +60,22 @@ export function optionTreeLabel(o: CategoryOption, translate: Translate = t): st
 	if (o.depth === 0) return optionLabel(o, translate);
 	return '   '.repeat(o.depth - 1) + ' └ ' + optionLabel(o, translate);
 }
+
+/** `options` with a new category put first among the subcategories of `parentId` (last of all at the top level). */
+export function insertOption(
+	options: CategoryOption[],
+	category: Category,
+	parentId: string
+): CategoryOption[] {
+	const at = options.findIndex((o) => o.id === parentId);
+	const parent = options[at];
+	const option: CategoryOption = {
+		id: category.id,
+		depth: parent ? parent.depth + 1 : 0,
+		kind: category.kind,
+		chain: [...(parent?.chain ?? []), category]
+	};
+	return parent
+		? [...options.slice(0, at + 1), option, ...options.slice(at + 1)]
+		: [...options, option];
+}

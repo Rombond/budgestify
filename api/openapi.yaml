@@ -1162,6 +1162,38 @@ paths:
           description: Deleted.
         default:
           $ref: '#/components/responses/Error'
+  /categories/{categoryId}/usage:
+    parameters:
+      - $ref: '#/components/parameters/CategoryId'
+    get:
+      operationId: getCategoryUsage
+      summary: What deleting a category would change (its subcategories not included)
+      description: Other Members' private Transactions and charges are not counted.
+      tags: [ledger]
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [transactions, recurringCharges, rules, capped]
+                properties:
+                  transactions:
+                    type: integer
+                    description: Transactions that become uncategorised.
+                  recurringCharges:
+                    type: integer
+                    description: Recurring charges that become uncategorised.
+                  rules:
+                    type: integer
+                    description: Categorisation rules that are deleted.
+                  capped:
+                    type: boolean
+                    description: Its Cap is deleted.
+        default:
+          $ref: '#/components/responses/Error'
   /transactions:
     get:
       operationId: listTransactions

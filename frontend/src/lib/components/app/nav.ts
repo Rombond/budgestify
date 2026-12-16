@@ -13,6 +13,7 @@ import ChartColumnIcon from '@lucide/svelte/icons/chart-column';
 import UsersIcon from '@lucide/svelte/icons/users';
 import ScaleIcon from '@lucide/svelte/icons/scale';
 import SplitIcon from '@lucide/svelte/icons/split';
+import FolderTreeIcon from '@lucide/svelte/icons/folder-tree';
 import TagsIcon from '@lucide/svelte/icons/tags';
 import BellIcon from '@lucide/svelte/icons/bell';
 import ShieldIcon from '@lucide/svelte/icons/shield';
@@ -76,6 +77,7 @@ type SidebarRoute =
 	| '/(app)/more/sharing'
 	| '/(app)/more/balances'
 	| '/(app)/settings/connections'
+	| '/(app)/settings/categories'
 	| '/(app)/settings/rules'
 	| '/(app)/settings/notifications'
 	| '/(app)/settings/security'
@@ -177,6 +179,12 @@ export const SIDEBAR: SidebarGroup[] = [
 				route: '/(app)/settings/connections',
 				label: 'bank.title',
 				icon: LandmarkIcon
+			},
+			{
+				href: '/settings/categories',
+				route: '/(app)/settings/categories',
+				label: 'categories.title',
+				icon: FolderTreeIcon
 			},
 			{
 				href: '/settings/rules',

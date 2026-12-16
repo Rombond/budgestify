@@ -468,6 +468,16 @@ func (s Server) DeleteCategory(ctx context.Context, req DeleteCategoryRequestObj
 	return DeleteCategory204Response{}, nil
 }
 
+// GetCategoryUsage counts what deleting a category would change.
+func (s Server) GetCategoryUsage(ctx context.Context, req GetCategoryUsageRequestObject) (GetCategoryUsageResponseObject, error) {
+	u, err := s.ledger.CategoryUsage(ctx, actor(ctx), req.CategoryId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return GetCategoryUsagedefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return GetCategoryUsage200JSONResponse{Transactions: u.Transactions, RecurringCharges: u.Charges, Rules: u.Rules, Capped: u.Capped}, nil
+}
+
 // --- Transactions and Transfers
 
 // ListTransactions is one page of visible Transactions.

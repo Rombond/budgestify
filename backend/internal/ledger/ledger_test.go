@@ -800,3 +800,22 @@ func TestFilteringOnACategoryCoversItsSubcategories(t *testing.T) {
 		}
 	}
 }
+
+func TestCategoryUsageCountsWhatADeleteChanges(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	cats := must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", h.ID))
+	rent := seeded(cats, "rent")
+	joint, own := f.account("ann", h.ID, "Joint", "EUR"), f.account("bob", "", "Bob", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -100), Date: "2026-11-03", CategoryID: rent})
+	f.record("bob", ledger.TransactionInput{AccountID: own.ID, Amount: eur(t, -100), Date: "2026-11-03", CategoryID: rent, HouseholdID: h.ID})
+	must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{Name: "Rent", Amount: eur(t, -100),
+		AccountID: joint.ID, CategoryID: rent, Rule: monthly(1)}))
+	must[ledger.Cap](t)(f.l.PutCap(ctx, "ann", rent, eur(t, 1000)))
+	if u := must[ledger.CategoryUsage](t)(f.l.CategoryUsage(ctx, "ann", rent)); u != (ledger.CategoryUsage{Transactions: 1, Charges: 1, Capped: true}) {
+		t.Errorf("ann sees %+v (bob's private line must not be counted)", u)
+	}
+	if _, err := f.l.CategoryUsage(ctx, "cid", rent); !errors.Is(err, ledger.ErrNotFound) {
+		t.Errorf("outsider: %v", err)
+	}
+}

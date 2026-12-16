@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { api } from '#lib/api/client.js';
+	import CategorySelect from '#lib/components/app/category-select.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { decimalSeparator } from '#lib/i18n/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { optionTreeLabel, type CategoryOption } from '#lib/ledger/categories.js';
+	import type { CategoryOption } from '#lib/ledger/categories.js';
 	import { SELECT_CLASS, type Account } from '#lib/ledger/data.js';
 	import {
 		amountPlaceholder,
@@ -276,12 +277,15 @@
 	<h3 class="text-sm font-semibold text-muted-foreground">{t('rules.action')}</h3>
 	<div class="grid gap-2">
 		<Label for="rule-category">{t('rules.field.category')}</Label>
-		<select id="rule-category" class={SELECT_CLASS} required bind:value={form.categoryId}>
-			<option value="" disabled>{t('rules.error.category')}</option>
-			{#each categories as c (c.id)}
-				<option value={c.id}>{optionTreeLabel(c)}</option>
-			{/each}
-		</select>
+		<CategorySelect
+			id="rule-category"
+			bind:value={form.categoryId}
+			options={categories}
+			{householdId}
+			empty={t('rules.error.category')}
+			emptyDisabled
+			required
+		/>
 	</div>
 	{#if charges.length > 0 || form.chargeId}
 		<div class="grid gap-2">

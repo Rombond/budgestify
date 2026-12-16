@@ -22,6 +22,7 @@ describe('sidebar', () => {
 				'/more/sharing',
 				'/more/balances',
 				'/settings/connections',
+				'/settings/categories',
 				'/settings/rules',
 				'/settings/notifications',
 				'/settings/security'

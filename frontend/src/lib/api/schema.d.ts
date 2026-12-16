@@ -933,6 +933,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/categories/{categoryId}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What deleting a category would change (its subcategories not included)
+         * @description Other Members' private Transactions and charges are not counted.
+         */
+        get: operations["getCategoryUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transactions": {
         parameters: {
             query?: never;
@@ -5760,6 +5782,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getCategoryUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Transactions that become uncategorised. */
+                        transactions: number;
+                        /** @description Recurring charges that become uncategorised. */
+                        recurringCharges: number;
+                        /** @description Categorisation rules that are deleted. */
+                        rules: number;
+                        /** @description Its Cap is deleted. */
+                        capped: boolean;
+                    };
+                };
             };
             default: components["responses"]["Error"];
         };

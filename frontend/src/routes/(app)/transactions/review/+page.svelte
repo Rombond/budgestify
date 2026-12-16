@@ -250,6 +250,10 @@
 									(v) => (v ? selected.add(groupKey(g)) : selected.delete(groupKey(g)))
 								}
 								{busy}
+								oncreated={(options) =>
+									(categories = categories.map((c) =>
+										(c.householdId ?? '') === (g.householdId ?? '') ? { ...c, options } : c
+									))}
 							/>
 						{/key}
 					{/each}

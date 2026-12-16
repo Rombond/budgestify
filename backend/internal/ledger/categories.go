@@ -346,6 +346,52 @@ func (s *Service) DeleteCategory(ctx context.Context, actor, id string) error {
 	})
 }
 
+// CategoryUsage is what deleting a Category would change: the actor's visible Transactions and the Recurring charges that
+// would lose it, the Categorisation rules and the Cap that would go with it.
+type CategoryUsage struct {
+	Transactions, Charges, Rules int
+	Capped                       bool
+}
+
+// CategoryUsage counts what uses a Category the actor can use (its subcategories not included). Other Members' private
+// lines are not counted, they stay private.
+func (s *Service) CategoryUsage(ctx context.Context, actor, id string) (CategoryUsage, error) {
+	var out CategoryUsage
+	err := s.readTx(ctx, actor, func(sc scope) error {
+		c, err := sc.category(ctx, id)
+		if err != nil {
+			return err
+		}
+		lines, err := sc.l.TransactionsInCategory(ctx, id)
+		if err != nil {
+			return err
+		}
+		for _, t := range lines {
+			if sc.seesLine(t.OwnerUserID, t.HouseholdID) {
+				out.Transactions++
+			}
+		}
+		charges, err := sc.l.RecurringChargesInCategory(ctx, id)
+		if err != nil {
+			return err
+		}
+		for _, r := range charges {
+			if sc.seesLine(r.OwnerUserID, r.HouseholdID) {
+				out.Charges++
+			}
+		}
+		if out.Rules, err = sc.l.CountRulesInCategory(ctx, id); err != nil {
+			return err
+		}
+		caps, err := sc.l.Caps(ctx, c.HouseholdID, c.OwnerUserID)
+		for _, x := range caps {
+			out.Capped = out.Capped || x.CategoryID == id
+		}
+		return err
+	})
+	return out, err
+}
+
 // capGuard: changing a Household category whose Cap (or, with subtree, a Cap in its subtree) exists needs the
 // Household admin role, as setting the Cap does.
 func capGuard(ctx context.Context, sc scope, c store.CategoryRow, subtree bool) error {
