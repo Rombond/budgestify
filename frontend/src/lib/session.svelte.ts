@@ -141,6 +141,7 @@ const KNOWN = new Set([
 	'oidc_failed',
 	'oidc_unavailable',
 	'oidc_no_account',
+	'oidc_already_linked',
 	'not_found',
 	'conflict',
 	'currency_mismatch',

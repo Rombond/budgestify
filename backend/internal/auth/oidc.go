@@ -164,9 +164,22 @@ func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, old
 	if err := idt.Claims(&claims); err != nil {
 		return User{}, "", linking, errors.Join(ErrOIDCFailed, err)
 	}
+	if flow.LinkUserID != "" {
+		// the browser must still be logged in as the User who asked for the link
+		_, cur, err := s.st.SessionUser(ctx, hashToken(oldToken))
+		if errors.Is(err, store.ErrNotFound) || (err == nil && cur.ID != flow.LinkUserID) {
+			return User{}, "", linking, ErrOIDCFailed
+		}
+		if err != nil {
+			return User{}, "", linking, err
+		}
+	}
 	ident := store.Identity{ID: uuid.NewString(), Issuer: idt.Issuer, Subject: idt.Subject}
 	u, err = s.st.UserByIdentity(ctx, idt.Issuer, idt.Subject)
 	switch {
+	case err == nil && flow.LinkUserID != "" && u.ID != flow.LinkUserID:
+		// never log this browser in as someone else: the current session stays
+		return User{}, "", linking, ErrOIDCAlreadyLinked
 	case err == nil:
 	case !errors.Is(err, store.ErrNotFound):
 		return User{}, "", linking, err

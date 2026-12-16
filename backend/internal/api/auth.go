@@ -169,6 +169,8 @@ func (s Server) OidcCallback(ctx context.Context, req OidcCallbackRequestObject)
 	}
 	_, r := rawHTTP(ctx)
 	switch {
+	case errors.Is(err, auth.ErrOIDCAlreadyLinked):
+		return fail("oidc_already_linked"), nil
 	case errors.Is(err, auth.ErrOIDCNoAccount):
 		return fail("oidc_no_account"), nil
 	case errors.Is(err, auth.ErrOIDCUnavailable):

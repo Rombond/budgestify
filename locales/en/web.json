@@ -35,6 +35,7 @@
   "error.unauthorized": "Your session has ended. Log in again.",
   "error.oidc_failed": "OIDC login failed. Try again.",
   "error.oidc_unavailable": "The identity provider cannot be reached right now.",
+  "error.oidc_already_linked": "This identity is already used by another user of this server. Log out of your identity provider, then try again with yours.",
   "error.oidc_no_account": "No Budgestify user is linked to this identity. Ask your admin for an invitation.",
   "nav.home": "Home",
   "nav.transactions": "Transactions",

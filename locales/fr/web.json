@@ -35,6 +35,7 @@
   "error.unauthorized": "Ta session a pris fin. Reconnecte-toi.",
   "error.oidc_failed": "La connexion OIDC a échoué. Réessaie.",
   "error.oidc_unavailable": "Le fournisseur d’identité est injoignable pour le moment.",
+  "error.oidc_already_linked": "Cette identité est déjà utilisée par un autre utilisateur de ce serveur. Déconnecte-toi de ton fournisseur d’identité, puis réessaie avec la tienne.",
   "error.oidc_no_account": "Aucun utilisateur Budgestify n’est lié à cette identité. Demande une invitation à ton admin.",
   "nav.home": "Accueil",
   "nav.transactions": "Transactions",

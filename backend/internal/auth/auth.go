@@ -52,6 +52,7 @@ var (
 	ErrForbidden          = errors.New("admin only")
 	ErrOIDCDisabled       = errors.New("oidc not configured")
 	ErrOIDCFailed         = errors.New("oidc login failed")
+	ErrOIDCAlreadyLinked  = errors.New("the oidc identity belongs to another user")
 	ErrOIDCNoAccount      = errors.New("no user for this oidc identity")
 	// ErrInvalidInput wraps a registration field that breaks the spec's rules.
 	ErrInvalidInput = errors.New("invalid input")

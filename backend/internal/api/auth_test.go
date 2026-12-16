@@ -717,3 +717,20 @@ func newFakeIDP(t *testing.T, c *clock) *fakeIDP {
 	f.url = srv.URL
 	return f
 }
+
+// The provider's session is someone else's, who already has a User here: linking must not log this browser in as them.
+func TestOIDCLinkNeverSwitchesUser(t *testing.T) {
+	e := newEnv(t, true, true)
+	ann, bob := e.client(), e.client()
+	e.expect(e.do(ann, "POST", "/api/v1/auth/register", reg("ann", "correct horse", "")), 201, "")
+	e.idp.subject, e.idp.username = "sub-bob", "bob"
+	e.do(bob, "GET", "/api/v1/auth/oidc/login", nil) // bob's User, from his identity
+	link := e.do(ann, "POST", "/api/v1/auth/oidc/link", nil)
+	e.expect(link, 200, "")
+	if to := followToApp(t, ann, link.body["url"].(string)); to != "/settings/security?error=oidc_already_linked" {
+		t.Errorf("the link ends on %s", to)
+	}
+	if m := e.do(ann, "GET", "/api/v1/me", nil); m.body["login"] != "ann" {
+		t.Errorf("ann is now %v", m.body["login"])
+	}
+}
