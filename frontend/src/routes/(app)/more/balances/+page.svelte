@@ -72,7 +72,11 @@
 	const toOptions = $derived(options.filter((p) => p.id !== form.from));
 	const forgivingNow = $derived(form.to === me && form.from !== me && form.from !== '');
 	const linkedIds = $derived(
-		new Set(settlements.flatMap((s) => (s.transactionId ? [s.transactionId] : [])))
+		new Set(
+			settlements.flatMap((s) =>
+				[s.transactionId, s.paidTransactionId].filter((x) => x !== undefined)
+			)
+		)
 	);
 
 	async function load(id: string, isStale: () => boolean) {
@@ -241,7 +245,7 @@
 			error = res.message;
 			return;
 		}
-		toast.success(t('settlements.confirmed'));
+		toast.success(t(s.fromMemberId === me ? 'settlements.linked' : 'settlements.confirmed'));
 		matching = null;
 		await reload();
 	}
@@ -432,6 +436,7 @@
 					<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
 						{#each settlements as s (s.id)}
 							{@const can = settlementActions(s, actor)}
+							{@const own = s.fromMemberId === me ? s.paidTransactionId : s.transactionId}
 							<div class="flex flex-col gap-2 px-5 py-3">
 								<div class="flex flex-wrap items-center gap-2">
 									<span class="min-w-0 flex-1">{@render who(s.fromMemberId, s.toMemberId)}</span>
@@ -448,11 +453,11 @@
 								</div>
 								<div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
 									<span>{formatDate(`${s.date}T00:00:00`)}</span>
-									{#if s.transactionId}
+									{#if own}
 										<a
 											class="text-primary underline-offset-4 hover:underline"
 											href={resolve('/(app)/transactions/[transactionId]', {
-												transactionId: s.transactionId
+												transactionId: own
 											})}
 										>
 											{t('settlements.provedBy')}

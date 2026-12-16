@@ -103,6 +103,12 @@ A Personal charge on a joint Account is its Member's expense, owed back to the o
 Household's Caps, Left to live, Cashflow, Scenarios and reports; the Cashflow shows the month's total apart so the figures
 still reconcile with the bank. It counts in the charged Member's personal tree, under the Household category it has.
 
+## Addendum (2026-12-16): the lines that paid a Settlement (#81)
+A Settlement moves money between two Members. The creditor's line that received it and, now, the debtor's that paid it
+(`paid_transaction_id`, migration 032) are linked to it and are neither income nor spending, like Transfer legs, while it
+is not cancelled. Each side links only their own line; the debtor's changes no status. A Settlement already confirmed
+can still receive the creditor's line.
+
 ## Addendum (2026-12-16): people of a trip count from its beginning (#73)
 A Guest was counted from the day they were added to the app, so an expense entered, or paid, before that was silently
 left to the payer alone. In a trip, a new Guest or invited User now counts from the beginning, or from the date the

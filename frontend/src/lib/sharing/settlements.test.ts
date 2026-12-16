@@ -40,7 +40,7 @@ describe('settlementActions', () => {
 			cancel: true,
 			confirm: false,
 			reopen: false,
-			match: false
+			match: true
 		});
 	});
 	it('lets the creditor confirm, cancel, match a paid one and reopen a confirmed one', () => {
@@ -54,7 +54,7 @@ describe('settlementActions', () => {
 			cancel: false,
 			confirm: false,
 			reopen: true,
-			match: false
+			match: true
 		});
 	});
 	it('offers nothing on a cancelled one or to a bystander', () => {

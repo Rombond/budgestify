@@ -825,12 +825,13 @@ export interface paths {
         };
         get?: never;
         /**
-         * Link a Transaction that proves the payment; the Settlement becomes `confirmed`
-         * @description Either party may call it, but only the creditor sees a qualifying Transaction: the creditor's own
-         *     (personal, not Shared) line on one of their personal Accounts, outside any Household or in this one,
-         *     an inflow of exactly the Settlement's amount and currency, dated within 5 days of the Settlement's date,
-         *     not deleted and linked to no other Settlement (404 when not visible, 400 `bad_request` otherwise, 409
-         *     `conflict` when already linked). A `paid` Settlement only (409 otherwise).
+         * Link one of the actor's own Transactions to a Settlement
+         * @description The line leaves income and spending, like a Transfer. The creditor links the inflow that received the payment
+         *     (a `paid` Settlement becomes `confirmed`), the debtor the outflow that paid it (no status changes). It is the
+         *     actor's own line (not Shared) on one of their personal Accounts, outside any Household or in this one, of
+         *     exactly the Settlement's amount and currency, dated within 5 days of it, linked to no other Settlement (404
+         *     when not visible, 400 `bad_request` otherwise, 409 `conflict` when already linked or the Settlement is
+         *     cancelled).
          */
         put: operations["matchSettlement"];
         post?: never;
@@ -3277,7 +3278,10 @@ export interface components {
             amount: components["schemas"]["Money"];
             date: components["schemas"]["Date"];
             status: components["schemas"]["SettlementStatus"];
+            /** @description The creditor's line that received it. */
             transactionId?: string;
+            /** @description The debtor's line that paid it. */
+            paidTransactionId?: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */

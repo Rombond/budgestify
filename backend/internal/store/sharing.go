@@ -161,16 +161,17 @@ func (l Ledger) SharingLines(ctx context.Context, householdID string) ([]Sharing
 // SettlementRow is a row of settlements.
 type SettlementRow struct {
 	ID, HouseholdID, From, To, Currency, Date, Status, TransactionID, CreatedBy string
+	PaidTransactionID                                                           string // the debtor's line
 	AmountMinor, CreatedAt, UpdatedAt                                           int64
 }
 
 const settlementCols = `id, household_id, from_member_id, to_member_id, currency, date, status, COALESCE(transaction_id, ''),
-	COALESCE(created_by, ''), amount_minor, created_at, updated_at`
+	COALESCE(created_by, ''), amount_minor, created_at, updated_at, COALESCE(paid_transaction_id, '')`
 
 func scanSettlement(row interface{ Scan(...any) error }) (SettlementRow, error) {
 	var s SettlementRow
 	err := row.Scan(&s.ID, &s.HouseholdID, &s.From, &s.To, &s.Currency, &s.Date, &s.Status, &s.TransactionID,
-		&s.CreatedBy, &s.AmountMinor, &s.CreatedAt, &s.UpdatedAt)
+		&s.CreatedBy, &s.AmountMinor, &s.CreatedAt, &s.UpdatedAt, &s.PaidTransactionID)
 	return s, one(err)
 }
 
@@ -184,8 +185,8 @@ func (l Ledger) InsertSettlement(ctx context.Context, s SettlementRow) error {
 
 // UpdateSettlement writes the status, the linked Transaction and the update stamp.
 func (l Ledger) UpdateSettlement(ctx context.Context, s SettlementRow) error {
-	return uniqueViolation(affected(l.q.ExecContext(ctx, `UPDATE settlements SET status = ?, transaction_id = ?, updated_at = ?
-		WHERE id = ?`, s.Status, nullable(s.TransactionID), s.UpdatedAt, s.ID)))
+	return uniqueViolation(affected(l.q.ExecContext(ctx, `UPDATE settlements SET status = ?, transaction_id = ?, paid_transaction_id = ?,
+		updated_at = ? WHERE id = ?`, s.Status, nullable(s.TransactionID), nullable(s.PaidTransactionID), s.UpdatedAt, s.ID)))
 }
 
 func (l Ledger) Settlement(ctx context.Context, id string) (SettlementRow, error) {

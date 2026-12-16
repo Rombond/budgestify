@@ -35,9 +35,11 @@ type Settlement struct {
 	Amount        money.Amount
 	Date          Date
 	Status        SettlementStatus
-	TransactionID string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	TransactionID string // the creditor's line that received it
+	// PaidTransactionID is the debtor's line that paid it.
+	PaidTransactionID string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 // SettlementInput records a Settlement. From defaults to the actor; Date to today (not in the future).
@@ -51,14 +53,14 @@ type SettlementInput struct {
 func settlementOf(r store.SettlementRow) Settlement {
 	a, _ := money.New(r.AmountMinor, r.Currency)
 	return Settlement{ID: r.ID, HouseholdID: r.HouseholdID, From: r.From, To: r.To, Amount: a, Date: Date(r.Date),
-		Status: SettlementStatus(r.Status), TransactionID: r.TransactionID,
+		Status: SettlementStatus(r.Status), TransactionID: r.TransactionID, PaidTransactionID: r.PaidTransactionID,
 		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
 
 func settlementSnap(r store.SettlementRow) map[string]any {
 	return map[string]any{"v": 1, "subject": "settlement", "settlementId": r.ID, "from": r.From, "to": r.To,
 		"amount": map[string]any{"minor": r.AmountMinor, "currency": r.Currency}, "date": r.Date, "status": r.Status,
-		"transactionId": r.TransactionID}
+		"transactionId": r.TransactionID, "paidTransactionId": r.PaidTransactionID}
 }
 
 // Settlements lists a Household's Settlements, newest first (Members).
@@ -267,15 +269,26 @@ func (s *Service) CancelSettlement(ctx context.Context, actor, id string) (Settl
 	})
 }
 
-// MatchSettlement links a Transaction that proves the payment and confirms it (either party; only the
-// creditor sees such a Transaction).
+// MatchSettlement links a line of the actor's own to a Settlement, which takes it out of income and spending. The
+// creditor's shows they were paid: a paid Settlement becomes confirmed. The debtor's shows which line paid, and changes
+// no status: only the creditor can say the money arrived.
 func (s *Service) MatchSettlement(ctx context.Context, actor, id, transactionID string) (Settlement, error) {
 	return s.changeSettlement(ctx, actor, id, func(sc scope, r *store.SettlementRow, ps []person) error {
 		if !sc.mayAct(r.HouseholdID, ps, []string{r.From, r.To}) {
 			return ErrForbidden
 		}
-		if r.Status != string(SettlementPaid) {
+		if r.Status == string(SettlementCancelled) {
 			return conflict("the Settlement is %s", r.Status)
+		}
+		if (r.From == sc.actor && r.PaidTransactionID != "") || (r.From != sc.actor && r.TransactionID != "") {
+			return conflict("the Settlement already has this side's Transaction")
+		}
+		if r.From == sc.actor {
+			if err := sc.matches(ctx, *r, transactionID, r.From, -r.AmountMinor); err != nil {
+				return err
+			}
+			r.PaidTransactionID = transactionID
+			return nil
 		}
 		if err := sc.proves(ctx, *r, transactionID); err != nil {
 			return err
@@ -312,6 +325,11 @@ func (s *Service) changeSettlement(ctx context.Context, actor, id string, fn fun
 // Settlement's amount and currency, dated within SettlementMatchDays of the Settlement's date (an incoming
 // Transfer leg qualifies). ErrInvalid otherwise.
 func (sc scope) proves(ctx context.Context, r store.SettlementRow, transactionID string) error {
+	return sc.matches(ctx, r, transactionID, r.To, r.AmountMinor)
+}
+
+// matches is proves for either party: party's own line of exactly minor (an outflow for the debtor).
+func (sc scope) matches(ctx context.Context, r store.SettlementRow, transactionID, party string, minor int64) error {
 	t, err := sc.line(ctx, transactionID, false)
 	if err != nil {
 		return err
@@ -325,12 +343,12 @@ func (sc scope) proves(ctx context.Context, r store.SettlementRow, transactionID
 	switch {
 	case e1 != nil || e2 != nil:
 		return invalid("transactionId: date")
-	case t.OwnerUserID == "" || t.OwnerUserID != r.To || acc.OwnerUserID != r.To:
-		return invalid("transactionId: not the creditor's own line on their personal Account")
+	case t.OwnerUserID == "" || t.OwnerUserID != party || acc.OwnerUserID != party:
+		return invalid("transactionId: not their own line on a personal Account")
 	case t.HouseholdID != "" && t.HouseholdID != r.HouseholdID:
 		return invalid("transactionId: a line of another Household")
-	case t.AmountMinor != r.AmountMinor || t.Currency != r.Currency:
-		return invalid("transactionId: not an inflow of the Settlement's amount")
+	case t.AmountMinor != minor || t.Currency != r.Currency:
+		return invalid("transactionId: not the Settlement's amount")
 	case d1.Sub(d2).Abs() > SettlementMatchDays*24*time.Hour:
 		return invalid("transactionId: more than %d days from the Settlement", SettlementMatchDays)
 	}

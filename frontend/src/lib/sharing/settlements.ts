@@ -34,7 +34,7 @@ export type Actions = {
 	confirm: boolean;
 	/** The creditor reopens a confirmed one (it stops counting). */
 	reopen: boolean;
-	/** The creditor links one of their Transactions that proves the payment. */
+	/** Either party links their own line of the payment: it stops counting as income or spending. */
 	match: boolean;
 };
 
@@ -45,8 +45,11 @@ export function settlementActions(s: Settlement, a: Actor): Actions {
 		cancel: s.status === 'paid' && (creditor || debtor),
 		confirm: s.status === 'paid' && creditor,
 		reopen: s.status === 'confirmed' && creditor,
-		// only the creditor sees a qualifying line, and only their own
-		match: s.status === 'paid' && s.toMemberId === a.me
+		// each side sees, and links, only their own line
+		match:
+			s.status !== 'cancelled' &&
+			((s.toMemberId === a.me && !s.transactionId) ||
+				(s.fromMemberId === a.me && !s.paidTransactionId))
 	};
 }
 

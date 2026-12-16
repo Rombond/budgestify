@@ -273,3 +273,35 @@ func TestSavingsCountTheCallersPrivateLines(t *testing.T) {
 		t.Errorf("bob must not see ann's private lines: %+v", got)
 	}
 }
+
+// Bob pays back what he owes by e-transfer: each links their own line, and neither is income nor spending.
+func TestASettlementPaymentIsNeitherIncomeNorSpending(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	annAcc, bobAcc := f.account("ann", "", "Ann", "EUR"), f.account("bob", "", "Bob", "EUR")
+	got := f.record("ann", ledger.TransactionInput{AccountID: annAcc.ID, Amount: eur(t, 5000), Date: "2026-11-18"})
+	sent := f.record("bob", ledger.TransactionInput{AccountID: bobAcc.ID, Amount: eur(t, -5000), Date: "2026-11-17"})
+	st := must[ledger.Settlement](t)(f.l.CreateSettlement(ctx, "bob", h.ID, ledger.SettlementInput{To: "ann", Amount: eur(t, 5000), Date: "2026-11-18"}))
+	flow := func(user string, income, expenses int64) {
+		t.Helper()
+		c := must[ledger.Cashflow](t)(f.l.Cashflow(ctx, user, "", "2026-11", false))
+		if c.Income.Minor() != income || c.Expenses.Minor() != expenses {
+			t.Errorf("%s: %v / %v, want %d / %d", user, c.Income, c.Expenses, income, expenses)
+		}
+	}
+	flow("ann", 5000, 0)
+	flow("bob", 0, 5000)
+	if _, err := f.l.MatchSettlement(ctx, "bob", st.ID, got.ID); !errors.Is(err, ledger.ErrNotFound) {
+		t.Errorf("bob linking ann's line: %v", err)
+	}
+	if s := must[ledger.Settlement](t)(f.l.MatchSettlement(ctx, "bob", st.ID, sent.ID)); s.Status != ledger.SettlementPaid || s.PaidTransactionID != sent.ID {
+		t.Errorf("the debtor's link = %+v", s)
+	}
+	if s := must[ledger.Settlement](t)(f.l.MatchSettlement(ctx, "ann", st.ID, got.ID)); s.Status != ledger.SettlementConfirmed {
+		t.Errorf("the creditor's link = %+v", s)
+	}
+	flow("ann", 0, 0)
+	flow("bob", 0, 0)
+	must[ledger.Settlement](t)(f.l.CancelSettlement(ctx, "ann", st.ID))
+	flow("ann", 5000, 0)
+}

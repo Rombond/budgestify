@@ -311,7 +311,7 @@ func (l Ledger) AccountMoveFacts(ctx context.Context, id, actor string) (Account
 			OR EXISTS (SELECT 1 FROM transaction_payers p WHERE p.transaction_id = t.id)
 			OR EXISTS (SELECT 1 FROM split_rules r WHERE r.scope = 'transaction' AND r.scope_id = t.id))`, nil},
 		{&f.Matches, `SELECT count(*) ` + live + ` AND (EXISTS (SELECT 1 FROM due_items d WHERE d.transaction_id = t.id)
-			OR EXISTS (SELECT 1 FROM settlements s WHERE s.transaction_id = t.id))`, nil},
+			OR EXISTS (SELECT 1 FROM settlements s WHERE t.id IN (s.transaction_id, s.paid_transaction_id)))`, nil},
 		{&f.Charges, `SELECT count(*) FROM recurring_charges c WHERE c.account_id = ? AND c.deleted_at IS NULL`, nil},
 		{&f.Connections, `SELECT count(*) FROM bank_connection_accounts b WHERE b.account_id = ?`, nil},
 		{&f.Rules, `SELECT count(*) FROM categorisation_rules r WHERE r.account_id = ?`, nil},
@@ -701,9 +701,21 @@ type SpendingRow struct {
 	CategoryKind string
 }
 
+// SettlementTransfer is the TransferID SpendingRows gives a line that pays a Settlement: money moved between two Members,
+// neither income nor spending, like a Transfer leg.
+const SettlementTransfer = "settlement"
+
+// settlementPayment is the SQL condition "the line (alias prefix p) paid or received a Settlement that counts".
+func settlementPayment(p string) string {
+	if p == "" {
+		p = "transactions."
+	}
+	return `EXISTS (SELECT 1 FROM settlements st WHERE st.status <> 'cancelled' AND ` + p + `id IN (st.transaction_id, st.paid_transaction_id))`
+}
+
 // SpendingRows lists Transactions matching f, each with its category's kind, in one query.
 func (l Ledger) SpendingRows(ctx context.Context, f TransactionFilter) ([]SpendingRow, error) {
-	q, args := f.query(txCols + `, COALESCE((SELECT c.kind FROM categories c WHERE c.id = transactions.category_id), '')`)
+	q, args := f.query(txCols + `, COALESCE((SELECT c.kind FROM categories c WHERE c.id = transactions.category_id), ''), ` + settlementPayment(``))
 	rows, err := l.q.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -712,8 +724,12 @@ func (l Ledger) SpendingRows(ctx context.Context, f TransactionFilter) ([]Spendi
 	var out []SpendingRow
 	for rows.Next() {
 		var r SpendingRow
-		if r.TransactionRow, err = scanTx(rows, &r.CategoryKind); err != nil {
+		var settlement bool
+		if r.TransactionRow, err = scanTx(rows, &r.CategoryKind, &settlement); err != nil {
 			return nil, err
+		}
+		if settlement && r.TransferID == "" {
+			r.TransferID = SettlementTransfer
 		}
 		out = append(out, r)
 	}
@@ -788,7 +804,7 @@ func (f TransactionFilter) whereAs(p string) (string, []any) {
 		q += ` AND NOT ` + TransferHintSQL(p)
 	}
 	if f.Uncategorised {
-		q += ` AND ` + p + `category_id IS NULL AND ` + p + `transfer_id IS NULL`
+		q += ` AND ` + p + `category_id IS NULL AND ` + p + `transfer_id IS NULL AND NOT ` + settlementPayment(p)
 	}
 	if f.From != "" {
 		add(``+p+`date >= ?`, f.From)

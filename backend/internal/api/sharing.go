@@ -210,7 +210,7 @@ func (s Server) GetBalances(ctx context.Context, req GetBalancesRequestObject) (
 
 func settlementJSON(st ledger.Settlement) Settlement {
 	return Settlement{Id: st.ID, HouseholdId: st.HouseholdID, FromMemberId: st.From, ToMemberId: st.To, Amount: st.Amount,
-		Date: Date(st.Date), Status: SettlementStatus(st.Status), TransactionId: ptr(st.TransactionID),
+		Date: Date(st.Date), Status: SettlementStatus(st.Status), TransactionId: ptr(st.TransactionID), PaidTransactionId: ptr(st.PaidTransactionID),
 		CreatedAt: st.CreatedAt, UpdatedAt: st.UpdatedAt}
 }
 
