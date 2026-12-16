@@ -1,5 +1,5 @@
 // The Cashflow diagram's text side: a node's share of its side, and the Transactions behind it.
-import { EMPTY_FILTERS, filtersToParams } from '#lib/ledger/filters.js';
+import { EMPTY_FILTERS, filtersToParams, type TransactionFilters } from '#lib/ledger/filters.js';
 import { minorOf, type Money } from '#lib/ledger/money.js';
 import type { Cashflow, CashflowNode } from './sankey.js';
 
@@ -21,20 +21,30 @@ export function shareOf(
 
 /**
  * The query of the Transactions list behind a node: the month's, of its category and subcategories or without
- * category. Null when no filter describes the node (a grouped rest, savings, a deficit).
+ * category, only the lines the diagram counts (the User's own in the personal view, a Household's Shared ones
+ * otherwise). Null when no filter describes the node (a grouped rest, savings, a deficit).
  */
 export function nodeQuery(
 	node: Pick<CashflowNode, 'kind' | 'categoryId'>,
-	month: string
+	month: string,
+	householdId?: string
 ): string | null {
-	const filters = { ...EMPTY_FILTERS, ...monthRange(month) };
+	const filters: TransactionFilters = {
+		...EMPTY_FILTERS,
+		...monthRange(month),
+		owner: householdId ? 'shared' : 'me',
+		noTransfers: true
+	};
 	switch (node.kind) {
 		case 'budget':
 			break;
 		case 'income':
 		case 'expense':
 			if (node.categoryId) filters.categoryId = node.categoryId;
-			else filters.uncategorised = true;
+			else {
+				filters.uncategorised = true;
+				filters.sign = node.kind === 'income' ? 'in' : 'out';
+			}
 			break;
 		default:
 			return null;

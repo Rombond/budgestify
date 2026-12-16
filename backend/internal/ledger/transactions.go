@@ -73,6 +73,15 @@ type TransactionInput struct {
 	Tags                 []string
 }
 
+// Owner narrows a list to the lines of one kind of tree.
+type Owner string
+
+// Owners a Filter accepts.
+const (
+	OwnerMine   Owner = "me"
+	OwnerShared Owner = "shared"
+)
+
 // Filter selects Transactions. Every field is optional; Limit defaults to 50 (at most 200). Cursor is the
 // previous Page's NextCursor.
 type Filter struct {
@@ -83,9 +92,15 @@ type Filter struct {
 	// not Transfer legs.
 	MerchantKey   string
 	Uncategorised bool
-	From, To      Date // inclusive
-	Cursor        string
-	Limit         int
+	// Owner keeps the lines a tree counts: OwnerMine the actor's own and their Personal charges, OwnerShared the Shared
+	// lines but Personal charges; "" every visible line.
+	Owner Owner
+	// Sign keeps only inflows or outflows; ExcludeTransfers drops what is neither income nor spending.
+	Sign             Sign
+	ExcludeTransfers bool
+	From, To         Date // inclusive
+	Cursor           string
+	Limit            int
 }
 
 // Page is one page of Transactions, newest first. NextCursor is "" on the last page.
@@ -404,6 +419,19 @@ func query(ctx context.Context, sc scope, f Filter) (store.TransactionFilter, er
 	q := sc.filter()
 	q.AccountID, q.HouseholdID, q.CategoryID, q.From, q.To = f.AccountID, f.HouseholdID, f.CategoryID, string(f.From), string(f.To)
 	q.MerchantKey, q.Uncategorised = f.MerchantKey, f.Uncategorised
+	q.Sign, q.ExcludeTransfers = string(f.Sign), f.ExcludeTransfers
+	switch f.Owner {
+	case "":
+	case OwnerMine:
+		q.SharedHouseholdIDs, q.ChargedHouseholdIDs = nil, sc.householdIDs()
+	case OwnerShared:
+		q.SharedOnly = true
+	default:
+		return q, invalid("owner")
+	}
+	if f.Sign != "" && f.Sign != SignIn && f.Sign != SignOut {
+		return q, invalid("sign")
+	}
 	if (f.From != "" && !f.From.valid()) || (f.To != "" && !f.To.valid()) {
 		return q, invalid("date range")
 	}

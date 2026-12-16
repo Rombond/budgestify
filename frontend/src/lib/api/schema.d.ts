@@ -6186,6 +6186,15 @@ export interface operations {
                 categoryId?: string;
                 /** @description Only lines of this Merchant (`merchantKey` of a Transaction). */
                 merchantKey?: string;
+                /**
+                 * @description `me`: the User's own lines and their Personal charges, what their personal figures count. `shared`: Shared
+                 *     lines that are nobody's Personal charge, what a Household's figures count. Every visible line when absent.
+                 */
+                owner?: "me" | "shared";
+                /** @description Only inflows or only outflows. */
+                sign?: "in" | "out";
+                /** @description When true, leaves out Transfer legs and the lines that pay a Settlement. */
+                excludeTransfers?: boolean;
                 /** @description When true, only lines with no category that are not Transfer legs. */
                 uncategorised?: boolean;
                 /** @description First date included. */

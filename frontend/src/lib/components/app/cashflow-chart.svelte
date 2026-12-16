@@ -21,11 +21,14 @@
 		flow,
 		names,
 		month,
+		householdId,
 		summary = false
 	}: {
 		flow: Cashflow;
 		names: Map<string, string>;
 		month: string;
+		/** The Household the diagram is about; the personal view without. */
+		householdId?: string;
 		/** Say the month's totals above the diagram. */
 		summary?: boolean;
 	} = $props();
@@ -73,7 +76,7 @@
 		return share === null ? money(n.amount) : `${money(n.amount)} · ${formatPercent(share)}`;
 	}
 	function href(n: PlacedNode): string | undefined {
-		const query = nodeQuery(n, month);
+		const query = nodeQuery(n, month, householdId);
 		return query === null ? undefined : `${resolve('/(app)/transactions')}?${query}`;
 	}
 </script>

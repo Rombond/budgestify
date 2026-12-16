@@ -12,13 +12,22 @@ export type TransactionFilters = {
 	categoryId: string;
 	/** Only lines with no category (Transfer legs excluded). */
 	uncategorised: boolean;
+	/** The lines a figure counts: the User's own, or a Household's Shared ones. Empty for every visible line. */
+	owner: '' | 'me' | 'shared';
+	/** Only inflows or only outflows. */
+	sign: '' | 'in' | 'out';
+	/** Leaves out Transfers and Settlement payments. */
+	noTransfers: boolean;
 };
 
 export const EMPTY_FILTERS: TransactionFilters = {
 	from: '',
 	to: '',
 	categoryId: '',
-	uncategorised: false
+	uncategorised: false,
+	owner: '',
+	sign: '',
+	noTransfers: false
 };
 
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -29,11 +38,16 @@ export function filtersFromParams(params: Pick<URLSearchParams, 'get'>): Transac
 		const v = params.get(k) ?? '';
 		return DATE.test(v) ? v : '';
 	};
+	const one = <T extends string>(k: string, values: T[]): T | '' =>
+		values.find((v) => v === params.get(k)) ?? '';
 	return {
 		from: date('from'),
 		to: date('to'),
 		categoryId: params.get('category') ?? '',
-		uncategorised: params.get('uncategorised') === '1'
+		uncategorised: params.get('uncategorised') === '1',
+		owner: one('owner', ['me', 'shared']),
+		sign: one('sign', ['in', 'out']),
+		noTransfers: params.get('transfers') === '0'
 	};
 }
 
@@ -48,6 +62,9 @@ export function filtersToParams(
 	set('to', filters.to);
 	set('category', filters.categoryId);
 	set('uncategorised', filters.uncategorised ? '1' : '');
+	set('owner', filters.owner);
+	set('sign', filters.sign);
+	set('transfers', filters.noTransfers ? '0' : '');
 	return out;
 }
 
@@ -60,7 +77,7 @@ export function validRange(filters: TransactionFilters): boolean {
 
 /** Whether any filter is set. */
 export function isFiltered(filters: TransactionFilters): boolean {
-	return Boolean(filters.from || filters.to || filters.categoryId || filters.uncategorised);
+	return Object.values(filters).some(Boolean);
 }
 
 /**
@@ -80,6 +97,9 @@ export function transactionQuery(
 	if (filters.to) q.to = filters.to;
 	if (filters.categoryId) q.categoryId = filters.categoryId;
 	if (filters.uncategorised) q.uncategorised = true;
+	if (filters.owner) q.owner = filters.owner;
+	if (filters.sign) q.sign = filters.sign;
+	if (filters.noTransfers) q.excludeTransfers = true;
 	if (cursor) q.cursor = cursor;
 	return q;
 }

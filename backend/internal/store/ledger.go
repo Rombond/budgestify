@@ -682,8 +682,11 @@ type TransactionFilter struct {
 	MerchantKey string
 	// PersonalOnly keeps only lines outside any Household; Sign ("in" or "out") only inflows or outflows.
 	PersonalOnly bool
-	Sign         string
-	From, To     string // civil dates, inclusive; "" for open
+	// SharedOnly keeps only Shared lines that are nobody's Personal charge; ExcludeTransfers drops Transfer legs and the
+	// lines that pay a Settlement.
+	SharedOnly, ExcludeTransfers bool
+	Sign                         string
+	From, To                     string // civil dates, inclusive; "" for open
 	// AfterDate/AfterID: the last row of the previous page ("" for the first page).
 	AfterDate, AfterID string
 	Limit              int // 0: no limit
@@ -782,6 +785,12 @@ func (f TransactionFilter) whereAs(p string) (string, []any) {
 	}
 	if f.PersonalOnly {
 		q += ` AND ` + p + `household_id IS NULL`
+	}
+	if f.SharedOnly {
+		q += ` AND ` + p + `owner_user_id IS NULL AND ` + p + `charged_user_id IS NULL`
+	}
+	if f.ExcludeTransfers {
+		q += ` AND ` + p + `transfer_id IS NULL AND NOT ` + settlementPayment(p)
 	}
 	if f.CategoryID != "" {
 		// the whole subtree; UNION (not UNION ALL) ends on a cycle

@@ -115,6 +115,27 @@
 		void fetchPage(true, { accountId, householdId });
 	});
 
+	// filters a link set (from the Cashflow) that the form does not show: said, and removable one by one
+	const narrowed = $derived(
+		[
+			filters.owner && {
+				key: 'owner',
+				label: t(filters.owner === 'me' ? 'tx.chip.mine' : 'tx.chip.shared'),
+				without: { owner: '' as const }
+			},
+			filters.sign && {
+				key: 'sign',
+				label: t(filters.sign === 'in' ? 'tx.chip.in' : 'tx.chip.out'),
+				without: { sign: '' as const }
+			},
+			filters.noTransfers && {
+				key: 'transfers',
+				label: t('tx.chip.noTransfers'),
+				without: { noTransfers: false }
+			}
+		].filter((c) => !!c)
+	);
+
 	// multi-select: set one category on the ticked lines (a `lines` run, undoable)
 	let selecting = $state(false);
 	const selected = new SvelteSet<string>();
@@ -227,6 +248,23 @@
 			</form>
 		</Card.Content>
 	</Card.Root>
+
+	{#if narrowed.length > 0}
+		<ul class="flex flex-wrap gap-2" aria-label={t('tx.chip.label')}>
+			{#each narrowed as c (c.key)}
+				<li>
+					<Button
+						size="sm"
+						variant="secondary"
+						aria-label={t('tx.chip.remove', { filter: c.label })}
+						onclick={() => navigate({ ...filters, ...c.without })}
+					>
+						{c.label} <span aria-hidden="true">×</span>
+					</Button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 
 	<FormError message={error} />
 

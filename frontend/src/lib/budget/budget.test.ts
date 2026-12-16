@@ -554,9 +554,12 @@ describe('cashflow diagram', () => {
 	});
 
 	it('finds the Transactions behind a node', () => {
-		expect(nodeQuery(flow.nodes[3], '2026-11')).toBe('from=2026-11-01&to=2026-11-30&category=food');
+		expect(nodeQuery(flow.nodes[3], '2026-11')).toBe(
+			'from=2026-11-01&to=2026-11-30&category=food&owner=me&transfers=0'
+		);
+		expect(nodeQuery(flow.nodes[3], '2026-11', 'h')).toContain('owner=shared');
 		expect(nodeQuery(flow.nodes[6], '2026-11')).toBe(
-			'from=2026-11-01&to=2026-11-30&uncategorised=1'
+			'from=2026-11-01&to=2026-11-30&uncategorised=1&owner=me&sign=out&transfers=0'
 		);
 		expect(nodeQuery({ kind: 'expense_other' }, '2026-11')).toBeNull();
 	});

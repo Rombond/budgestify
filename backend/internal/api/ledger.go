@@ -485,7 +485,13 @@ func (s Server) ListTransactions(ctx context.Context, req ListTransactionsReques
 	p := req.Params
 	f := ledger.Filter{AccountID: str(p.AccountId), HouseholdID: str(p.HouseholdId), CategoryID: str(p.CategoryId),
 		MerchantKey: str(p.MerchantKey), Uncategorised: p.Uncategorised != nil && *p.Uncategorised,
-		From: ledger.Date(str(p.From)), To: ledger.Date(str(p.To)), Cursor: str(p.Cursor)}
+		From: ledger.Date(str(p.From)), To: ledger.Date(str(p.To)), Cursor: str(p.Cursor), ExcludeTransfers: flag(p.ExcludeTransfers)}
+	if p.Owner != nil {
+		f.Owner = ledger.Owner(*p.Owner)
+	}
+	if p.Sign != nil {
+		f.Sign = ledger.Sign(*p.Sign)
+	}
 	if p.Limit != nil {
 		f.Limit = *p.Limit
 	}

@@ -2,6 +2,7 @@ package ledger_test
 
 import (
 	"errors"
+	"sort"
 	"testing"
 
 	"github.com/Rombond/budgestify/backend/internal/ledger"
@@ -304,4 +305,31 @@ func TestASettlementPaymentIsNeitherIncomeNorSpending(t *testing.T) {
 	flow("bob", 0, 0)
 	must[ledger.Settlement](t)(f.l.CancelSettlement(ctx, "ann", st.ID))
 	flow("ann", 5000, 0)
+}
+
+// What a Cashflow node opens is what it counted: the lines of its tree, of its sign, without Transfers.
+func TestTheFilterOfACashflowNodeListsWhatItCounts(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	own, own2, joint := f.account("ann", "", "Mine", "EUR"), f.account("ann", "", "Savings", "EUR"), f.account("ann", h.ID, "Joint", "EUR")
+	rec := func(acc string, minor int64, name string, charged *string) {
+		f.record("ann", ledger.TransactionInput{AccountID: acc, Amount: eur(t, minor), Date: "2026-11-18", Description: name, PersonalChargeUserID: charged})
+	}
+	rec(own.ID, -1000, "mine", nil)
+	rec(own.ID, 3000, "inflow", nil)
+	rec(joint.ID, -90000, "shared", nil)
+	rec(joint.ID, -500, "my charge", ptrTo("ann"))
+	must[ledger.Transfer](t)(f.l.Transfer(ctx, "ann", ledger.TransferInput{FromAccountID: own.ID, ToAccountID: own2.ID, Amount: eur(t, 100), Date: "2026-11-18", Description: "move"}))
+	list := func(q ledger.Filter) []string {
+		q.ExcludeTransfers = true
+		got := descriptions(must[ledger.Page](t)(f.l.Transactions(ctx, "ann", q)))
+		sort.Strings(got)
+		return got
+	}
+	if got := list(ledger.Filter{Owner: ledger.OwnerMine, Sign: ledger.SignOut}); !equal(got, []string{"mine", "my charge"}) {
+		t.Errorf("personal spending lists %v", got)
+	}
+	if got := list(ledger.Filter{Owner: ledger.OwnerShared, HouseholdID: h.ID}); !equal(got, []string{"shared"}) {
+		t.Errorf("the household's lists %v", got)
+	}
 }

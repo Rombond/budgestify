@@ -1427,6 +1427,25 @@ paths:
           schema:
             type: string
             maxLength: 191
+        - name: owner
+          in: query
+          description: |
+            `me`: the User's own lines and their Personal charges, what their personal figures count. `shared`: Shared
+            lines that are nobody's Personal charge, what a Household's figures count. Every visible line when absent.
+          schema:
+            type: string
+            enum: [me, shared]
+        - name: sign
+          in: query
+          description: Only inflows or only outflows.
+          schema:
+            type: string
+            enum: [in, out]
+        - name: excludeTransfers
+          in: query
+          description: When true, leaves out Transfer legs and the lines that pay a Settlement.
+          schema:
+            type: boolean
         - name: uncategorised
           in: query
           description: When true, only lines with no category that are not Transfer legs.

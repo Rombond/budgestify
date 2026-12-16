@@ -10,7 +10,15 @@ import {
 
 describe('transaction filters', () => {
 	it('round-trips through URL params and drops malformed dates', () => {
-		const f = { from: '2026-01-01', to: '2026-01-31', categoryId: 'c1', uncategorised: true };
+		const f = {
+			from: '2026-01-01',
+			to: '2026-01-31',
+			categoryId: 'c1',
+			uncategorised: true,
+			owner: 'me' as const,
+			sign: 'out' as const,
+			noTransfers: true
+		};
 		expect(filtersFromParams(filtersToParams(f))).toEqual(f);
 		expect(filtersFromParams(new URLSearchParams('from=yesterday&to=2026-13-01'))).toEqual(
 			EMPTY_FILTERS
@@ -38,7 +46,15 @@ describe('transaction filters', () => {
 		expect(
 			transactionQuery(
 				{ householdId: 'h' },
-				{ from: '2026-01-01', to: '', categoryId: 'c', uncategorised: true },
+				{
+					from: '2026-01-01',
+					to: '',
+					categoryId: 'c',
+					uncategorised: true,
+					owner: 'me' as const,
+					sign: 'out' as const,
+					noTransfers: true
+				},
 				'next',
 				20
 			)
@@ -48,6 +64,9 @@ describe('transaction filters', () => {
 			from: '2026-01-01',
 			categoryId: 'c',
 			uncategorised: true,
+			owner: 'me',
+			sign: 'out',
+			excludeTransfers: true,
 			cursor: 'next'
 		});
 	});

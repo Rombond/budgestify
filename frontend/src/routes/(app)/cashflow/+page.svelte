@@ -137,7 +137,7 @@
 
 		<Card.Root class="rounded-2xl border-none shadow-sm">
 			<Card.Content class="flex flex-col gap-3">
-				<CashflowChart flow={data.flow} names={data.names} {month} />
+				<CashflowChart flow={data.flow} names={data.names} {month} {householdId} />
 			</Card.Content>
 		</Card.Root>
 	</div>
