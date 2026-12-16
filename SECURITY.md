@@ -13,7 +13,7 @@ notes unless you prefer otherwise.
 
 ## Supported versions
 
-Budgestify is pre-alpha: only the latest `develop` build is supported.
+Budgestify is in alpha: only the latest `develop` build is supported.
 
 ## Scope
 
@@ -24,5 +24,5 @@ Out of scope: your reverse proxy, your identity provider, and third-party servic
 
 - Run it behind HTTPS and set `BUDGESTIFY_TRUST_PROXY=true`; the proxy must keep the public `Host` header.
 - Keep registration closed (the default) and invite people.
-- Back up consistent copies of the database (`BUDGESTIFY_BACKUP_DIR` or `budgestify backup`, see the README), not the live
+- Back up consistent copies of the database (`BUDGESTIFY_BACKUP_DIR` or `budgestify backup`, see `docs/self-hosting.md`), not the live
   file, and keep `budgestify.key` in another place: the two together open the bank tokens.

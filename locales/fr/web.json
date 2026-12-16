@@ -599,6 +599,7 @@
   "notifications.device.enable": "Activer les notifications",
   "notifications.device.disable": "Désactiver sur cet appareil",
   "notifications.device.on": "Les notifications sont activées sur cet appareil.",
+  "notifications.device.insecure": "Les notifications sur cet appareil demandent HTTPS, même sur un réseau local. Demande à la personne qui gère ce serveur.",
   "notifications.device.unsupported": "Ce navigateur ne gère pas les notifications push. Sur iPhone, ajoute d’abord l’app à l’écran d’accueil.",
   "notifications.device.denied": "Les notifications sont bloquées pour ce site. Autorise-les dans les réglages du navigateur.",
   "notifications.device.test": "Envoyer une notification de test",

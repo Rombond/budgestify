@@ -140,7 +140,11 @@
 		<Card.Content class="flex flex-col items-start gap-4">
 			<FormError message={error} />
 			{#if !supported}
-				<p class="text-sm text-muted-foreground">{t('notifications.device.unsupported')}</p>
+				<p class="text-sm text-muted-foreground">
+					{t(
+						isSecureContext ? 'notifications.device.unsupported' : 'notifications.device.insecure'
+					)}
+				</p>
 			{:else if permission === 'denied'}
 				<p class="text-sm text-muted-foreground">{t('notifications.device.denied')}</p>
 			{:else if subscribed}

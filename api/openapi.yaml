@@ -33,7 +33,7 @@ paths:
   /health:
     get:
       operationId: getHealth
-      summary: Liveness and server version
+      summary: Whether the server is up and reads its database, and its version (503 `unavailable` otherwise)
       tags: [system]
       security: []
       responses:

@@ -1,0 +1,22 @@
+# A starting point for a real server: see docs/self-hosting.md, and docs/configuration.md for every setting.
+services:
+  budgestify:
+    image: budgestify:local
+    container_name: budgestify
+    restart: unless-stopped
+    # the container runs as 65532 and only writes to /data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    ports:
+      # for a reverse proxy on the same machine; never publish it without HTTPS
+      - '127.0.0.1:8080:8080'
+    environment:
+      BUDGESTIFY_TRUST_PROXY: 'true'
+      BUDGESTIFY_TIMEZONE: America/Toronto
+      BUDGESTIFY_BACKUP_DIR: /data/backups
+      # BUDGESTIFY_PRICES: yahoo
+      # PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV: better in /data/.env, readable by 65532 only
+    volumes:
+      - /srv/budgestify:/data

@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Liveness and server version */
+        /** Whether the server is up and reads its database, and its version (503 `unavailable` otherwise) */
         get: operations["getHealth"];
         put?: never;
         post?: never;

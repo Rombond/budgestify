@@ -599,6 +599,7 @@
   "notifications.device.enable": "Enable notifications",
   "notifications.device.disable": "Turn off on this device",
   "notifications.device.on": "Notifications are on for this device.",
+  "notifications.device.insecure": "Notifications on this device need HTTPS, even on a local network. Ask whoever runs this server.",
   "notifications.device.unsupported": "This browser does not support push notifications. On iPhone, add the app to your Home Screen first.",
   "notifications.device.denied": "Notifications are blocked for this site. Allow them in your browser settings.",
   "notifications.device.test": "Send a test notification",

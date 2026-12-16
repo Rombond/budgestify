@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -52,8 +53,20 @@ type Options struct {
 	TrustProxy bool
 }
 
-// GetHealth reports that the server is up, with its version.
-func (Server) GetHealth(context.Context, GetHealthRequestObject) (GetHealthResponseObject, error) {
+// healthTimeout bounds the database read of the health check.
+const healthTimeout = 3 * time.Second
+
+// GetHealth reports that the server is up and reads its database, with its version.
+func (s Server) GetHealth(ctx context.Context, _ GetHealthRequestObject) (GetHealthResponseObject, error) {
+	if s.auth != nil {
+		ctx, cancel := context.WithTimeout(ctx, healthTimeout)
+		defer cancel()
+		if _, err := s.auth.SetupRequired(ctx); err != nil {
+			slog.Error("health check: the database does not answer", "err", err)
+			return GetHealthdefaultJSONResponse{StatusCode: http.StatusServiceUnavailable,
+				Body: Error{Code: "unavailable", Message: "the database does not answer"}}, nil
+		}
+	}
 	return GetHealth200JSONResponse{Status: HealthStatusOk, Version: Version}, nil
 }
 
