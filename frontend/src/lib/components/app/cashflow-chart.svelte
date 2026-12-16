@@ -1,16 +1,34 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
+	import { nodeQuery, shareOf } from '#lib/budget/cashflow.js';
 	import {
 		layoutCashflow,
 		NODE_WIDTH,
 		type Cashflow,
-		type CashflowNode
+		type CashflowNode,
+		type PlacedLink,
+		type PlacedNode
 	} from '#lib/budget/sankey.js';
-	import { formatMoney } from '#lib/i18n/format.js';
+	import { formatMoney, formatPercent } from '#lib/i18n/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { minorOf } from '#lib/ledger/money.js';
 
-	/** A month's Cashflow: a Sankey of income → budget → spending, with a table as its text form. */
-	let { flow, names }: { flow: Cashflow; names: Map<string, string> } = $props();
+	/**
+	 * A month's Cashflow: a Sankey of income → budget → spending, one column per category level. A node and its
+	 * ribbon open the Transactions behind them.
+	 */
+	let {
+		flow,
+		names,
+		month,
+		summary = false
+	}: {
+		flow: Cashflow;
+		names: Map<string, string>;
+		month: string;
+		/** Say the month's totals above the diagram. */
+		summary?: boolean;
+	} = $props();
 
 	let width = $state(0);
 
@@ -33,9 +51,9 @@
 		}
 	}
 
-	const labelWidth = $derived(Math.min(170, Math.max(84, width * 0.3)));
+	const labelWidth = $derived(Math.min(170, Math.max(130, width * 0.2)));
 	const layout = $derived(width > 0 ? layoutCashflow(flow, width, labelWidth) : null);
-	const nodeById = $derived(new Map(flow.nodes.map((n) => [n.id, n])));
+	const nodeById = $derived(new Map(layout?.nodes.map((n) => [n.id, n])));
 	const currency = $derived(flow.currency ?? '');
 
 	/** Truncates to what fits the label column (about 6.5 px per character at 11 px). */
@@ -45,7 +63,55 @@
 	}
 	const money = (m: { minor: string | number; currency: string }) =>
 		formatMoney(minorOf(m), m.currency);
+
+	/** "Groceries: $120.00 · 12%", what a node says in full. */
+	function describe(n: PlacedNode): string {
+		return `${label(n)}: ${figures(n)}`;
+	}
+	function figures(n: PlacedNode): string {
+		const share = shareOf(flow, n, n.amount);
+		return share === null ? money(n.amount) : `${money(n.amount)} · ${formatPercent(share)}`;
+	}
+	function href(n: PlacedNode): string | undefined {
+		const query = nodeQuery(n, month);
+		return query === null ? undefined : `${resolve('/(app)/transactions')}?${query}`;
+	}
 </script>
+
+{#snippet ribbon(l: PlacedLink, n: PlacedNode)}
+	<path d={l.path} class={`link tint-${n.kind}`}>
+		<title>{describe(n)}</title>
+	</path>
+{/snippet}
+
+{#snippet mark(n: PlacedNode)}
+	{@const x =
+		n.side === 'budget' ? n.x + NODE_WIDTH / 2 : n.side === 'in' ? n.x - 6 : n.x + NODE_WIDTH + 6}
+	<g>
+		<rect x={n.x} y={n.y} width={NODE_WIDTH} height={n.height} class={`node tint-${n.kind}`} />
+		<!-- a thin node is hard to hit: its label and a margin around it are part of the target -->
+		<rect
+			x={n.side === 'in' ? n.x - labelWidth : n.x}
+			y={n.y + Math.min(0, n.height / 2 - 15)}
+			width={n.side === 'budget' ? NODE_WIDTH : labelWidth + NODE_WIDTH}
+			height={Math.max(30, n.height)}
+			fill="transparent"
+		/>
+		<text
+			{x}
+			y={n.side === 'budget' ? n.y - 8 : n.y + n.height / 2 - 2}
+			text-anchor={n.side === 'budget' ? 'middle' : n.side === 'in' ? 'end' : 'start'}
+			class="label fill-foreground text-[11px]"
+			aria-hidden="true"
+		>
+			{fit(label(n))}
+			{#if n.side !== 'budget'}
+				<tspan {x} dy="13" class="fill-muted-foreground tabular-nums">{figures(n)}</tspan>
+			{/if}
+		</text>
+		<title>{describe(n)}</title>
+	</g>
+{/snippet}
 
 {#snippet unconvertedNote()}
 	{#if flow.unconverted.length > 0}
@@ -59,86 +125,52 @@
 	<p class="text-sm text-muted-foreground">{t('home.flow.empty')}</p>
 	{@render unconvertedNote()}
 {:else if flow.income && flow.expenses}
-	<p class="text-sm text-muted-foreground tabular-nums">
-		{t('home.flow.summary', {
-			income: money(flow.income),
-			expenses: money(flow.expenses),
-			currency
-		})}
-	</p>
-	<div class="sankey w-full" bind:clientWidth={width}>
+	{#if summary}
+		<p class="text-sm text-muted-foreground tabular-nums">
+			{t('home.flow.summary', {
+				income: money(flow.income),
+				expenses: money(flow.expenses),
+				currency
+			})}
+		</p>
+	{/if}
+	<div class="sankey w-full overflow-x-auto" bind:clientWidth={width}>
 		{#if layout}
 			<svg
 				viewBox={`0 0 ${layout.width} ${layout.height}`}
 				width={layout.width}
 				height={layout.height}
-				role="img"
+				role="group"
 				aria-label={t('home.flow.label')}
-				class="block h-auto max-w-full"
+				class="block max-w-none"
 			>
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- href() resolves the path -->
 				{#each layout.links as l (`${l.source}>${l.target}`)}
-					{@const from = nodeById.get(l.source)}
-					{@const to = nodeById.get(l.target)}
-					<path
-						d={l.path}
-						fill="none"
-						stroke-width={l.width}
-						class={`link tint-${nodeById.get(l.tint)?.kind}`}
-					>
-						<title>{label(from!)} → {label(to!)}: {money(l.amount)}</title>
-					</path>
+					{@const n = nodeById.get(l.subject)}
+					{#if n}
+						{@const to = href(n)}
+						{#if to}
+							<!-- the node is the keyboard's way to the same list -->
+							<a href={to} tabindex="-1" aria-hidden="true">{@render ribbon(l, n)}</a>
+						{:else}
+							{@render ribbon(l, n)}
+						{/if}
+					{/if}
 				{/each}
 				{#each layout.nodes as n (n.id)}
-					<rect x={n.x} y={n.y} width={NODE_WIDTH} height={n.height} class={`node tint-${n.kind}`}>
-						<title>{label(n)}: {money(n.amount)}</title>
-					</rect>
-					{@const left = n.column === 0}
-					{@const middle = n.column === 1}
-					<text
-						x={middle ? n.x + NODE_WIDTH / 2 : left ? n.x - 6 : n.x + NODE_WIDTH + 6}
-						y={middle ? n.y - 8 : n.y + n.height / 2 - 2}
-						text-anchor={middle ? 'middle' : left ? 'end' : 'start'}
-						class="fill-foreground text-[11px]"
-						aria-hidden="true"
-					>
-						{fit(label(n))}
-						{#if !middle}
-							<tspan
-								x={left ? n.x - 6 : n.x + NODE_WIDTH + 6}
-								dy="13"
-								class="fill-muted-foreground tabular-nums"
-							>
-								{money(n.amount)}
-							</tspan>
-						{/if}
-					</text>
+					{@const to = href(n)}
+					{#if to}
+						<a href={to} aria-label={describe(n)} class="target">{@render mark(n)}</a>
+					{:else}
+						<g role="img" aria-label={describe(n)}>{@render mark(n)}</g>
+					{/if}
 				{/each}
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			</svg>
 		{/if}
 	</div>
 	{@render unconvertedNote()}
 	<p class="text-xs text-muted-foreground">{t('home.flow.hint')}</p>
-	<details class="text-sm">
-		<summary class="cursor-pointer text-muted-foreground">{t('home.flow.table')}</summary>
-		<table class="mt-2 w-full">
-			<thead>
-				<tr class="text-left text-muted-foreground">
-					<th class="py-1 pr-2 font-medium">{t('home.flow.from')}</th>
-					<th class="py-1 pr-2 font-medium">{t('home.flow.to')}</th>
-					<th class="py-1 text-right font-medium">{t('home.flow.amount')}</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each flow.links as l (`${l.source}>${l.target}`)}
-					<tr class="border-t">
-						<td class="py-1 pr-2">{label(nodeById.get(l.source)!)}</td>
-						<td class="py-1 pr-2">{label(nodeById.get(l.target)!)}</td>
-						<td class="py-1 text-right tabular-nums">{money(l.amount)}</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	</details>
 {/if}
 
 <style>
@@ -162,29 +194,36 @@
 	.link:hover {
 		opacity: 0.6;
 	}
+	.label {
+		/* labels of inner columns lie over ribbons */
+		paint-order: stroke;
+		stroke: var(--card);
+		stroke-width: 3px;
+		stroke-linejoin: round;
+	}
+	.target:hover .label,
+	.target:focus-visible .label {
+		text-decoration: underline;
+	}
+	.target:focus-visible {
+		outline: 2px solid var(--ring);
+		outline-offset: 1px;
+	}
 	.tint-income,
 	.tint-income_other {
 		fill: var(--flow-income);
-		stroke: var(--flow-income);
 	}
 	.tint-expense,
 	.tint-expense_other {
 		fill: var(--flow-expense);
-		stroke: var(--flow-expense);
 	}
 	.tint-budget {
 		fill: var(--flow-budget);
-		stroke: var(--flow-budget);
 	}
 	.tint-savings {
 		fill: var(--flow-savings);
-		stroke: var(--flow-savings);
 	}
 	.tint-deficit {
 		fill: var(--flow-deficit);
-		stroke: var(--flow-deficit);
-	}
-	.link {
-		fill: none;
 	}
 </style>

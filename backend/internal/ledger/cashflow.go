@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"math"
 	"sort"
 
 	"github.com/Rombond/budgestify/backend/internal/money"
@@ -20,7 +21,8 @@ const CashflowTop = 8
 // NodeKind is the role of a Cashflow node.
 type NodeKind string
 
-// Node kinds. Income and expense nodes stand for a root Category (CategoryID "" when uncategorised).
+// Node kinds. Income and expense nodes stand for a Category (CategoryID "" when uncategorised): a root one, or
+// any level of the tree when subcategories are asked for.
 const (
 	NodeIncome       NodeKind = "income"
 	NodeIncomeOther  NodeKind = "income_other"
@@ -72,7 +74,11 @@ type amountEntry struct {
 // rolled up to their root category. currency is the tree's; "" picks the most used one among the lines.
 // Spending follows netByCategory per category; income is netIncomeByCategory. top limits each side. Sums use
 // the money module: an overflow is an error.
-func BuildCashflow(rows []store.SpendingRow, parents map[string]string, currency string, top int) (Cashflow, error) {
+//
+// With subcategories every category with an amount in its subtree is a node (top is ignored, nothing is grouped):
+// an income subcategory flows into its parent, an expense category into its subcategories. What a parent holds
+// beyond its links to them is its own lines.
+func BuildCashflow(rows []store.SpendingRow, parents map[string]string, currency string, top int, subcategories bool) (Cashflow, error) {
 	var out Cashflow
 	if currency == "" {
 		currency = mostUsedCurrency(rows)
@@ -106,6 +112,10 @@ func BuildCashflow(rows []store.SpendingRow, parents map[string]string, currency
 	if err != nil {
 		return out, err
 	}
+	if subcategories {
+		top = math.MaxInt
+	}
+	var tr subtrees
 	inc, exp := map[string]money.Amount{}, map[string]money.Amount{}
 	for k, a := range incomes {
 		if err := addTo(inc, rootOf(parents, k.category), a, zero); err != nil {
@@ -120,7 +130,40 @@ func BuildCashflow(rows []store.SpendingRow, parents map[string]string, currency
 	if out.Unconverted, err = skipped(other); err != nil {
 		return out, err
 	}
-	return out.assemble(inc, exp, top)
+	if subcategories {
+		if tr.income, err = subtreeTotals(incomes, parents, zero); err != nil {
+			return out, err
+		}
+		if tr.expense, err = subtreeTotals(expenses, parents, zero); err != nil {
+			return out, err
+		}
+	}
+	return out.assemble(inc, exp, top, tr)
+}
+
+// subtrees is, per side, the subcategories of each category with what their own subtree adds up to; empty when
+// only root categories are asked for.
+type subtrees struct {
+	income, expense map[string]map[string]money.Amount
+}
+
+// subtreeTotals adds each category's amount to every subcategory above it, filed under that one's parent.
+func subtreeTotals(amounts map[spendKey]money.Amount, parents map[string]string, zero money.Amount) (map[string]map[string]money.Amount, error) {
+	out := map[string]map[string]money.Amount{}
+	for k, a := range amounts {
+		id := k.category
+		for i := 0; i <= len(parents) && parents[id] != ""; i++ {
+			p := parents[id]
+			if out[p] == nil {
+				out[p] = map[string]money.Amount{}
+			}
+			if err := addTo(out[p], id, a, zero); err != nil {
+				return nil, err
+			}
+			id = p
+		}
+	}
+	return out, nil
 }
 
 func addTo(m map[string]money.Amount, key string, a, zero money.Amount) error {
@@ -144,7 +187,7 @@ func total(list []amountEntry, rest money.Amount) (money.Amount, error) {
 	return sum, nil
 }
 
-func (c Cashflow) assemble(inc, exp map[string]money.Amount, top int) (Cashflow, error) {
+func (c Cashflow) assemble(inc, exp map[string]money.Amount, top int, tr subtrees) (Cashflow, error) {
 	zero, _ := money.New(0, c.Currency)
 	incList, incOther, err := ranked(inc, top, zero)
 	if err != nil {
@@ -179,9 +222,36 @@ func (c Cashflow) assemble(inc, exp map[string]money.Amount, top int) (Cashflow,
 			c.Links = append(c.Links, CashflowLink{Source: src, Target: dst, Amount: a})
 		}
 	}
+	// subcategories follow their parent, biggest first, so a column lists them in the order of their parents
+	var children func(kind NodeKind, sub map[string]map[string]money.Amount, parent string) error
+	children = func(kind NodeKind, sub map[string]map[string]money.Amount, parent string) error {
+		list, _, err := ranked(sub[parent], math.MaxInt, zero)
+		if err != nil {
+			return err
+		}
+		for _, e := range list {
+			if e.amount.Minor() <= 0 {
+				continue
+			}
+			own, up := id(string(kind), e.cat), id(string(kind), parent)
+			node(CashflowNode{ID: own, Kind: kind, CategoryID: e.cat})
+			if kind == NodeIncome {
+				link(own, up, e.amount)
+			} else {
+				link(up, own, e.amount)
+			}
+			if err := children(kind, sub, e.cat); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	for _, e := range incList {
 		node(CashflowNode{ID: id("income", e.cat), Kind: NodeIncome, CategoryID: e.cat})
 		link(id("income", e.cat), "budget", e.amount)
+		if err := children(NodeIncome, tr.income, e.cat); err != nil {
+			return c, err
+		}
 	}
 	if incOther.Minor() > 0 {
 		node(CashflowNode{ID: "income:other", Kind: NodeIncomeOther})
@@ -199,6 +269,9 @@ func (c Cashflow) assemble(inc, exp map[string]money.Amount, top int) (Cashflow,
 	for _, e := range expList {
 		node(CashflowNode{ID: id("expense", e.cat), Kind: NodeExpense, CategoryID: e.cat})
 		link("budget", id("expense", e.cat), e.amount)
+		if err := children(NodeExpense, tr.expense, e.cat); err != nil {
+			return c, err
+		}
 	}
 	if expOther.Minor() > 0 {
 		node(CashflowNode{ID: "expense:other", Kind: NodeExpenseOther})
@@ -299,7 +372,8 @@ func skipped(rows []store.SpendingRow) ([]CashflowSkipped, error) {
 
 // Cashflow is the month's flow of a Household (any Member) or of the actor's personal tree (householdID "").
 // A personal tree has no Reference currency: it uses the currency most of its lines are in.
-func (s *Service) Cashflow(ctx context.Context, actor, householdID string, month Month) (Cashflow, error) {
+// subcategories asks for every level of the category tree (see BuildCashflow).
+func (s *Service) Cashflow(ctx context.Context, actor, householdID string, month Month, subcategories bool) (Cashflow, error) {
 	var out Cashflow
 	if _, _, err := month.parse(); err != nil {
 		return out, err
@@ -317,7 +391,7 @@ func (s *Service) Cashflow(ctx context.Context, actor, householdID string, month
 		if err != nil {
 			return err
 		}
-		out, err = BuildCashflow(rows, parents, t.currency, CashflowTop)
+		out, err = BuildCashflow(rows, parents, t.currency, CashflowTop, subcategories)
 		return forecastError(err)
 	})
 	return out, err

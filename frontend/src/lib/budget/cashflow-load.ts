@@ -8,18 +8,20 @@ export type CashflowData = { flow: Cashflow; names: Map<string, string> };
 
 /**
  * The Cashflow of a month with the category names its nodes need: the Household's, or the personal view's (a
- * personal tree also holds lines booked in the categories of the Households the User belongs to).
+ * personal tree also holds lines booked in the categories of the Households the User belongs to). With
+ * `subcategories`, every level of the category tree.
  */
 export async function loadCashflow(
 	month: string,
-	householdId?: string
+	householdId?: string,
+	subcategories = false
 ): Promise<{ ok: true; data: CashflowData } | { ok: false; message: string }> {
 	const scope = householdId ? { householdId } : {};
 	const trees = householdId
 		? [{ householdId }]
 		: [{}, ...households.list.map((h) => ({ householdId: h.id }))];
 	const [res, ...cats] = await Promise.all([
-		request(api.GET('/budget/cashflow', { params: { query: { month, ...scope } } })),
+		request(api.GET('/budget/cashflow', { params: { query: { month, subcategories, ...scope } } })),
 		...trees.map((query) => request(api.GET('/categories', { params: { query } })))
 	]);
 	if (!res.ok) return res;

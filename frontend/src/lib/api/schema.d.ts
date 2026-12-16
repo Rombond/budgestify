@@ -1699,7 +1699,9 @@ export interface paths {
          * Where a month's income went, as Sankey nodes and links
          * @description Income sources → the budget → expense categories, in one currency. Income and spending are rolled up to
          *     their top-level category; at most 8 income sources and 8 expense categories are named, the rest of each
-         *     side is grouped as "other". Income above spending flows to `savings`, spending above income is drawn
+         *     side is grouped as "other". With `subcategories`, every category level is a node instead and nothing is
+         *     grouped: income subcategories flow into their parent, expense categories into their subcategories; what a
+         *     parent carries beyond them is its own lines. Income above spending flows to `savings`, spending above income is drawn
          *     from `deficit`. Same scope and Spending rule as Left to live (Transfers excluded, expense categories
          *     netted per category); uncategorised inflows count as income. A Household uses its Shared lines and its
          *     Reference currency; without `householdId`, the User's own lines in the currency most of them use. A
@@ -3798,7 +3800,7 @@ export interface components {
             /** @description Unique within the response, the endpoint of links. */
             id: string;
             kind: components["schemas"]["CashflowNodeKind"];
-            /** @description The top-level category of an `income` or `expense` node; absent when uncategorised. */
+            /** @description The category of an `income` or `expense` node (top-level unless `subcategories`); absent when uncategorised. */
             categoryId?: string;
         };
         CashflowLink: {
@@ -3819,7 +3821,7 @@ export interface components {
             currency?: string;
             income?: components["schemas"]["Money"];
             expenses?: components["schemas"]["Money"];
-            /** @description Ordered by column (sources, deficit, budget, expenses, savings), biggest first. */
+            /** @description Sources, deficit, budget, expenses, savings, biggest first; subcategories follow their parent. */
             nodes: components["schemas"]["CashflowNode"][];
             links: components["schemas"]["CashflowLink"][];
             /** @description Income and spending in another currency with no rate to convert it, counted nowhere. */
@@ -6767,6 +6769,8 @@ export interface operations {
                 householdId?: components["parameters"]["BudgetHouseholdId"];
                 /** @description The month, YYYY-MM (1900 to 2200). */
                 month: components["parameters"]["BudgetMonth"];
+                /** @description Name every level of the category tree (default false, top-level categories only). */
+                subcategories?: boolean;
             };
             header?: never;
             path?: never;

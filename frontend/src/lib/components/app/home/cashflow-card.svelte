@@ -37,6 +37,6 @@
 	{error}
 >
 	{#if data}
-		<CashflowChart flow={data.flow} names={data.names} />
+		<CashflowChart flow={data.flow} names={data.names} {month} summary />
 	{/if}
 </HomeCard>

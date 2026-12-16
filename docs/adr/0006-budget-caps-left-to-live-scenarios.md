@@ -55,6 +55,8 @@ and its matchability rule.
   Households too), the top 8 of each side are named, the rest is "other"; income above spending flows to savings,
   spending above income is drawn from a deficit. Sums use `money`; an overflow is a 400. A personal tree uses
   the currency most of its lines are in. Foreign-currency lines are listed in `unconverted`.
+  With `subcategories=true` (2026-12-16, #65; the Cashflow screen) every level of the tree is a node and nothing is
+  grouped: the diagram has as many columns as the month has category levels. The home card keeps the top-level form.
 
 ## Consequences
 - "Exactly one Scenario is active" (glossary) is not modelled yet: the base plan is the real plan, and a

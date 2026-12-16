@@ -1,38 +1,45 @@
-// The Cashflow screen's text side: what each category brought in or took out, and the dates of a month.
+// The Cashflow diagram's text side: a node's share of its side, and the Transactions behind it.
+import { EMPTY_FILTERS, filtersToParams } from '#lib/ledger/filters.js';
 import { minorOf, type Money } from '#lib/ledger/money.js';
 import type { Cashflow, CashflowNode } from './sankey.js';
 
-export type BreakdownRow = {
-	node: CashflowNode;
-	amount: Money;
-	/** Share of its side's total, 0 to 100 (rounded to 0.1). */
-	share: number;
-};
+/**
+ * The share of a node, 0 to 1 (rounded to 0.1 %): of the month's spending for an expense, of its income for an
+ * income source. Null for the budget, savings and a deficit, which are part of neither.
+ */
+export function shareOf(
+	flow: Pick<Cashflow, 'income' | 'expenses'>,
+	node: Pick<CashflowNode, 'kind'>,
+	amount: Money
+): number | null {
+	const expense = node.kind === 'expense' || node.kind === 'expense_other';
+	const income = node.kind === 'income' || node.kind === 'income_other';
+	const whole = expense ? flow.expenses : income ? flow.income : undefined;
+	const total = whole ? minorOf(whole) : 0n;
+	return total > 0n ? Number((minorOf(amount) * 1000n + total / 2n) / total) / 1000 : null;
+}
 
-/** The income sources and the expense categories of a month, biggest first (the API's order), with their share. */
-export function breakdown(flow: Pick<Cashflow, 'nodes' | 'links'>): {
-	income: BreakdownRow[];
-	expenses: BreakdownRow[];
-} {
-	const through = (n: CashflowNode, side: 'source' | 'target'): Money => {
-		const links = flow.links.filter((l) => l[side] === n.id);
-		const minor = links.reduce((s, l) => s + minorOf(l.amount), 0n);
-		return { minor: minor.toString(), currency: links[0]?.amount.currency ?? '' };
-	};
-	const rows = (kinds: CashflowNode['kind'][], side: 'source' | 'target') => {
-		const found = flow.nodes
-			.filter((n) => kinds.includes(n.kind))
-			.map((node) => ({ node, amount: through(node, side) }));
-		const total = found.reduce((s, r) => s + minorOf(r.amount), 0n);
-		return found.map((r) => ({
-			...r,
-			share: total > 0n ? Number((minorOf(r.amount) * 1000n) / total) / 10 : 0
-		}));
-	};
-	return {
-		income: rows(['income', 'income_other'], 'source'),
-		expenses: rows(['expense', 'expense_other'], 'target')
-	};
+/**
+ * The query of the Transactions list behind a node: the month's, of its category and subcategories or without
+ * category. Null when no filter describes the node (a grouped rest, savings, a deficit).
+ */
+export function nodeQuery(
+	node: Pick<CashflowNode, 'kind' | 'categoryId'>,
+	month: string
+): string | null {
+	const filters = { ...EMPTY_FILTERS, ...monthRange(month) };
+	switch (node.kind) {
+		case 'budget':
+			break;
+		case 'income':
+		case 'expense':
+			if (node.categoryId) filters.categoryId = node.categoryId;
+			else filters.uncategorised = true;
+			break;
+		default:
+			return null;
+	}
+	return filtersToParams(filters).toString();
 }
 
 /** The first and last day of a YYYY-MM month, as YYYY-MM-DD (for the Transactions filter). */

@@ -2188,7 +2188,9 @@ paths:
       description: |
         Income sources → the budget → expense categories, in one currency. Income and spending are rolled up to
         their top-level category; at most 8 income sources and 8 expense categories are named, the rest of each
-        side is grouped as "other". Income above spending flows to `savings`, spending above income is drawn
+        side is grouped as "other". With `subcategories`, every category level is a node instead and nothing is
+        grouped: income subcategories flow into their parent, expense categories into their subcategories; what a
+        parent carries beyond them is its own lines. Income above spending flows to `savings`, spending above income is drawn
         from `deficit`. Same scope and Spending rule as Left to live (Transfers excluded, expense categories
         netted per category); uncategorised inflows count as income. A Household uses its Shared lines and its
         Reference currency; without `householdId`, the User's own lines in the currency most of them use. A
@@ -2199,6 +2201,11 @@ paths:
       parameters:
         - $ref: '#/components/parameters/BudgetHouseholdId'
         - $ref: '#/components/parameters/BudgetMonth'
+        - name: subcategories
+          in: query
+          description: Name every level of the category tree (default false, top-level categories only).
+          schema:
+            type: boolean
       responses:
         '200':
           description: The month.
@@ -5613,7 +5620,7 @@ components:
           $ref: '#/components/schemas/CashflowNodeKind'
         categoryId:
           type: string
-          description: The top-level category of an `income` or `expense` node; absent when uncategorised.
+          description: The category of an `income` or `expense` node (top-level unless `subcategories`); absent when uncategorised.
     CashflowLink:
       type: object
       additionalProperties: false
@@ -5654,7 +5661,7 @@ components:
           $ref: '#/components/schemas/Money'
         nodes:
           type: array
-          description: Ordered by column (sources, deficit, budget, expenses, savings), biggest first.
+          description: Sources, deficit, budget, expenses, savings, biggest first; subcategories follow their parent.
           items:
             $ref: '#/components/schemas/CashflowNode'
         links:

@@ -8,7 +8,8 @@ import {
 	flattenCapTree,
 	statusProgress
 } from './caps.js';
-import { breakdown, monthRange } from './cashflow.js';
+import { monthRange, nodeQuery, shareOf } from './cashflow.js';
+import { layoutCashflow, levels } from './sankey.js';
 import { firstDay, monthFromParams, monthOf, shiftMonth, validMonth } from './month.js';
 import {
 	byCurrency,
@@ -493,36 +494,71 @@ describe('what-if comparison', () => {
 	});
 });
 
-describe('cashflow breakdown', () => {
+describe('cashflow diagram', () => {
 	const flow = {
+		income: eur('300000'),
+		expenses: eur('200000'),
 		nodes: [
 			{ id: 'i1', kind: 'income' as const, categoryId: 'salary' },
+			{ id: 'i2', kind: 'income' as const, categoryId: 'bonus' },
 			{ id: 'b', kind: 'budget' as const },
-			{ id: 'e1', kind: 'expense' as const, categoryId: 'rent' },
-			{ id: 'e2', kind: 'expense_other' as const },
+			{ id: 'e1', kind: 'expense' as const, categoryId: 'food' },
+			{ id: 'e2', kind: 'expense' as const, categoryId: 'groceries' },
+			{ id: 'e3', kind: 'expense' as const, categoryId: 'market' },
+			{ id: 'e4', kind: 'expense' as const },
 			{ id: 's', kind: 'savings' as const }
 		],
 		links: [
 			{ source: 'i1', target: 'b', amount: eur('300000') },
+			{ source: 'i2', target: 'i1', amount: eur('50000') },
 			{ source: 'b', target: 'e1', amount: eur('150000') },
-			{ source: 'b', target: 'e2', amount: eur('50000') },
+			{ source: 'e1', target: 'e2', amount: eur('120000') },
+			{ source: 'e2', target: 'e3', amount: eur('20000') },
+			{ source: 'b', target: 'e4', amount: eur('50000') },
 			{ source: 'b', target: 's', amount: eur('100000') }
 		]
 	};
 
-	it('sums each side and gives shares', () => {
-		const { income, expenses } = breakdown(flow);
-		expect(income.map((r) => [r.node.id, r.amount.minor, r.share])).toEqual([
-			['i1', '300000', 100]
-		]);
-		expect(expenses.map((r) => [r.node.id, r.amount.minor, r.share])).toEqual([
-			['e1', '150000', 75],
-			['e2', '50000', 25]
-		]);
+	it('has one column per category level of the month', () => {
+		expect(Object.fromEntries(levels(flow))).toEqual({
+			i2: -2,
+			i1: -1,
+			b: 0,
+			e1: 1,
+			e4: 1,
+			s: 1,
+			e2: 2,
+			e3: 3
+		});
+		const shallow = {
+			nodes: flow.nodes.filter((n) => ['i1', 'b', 'e4'].includes(n.id)),
+			links: flow.links.filter((l) => l.source === 'i1' || l.target === 'e4')
+		};
+		expect(new Set(layoutCashflow(shallow, 900, 100).nodes.map((n) => n.column)).size).toBe(3);
 	});
 
-	it('is empty without nodes', () => {
-		expect(breakdown({ nodes: [], links: [] })).toEqual({ income: [], expenses: [] });
+	it('gives a parent its whole subtree and widens for its columns', () => {
+		const { nodes, links, width } = layoutCashflow(flow, 300, 100);
+		expect(nodes.find((n) => n.id === 'e1')?.amount.minor).toBe('150000');
+		expect(nodes.find((n) => n.id === 'i1')?.amount.minor).toBe('300000');
+		expect(width).toBeGreaterThan(300);
+		expect(Math.max(...nodes.map((n) => n.x))).toBeLessThan(width - 100);
+		expect(links.find((l) => l.source === 'i2')?.subject).toBe('i2');
+		expect(links.find((l) => l.source === 'e1')?.subject).toBe('e2');
+	});
+
+	it('gives shares of spending and of income', () => {
+		expect(shareOf(flow, { kind: 'expense' }, eur('150000'))).toBe(0.75);
+		expect(shareOf(flow, { kind: 'income' }, eur('50000'))).toBe(0.167);
+		expect(shareOf(flow, { kind: 'savings' }, eur('100000'))).toBeNull();
+	});
+
+	it('finds the Transactions behind a node', () => {
+		expect(nodeQuery(flow.nodes[3], '2026-11')).toBe('from=2026-11-01&to=2026-11-30&category=food');
+		expect(nodeQuery(flow.nodes[6], '2026-11')).toBe(
+			'from=2026-11-01&to=2026-11-30&uncategorised=1'
+		);
+		expect(nodeQuery({ kind: 'expense_other' }, '2026-11')).toBeNull();
 	});
 
 	it('finds the first and last day of a month', () => {

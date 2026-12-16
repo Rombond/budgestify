@@ -59,7 +59,7 @@ func TestForeignLinesAndChargesAreConvertedIntoTheReferenceCurrency(t *testing.T
 		t.Fatalf("with rates: %+v", r)
 	}
 	// cashflow: the USD salary 110.00 / 1.10 = 100.00 EUR, nothing skipped
-	c := must[ledger.Cashflow](t)(f.l.Cashflow(ctx, "bob", h.ID, "2026-11"))
+	c := must[ledger.Cashflow](t)(f.l.Cashflow(ctx, "bob", h.ID, "2026-11", false))
 	if c.Currency != "EUR" || c.Income.Minor() != 10000 || c.Expenses.Minor() != 42636 || len(c.Unconverted) != 0 {
 		t.Fatalf("cashflow = %+v", c)
 	}

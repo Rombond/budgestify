@@ -212,7 +212,8 @@ func (s Server) EvaluateScenario(ctx context.Context, req EvaluateScenarioReques
 
 // GetCashflow is a month's Sankey nodes and links.
 func (s Server) GetCashflow(ctx context.Context, req GetCashflowRequestObject) (GetCashflowResponseObject, error) {
-	c, err := s.ledger.Cashflow(ctx, actor(ctx), householdParam(req.Params.HouseholdId), ledger.Month(req.Params.Month))
+	c, err := s.ledger.Cashflow(ctx, actor(ctx), householdParam(req.Params.HouseholdId), ledger.Month(req.Params.Month),
+		flag(req.Params.Subcategories))
 	if err != nil {
 		code, body, err := ledgerError(err)
 		return GetCashflowdefaultJSONResponse{StatusCode: code, Body: body}, err
