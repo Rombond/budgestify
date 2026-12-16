@@ -26,6 +26,8 @@
 		parseAmount,
 		toMoney
 	} from '#lib/ledger/money.js';
+	import { session } from '#lib/session.svelte.js';
+	import { changed } from '#lib/ledger/changed.js';
 	import { request } from '#lib/ledger/request.js';
 
 	type TransactionInput = components['schemas']['TransactionInput'];
@@ -69,6 +71,11 @@
 	let categories = $state<CategoryOption[]>([]);
 	let members = $state<Member[]>([]);
 	let error = $state('');
+	// only a Household admin changes or removes a Personal charge already set (ADR 0004)
+	const keepsCharge = $derived(
+		Boolean(transaction?.personalChargeUserId) &&
+			!members.some((m) => m.userId === session.user?.id && m.role === 'admin')
+	);
 	let busy = $state(false);
 
 	const account = $derived(accounts.find((a) => a.id === form.accountId));
@@ -148,7 +155,8 @@
 		};
 		if (form.categoryId) body.categoryId = form.categoryId;
 		if (joint) {
-			if (form.personalChargeUserId) body.personalChargeUserId = form.personalChargeUserId;
+			const charge = changed(transaction?.personalChargeUserId, form.personalChargeUserId);
+			if (charge !== undefined) body.personalChargeUserId = charge;
 		} else if (canShare) {
 			body.shared = form.shared;
 			if (form.shared) {
@@ -260,13 +268,13 @@
 				bind:value={form.personalChargeUserId}
 				aria-describedby="tx-charge-hint"
 			>
-				<option value="">{t('tx.personalCharge.none')}</option>
+				<option value="" disabled={keepsCharge}>{t('tx.personalCharge.none')}</option>
 				{#each members as m (m.userId)}
 					<option value={m.userId}>{m.displayName}</option>
 				{/each}
 			</select>
 			<p id="tx-charge-hint" class="text-xs text-muted-foreground">
-				{t('tx.personalCharge.hint')}
+				{t(keepsCharge ? 'tx.personalCharge.adminOnly' : 'tx.personalCharge.hint')}
 			</p>
 		</div>
 	{:else if canShare}

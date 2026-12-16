@@ -197,6 +197,7 @@
   "tx.shared": "Shared",
   "tx.personalCharge": "Personal charge",
   "tx.personalCharge.none": "None (Shared)",
+  "tx.personalCharge.adminOnly": "Only a Household admin can remove or move this mark.",
   "tx.personalCharge.hint": "The Member owes this line back to the Shared side.",
   "tx.error.account": "Pick an Account.",
   "tx.error.amount": "Enter a positive amount, with no more decimals than the currency allows.",

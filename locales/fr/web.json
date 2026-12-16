@@ -197,6 +197,7 @@
   "tx.shared": "Partagé",
   "tx.personalCharge": "Charge personnelle",
   "tx.personalCharge.none": "Aucune (partagé)",
+  "tx.personalCharge.adminOnly": "Seul un admin du foyer peut retirer ou déplacer cette marque.",
   "tx.personalCharge.hint": "Le membre doit rembourser cette ligne à la partie partagée.",
   "tx.error.account": "Choisis un compte.",
   "tx.error.amount": "Saisis un montant positif, sans plus de décimales que la devise n'en permet.",
