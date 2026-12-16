@@ -76,3 +76,20 @@ currency either.
   period return), with the held-currency figure below. The conversion is display only (the rate of the latest
   Price); stored amounts stay exact in the held currency. The day change is read from the trading prices of the
   two Prices (else converted), so the exchange rate's move does not show as the share's.
+
+## Addendum (2026-12-16): every market (#63)
+
+**Context.** Only a CAD Security had local exchanges to try. A ticker is also ambiguous between exchanges: `SAN` is
+Sanofi in Paris and Santander in Madrid.
+
+**Decision.**
+- A Security with an ISIN (reported by the Connector, or typed as its symbol) is resolved through Yahoo's search by
+  ISIN first, once per server run. Listings in the Security's currency go first. A share whose ISIN is from the
+  currency's own country but that Yahoo files under its US listing (`SHOP`) is tried on the local main exchange first.
+- The ticker candidates follow: the main exchanges of the Security's currency, the US listing, then the currency's
+  other exchanges (`yahoo/exchanges.go`). Canadian behaviour is unchanged.
+- A failed search (throttled, offline) falls back to the ticker for that fetch only; the symbol found is not
+  remembered, so the ISIN is asked again. The plausibility check applies to every candidate.
+- An ISIN tells Yahoo which security is held, as a ticker already did; prices stay opt-in (`BUDGESTIFY_PRICES=yahoo`).
+- Without an ISIN or a Connector Price, a homonym on an earlier exchange of the same currency can still answer: type
+  the symbol with its suffix (`SAN.MC`).

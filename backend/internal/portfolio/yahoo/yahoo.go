@@ -12,8 +12,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -28,12 +30,16 @@ import (
 // BaseURL is the chart endpoint; the symbol is appended as a path segment.
 const BaseURL = "https://query1.finance.yahoo.com/v8/finance/chart/"
 
+// SearchURL is the search endpoint, asked which symbols an ISIN has.
+const SearchURL = "https://query1.finance.yahoo.com/v1/finance/search"
+
 const maxBody = 8 << 20
 
 // Client implements portfolio.PriceProvider.
 type Client struct {
-	HTTP *http.Client
-	Base string // default BaseURL
+	HTTP   *http.Client
+	Base   string // default BaseURL
+	Search string // default SearchURL; without it a Client with its own Base never searches
 
 	mu       sync.Mutex
 	resolved map[string]string // Security id -> the Yahoo symbol that answered
@@ -49,25 +55,16 @@ func NewClient() *Client {
 // Name implements portfolio.PriceProvider.
 func (*Client) Name() string { return "yahoo" }
 
-// exchangeSuffixes are the Yahoo exchange suffixes a symbol may already carry (kept as typed).
-var exchangeSuffixes = map[string]bool{"TO": true, "V": true, "NE": true, "CN": true, "L": true, "PA": true, "DE": true,
-	"AS": true, "MI": true, "SW": true, "HK": true, "AX": true, "F": true, "MC": true, "ST": true, "OL": true, "CO": true,
-	"HE": true, "BR": true, "LS": true, "VI": true, "T": true, "SI": true}
-
-// canadianSuffixes are tried, in order, for a Canadian-dollar symbol without an exchange: the TSX, the TSX
-// Venture, NEO (where Canadian Depositary Receipts such as AAPL.NE trade) and the CSE.
-var canadianSuffixes = []string{".TO", ".V", ".NE", ".CN"}
-
-// Candidates are the Yahoo symbols to try for a Security, best first (ADR 0019):
+// Candidates are the Yahoo symbols to try for a Security from its ticker, best first (ADR 0019):
 //   - crypto without a pair gets the Security's currency (BTC in CAD asks BTC-CAD);
 //   - a symbol that already carries an exchange suffix (XIU.TO, VOD.L) is kept;
 //   - a share class written with a dot (BRK.B, RCI.B, REI.UN) becomes Yahoo's dash (BRK-B), and a USD line of a
 //     TSX fund (XUS.U) is XUS-U.TO;
-//   - a Canadian-dollar stock or ETF without an exchange is tried on the TSX, then as the US listing (a broker
-//     such as Demo Broker reports a US share held in a CAD account in CAD), then on the TSX Venture, NEO (CDRs)
-//     and the CSE; a fund only on the Canadian exchanges. The US listing comes first for a Security known to
-//     trade in another currency (its trading currency, set when the US listing answered before) or with a US
-//     ISIN, so a TSX homonym never takes its place once the Connector's Prices are gone;
+//   - a ticker without an exchange is tried on the main exchanges of the Security's currency (exchangesOf), then
+//     as the US listing (some brokers report a US share held in a CAD account in CAD), then on
+//     the currency's other exchanges; a Canadian fund only on the Canadian exchanges. The US listing comes first
+//     for a Security known to trade in another currency (its trading currency, set when the US listing answered
+//     before) or with a US ISIN, so a local homonym never takes its place once the Connector's Prices are gone;
 //   - anything else is asked as it is.
 func Candidates(sec portfolio.Security) []string {
 	sym := sec.Symbol
@@ -77,28 +74,62 @@ func Candidates(sec portfolio.Security) []string {
 		}
 		return []string{sym}
 	}
-	if i := strings.LastIndex(sym, "."); i > 0 && exchangeSuffixes[sym[i+1:]] {
+	if suffix(sym) != "" || strings.ContainsAny(sym, "=^") {
 		return []string{sym}
 	}
 	if sec.Currency == "USD" && strings.HasSuffix(sym, ".U") {
-		return []string{strings.ReplaceAll(strings.TrimSuffix(sym, ".U"), ".", "-") + "-U.TO"}
+		return []string{ticker(strings.TrimSuffix(sym, ".U"), "") + "-U.TO"}
 	}
-	base := strings.ReplaceAll(sym, ".", "-")
-	if sec.Currency != "CAD" || strings.ContainsAny(sym, "=^") {
-		return []string{base}
+	base, ex := ticker(sym, sec.Currency), exchangesOf[sec.Currency]
+	var out []string
+	for _, x := range ex.main {
+		out = append(out, base+x)
 	}
-	out := []string{base + canadianSuffixes[0]}
-	if sec.Kind != portfolio.KindFund {
-		if sec.TradingCurrency != "" || strings.HasPrefix(sec.ISIN, "US") {
-			out = []string{base, base + canadianSuffixes[0]}
+	if sec.Currency != "CAD" || sec.Kind != portfolio.KindFund {
+		if sec.TradingCurrency != "" || american(sec) {
+			out = append([]string{base}, out...)
 		} else {
 			out = append(out, base)
 		}
 	}
-	for _, x := range canadianSuffixes[1:] {
+	for _, x := range ex.other {
 		out = append(out, base+x)
 	}
 	return out
+}
+
+func american(sec portfolio.Security) bool { return strings.HasPrefix(sec.ISIN, "US") }
+
+// isinOf is the Security's ISIN: the one a Connector reported, else its symbol when that is one ("" for none).
+func isinOf(sec portfolio.Security) string {
+	for _, x := range []string{sec.ISIN, sec.Symbol} {
+		if isinPattern.MatchString(x) {
+			return x
+		}
+	}
+	return ""
+}
+
+// FromISIN orders the symbols Yahoo's search knows for an ISIN, best first: the listings in the Security's
+// currency, then the others in Yahoo's order. A share of the currency's own country that Yahoo files under its US
+// listing (Shopify: SHOP for a Canadian ISIN) is first tried on the country's main exchanges.
+func FromISIN(sec portfolio.Security, isin string, found []string) []string {
+	ex := exchangesOf[sec.Currency]
+	local := slices.Concat(ex.main, ex.other)
+	var here, elsewhere []string
+	for _, sym := range found {
+		if x := suffix(sym); x != "" && slices.Contains(local, x) {
+			here = append(here, sym)
+		} else {
+			elsewhere = append(elsewhere, sym)
+		}
+	}
+	if len(here) == 0 && len(elsewhere) > 0 && strings.HasPrefix(sec.Currency, isin[:2]) && suffix(elsewhere[0]) == "" {
+		for _, x := range ex.main {
+			here = append(here, elsewhere[0]+x)
+		}
+	}
+	return append(here, elsewhere...)
 }
 
 // plausible is how far (as a factor, either way) a candidate's latest Price may sit from the Security's known
@@ -106,27 +137,41 @@ func Candidates(sec portfolio.Security) []string {
 // share) or a homonym on another exchange.
 var plausible = decimal.NewFromFloat(2.5)
 
-// History implements portfolio.PriceProvider: the first candidate symbol Yahoo knows, quoted in the Security's
+// History implements portfolio.PriceProvider. The candidates are the symbols of the Security's ISIN when it has one
+// (it is unambiguous worldwide), then those made from its ticker. The first one Yahoo knows, quoted in the Security's
 // currency or converted into it with Yahoo's own daily exchange rate, and close to the Security's known Price
 // when there is one, answers; it is asked first next time. A point quoted in another currency keeps that close
 // as TradingPrice (ADR 0019).
 func (c *Client) History(ctx context.Context, sec portfolio.Security, since string) ([]portfolio.PricePoint, error) {
-	cands := Candidates(sec)
+	cands, settled := Candidates(sec), true
 	c.mu.Lock()
-	if known, ok := c.resolved[sec.ID]; ok {
-		cands = append([]string{known}, slices.DeleteFunc(slices.Clone(cands), func(x string) bool { return x == known })...)
-	}
+	known, ok := c.resolved[sec.ID]
 	c.mu.Unlock()
-	var last error
+	switch isin := isinOf(sec); {
+	case ok:
+		cands = first([]string{known}, cands)
+	case isin != "" && sec.Kind != portfolio.KindCrypto && suffix(sec.Symbol) == "":
+		found, err := c.search(ctx, isin)
+		if err != nil {
+			// the ticker alone may still do; the symbol it finds is not kept, so the ISIN is asked again next time
+			slog.WarnContext(ctx, "yahoo: ISIN search failed", "symbol", sec.Symbol, "err", err)
+			settled = false
+		} else {
+			cands = first(FromISIN(sec, isin, found), cands)
+		}
+	}
+	last := portfolio.ErrUnknownSecurity
 	for _, sym := range cands {
 		pts, err := c.candidate(ctx, sym, sec, since)
 		if err == nil {
-			c.mu.Lock()
-			if c.resolved == nil {
-				c.resolved = map[string]string{}
+			if settled {
+				c.mu.Lock()
+				if c.resolved == nil {
+					c.resolved = map[string]string{}
+				}
+				c.resolved[sec.ID] = sym
+				c.mu.Unlock()
 			}
-			c.resolved[sec.ID] = sym
-			c.mu.Unlock()
 			return pts, nil
 		}
 		last = err
@@ -136,6 +181,11 @@ func (c *Client) History(ctx context.Context, sec portfolio.Security, since stri
 		}
 	}
 	return nil, last
+}
+
+// first is head followed by the symbols of rest it does not hold.
+func first(head, rest []string) []string {
+	return append(slices.Clone(head), slices.DeleteFunc(slices.Clone(rest), func(x string) bool { return slices.Contains(head, x) })...)
 }
 
 // candidate fetches one symbol and brings it into the Security's currency.
@@ -223,31 +273,78 @@ func (c *Client) fetch(ctx context.Context, symbol, since string) (string, []por
 	}
 	q := url.Values{"period1": {fmt.Sprint(start.Unix())}, "period2": {fmt.Sprint(time.Now().Add(24 * time.Hour).Unix())},
 		"interval": {"1d"}, "events": {"history"}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+url.PathEscape(symbol)+"?"+q.Encode(), nil)
+	body, err := c.get(ctx, base+url.PathEscape(symbol)+"?"+q.Encode())
 	if err != nil {
 		return "", nil, err
+	}
+	return ParseQuoted(body)
+}
+
+// search lists the symbols Yahoo knows for an ISIN, in its order; none is not an error.
+func (c *Client) search(ctx context.Context, isin string) ([]string, error) {
+	base := c.Search
+	if base == "" {
+		if c.Base != "" {
+			return nil, nil
+		}
+		base = SearchURL
+	}
+	q := url.Values{"q": {isin}, "quotesCount": {"10"}, "newsCount": {"0"}, "listsCount": {"0"}}
+	body, err := c.get(ctx, base+"?"+q.Encode())
+	if err != nil {
+		return nil, err
+	}
+	return ParseSearch(body)
+}
+
+// ParseSearch reads the symbols of a search response; what is not a plain symbol is dropped.
+func ParseSearch(body []byte) ([]string, error) {
+	var r struct {
+		Quotes []struct {
+			Symbol string `json:"symbol"`
+		} `json:"quotes"`
+	}
+	if err := json.Unmarshal(body, &r); err != nil {
+		return nil, errors.New("yahoo: unreadable response")
+	}
+	var out []string
+	for _, x := range r.Quotes {
+		if symbolPattern.MatchString(x.Symbol) && !slices.Contains(out, x.Symbol) {
+			out = append(out, x.Symbol)
+		}
+	}
+	return out, nil
+}
+
+var symbolPattern = regexp.MustCompile(`^[A-Z0-9.\-]{1,32}$`)
+
+// get is the body of a 200 answer; a 404 is ErrUnknownSecurity.
+func (c *Client) get(ctx context.Context, addr string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr, nil)
+	if err != nil {
+		return nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; budgestify)")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return "", nil, errors.New("request failed")
+		return nil, errors.New("request failed")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound {
-		return "", nil, portfolio.ErrUnknownSecurity
+		return nil, portfolio.ErrUnknownSecurity
 	}
 	if resp.StatusCode != http.StatusOK {
 		// a 4xx other than "too many requests" will fail the same way tomorrow; 429 and 5xx are worth retrying
 		if resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests {
-			return "", nil, fmt.Errorf("%w: HTTP %d", portfolio.ErrPermanent, resp.StatusCode)
+			return nil, fmt.Errorf("%w: HTTP %d", portfolio.ErrPermanent, resp.StatusCode)
 		}
-		return "", nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil || len(body) > maxBody {
-		return "", nil, errors.New("bad response")
+		return nil, errors.New("bad response")
 	}
-	return ParseQuoted(body)
+	return body, nil
 }
 
 type chart struct {

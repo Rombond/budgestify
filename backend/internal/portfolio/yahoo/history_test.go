@@ -48,6 +48,13 @@ func TestCandidates(t *testing.T) {
 		{"BTC", "CAD", "crypto", []string{"BTC-CAD"}},
 		{"BTC-USD", "USD", "crypto", []string{"BTC-USD"}},
 		{"EURCAD=X", "CAD", "stock", []string{"EURCAD=X"}},
+		{"TTE", "EUR", "stock", []string{"TTE.PA", "TTE.DE", "TTE.AS", "TTE.MI", "TTE.MC", "TTE", "TTE.BR", "TTE.LS", "TTE.VI", "TTE.HE", "TTE.IR", "TTE.AT", "TTE.F"}},
+		{"BP.", "GBP", "stock", []string{"BP.L", "BP"}},
+		{"VOLV B", "SEK", "stock", []string{"VOLV-B.ST", "VOLV-B"}},
+		{"700", "HKD", "stock", []string{"0700.HK", "0700"}},
+		{"7203", "JPY", "stock", []string{"7203.T", "7203"}},
+		{"NESN", "CHF", "stock", []string{"NESN.SW", "NESN"}},
+		{"XYZ", "AED", "stock", []string{"XYZ"}}, // no exchange known for the currency
 	}
 	for _, c := range cases {
 		got := yahoo.Candidates(portfolio.Security{Symbol: c.sym, Currency: c.cur, Kind: c.kind})
@@ -178,5 +185,65 @@ func TestHistoryRefusesACandidateFarFromTheKnownPrice(t *testing.T) {
 	sec.RefPrice = ""
 	if _, err := c.History(context.Background(), sec, "2025-11-01"); err != nil {
 		t.Errorf("without a known Price the first listing answers: %v", err)
+	}
+}
+
+func TestFromISIN(t *testing.T) {
+	cases := []struct {
+		isin, cur   string
+		found, want []string
+	}{
+		{"FR0000120271", "EUR", []string{"TTE.PA"}, []string{"TTE.PA"}},
+		{"IE00BK5BQT80", "EUR", []string{"VWRA.L", "VWCE.DE"}, []string{"VWCE.DE", "VWRA.L"}}, // the listing in the currency first
+		{"US0231351067", "EUR", []string{"AMZN"}, []string{"AMZN"}},
+		{"CA82509L1076", "CAD", []string{"SHOP"}, []string{"SHOP.TO", "SHOP"}}, // a Canadian share filed under Nasdaq
+		{"CA82509L1076", "EUR", []string{"SHOP"}, []string{"SHOP"}},
+		{"FR0000120271", "EUR", nil, nil},
+	}
+	for _, c := range cases {
+		if got := yahoo.FromISIN(portfolio.Security{Currency: c.cur}, c.isin, c.found); !slices.Equal(got, c.want) {
+			t.Errorf("%s in %s: %v, want %v", c.isin, c.cur, got, c.want)
+		}
+	}
+}
+
+// The ISIN finds the listing whatever the ticker says, once; when the search fails the ticker is used and the ISIN
+// asked again next time.
+func TestHistoryResolvesTheISINFirst(t *testing.T) {
+	var asked []string
+	searchFails := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sym := strings.TrimPrefix(r.URL.Path, "/")
+		asked = append(asked, sym)
+		switch {
+		case sym == "search" && searchFails:
+			w.WriteHeader(http.StatusTooManyRequests)
+		case sym == "search":
+			_, _ = w.Write([]byte(`{"quotes":[{"symbol":"SAN.MC"},{"symbol":"bad symbol"}]}`))
+		case sym == "SAN.PA": // Sanofi, a homonym of Santander
+			_, _ = w.Write([]byte(chart("EUR", "80")))
+		case sym == "SAN.MC":
+			_, _ = w.Write([]byte(chart("EUR", "9")))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := &yahoo.Client{HTTP: srv.Client(), Base: srv.URL + "/", Search: srv.URL + "/search"}
+	sec := portfolio.Security{ID: "san", Symbol: "SAN", Currency: "EUR", Kind: "stock", ISIN: "ES0113900J37"}
+	for _, step := range []struct {
+		fails bool
+		price string
+		asked []string
+	}{
+		{true, "80", []string{"search", "SAN.PA"}},
+		{false, "9", []string{"search", "SAN.MC"}},
+		{false, "9", []string{"SAN.MC"}},
+	} {
+		asked, searchFails = nil, step.fails
+		pts, err := c.History(context.Background(), sec, "2025-11-01")
+		if err != nil || len(pts) != 1 || pts[0].Price != step.price || !slices.Equal(asked, step.asked) {
+			t.Errorf("%+v: points %+v, asked %v, %v", step, pts, asked, err)
+		}
 	}
 }
