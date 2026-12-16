@@ -7,7 +7,8 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { decimalSeparator, formatDate, formatMoney } from '#lib/i18n/format.js';
-	import { t, type Key } from '#lib/i18n/index.svelte.js';
+	import { i18n, t, type Key } from '#lib/i18n/index.svelte.js';
+	import { regionCurrency } from '#lib/i18n/region.js';
 	import type { CategoryOption } from '#lib/ledger/categories.js';
 	import { loadCategories, SELECT_CLASS, today, type Account } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
@@ -70,7 +71,7 @@
 				? amountText(minor < 0n ? -minor : minor, c.amount.currency, decimalSeparator())
 				: '',
 			accountId: c ? (c.accountId ?? '') : (accounts[0]?.id ?? ''),
-			currency: c?.amount.currency ?? accounts[0]?.currency ?? 'EUR',
+			currency: c?.amount.currency ?? accounts[0]?.currency ?? (regionCurrency(i18n.tag) || 'EUR'),
 			categoryId: c?.categoryId ?? '',
 			shared: c?.shared ?? false,
 			sharedHouseholdId: c?.householdId ?? households.selected?.id ?? '',

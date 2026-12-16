@@ -11,7 +11,8 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { resolve } from '$app/paths';
 	import { formatDate } from '#lib/i18n/format.js';
-	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import { i18n, pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import { regionCurrency } from '#lib/i18n/region.js';
 	import { loadMembers, SELECT_CLASS, type Member } from '#lib/ledger/data.js';
 	import { households, type Household } from '#lib/ledger/household.svelte.js';
 	import { request } from '#lib/ledger/request.js';
@@ -29,7 +30,11 @@
 	let sent = $state<SentInvitation[]>([]);
 	let invite = $state({ login: '', role: 'member' as Role });
 	let inviteError = $state('');
-	let create = $state({ name: '', referenceCurrency: 'EUR', kind: 'home' as HouseholdKind });
+	let create = $state({
+		name: '',
+		referenceCurrency: regionCurrency(i18n.tag),
+		kind: 'home' as HouseholdKind
+	});
 	let createError = $state('');
 	let inviting = $state(false);
 	let creating = $state(false);

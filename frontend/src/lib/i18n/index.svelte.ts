@@ -34,12 +34,28 @@ export function supported(code: string | null | undefined): Locale | null {
 	);
 }
 
+/** The first of the browser's tags for a language that names a region, else fallback. */
+export function regionalTag(
+	language: Locale,
+	browser: readonly string[],
+	fallback: string
+): string {
+	const own = browser.find((b) =>
+		new RegExp(`^${language}-([a-z]{4}-)?([a-z]{2}|\\d{3})$`, 'i').test(b)
+	);
+	return own ?? fallback;
+}
+
 class I18n {
 	locale = $state<Locale>('en');
 
-	/** BCP 47 tag of the current language, for Intl (e.g. fr-FR). */
+	/**
+	 * BCP 47 tag of the current language, for Intl: with the browser's region for that language (fr-CA writes a
+	 * Canadian dollar "$"), else the language's default (fr-FR).
+	 */
 	get tag(): string {
-		return LOCALES.find((l) => l.code === this.locale)?.tag ?? 'en-US';
+		const fallback = LOCALES.find((l) => l.code === this.locale)?.tag ?? 'en-US';
+		return regionalTag(this.locale, navigator.languages ?? [], fallback);
 	}
 
 	/** Saved choice, then the browser languages, then English. */

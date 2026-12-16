@@ -12,7 +12,8 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { decimalSeparator, formatDate, formatMoney } from '#lib/i18n/format.js';
-	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import { i18n, pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import { regionCurrency } from '#lib/i18n/region.js';
 	import { loadAccounts, loadMembers, SELECT_CLASS, type Account } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { knownCurrency, minorOf, parseAmount, toMoney } from '#lib/ledger/money.js';
@@ -42,7 +43,7 @@
 	let form = $state({
 		name: '',
 		type: 'checking' as AccountType,
-		currency: 'EUR',
+		currency: regionCurrency(i18n.tag) || 'EUR',
 		openingBalance: '0',
 		joint: false,
 		color: '',
