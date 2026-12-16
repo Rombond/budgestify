@@ -758,7 +758,9 @@ func (f TransactionFilter) whereAs(p string) (string, []any) {
 		q += ` AND ` + p + `household_id IS NULL`
 	}
 	if f.CategoryID != "" {
-		add(``+p+`category_id = ?`, f.CategoryID)
+		// the whole subtree; UNION (not UNION ALL) ends on a cycle
+		add(``+p+`category_id IN (WITH RECURSIVE sub(id) AS (SELECT id FROM categories WHERE id = ?
+			UNION SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id) SELECT id FROM sub)`, f.CategoryID)
 	}
 	if f.MerchantKey != "" {
 		add(``+p+`merchant_key = ?`, f.MerchantKey)

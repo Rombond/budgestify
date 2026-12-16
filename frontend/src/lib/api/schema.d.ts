@@ -5709,6 +5709,7 @@ export interface operations {
             query?: {
                 accountId?: string;
                 householdId?: string;
+                /** @description Only lines of this category or of any of its subcategories. */
                 categoryId?: string;
                 /** @description Only lines of this Merchant (`merchantKey` of a Transaction). */
                 merchantKey?: string;

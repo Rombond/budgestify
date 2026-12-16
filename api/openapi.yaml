@@ -1184,6 +1184,7 @@ paths:
             maxLength: 191
         - name: categoryId
           in: query
+          description: Only lines of this category or of any of its subcategories.
           schema:
             type: string
             maxLength: 191

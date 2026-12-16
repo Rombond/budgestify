@@ -782,3 +782,21 @@ func TestSeededCategoryNameCustomisedOnlyByARealRename(t *testing.T) {
 		t.Error("a User-made category has no seed to follow")
 	}
 }
+
+func TestFilteringOnACategoryCoversItsSubcategories(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	cats := must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", h.ID))
+	food, groceries, salary := seeded(cats, "food"), seeded(cats, "groceries"), seeded(cats, "salary")
+	deep := must[ledger.Category](t)(f.l.CreateCategory(ctx, "ann", ledger.CategoryInput{HouseholdID: h.ID, ParentID: groceries, Name: "Market"}))
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	for _, l := range []struct{ cat, name string }{{food, "direct"}, {groceries, "child"}, {deep.ID, "grandchild"}, {salary, "other"}, {"", "none"}} {
+		f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -100), Date: "2026-11-03", CategoryID: l.cat, Description: l.name})
+	}
+	for cat, want := range map[string]int{food: 3, groceries: 2, deep.ID: 1} {
+		got := descriptions(must[ledger.Page](t)(f.l.Transactions(ctx, "ann", ledger.Filter{CategoryID: cat})))
+		if len(got) != want {
+			t.Errorf("category %s lists %v, want %d lines", cat, got, want)
+		}
+	}
+}
