@@ -222,6 +222,9 @@ func (s Server) GetCashflow(ctx context.Context, req GetCashflowRequestObject) (
 		Unconverted: []CashflowSkipped{}}
 	if c.Currency != "" {
 		out.Currency, out.Income, out.Expenses = &c.Currency, &c.Income, &c.Expenses
+		if c.PersonalCharges.Minor() != 0 {
+			out.PersonalCharges = &c.PersonalCharges
+		}
 	}
 	for _, n := range c.Nodes {
 		out.Nodes = append(out.Nodes, CashflowNode{Id: n.ID, Kind: CashflowNodeKind(n.Kind), CategoryId: ptr(n.CategoryID)})

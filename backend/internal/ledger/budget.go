@@ -100,22 +100,39 @@ func (s *Service) readTx(ctx context.Context, actor string, fn func(scope) error
 // monthLines is the tree's Transactions of the month, with their category's kind. A Household's lines in
 // another currency are converted into its Reference currency where a rate exists (see converter).
 func monthLines(ctx context.Context, sc scope, t tree, m Month) ([]store.SpendingRow, error) {
+	rows, _, err := treeLines(ctx, sc, t, m)
+	if err != nil {
+		return nil, err
+	}
+	return rows, sc.converter(ctx, t).convertRows(rows)
+}
+
+// treeLines reads the month's lines of a tree, unconverted. A Personal charge on a joint Account is its Member's
+// expense, owed back to the others (ADR 0013): it is in that Member's personal tree, and for a Household it comes
+// apart, in charged, so a Cap, the Left to live or a Cashflow never takes it for the Household's spending.
+func treeLines(ctx context.Context, sc scope, t tree, m Month) (rows, charged []store.SpendingRow, err error) {
 	from, to := m.bounds()
 	f := store.TransactionFilter{OwnerUserID: sc.actor, From: from, To: to}
 	if t.householdID != "" {
 		f.SharedHouseholdIDs, f.HouseholdID = []string{t.householdID}, t.householdID
+	} else {
+		f.ChargedHouseholdIDs = sc.householdIDs()
 	}
-	rows, err := sc.l.SpendingRows(ctx, f)
+	all, err := sc.l.SpendingRows(ctx, f)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	kept := rows[:0]
-	for _, r := range rows {
-		if t.ownsLine(r.OwnerUserID, r.HouseholdID) {
-			kept = append(kept, r)
+	for _, r := range all {
+		mine := t.householdID == "" && r.OwnerUserID == "" // selected as the actor's Personal charge
+		switch {
+		case !mine && !t.ownsLine(r.OwnerUserID, r.HouseholdID):
+		case t.householdID != "" && r.ChargedUserID != "":
+			charged = append(charged, r)
+		default:
+			rows = append(rows, r)
 		}
 	}
-	return kept, sc.converter(ctx, t).convertRows(kept)
+	return rows, charged, nil
 }
 
 // monthSpending is the tree's Spending of the month per category and currency (netByCategory), leaving out

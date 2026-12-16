@@ -6000,6 +6000,12 @@ components:
           $ref: '#/components/schemas/Money'
         expenses:
           $ref: '#/components/schemas/Money'
+        personalCharges:
+          description: |
+            A Household's Personal charges of the month, owed back by their Members and counted nowhere here. Absent
+            when there are none.
+          allOf:
+            - $ref: '#/components/schemas/Money'
         nodes:
           type: array
           description: Sources, deficit, budget, expenses, savings, biggest first; subcategories follow their parent.

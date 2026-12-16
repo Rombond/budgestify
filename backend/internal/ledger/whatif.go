@@ -117,17 +117,13 @@ func splitMonth(ctx context.Context, sc scope, t tree, m Month, info planInfo) (
 		out.paid[c.ID] = amt
 		out.settled[c.ID]++
 	}
-	f := store.TransactionFilter{OwnerUserID: sc.actor, From: from, To: to}
-	if t.householdID != "" {
-		f.SharedHouseholdIDs, f.HouseholdID = []string{t.householdID}, t.householdID
-	}
-	rows, err := sc.l.SpendingRows(ctx, f)
+	rows, _, err := treeLines(ctx, sc, t, m)
 	if err != nil {
 		return out, err
 	}
 	kept := rows[:0]
 	for _, r := range rows {
-		if t.ownsLine(r.OwnerUserID, r.HouseholdID) && !skip[r.ID] {
+		if !skip[r.ID] {
 			kept = append(kept, r)
 		}
 	}

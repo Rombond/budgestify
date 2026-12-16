@@ -54,6 +54,7 @@ type Line struct {
 	Amount     money.Amount
 	Transfer   bool
 	Personal   bool
+	Charged    bool // a Personal charge on a joint Account: its Member's (Weights), never the Household's
 	Weights    map[string]int64
 }
 
@@ -232,8 +233,10 @@ func prepare(in Input) (*prepared, error) {
 			}
 			continue
 		}
-		if err := p.house.add(month, cat, minor); err != nil {
-			return nil, err
+		if !l.Charged {
+			if err := p.house.add(month, cat, minor); err != nil {
+				return nil, err
+			}
 		}
 		if err := p.attribute(l, conv, month, cat); err != nil {
 			return nil, err

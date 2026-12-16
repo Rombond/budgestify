@@ -127,7 +127,12 @@
 					</Card.Content>
 				</Card.Root>
 			</div>
-			<p class="-mt-3 text-xs text-muted-foreground">{t('cashflow.currencyNote', { currency })}</p>
+			<p class="-mt-3 text-xs text-muted-foreground">
+				{t('cashflow.currencyNote', { currency })}
+				{#if data.flow.personalCharges}
+					{t('cashflow.personalCharges', { amount: money(data.flow.personalCharges) })}
+				{/if}
+			</p>
 		{/if}
 
 		<Card.Root class="rounded-2xl border-none shadow-sm">

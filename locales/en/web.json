@@ -1190,6 +1190,7 @@
   "cashflow.expenses": "Spending",
   "cashflow.leftOver": "Left over",
   "cashflow.deficit": "Deficit",
+  "cashflow.personalCharges": "Not counted: {amount} of Personal charges on joint Accounts, owed back by their Members.",
   "cashflow.currencyNote": "Amounts in {currency}.",
   "accounts.edit": "Edit",
   "accounts.edit.title": "Edit this Account",

@@ -1190,6 +1190,7 @@
   "cashflow.expenses": "Dépenses",
   "cashflow.leftOver": "Reste",
   "cashflow.deficit": "Déficit",
+  "cashflow.personalCharges": "Non comptés : {amount} de dépenses perso sur les comptes joints, à rembourser par leurs membres.",
   "cashflow.currencyNote": "Montants en {currency}.",
   "accounts.edit": "Modifier",
   "accounts.edit.title": "Modifier ce compte",

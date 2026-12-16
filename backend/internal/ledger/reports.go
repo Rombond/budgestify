@@ -79,7 +79,7 @@ func (sc scope) reportInput(ctx context.Context, householdID string, from, to Mo
 			return d, err
 		}
 		l := reports.Line{ID: r.ID, Date: r.Date, CategoryID: r.CategoryID, Amount: a, Transfer: r.TransferID != "",
-			Personal: r.OwnerUserID != ""}
+			Personal: r.OwnerUserID != "", Charged: r.OwnerUserID == "" && r.ChargedUserID != ""}
 		if !l.Personal {
 			l.Weights = weights[r.ID]
 		} else if !savings {

@@ -4041,6 +4041,11 @@ export interface components {
             currency?: string;
             income?: components["schemas"]["Money"];
             expenses?: components["schemas"]["Money"];
+            /**
+             * @description A Household's Personal charges of the month, owed back by their Members and counted nowhere here. Absent
+             *     when there are none.
+             */
+            personalCharges?: components["schemas"]["Money"];
             /** @description Sources, deficit, budget, expenses, savings, biggest first; subcategories follow their parent. */
             nodes: components["schemas"]["CashflowNode"][];
             links: components["schemas"]["CashflowLink"][];

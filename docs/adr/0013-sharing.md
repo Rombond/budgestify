@@ -98,6 +98,11 @@ Settlements and rules are visible to all Members; only Members of the Household 
 - Editing a line after setting an `exact_amounts` override can make it unresolved (`invalid_rule`) until fixed.
 - A back-dated line before a Member joined does not include them by default.
 
+## Addendum (2026-12-16): Personal charges in the budget figures (#82)
+A Personal charge on a joint Account is its Member's expense, owed back to the others. It no longer counts in the
+Household's Caps, Left to live, Cashflow, Scenarios and reports; the Cashflow shows the month's total apart so the figures
+still reconcile with the bank. It counts in the charged Member's personal tree, under the Household category it has.
+
 ## Addendum (2026-12-16): people of a trip count from its beginning (#73)
 A Guest was counted from the day they were added to the app, so an expense entered, or paid, before that was silently
 left to the payer alone. In a trip, a new Guest or invited User now counts from the beginning, or from the date the

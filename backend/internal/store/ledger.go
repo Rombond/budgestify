@@ -668,9 +668,11 @@ func (l Ledger) queryTx(ctx context.Context, q string, args ...any) ([]Transacti
 type TransactionFilter struct {
 	OwnerUserID        string
 	SharedHouseholdIDs []string
-	AccountID          string
-	HouseholdID        string
-	CategoryID         string
+	// ChargedHouseholdIDs adds the Shared lines of these Households that are a Personal charge of OwnerUserID.
+	ChargedHouseholdIDs []string
+	AccountID           string
+	HouseholdID         string
+	CategoryID          string
 	// Uncategorised keeps only lines with no category that are not Transfer legs.
 	Uncategorised bool
 	// Transfers filters on the Connector's Transfer hint (see TransferHintSQL): "possible" keeps only lines the
@@ -741,6 +743,13 @@ func (f TransactionFilter) whereAs(p string) (string, []any) {
 	if len(f.SharedHouseholdIDs) > 0 {
 		vis += ` OR (` + p + `owner_user_id IS NULL AND ` + p + `household_id IN (` + placeholders(len(f.SharedHouseholdIDs)) + `))`
 		for _, h := range f.SharedHouseholdIDs {
+			args = append(args, h)
+		}
+	}
+	if len(f.ChargedHouseholdIDs) > 0 {
+		vis += ` OR (` + p + `owner_user_id IS NULL AND ` + p + `charged_user_id = ? AND ` + p + `household_id IN (` + placeholders(len(f.ChargedHouseholdIDs)) + `))`
+		args = append(args, f.OwnerUserID)
+		for _, h := range f.ChargedHouseholdIDs {
 			args = append(args, h)
 		}
 	}

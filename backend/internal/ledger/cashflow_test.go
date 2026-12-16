@@ -6,6 +6,7 @@ import (
 
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/money"
+	"github.com/Rombond/budgestify/backend/internal/reports"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
@@ -198,5 +199,43 @@ func TestCashflowNamesEveryLevelOfTheTree(t *testing.T) {
 		flow{"budget", "savings", 4000})
 	if c.Income.Minor() != 10000 || c.Expenses.Minor() != 6000 {
 		t.Fatalf("totals = %v / %v", c.Income, c.Expenses)
+	}
+}
+
+// Bob buys a bike with the joint card and marks it as his: the Household's Cap, Left to live and Cashflow do not move,
+// his personal view has it, and the Savings report gives it to him alone.
+func TestAPersonalChargeIsNotTheHouseholdsSpending(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	shopping := seeded(must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", h.ID)), "shopping")
+	must[ledger.Cap](t)(f.l.PutCap(ctx, "ann", shopping, eur(t, 20000)))
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -80000), Date: "2026-11-20", CategoryID: shopping, PersonalChargeUserID: ptrTo("bob")})
+	f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -1000), Date: "2026-11-20", CategoryID: shopping})
+
+	c := must[ledger.Cashflow](t)(f.l.Cashflow(ctx, "ann", h.ID, "2026-11", false))
+	if c.Expenses.Minor() != 1000 || c.PersonalCharges.Minor() != 80000 {
+		t.Errorf("cashflow: expenses %v, personal charges %v", c.Expenses, c.PersonalCharges)
+	}
+	if got := must[map[string]ledgerTotals](t)(leftToLive(f, "ann", h.ID, "2026-11"))["EUR"]; got[2] != 1000 {
+		t.Errorf("left to live spent = %d", got[2])
+	}
+	if rep := must[ledger.CapReport](t)(f.l.CapStatus(ctx, "ann", h.ID, "2026-11")); len(rep.Statuses) != 1 || rep.Statuses[0].Over {
+		t.Errorf("cap = %+v", rep.Statuses)
+	}
+	for user, want := range map[string]int64{"bob": 80000, "ann": 0} {
+		got := must[map[string]ledgerTotals](t)(leftToLive(f, user, "", "2026-11"))["EUR"]
+		if got[2] != want {
+			t.Errorf("%s's personal spending = %d, want %d", user, got[2], want)
+		}
+	}
+	rep := must[reports.SavingsReport](t)(f.l.SavingsReport(ctx, "ann", h.ID, "2026-11", "2026-11"))
+	if e := rep.Months[0].Household.Expenses; e.Minor() != 1000 {
+		t.Errorf("the report's household expenses = %v", e)
+	}
+	for _, m := range rep.Months[0].Members {
+		if want := map[string]int64{"ann": 500, "bob": 80500}[m.MemberID]; m.Total.Expenses.Minor() != want {
+			t.Errorf("%s's expenses = %v, want %d", m.Name, m.Total.Expenses, want)
+		}
 	}
 }

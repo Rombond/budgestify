@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"errors"
 	"math"
 	"sort"
 
@@ -63,6 +64,9 @@ type Cashflow struct {
 	Nodes       []CashflowNode
 	Links       []CashflowLink
 	Unconverted []CashflowSkipped
+	// PersonalCharges is what Members charged to joint Accounts for themselves this month and owe back: not counted
+	// above. Zero for a personal tree, and before any line of the month is known.
+	PersonalCharges money.Amount
 }
 
 type amountEntry struct {
@@ -387,12 +391,28 @@ func (s *Service) Cashflow(ctx context.Context, actor, householdID string, month
 		if err != nil {
 			return err
 		}
-		rows, err := monthLines(ctx, sc, t, month)
+		rows, charged, err := treeLines(ctx, sc, t, month)
 		if err != nil {
 			return err
 		}
-		out, err = BuildCashflow(rows, parents, t.currency, CashflowTop, subcategories)
-		return forecastError(err)
+		conv := sc.converter(ctx, t)
+		if err := errors.Join(conv.convertRows(rows), conv.convertRows(charged)); err != nil {
+			return err
+		}
+		if out, err = BuildCashflow(rows, parents, t.currency, CashflowTop, subcategories); err != nil || out.Currency == "" {
+			return forecastError(err)
+		}
+		out.PersonalCharges, _ = money.New(0, out.Currency)
+		for _, r := range charged {
+			a, err := money.New(r.AmountMinor, r.Currency)
+			if err == nil && r.Currency == out.Currency && r.TransferID == "" {
+				out.PersonalCharges, err = out.PersonalCharges.Sub(a)
+			}
+			if err != nil {
+				return forecastError(err)
+			}
+		}
+		return nil
 	})
 	return out, err
 }
