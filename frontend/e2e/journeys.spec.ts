@@ -331,6 +331,32 @@ test('an archived Household stays readable, and only its admin brings it back', 
 	await expect(bringBack).toHaveCount(0);
 });
 
+test('a tag in the list filters the lines', async ({ world: { ann, joint, household } }) => {
+	const line = (description: string) =>
+		ann.call<{ id: string }>('POST', '/transactions', {
+			accountId: joint,
+			amount: cad(-4200),
+			date: today,
+			description,
+			tags: ['reno']
+		});
+	const reno = (await line('Kitchen')).id;
+	await line('Paint');
+	await ann.open('/transactions', household);
+	const page = ann.page;
+	// the tag is a button of its own, not a label inside the line's link: clicking it filters
+	await page.getByRole('button', { name: 'Only lines tagged reno' }).first().click();
+	await expect(page).toHaveURL(/\/transactions\?.*tag=reno/);
+	await expect(page.getByText('Kitchen')).toBeVisible();
+	await expect(page.getByText('Paint')).toBeVisible();
+	await expect(page.getByRole('button', { name: /Remove the filter Tag reno/ })).toBeVisible();
+	// the line's own page links the tag back to that list
+	await ann.open(`/transactions/${reno}`, household);
+	await page.getByRole('link', { name: 'Only lines tagged reno' }).first().click();
+	await expect(page).toHaveURL(/\/transactions\?.*tag=reno/);
+	await expect(page.getByText('Paint')).toBeVisible();
+});
+
 test('the main screens have no serious accessibility defect', async ({
 	world: { ann, household }
 }) => {

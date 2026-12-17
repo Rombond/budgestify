@@ -84,6 +84,20 @@
 		};
 	});
 
+	// the tags the filter form offers: those already in use, the most used first (issue #152)
+	let knownTags = $state<string[]>([]);
+	$effect(() => {
+		const scope = householdId ? { householdId } : {};
+		let stale = false;
+		knownTags = [];
+		void request(api.GET('/tags', { params: { query: scope } })).then((res) => {
+			if (!stale && res.ok) knownTags = res.data;
+		});
+		return () => {
+			stale = true;
+		};
+	});
+
 	// only the latest request may write the list (filters can change while a page is loading)
 	let seq = 0;
 
@@ -304,6 +318,20 @@
 						{/each}
 					</select>
 				</div>
+				{#if knownTags.length > 0}
+					<div class="grid gap-1.5">
+						<Label for="f-tag">{t('tx.filter.tag')}</Label>
+						<select id="f-tag" class={SELECT_CLASS} bind:value={draft.tag}>
+							<option value="">{t('tx.filter.allTags')}</option>
+							{#each knownTags as tag (tag)}
+								<option value={tag}>#{tag}</option>
+							{/each}
+							{#if filters.tag && !knownTags.includes(filters.tag)}
+								<option value={filters.tag}>#{filters.tag}</option>
+							{/if}
+						</select>
+					</div>
+				{/if}
 				<label class="flex items-center gap-2 pb-2 text-sm font-medium">
 					<input type="checkbox" bind:checked={draft.uncategorised} />
 					{t('tx.filter.uncategorised')}
@@ -424,7 +452,7 @@
 		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
 			{#each rows as tx (tx.id)}
 				{@const amount = minorOf(tx.amount)}
-				<div class="flex items-center transition-colors hover:bg-muted/60">
+				<div class="flex flex-wrap items-center transition-colors hover:bg-muted/60">
 					{#if selecting}
 						<label class="py-3 pl-5">
 							<span class="sr-only">
@@ -464,7 +492,6 @@
 									<Badge variant="outline">{t(`review.source.${tx.categorySource}`)}</Badge>
 								{/if}
 								{#if tx.shared}<Badge variant="secondary">{t('tx.shared')}</Badge>{/if}
-								{#each tx.tags as tag (tag)}<Badge variant="outline">#{tag}</Badge>{/each}
 								{#if tx.personalChargeUserId}
 									<Badge variant="outline">
 										{memberNames[tx.personalChargeUserId]
@@ -483,6 +510,21 @@
 							{formatMoney(amount, tx.amount.currency)}
 						</span>
 					</a>
+					{#if tx.tags.length > 0}
+						<span class="flex w-full flex-wrap gap-1 px-5 pb-3">
+							{#each tx.tags as tag (tag)}
+								<Button
+									class="max-w-full"
+									size="sm"
+									variant="outline"
+									aria-label={t('tx.tag.only', { tag })}
+									onclick={() => navigate({ ...filters, tag })}
+								>
+									<span class="truncate">#{tag}</span>
+								</Button>
+							{/each}
+						</span>
+					{/if}
 				</div>
 			{/each}
 		</Card.Root>

@@ -106,6 +106,10 @@
 			session.user?.id
 		)}`;
 
+	// the Transactions list filtered on one of the line's tags (issue #152)
+	const tagHref = (tag: string) =>
+		`${resolve('/(app)/transactions')}?${new URLSearchParams({ tag }).toString()}`;
+
 	const trip = $derived(households.list.find((h) => h.id === tx?.householdId)?.kind === 'trip');
 	// a Shared line (not a Transfer or a Personal charge) has a Split rule override; a trip's joint-Account line
 	// may also name its payer, which only its recorder or a Household admin sets
@@ -285,6 +289,21 @@
 					<div class="text-sm">
 						<p class="text-muted-foreground">{t('tx.bankDescription')}</p>
 						<p class="break-words">{tx.bankDescription}</p>
+					</div>
+				{/if}
+
+				{#if tx.tags.length > 0}
+					<div class="flex flex-wrap gap-1" role="group" aria-label={t('tx.field.tags')}>
+						{#each tx.tags as tag (tag)}
+							<Button
+								size="sm"
+								variant="outline"
+								href={tagHref(tag)}
+								aria-label={t('tx.tag.only', { tag })}
+							>
+								#{tag}
+							</Button>
+						{/each}
 					</div>
 				{/if}
 
