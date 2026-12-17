@@ -17,6 +17,7 @@ type BankConnectionRow struct {
 	SkipReason                                                 string
 	FullResync                                                 bool   // a full re-sync is scheduled (ADR 0016)
 	ResyncCursor                                               string // where its next step resumes
+	ResyncGeneration                                           int64  // bumped by every ScheduleFullResync: a step writes its progress only while it is still the one the step started with
 	// Plaid Investments (ADR 0017): InvestmentsStatus unknown|ok|consent_required|not_supported|error.
 	InvestmentsStatus, InvestmentsErrorCode string
 	HoldingsAttemptAt, HoldingsSyncAt       int64
@@ -140,7 +141,7 @@ func anys(ss []string) []any {
 }
 
 const connCols = `id, user_id, provider, item_id, access_token, institution_name, status, error_code, cursor,
-	last_sync_at, last_attempt_at, skipped, skip_reason, created_at, updated_at, full_resync, resync_cursor,
+	last_sync_at, last_attempt_at, skipped, skip_reason, created_at, updated_at, full_resync, resync_cursor, resync_generation,
 	investments_status, investments_error_code, holdings_attempt_at, holdings_sync_at, investments_enabled, holdings_skipped, holdings_skip_reason`
 
 func (s *Store) bankConnections(ctx context.Context, where string, args ...any) ([]BankConnectionRow, error) {
@@ -152,7 +153,7 @@ func (s *Store) bankConnections(ctx context.Context, where string, args ...any) 
 	for rows.Next() {
 		var c BankConnectionRow
 		if err := rows.Scan(&c.ID, &c.UserID, &c.Provider, &c.ItemID, &c.AccessToken, &c.InstitutionName, &c.Status,
-			&c.ErrorCode, &c.Cursor, &c.LastSyncAt, &c.LastAttemptAt, &c.Skipped, &c.SkipReason, &c.CreatedAt, &c.UpdatedAt, &c.FullResync, &c.ResyncCursor,
+			&c.ErrorCode, &c.Cursor, &c.LastSyncAt, &c.LastAttemptAt, &c.Skipped, &c.SkipReason, &c.CreatedAt, &c.UpdatedAt, &c.FullResync, &c.ResyncCursor, &c.ResyncGeneration,
 			&c.InvestmentsStatus, &c.InvestmentsErrorCode, &c.HoldingsAttemptAt, &c.HoldingsSyncAt,
 			&c.InvestmentsEnabled, &c.HoldingsSkipped, &c.HoldingsSkipReason); err != nil {
 			_ = rows.Close()
@@ -247,15 +248,26 @@ func (s *Store) ScheduleFullResync(ctx context.Context, id string, now int64) er
 	return s.LedgerWrite(ctx, func(l Ledger) error { return l.ScheduleFullResync(ctx, id, now) })
 }
 
-// ScheduleFullResync is Store.ScheduleFullResync inside a transaction.
+// ScheduleFullResync is Store.ScheduleFullResync inside a transaction. Every schedule bumps the connection's
+// re-sync generation, so a step started before it knows its progress is stale.
 func (l Ledger) ScheduleFullResync(ctx context.Context, id string, now int64) error {
-	return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET full_resync = ?, resync_cursor = '', updated_at = ?
+	return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET full_resync = ?, resync_cursor = '', resync_generation = resync_generation + 1, updated_at = ?
 		WHERE id = ?`, true, now, id))
 }
 
 // SetResyncProgress records, inside the step's import transaction, where the next step of a full re-sync
-// resumes; done ends it. The connection's own cursor is untouched.
-func (l Ledger) SetResyncProgress(ctx context.Context, id, cursor string, done bool, now int64) error {
+// resumes; done ends it. The connection's own cursor is untouched. gen is the re-sync generation the step
+// started with: when a mapping scheduled a new replay meanwhile, the step read the mapping before the new
+// Account and its pages end past the Account's lines — nothing is written, and the next tick restarts from
+// the first cursor.
+func (l Ledger) SetResyncProgress(ctx context.Context, id, cursor string, done bool, gen int64, now int64) error {
+	var cur int64
+	if err := l.q.QueryRowContext(ctx, `SELECT resync_generation FROM bank_connections WHERE id = ?`, id).Scan(&cur); err != nil {
+		return err
+	}
+	if cur != gen {
+		return nil // superseded mid-step: the next tick restarts from the first cursor
+	}
 	if done {
 		if _, err := l.q.ExecContext(ctx, `UPDATE bank_connection_accounts SET import_history = ? WHERE connection_id = ?`, false, id); err != nil {
 			return err

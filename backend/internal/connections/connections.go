@@ -904,8 +904,9 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 	}
 	return s.led.Import(ctx, ledger.ImportBatch{Owner: r.UserID, ConnectionID: r.ID, Targets: targets, Lines: lines,
 		Removed: removed, Pending: pending, PreSkipped: pre, DetailsOnly: resync, History: history, Balances: balances, HistoryComplete: historyComplete, Commit: func(l store.Ledger, res ledger.ImportResult) error {
-			if resync { // the lines are applied together with where the next step resumes; the cursor stays
-				return l.SetResyncProgress(ctx, r.ID, cursor, !more, s.now().Unix())
+			if resync { // the lines are applied together with where the next step resumes; the cursor stays.
+				// A step whose generation changed meanwhile is stale: a mapping scheduled a new replay.
+				return l.SetResyncProgress(ctx, r.ID, cursor, !more, r.ResyncGeneration, s.now().Unix())
 			}
 			n, reason := res.SkippedTotal()
 			return l.SetBankConnectionSynced(ctx, r.ID, cursor, institution, n, reason, s.now().Unix())

@@ -851,6 +851,70 @@ func TestMappingAnAccountLaterImportsItsPast(t *testing.T) {
 	}
 }
 
+// mapDuringSync is a Fake whose first Sync call runs fn once: an Account mapped from inside a re-sync step,
+// the way a User deciding a new account mid-replay arrives in production.
+type mapDuringSync struct {
+	*connector.Fake
+	fn func()
+}
+
+func (b *mapDuringSync) Sync(ctx context.Context, accessToken, cursor string) (connector.SyncPage, error) {
+	if b.fn != nil {
+		fn := b.fn
+		b.fn = nil
+		fn()
+	}
+	return b.Fake.Sync(ctx, accessToken, cursor)
+}
+
+// An Account mapped while a full re-sync of the connection is running gets its past: the step under way read
+// the mapping before the new Account, so it must not end the re-sync nor clear the Account's "history still to
+// import" mark when it finishes; the next tick restarts from the first cursor and the Account gets its past (#141).
+func TestAnAccountMappedWhileAReplayRunsKeepsItsPast(t *testing.T) {
+	f := newFixture(t)
+	chq, sav, inv := f.account("ann", "", "Everyday"), f.account("ann", "", "Savings"), f.account("ann", "", "Card")
+	f.bank.AddItem("public-h", "item-h", "Bank",
+		connector.Account{ID: "chq", Name: "Everyday", Type: "depository", Currency: "CAD"},
+		connector.Account{ID: "sav", Name: "Savings", Type: "depository", Currency: "CAD"},
+		connector.Account{ID: "inv", Name: "Card", Type: "credit card", Currency: "CAD"})
+	c := ok[connections.Connection](t)(f.svc.Create(ctx, "ann", "public-h"))
+	ok[connections.Connection](t)(f.svc.MapAccounts(ctx, "ann", c.ID, []connections.Mapping{
+		{ExternalID: "chq", AccountID: chq.ID}, {ExternalID: "sav", Ignore: true}, {ExternalID: "inv", Ignore: true}}))
+	f.bank.Added("item-h", tx("h1", "chq", -700, "2026-11-01", "SHOP"), tx("h2", "sav", 5000, "2026-11-01", "DEPOSIT"),
+		tx("h3", "inv", -900, "2026-11-01", "COFFEE"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	// the savings is mapped: its past is scheduled, and the replay starts…
+	ok[connections.Connection](t)(f.svc.MapAccounts(ctx, "ann", c.ID, []connections.Mapping{
+		{ExternalID: "chq", AccountID: chq.ID}, {ExternalID: "sav", AccountID: sav.ID}, {ExternalID: "inv", Ignore: true}}))
+	// …and mid-step, the card is mapped too
+	f.svc = f.service(&mapDuringSync{Fake: f.bank, fn: func() {
+		ok[connections.Connection](t)(f.svc.MapAccounts(ctx, "ann", c.ID, []connections.Mapping{
+			{ExternalID: "chq", AccountID: chq.ID}, {ExternalID: "sav", AccountID: sav.ID}, {ExternalID: "inv", AccountID: inv.ID}}))
+	}}, key(1))
+	f.advance(time.Minute)
+	if err := f.svc.SyncAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if conn := ok[connections.Connection](t)(f.svc.Connection(ctx, "ann", c.ID)); !conn.Resyncing {
+		t.Fatal("the replay ended over the account mapped mid-step")
+	}
+	for i := 0; i < 5 && ok[connections.Connection](t)(f.svc.Connection(ctx, "ann", c.ID)).Resyncing; i++ {
+		f.advance(time.Minute)
+		if err := f.svc.SyncAll(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l := f.lines("ann", inv.ID); len(l) != 1 || l[0].Amount.Minor() != -900 {
+		t.Errorf("the card mapped mid-step has %d lines: %+v", len(l), l)
+	}
+	if l := f.lines("ann", sav.ID); len(l) != 1 || l[0].Amount.Minor() != 5000 {
+		t.Errorf("savings = %+v", l)
+	}
+	if l := f.lines("ann", chq.ID); len(l) != 1 {
+		t.Errorf("everyday was imported twice: %+v", l)
+	}
+}
+
 // A new account at the bank waits for its User without stopping the others, and is said to; a login that expired or two
 // days without a sync are too.
 func TestAConnectionSaysWhenItNeedsItsUser(t *testing.T) {
