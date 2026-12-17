@@ -201,6 +201,12 @@ func EvaluateScenario(p Plan, s Scenario, year int, month time.Month, opts ...Op
 	return ScenarioResult{Totals: scen, Delta: delta}, nil
 }
 
+// MonthlyEquivalent is what a Line counts for in a month's smoothed view, its Adjust left out.
+func MonthlyEquivalent(l Line, year int, month time.Month) (money.Amount, error) {
+	smooth, _, _, err := lineMonth(l, year, month, nil)
+	return smooth, err
+}
+
 // lineMonth returns a Line's Monthly-equivalent and cash amounts for a month;
 // active is false when the Line contributes nothing that month.
 func lineMonth(l Line, year int, month time.Month, sched []schedule.Option) (smooth, cash money.Amount, active bool, err error) {

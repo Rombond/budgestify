@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -465,8 +466,9 @@ type planInfo struct {
 // adjustLines sets each Line's Adjust from what happened to its Due items, and counts the skipped ones per charge.
 // A Due item settled by a Transaction counts for what was really paid, in the Transaction's month (as Spending
 // does): its planned amount leaves the cash view of its own month. Smoothed, the difference between paid and planned
-// is added in the Transaction's month. A skipped one gives its planned amount back in its own month. A payment that
-// has no rate into the Line's currency is left at the planned amount.
+// is added in the Transaction's month, against what the Line carries for an item dated in this month (the
+// smoothed view smooths the end of the month, ADR 0005). A skipped one gives its planned amount back in its own
+// month. A payment that has no rate into the Line's currency is left at the planned amount.
 func adjustLines(ctx context.Context, sc scope, f store.ChargeFilter, m Month, lines []forecast.Line,
 	charges map[string]store.RecurringChargeRow, settled []store.DueItemRow, conv *converter) (map[string]int64, error) {
 	from, to := m.bounds()
@@ -534,6 +536,40 @@ func adjustLines(ctx context.Context, sc scope, f store.ChargeFilter, m Month, l
 	// a Line carries the amount in force at the end of the month: Due items before a change keep the former one
 	first, _ := civil(Date(from))
 	last, _ := civil(Date(to))
+	// smoothed, a Due item dated in the month takes back what the Line counts for it at the amount in force at the end
+	// of the month (ADR 0005) instead of the one of its date, which is the cash view's: a raise entered after the pay
+	// leaves the month already paid at its old amount (issue #155). Alone in its month, it weighs what the Line smooths
+	// (a twelfth of a yearly bill); one of several weighs a whole payment. An item dated in another month, or on a
+	// date that is no longer the charge's, keeps its plan.
+	smoothedPlan := func(d store.DueItemRow, plan money.Amount) (money.Amount, error) {
+		l := byID[d.ChargeID]
+		day, ok := civil(Date(d.Date))
+		if !ok || day.Compare(first) < 0 || day.Compare(last) > 0 || plan == l.Amount {
+			return plan, nil
+		}
+		dates, err := schedule.Occurrences(l.Rule, first, last)
+		if err != nil {
+			return plan, forecastError(err)
+		}
+		if !slices.Contains(dates, day) {
+			return plan, nil
+		}
+		if len(dates) > 1 {
+			return l.Amount, nil
+		}
+		former := *l
+		former.Amount = plan
+		carried, err := forecast.MonthlyEquivalent(*l, first.Year, first.Month)
+		if err != nil {
+			return plan, forecastError(err)
+		}
+		then, err := forecast.MonthlyEquivalent(former, first.Year, first.Month)
+		if err != nil {
+			return plan, forecastError(err)
+		}
+		err = move(&plan, carried, then)
+		return plan, err
+	}
 	for id, c := range charges {
 		l := byID[id]
 		if len(c.Amounts) == 0 || l == nil {
@@ -567,7 +603,11 @@ func adjustLines(ctx context.Context, sc scope, f store.ChargeFilter, m Month, l
 			if plan.Minor() != 0 {
 				skipped[d.ChargeID]++
 			}
-			if err := move(&l.Adjust.Smoothed, none(l), plan); err != nil {
+			smoothed, err := smoothedPlan(d, plan)
+			if err != nil {
+				return nil, err
+			}
+			if err := move(&l.Adjust.Smoothed, none(l), smoothed); err != nil {
 				return nil, err
 			}
 		} else if _, ok, err := paid(d); err != nil || !ok {
@@ -599,7 +639,11 @@ func adjustLines(ctx context.Context, sc scope, f store.ChargeFilter, m Month, l
 		if err := move(&l.Adjust.Cash, real, none(l)); err != nil {
 			return nil, err
 		}
-		if err := move(&l.Adjust.Smoothed, real, plan); err != nil {
+		smoothed, err := smoothedPlan(d, plan)
+		if err != nil {
+			return nil, err
+		}
+		if err := move(&l.Adjust.Smoothed, real, smoothed); err != nil {
 			return nil, err
 		}
 	}

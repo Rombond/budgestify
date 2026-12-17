@@ -645,3 +645,135 @@ func TestProjectedBalanceFindsTheGapBeforeThePay(t *testing.T) {
 		t.Errorf("outsider: %v", err)
 	}
 }
+
+// A raise entered after the pay counts for the month already paid (issue #155): smoothed, a Due item dated in the
+// month is compared with the amount the Line carries and cash with the amount of its date. The raise starts with
+// the next pay, so December takes it in both views.
+func TestALateRaiseLeavesTheMonthAlreadyPaid(t *testing.T) {
+	f := newFixture(t) // 2026-11-18
+	h := f.household()
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	pay := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{
+		Name: "Pay", Amount: eur(t, 300000), AccountID: joint.ID, Rule: monthly(5)})).ID
+	paid := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, 300000), Date: "2026-11-05"})
+	must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", pay, "2026-11-05", paid.ID))
+	left := func(m ledger.Month, smoothed, cash int64) {
+		got := must[map[string]ledgerTotals](t)(leftToLive(f, "bob", h.ID, m))["EUR"]
+		if got[3] != smoothed || got[6] != cash {
+			t.Errorf("%s: left %d, cash %d, want %d and %d (%v)", m, got[3], got[6], smoothed, cash, got)
+		}
+	}
+	left("2026-11", 300000, 300000)
+	// the raise, kept "Today": from today, so November's pay is already at the old amount
+	must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "ann", pay, ledger.RecurringChargeInput{
+		Name: "Pay", Amount: eur(t, 350000), AccountID: joint.ID, Rule: monthly(5)}))
+	left("2026-11", 300000, 300000)
+	left("2026-12", 350000, 350000)
+}
+
+// A weekly charge whose amount changes between two of its Due items: cash counts every Due item at the amount of
+// its date, smoothed compares the ones dated in the month with the amount the Line carries (issue #155). The
+// smoothed figure is the Monthly-equivalent of the amount in force on the 30th (600.00 x 365.2425/7/12) less the
+// 100.00 the first payment came in under.
+func TestAWeeklyChargeThatChangesBetweenTwoPayments(t *testing.T) {
+	f := newFixture(t) // 2026-11-18
+	h := f.household()
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	bus := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{
+		Name: "Bus", Amount: eur(t, -5000), AccountID: joint.ID,
+		Rule: schedule.Rule{Every: 1, Unit: schedule.Weeks, Anchor: schedule.NewDate(2026, 9, 4)}})).ID
+	first := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -5000), Date: "2026-11-06"})
+	must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", bus, "2026-11-06", first.ID))
+	second := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -6000), Date: "2026-11-13"})
+	must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", bus, "2026-11-13", second.ID))
+	// November is paid on the 6th at 500.00 and on the 13th at 600.00; cash counts the four payments of the
+	// month at the amount of their date, the two that were paid leaving their month to make room for them
+	charges := func(m ledger.Month, smoothed, cash int64) {
+		got := must[map[string]ledgerTotals](t)(leftToLive(f, "bob", h.ID, m))["EUR"]
+		if got[1] != smoothed || got[5] != cash {
+			t.Errorf("%s: charges %d, cash %d, want %d and %d (%v)", m, got[1], got[5], smoothed, cash, got)
+		}
+	}
+	charges("2026-11", 22741, 21000)
+	// the fare changes from today: the two payments already made keep what they were paid
+	must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "ann", bus, ledger.RecurringChargeInput{
+		Name: "Bus", Amount: eur(t, -6000), AccountID: joint.ID,
+		Rule: schedule.Rule{Every: 1, Unit: schedule.Weeks, Anchor: schedule.NewDate(2026, 9, 4)}}))
+	charges("2026-11", 25089, 23000)
+}
+
+// A Due item skipped in a month where the charge changes gives back the amount the Line carries, not the one of
+// its date (issue #155): the month costs nothing in both views, and the next one takes the new amount.
+func TestASkipInTheMonthOfAChangeCostsNothing(t *testing.T) {
+	f := newFixture(t) // 2026-11-18
+	h := f.household()
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	gym := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{
+		Name: "Gym", Amount: eur(t, -5000), AccountID: joint.ID, Rule: monthly(5)})).ID
+	must[ledger.DueItem](t)(f.l.SkipDueItem(ctx, "ann", gym, "2026-11-05"))
+	charges := func(m ledger.Month, smoothed, cash int64) {
+		got := must[map[string]ledgerTotals](t)(leftToLive(f, "bob", h.ID, m))["EUR"]
+		if got[1] != smoothed || got[5] != cash {
+			t.Errorf("%s: charges %d, cash %d, want %d and %d (%v)", m, got[1], got[5], smoothed, cash, got)
+		}
+	}
+	charges("2026-11", 0, 0)
+	must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "ann", gym, ledger.RecurringChargeInput{
+		Name: "Gym", Amount: eur(t, -6000), AccountID: joint.ID, Rule: monthly(5)}))
+	charges("2026-11", 0, 0)
+	charges("2026-12", 6000, 6000)
+}
+
+// A Due item dated in another month keeps the amount of its date, in both views (issue #155): December's bill paid
+// on November 30 leaves November at what it was planned at, and December takes the change from its own month.
+func TestABillOfAnotherMonthPaidEarlyKeepsItsOwnAmount(t *testing.T) {
+	f := newFixture(t) // 2026-11-18
+	h := f.household()
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	rent := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{
+		Name: "Rent", Amount: eur(t, -100000), AccountID: joint.ID, Rule: monthly(5)})).ID
+	early := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -100000), Date: "2026-11-30"})
+	must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", rent, "2026-12-05", early.ID))
+	charges := func(m ledger.Month, smoothed, cash int64) {
+		got := must[map[string]ledgerTotals](t)(leftToLive(f, "bob", h.ID, m))["EUR"]
+		if got[1] != smoothed || got[5] != cash {
+			t.Errorf("%s: charges %d, cash %d, want %d and %d (%v)", m, got[1], got[5], smoothed, cash, got)
+		}
+	}
+	charges("2026-11", 100000, 200000)
+	charges("2026-12", 100000, 0)
+	must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "ann", rent, ledger.RecurringChargeInput{
+		Name: "Rent", Amount: eur(t, -120000), AccountID: joint.ID, Rule: monthly(5)}))
+	charges("2026-11", 100000, 200000)
+	charges("2026-12", 120000, 0)
+}
+
+// A yearly bill weighs a twelfth in the smoothed view: a change after its payment takes back that twelfth of the
+// difference, not the whole of it (issue #155).
+func TestAYearlyBillThatChangesAfterItsPayment(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		f := newFixture(t) // 2026-11-18
+		h := f.household()
+		joint := f.account("ann", h.ID, "Joint", "EUR")
+		in := ledger.RecurringChargeInput{Name: "Insurance", Amount: eur(t, -120000), AccountID: joint.ID,
+			Rule: schedule.Rule{Every: 1, Unit: schedule.Years, Anchor: schedule.NewDate(2025, 11, 5)}}
+		id := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", in)).ID
+		want := int64(10000)
+		if skip {
+			must[ledger.DueItem](t)(f.l.SkipDueItem(ctx, "ann", id, "2026-11-05"))
+			want -= 120000
+		} else {
+			paid := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -120000), Date: "2026-11-05"})
+			must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", id, "2026-11-05", paid.ID))
+		}
+		check := func(when string) {
+			if got := must[map[string]ledgerTotals](t)(leftToLive(f, "bob", h.ID, "2026-11"))["EUR"]; got[1] != want {
+				t.Errorf("skip %v, %s: charges %d, want %d", skip, when, got[1], want)
+			}
+		}
+		check("before")
+		in.Amount = eur(t, -180000)
+		must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "ann", id, in))
+		check("after")
+	}
+}
