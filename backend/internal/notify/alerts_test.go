@@ -2,6 +2,7 @@ package notify
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -105,5 +106,66 @@ func TestCollapseAboveTheLimit(t *testing.T) {
 	got := Collapse(append(as, Alert{}), time.Unix(0, 0))
 	if len(got) != 1 || got[0].Kind != KindSummary || got[0].Params["count"] != "6" {
 		t.Fatalf("over the limit: %+v", got)
+	}
+}
+
+// TestComputeConnectionAlertsOncePerWaitingAccount: #142 — the connection keeps syncing while an account waits,
+// so the day of its last sync moves on; a to_map alert keys on the accounts that wait, not on that day.
+func TestComputeConnectionAlertsOncePerWaitingAccount(t *testing.T) {
+	sent := map[string]bool{}
+	var announced []string
+	for _, day := range []string{"2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22"} {
+		s := Snapshot{Today: day, Banks: []Bank{{
+			ConnectionID: "conn", Institution: "Example Credit Union", Cause: "to_map",
+			Since: day, Waiting: []string{"card"}}}}
+		for _, a := range Compute(s, Prefs{Connections: true}, sent) {
+			sent[a.Key] = true
+			announced = append(announced, a.Key)
+		}
+	}
+	if len(announced) != 1 {
+		t.Fatalf("the same waiting account announced %d times over four days: %v", len(announced), announced)
+	}
+	if strings.Contains(announced[0], "2026-11") {
+		t.Errorf("the to_map key carries the day: %q", announced[0])
+	}
+	// a second account that waits is a new incident, whatever order the bank lists them in
+	s := Snapshot{Today: "2026-11-23", Banks: []Bank{{
+		ConnectionID: "conn", Institution: "Example Credit Union", Cause: "to_map",
+		Since: "2026-11-23", Waiting: []string{"card", "savings"}}}}
+	got := Compute(s, Prefs{Connections: true}, sent)
+	if len(got) != 1 || got[0].Kind != KindConnectionMap {
+		t.Fatalf("the second waiting account did not announce: %+v", got)
+	}
+	sent[got[0].Key] = true
+	s.Banks[0].Waiting = []string{"savings", "card"} // same set, other order
+	if again := Compute(s, Prefs{Connections: true}, sent); len(again) != 0 {
+		t.Errorf("the order of the waiting ids changed the key: %v", keys(again))
+	}
+	// login_required and stale keep the day of the last sync in the key
+	s = Snapshot{Today: "2026-11-19", Banks: []Bank{
+		{ConnectionID: "conn", Institution: "Example Credit Union", Cause: "login_required", Since: "2026-11-18"},
+		{ConnectionID: "conn2", Institution: "Example Credit Union", Cause: "stale", Since: "2026-11-16"}}}
+	got = Compute(s, Prefs{Connections: true}, nil)
+	if len(got) != 2 {
+		t.Fatalf("login and stale did not announce: %v", keys(got))
+	}
+	for _, a := range got {
+		if a.Kind != KindConnection {
+			t.Errorf("%s has the wrong kind %s", a.Key, a.Kind)
+			continue
+		}
+		switch {
+		case strings.Contains(a.Key, "login_required"):
+			if !strings.Contains(a.Key, "2026-11-18") {
+				t.Errorf("the login_required key lost the day: %s", a.Key)
+			}
+		case strings.Contains(a.Key, "stale"):
+			if !strings.Contains(a.Key, "2026-11-16") {
+				t.Errorf("the stale key lost the day: %s", a.Key)
+			}
+		default:
+			t.Errorf("unexpected alert %s", a.Key)
+		}
 	}
 }

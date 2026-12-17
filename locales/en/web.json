@@ -671,6 +671,8 @@
   "notifications.prefs.connections": "A bank connection needs me",
   "push.connection_attention.title": "{bank} needs you",
   "push.connection_attention.body": "{bank} no longer updates your accounts. Open the app to fix it.",
+  "push.connection_attention_map.title": "{bank} has a new account",
+  "push.connection_attention_map.body": "A new account at {bank} waits: say where it goes, or ignore it.",
   "notifications.prefs.capNear": "A Cap reaches 80%",
   "push.cap_near.title": "Cap almost reached: {category}",
   "push.cap_near.body": "Spending in {category} is at 80% of its Cap or more, with {days} days left in the month.",

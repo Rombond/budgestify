@@ -671,6 +671,8 @@
   "notifications.prefs.connections": "Une connexion bancaire a besoin de moi",
   "push.connection_attention.title": "{bank} a besoin de toi",
   "push.connection_attention.body": "{bank} ne met plus tes comptes à jour. Ouvre l’app pour réparer.",
+  "push.connection_attention_map.title": "{bank} a un nouveau compte",
+  "push.connection_attention_map.body": "Un nouveau compte chez {bank} attend : dis où il va, ou ignore-le.",
   "notifications.prefs.capNear": "Un plafond atteint 80 %",
   "push.cap_near.title": "Plafond presque atteint : {category}",
   "push.cap_near.body": "Les dépenses de {category} sont à 80 % de leur plafond ou plus, et il reste {days} jours dans le mois.",

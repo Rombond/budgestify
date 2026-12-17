@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Rombond/budgestify/backend/internal/connector"
 	"github.com/Rombond/budgestify/backend/internal/notify"
 )
 
@@ -418,4 +419,82 @@ func TestAlertsWaitForTheMorningOfTheirHousehold(t *testing.T) {
 	if got := fmt.Sprint(e.push.take(t)); got != "[due_item_due Rent<nil>]" {
 		t.Fatalf("in the daytime = %s", got)
 	}
+}
+
+// TestAlertSweepAnnouncesANewBankAccountOnce: #142 — a connection that keeps syncing while an account waits must
+// announce that account once, not every day the day of its last sync moves on.
+func TestAlertSweepAnnouncesANewBankAccountOnce(t *testing.T) {
+	e, ann, _ := ledgerUsers(t)
+	v1 := "/api/v1"
+	ctx := context.Background()
+
+	e.bank.AddItem("public-ok", "item-1", "Example Credit Union",
+		connector.Account{ID: "chq", Name: "Everyday", Mask: "0001", Type: "depository", Subtype: "checking", Currency: "CAD"})
+	e.expect(e.do(ann, "POST", v1+"/notifications/subscriptions", pushSub("https://fcm.googleapis.com/fcm/send/a")), 204, "")
+	r := e.do(ann, "POST", v1+"/connections", map[string]any{"publicToken": "public-ok"})
+	e.expect(r, 201, "")
+	conn := r.body["id"].(string)
+	e.expect(e.do(ann, "PUT", v1+"/connections/"+conn+"/accounts", map[string]any{"mappings": []any{
+		map[string]any{"externalId": "chq", "newAccount": map[string]any{}}}}), 200, "")
+	sync := func() {
+		e.clock.advance(2 * time.Minute)
+		e.expect(e.do(ann, "POST", v1+"/connections/"+conn+"/sync", nil), 200, "")
+	}
+	sync() // the connection has synced: an account that appears later will not stop it (ADR 0008 addendum)
+
+	// the bank adds an account: ann is told once
+	e.bank.AddAccount("item-1", connector.Account{ID: "card", Name: "Rewards Card", Mask: "0002", Type: "credit", Subtype: "credit card", Currency: "CAD"})
+	sync() // the connection reads the new account: it waits to be mapped
+	if err := e.notify.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := bankAlerts(t, e); len(got) != 1 || got[0] != "Example Credit Union" {
+		t.Fatalf("first sweep = %v", got)
+	}
+
+	// four days of periodic syncs move the day of the last sync on; the waiting account is not announced again
+	for day := 2; day <= 4; day++ {
+		e.clock.advance(24 * time.Hour)
+		sync() // the connection keeps syncing (ADR 0008 addendum); the account still waits
+		if err := e.notify.Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := bankAlerts(t, e); len(got) != 0 {
+			t.Fatalf("day %d announced the waiting account again: %v", day, got)
+		}
+	}
+
+	// a second account at the bank is a new incident
+	e.bank.AddAccount("item-1", connector.Account{ID: "savings", Name: "Savings", Type: "depository", Subtype: "savings", Currency: "CAD"})
+	e.clock.advance(24 * time.Hour)
+	sync()
+	if err := e.notify.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := bankAlerts(t, e); len(got) != 1 || got[0] != "Example Credit Union" {
+		t.Fatalf("the second waiting account did not announce: %v", got)
+	}
+}
+
+// bankAlerts lists the banks of the connection alerts pushed since the last call.
+func bankAlerts(t *testing.T, e *env) []string {
+	t.Helper()
+	e.push.mu.Lock()
+	defer e.push.mu.Unlock()
+	out := []string{}
+	for _, m := range e.push.sent {
+		var p struct {
+			Kind   string            `json:"kind"`
+			Params map[string]string `json:"params"`
+		}
+		if err := json.Unmarshal(m.Payload, &p); err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(p.Kind, "connection_attention") {
+			out = append(out, p.Params["bank"])
+		}
+	}
+	e.push.sent = nil
+	sort.Strings(out)
+	return out
 }

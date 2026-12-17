@@ -3,11 +3,15 @@
 package notify
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/url"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/Rombond/budgestify/backend/internal/connections"
 	"github.com/Rombond/budgestify/backend/internal/schedule"
 )
 
@@ -22,9 +26,12 @@ const (
 	KindCoherence Kind = "coherence_alert"
 	// KindCapNear: a Cap is at 80 % or more, and not over.
 	KindCapNear Kind = "cap_near"
-	// KindConnection: a Bank connection of the User needs them (a new login, an account to map, no sync for days).
+	// KindConnection: a Bank connection of the User needs them (a new login, no sync for days).
 	KindConnection Kind = "connection_attention"
-	KindTest       Kind = "test"
+	// KindConnectionMap: an account at the bank waits to be told where it goes. Its text differs from the other
+	// connection alerts, and its key follows the accounts that wait, not the day (#142).
+	KindConnectionMap Kind = "connection_attention_map"
+	KindTest          Kind = "test"
 	// KindSummary replaces more than MaxAlertsPerSweep alerts of one sweep.
 	KindSummary Kind = "summary"
 )
@@ -73,9 +80,13 @@ type Snapshot struct {
 	Banks []Bank
 }
 
-// Bank is a Bank connection that needs its User. Since is the day of its last successful sync, so an incident alerts
-// once, and the next one again.
-type Bank struct{ ConnectionID, Institution, Cause, Since string }
+// Bank is a Bank connection that needs its User. Since is the day of its last successful sync. Waiting are the
+// external ids of the accounts that wait to be mapped: a to_map alert keys on them, not on the day, because the
+// connection keeps syncing while an account waits (#142).
+type Bank struct {
+	ConnectionID, Institution, Cause, Since string
+	Waiting                                 []string
+}
 
 // Alerts go out from FirstAlertHour until LastAlertHour on the wall clock of the tree they concern (#78).
 const (
@@ -157,12 +168,26 @@ func Compute(s Snapshot, p Prefs, sent map[string]bool) []Alert {
 	}
 	if p.Connections {
 		for _, b := range s.Banks {
-			add(Alert{Key: string(KindConnection) + "|" + b.ConnectionID + "|" + b.Cause + "|" + b.Since, Kind: KindConnection,
+			kind, tail := KindConnection, b.Since
+			if b.Cause == string(connections.AttentionMap) {
+				// the same accounts waiting day after day alert once; a new account alerts again (#142)
+				kind, tail = KindConnectionMap, waitingFingerprint(b.Waiting)
+			}
+			add(Alert{Key: string(kind) + "|" + b.ConnectionID + "|" + b.Cause + "|" + tail, Kind: kind,
 				URL: "/settings/connections", Params: map[string]string{"bank": b.Institution}})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
+}
+
+// waitingFingerprint identifies a set of accounts that wait to be mapped: the sorted external ids, hashed, so the
+// alert key stays short and the same set gives the same key whatever order the bank lists them in.
+func waitingFingerprint(ids []string) string {
+	sorted := append([]string(nil), ids...)
+	sort.Strings(sorted)
+	sum := sha256.Sum256([]byte(strings.Join(sorted, ",")))
+	return hex.EncodeToString(sum[:8])
 }
 
 // Collapse returns as unless there are more than MaxAlertsPerSweep, in which case one summary alert (with the

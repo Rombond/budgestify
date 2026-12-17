@@ -86,3 +86,9 @@ which connection nor whose.
   Cap). It says how many days are left, no amount. The push relay needs a template for it (0009).
 - An alert opens what it is about: a Cap, the Transactions of its category and month; a Due item, its Recurring charge; a
   Coherence alert, the budget. The link names its Household (`household=`), which the web app picks before showing it.
+
+## Addendum (2026-12-17): an account to map alerts on its own (#142)
+A Bank connection goes on syncing while an account waits to be mapped (0008), so the day of its last success moves every
+day. That cause now has its own kind, `connection_attention_map`, with its own text and the same preference, once per
+connection and set of waiting accounts. A new login and a stopped sync keep `connection_attention` and the day. The push
+relay needs a template for the new kind (0009): without one it rejects the alert.

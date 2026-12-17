@@ -597,8 +597,17 @@ func (s *Service) snapshot(ctx context.Context, userID string, prefs Prefs, loca
 		}
 		for _, r := range rows {
 			if cause := connections.AttentionOf(r, s.now()); cause != "" {
+				var waiting []string
+				if cause == connections.AttentionMap {
+					for _, a := range r.Accounts {
+						if a.AccountID == "" && !a.Ignored {
+							waiting = append(waiting, a.ExternalID)
+						}
+					}
+					sort.Strings(waiting)
+				}
 				snap.Banks = append(snap.Banks, Bank{ConnectionID: r.ID, Institution: r.InstitutionName, Cause: string(cause),
-					Since: time.Unix(r.LastSyncAt, 0).UTC().Format(time.DateOnly)})
+					Since: time.Unix(r.LastSyncAt, 0).UTC().Format(time.DateOnly), Waiting: waiting})
 			}
 		}
 	}
