@@ -135,6 +135,61 @@ describe('matchCandidates', () => {
 	});
 });
 
+describe('matchCandidates for the debtor', () => {
+	const s = settlement('me', 'bob'); // I owe Bob, so my payment is an outflow
+	it('keeps my own outflow of the exact amount within 5 days', () => {
+		const out = tx({ amount: { minor: '-2500', currency: 'EUR' } });
+		expect(matchCandidates(s, [out], 'me', new Set())).toHaveLength(1);
+		expect(
+			matchCandidates(
+				s,
+				[tx({ amount: { minor: '-2500', currency: 'EUR' }, date: '2026-11-15' })],
+				'me',
+				new Set()
+			)
+		).toHaveLength(1);
+		// a Transfer leg out and a line of this Household count too
+		expect(
+			matchCandidates(
+				s,
+				[tx({ amount: { minor: '-2500', currency: 'EUR' }, transferId: 'x' })],
+				'me',
+				new Set()
+			)
+		).toHaveLength(1);
+		expect(
+			matchCandidates(
+				s,
+				[tx({ amount: { minor: '-2500', currency: 'EUR' }, householdId: 'h' })],
+				'me',
+				new Set()
+			)
+		).toHaveLength(1);
+	});
+	it('drops an inflow, a wrong amount, another currency and a date too far', () => {
+		const cases: Partial<Transaction>[] = [
+			{ amount: { minor: '2500', currency: 'EUR' } }, // an inflow proves nothing for the debtor
+			{ amount: { minor: '-2499', currency: 'EUR' } },
+			{ amount: { minor: '-2500', currency: 'USD' } },
+			{ date: '2026-11-16' },
+			{ date: '2026-11-04' },
+			{ shared: true },
+			{ ownerUserId: 'bob' }
+		];
+		for (const c of cases)
+			expect(matchCandidates(s, [tx(c)], 'me', new Set()), JSON.stringify(c)).toEqual([]);
+		expect(
+			matchCandidates(
+				s,
+				[tx({ amount: { minor: '-2500', currency: 'EUR' } })],
+				'me',
+				new Set(['t1'])
+			),
+			't1 is already linked'
+		).toEqual([]);
+	});
+});
+
 describe('dateWindow', () => {
 	it('spans the days around a date, across months and years', () => {
 		expect(dateWindow('2026-11-10', 5)).toEqual({ from: '2026-11-05', to: '2026-11-15' });

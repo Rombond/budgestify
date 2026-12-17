@@ -78,9 +78,9 @@ function daysApart(a: string, b: string): number {
 }
 
 /**
- * The Transactions that can prove a Settlement: the creditor's own line (not Shared; an incoming Transfer leg
- * counts), outside any Household or in the Settlement's, an inflow of exactly the amount and currency, within 5
- * days of the Settlement's date, linked to no other Settlement.
+ * The Transactions that can prove a Settlement: `me`'s own line (not Shared; a Transfer leg counts), outside
+ * any Household or in the Settlement's, of exactly the Settlement's amount and currency — an inflow for the
+ * creditor, an outflow for the debtor — within 5 days of the Settlement's date, linked to no other Settlement.
  */
 export function matchCandidates(
 	s: Settlement,
@@ -88,6 +88,9 @@ export function matchCandidates(
 	me: string,
 	linked: ReadonlySet<string>
 ): Transaction[] {
+	// The debtor pays with an outflow and the creditor is paid with an inflow, so the sign to match depends on
+	// which side `me` is. The server proves it the same way (settlements.go `matches`: -amount for the debtor).
+	const expected = s.fromMemberId === me ? -minorOf(s.amount) : minorOf(s.amount);
 	return txs.filter(
 		(t) =>
 			!t.shared &&
@@ -95,7 +98,7 @@ export function matchCandidates(
 			t.ownerUserId === me &&
 			!linked.has(t.id) &&
 			t.amount.currency === s.amount.currency &&
-			minorOf(t.amount) === minorOf(s.amount) &&
+			minorOf(t.amount) === expected &&
 			daysApart(t.date, s.date) <= 5
 	);
 }

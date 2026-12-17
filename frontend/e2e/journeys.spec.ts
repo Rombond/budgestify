@@ -108,6 +108,54 @@ test('a Shared expense is settled by one and confirmed by the other', async ({
 	await expect.poll(balances).toEqual([0, 0]);
 });
 
+test('a debtor links the payment line to the Settlement, and it stops counting as spending', async ({
+	world: { ann, bob, household }
+}) => {
+	// ann pays a 100.00 Shared expense, so bob owes her 50.00
+	const { id: annCard } = await ann.call<{ id: string }>('POST', '/accounts', {
+		name: 'Card',
+		type: 'checking',
+		currency: 'CAD',
+		openingBalance: cad(0)
+	});
+	await ann.call('POST', '/transactions', {
+		accountId: annCard,
+		amount: cad(-10000),
+		date: today,
+		description: 'Groceries',
+		householdId: household,
+		shared: true
+	});
+	// bob's personal Account, holding the outflow of his payment
+	const { id: bobCard } = await bob.call<{ id: string }>('POST', '/accounts', {
+		name: 'Bob Card',
+		type: 'checking',
+		currency: 'CAD',
+		openingBalance: cad(0)
+	});
+	const payment = await bob.call<{ id: string }>('POST', '/transactions', {
+		accountId: bobCard,
+		amount: cad(-5000),
+		date: today,
+		description: 'Rent payment'
+	});
+	// bob records the Settlement he owes, then links the line that shows it
+	await bob.open('/more/balances', household);
+	await bob.page.getByRole('button', { name: 'I paid' }).first().click();
+	await expect(bob.page.getByText('Payment recorded', { exact: false })).toBeVisible();
+	await bob.page.getByRole('button', { name: 'Link a transaction' }).first().click();
+	// his own -50.00 outflow is offered, not "none of your own lines fits"
+	await expect(bob.page.getByRole('button', { name: 'Use', exact: true }).first()).toBeVisible();
+	await bob.page.getByRole('button', { name: 'Use', exact: true }).first().click();
+	await expect(bob.page.getByText('Payment linked', { exact: false })).toBeVisible();
+	// the line is now the Settlement's payment, so it leaves the spending it was counted in
+	const [settlement] = await bob.call<{ paidTransactionId?: string }[]>(
+		'GET',
+		`/households/${household}/settlements`
+	);
+	expect(settlement.paidTransactionId).toBe(payment.id);
+});
+
 test('the main screens have no serious accessibility defect', async ({
 	world: { ann, household }
 }) => {
