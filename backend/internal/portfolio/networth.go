@@ -74,8 +74,10 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 	for _, a := range t.accounts {
 		a := a
 		incomplete := func() { nw.Incomplete = append(nw.Incomplete, a.ID) }
-		if a.Type == string(ledger.Investment) && traded[a.ID] {
-			if known, ok := hist.known(a.ID, date); ok && date < t.today {
+		if a.Type == string(ledger.Investment) {
+			// what was stored that day is the Account's history, whatever the feed's state today: an Account whose
+			// bank was unlinked, or linked again after a failure, keeps its past (issue #147)
+			if known, ok := hist.knownOrEarlier(a.ID, date); ok && date < t.today {
 				c, ok, err := conv.convert(known, date)
 				if err != nil {
 					return nw, err
@@ -87,17 +89,20 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 					continue
 				}
 			}
-			v, err := s.valueAccount(ctx, l, conv, hist, a, date)
-			if err != nil {
-				return nw, err
+			if traded[a.ID] {
+				v, err := s.valueAccount(ctx, l, conv, hist, a, date)
+				if err != nil {
+					return nw, err
+				}
+				if f, fed := feeds[a.ID]; v.Incomplete > 0 || (fed && date >= t.today && s.staleFeed(f)) {
+					incomplete() // (a snapshot older than StaleFeedAfter is not trusted as complete)
+				}
+				if nw.Investments, err = nw.Investments.Add(v.Value); err != nil {
+					return nw, wrapMoney(err)
+				}
+				continue
 			}
-			if f, fed := feeds[a.ID]; v.Incomplete > 0 || (fed && date >= t.today && s.staleFeed(f)) {
-				incomplete() // (a snapshot older than StaleFeedAfter is not trusted as complete)
-			}
-			if nw.Investments, err = nw.Investments.Add(v.Value); err != nil {
-				return nw, wrapMoney(err)
-			}
-			continue
+			// no stored value for this day and no feed: the balance below stands in
 		}
 		own, err := money.New(bal[a.ID], a.Currency)
 		if err != nil {
@@ -183,7 +188,7 @@ func (s *Service) EarliestDate(ctx context.Context, actor, householdID, interval
 
 // NetWorthHistory is the Net worth of a tree at each day (IntervalDay) or month end (IntervalMonth) from..to
 // ("" to = today, "" from = a year earlier), plus the last day itself. Every day is computed
-// from the ledger as it is now; only an investment Account fed by a Connector takes the value stored that day. At most MaxDayPoints (day) or MaxMonthPoints (month) points (ErrTooManyItems). The Operations and Prices are loaded once and replayed in memory.
+// from the ledger as it is now; only an investment Account takes the value stored that day while a Connector fed it. At most MaxDayPoints (day) or MaxMonthPoints (month) points (ErrTooManyItems). The Operations and Prices are loaded once and replayed in memory.
 func (s *Service) NetWorthHistory(ctx context.Context, actor, householdID, from, to, interval, currency string) ([]NetWorth, error) {
 	t, err := s.treeOf(ctx, actor, householdID, currency)
 	if err != nil {
@@ -245,7 +250,7 @@ func (s *Service) NetWorthHistory(ctx context.Context, actor, householdID, from,
 	if err != nil {
 		return nil, err
 	}
-	if err := hist.loadKnown(ctx, from, to); err != nil {
+	if err := hist.loadKnown(ctx, invIDs); err != nil {
 		return nil, err
 	}
 	out := make([]NetWorth, 0, len(dates))

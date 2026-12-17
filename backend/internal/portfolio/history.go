@@ -21,12 +21,13 @@ type history struct {
 	feeds  map[string]store.FeedRow
 	stored map[string][]Holding
 	today  string
-	values map[[2]string]money.Amount // (fed Account, date): its stored value (see loadKnown)
+	values map[[2]string]money.Amount // (investment Account, date): its stored value (see loadKnown)
+	dates  map[string][]string        // per Account, the dates that have a stored value, sorted (see knownOrEarlier)
 }
 
 func newHistory(ctx context.Context, l store.Ledger, accountIDs []string, to, today string) (*history, error) {
 	h := &history{l: l, rows: map[string][]store.OperationRow{}, ops: map[string][]Operation{}, secs: map[string]store.SecurityRow{},
-		prices: map[string][]store.PriceRow{}, stored: map[string][]Holding{}, today: today}
+		prices: map[string][]store.PriceRow{}, stored: map[string][]Holding{}, dates: map[string][]string{}, today: today}
 	var err error
 	if h.feeds, err = l.Feeds(ctx, accountIDs); err != nil {
 		return nil, err
@@ -109,20 +110,24 @@ func (h *history) price(ctx context.Context, sec store.SecurityRow, accountID, a
 	return Price{}, false, nil
 }
 
-// loadKnown reads the stored values of the fed Accounts from..to.
-func (h *history) loadKnown(ctx context.Context, from, to string) error {
+// loadKnown reads the stored values of the investment Accounts up to today, beyond the dates asked for on both sides:
+// a missing day is filled from its neighbours (see knownOrEarlier), whatever the range shown. Every Account of the tree is read, fed or
+// not: the value stored on a day is that Account's history whatever the feed's state today (issue #147), so an
+// Account whose bank was unlinked, or linked again after a failure, keeps its past.
+func (h *history) loadKnown(ctx context.Context, accountIDs []string) error {
 	h.values = map[[2]string]money.Amount{}
-	var fed []string
-	for id := range h.feeds {
-		fed = append(fed, id)
-	}
-	rows, err := h.l.AccountValues(ctx, fed, from, to)
+	h.dates = map[string][]string{}
+	rows, err := h.l.AccountValues(ctx, accountIDs, "", h.today)
 	for _, r := range rows {
 		a, err := money.New(r.Minor, r.Currency)
 		if err != nil {
 			return err
 		}
 		h.values[[2]string{r.AccountID, r.Date}] = a
+		h.dates[r.AccountID] = append(h.dates[r.AccountID], r.Date)
+	}
+	for id := range h.dates {
+		sort.Strings(h.dates[id])
 	}
 	return err
 }
@@ -134,6 +139,25 @@ func (h *history) known(account, date string) (money.Amount, bool) {
 	}
 	a, ok := h.values[[2]string{account, date}]
 	return a, ok
+}
+
+// knownOrEarlier is the stored value of an Account on a date, or the latest one stored before it when the day is
+// a gap (the server was off): a later day has a stored value, or the Account is fed now. After the last stored value
+// of an Account no longer fed, there is none: its Operations and balance count again (issue #147).
+func (h *history) knownOrEarlier(account, date string) (money.Amount, bool) {
+	if h == nil {
+		return money.Amount{}, false
+	}
+	if a, ok := h.values[[2]string{account, date}]; ok {
+		return a, true
+	}
+	dates := h.dates[account]
+	_, fed := h.feeds[account]
+	// i-1 is the latest stored date strictly before date, i the first one after it
+	if i := sort.Search(len(dates), func(i int) bool { return dates[i] >= date }); i > 0 && (i < len(dates) || fed) {
+		return h.values[[2]string{account, dates[i-1]}], true
+	}
+	return money.Amount{}, false
 }
 
 // onlyKnownToSnapshot: on date every fed Account was fed already and none has a value of its own, so a whole-tree

@@ -223,3 +223,140 @@ func TestContributionRoomProposesWhatTheLedgerKnows(t *testing.T) {
 		t.Errorf("once confirmed = %+v", s)
 	}
 }
+
+// Unlinking a bank, or linking it again after a Plaid failure, must not erase the past of an investment Account:
+// the value stored each day is still its history (issue #147).
+func TestNetWorthHistoryKeepsStoredValuesAcrossUnlinkAndRelink(t *testing.T) {
+	f := newFixture(t)
+	fed := f.account("ann", "", "Inv", ledger.Investment, ledger.TFSA, "CAD", 0)
+	at := func(day string) {
+		d, err := time.Parse(time.DateOnly, day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.now = time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, time.UTC)
+	}
+	link := func(connID string) {
+		if err := f.st.InsertBankConnection(ctx, store.BankConnectionRow{ID: connID, UserID: "ann", Provider: "fake", ItemID: connID + "-item",
+			AccessToken: "x", InstitutionName: "Bank", Status: "ok", CreatedAt: 1, UpdatedAt: 1,
+			Accounts: []store.BankAccountRow{{ExternalID: "x", Name: "Inv", Type: "investment", Currency: "CAD"}}}, 10); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.st.LedgerWrite(ctx, func(l store.Ledger) error {
+			return l.MapBankAccounts(ctx, connID, []store.BankAccountRow{{ExternalID: "x", AccountID: fed}}, 1)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	feed := func(connID, day string) {
+		at(day)
+		if _, err := f.p.ApplyHoldings(ctx, "ann", connID, fed, []connector.Holding{{AccountID: "x", Ticker: "XEQT",
+			Name: "XEQT", Type: "etf", Currency: "CAD", Quantity: "100", Price: "10", PriceAsOf: day}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.p.Snapshot(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() []portfolio.NetWorth {
+		h, err := f.p.NetWorthHistory(ctx, "ann", "", "2026-11-13", "", "day", "CAD")
+		if err != nil || len(h) != 4 {
+			t.Fatalf("%+v %v", h, err)
+		}
+		return h
+	}
+	wanted := []int64{100000, 100000, 100000} // 100 x 10.00 on each of the three fed days
+
+	link("conn1")
+	feed("conn1", "2026-11-13")
+	feed("conn1", "2026-11-14")
+	feed("conn1", "2026-11-15")
+	at("2026-11-16") // today, after the fed days
+
+	h := read()
+	for i, w := range wanted {
+		eq(t, "fed "+h[i].Date, h[i].Investments, w, "CAD")
+	}
+
+	// the bank is unlinked: the stored values still show for the days before today
+	if err := f.p.ReleaseAccount(ctx, fed); err != nil {
+		t.Fatal(err)
+	}
+	h = read()
+	for i, w := range wanted {
+		eq(t, "unlinked "+h[i].Date, h[i].Investments, w, "CAD")
+	}
+
+	// linked again with a second connection: the days before the new feed keep their stored value
+	link("conn2")
+	feed("conn2", "2026-11-16")
+	h = read()
+	for i, w := range []int64{100000, 100000, 100000, 100000} {
+		eq(t, "relinked "+h[i].Date, h[i].Investments, w, "CAD")
+	}
+}
+
+// A day the server was off, between two that have a stored value, takes the earlier one rather than 0, whatever the
+// range asked for; after the last stored value of an unlinked Account, its Operations count again (issue #147).
+func TestNetWorthHistoryFillsAMissingDayFromTheLatestStored(t *testing.T) {
+	f := newFixture(t)
+	fed := f.account("ann", "", "Inv", ledger.Investment, ledger.TFSA, "CAD", 0)
+	at := func(day string) {
+		d, err := time.Parse(time.DateOnly, day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.now = time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, time.UTC)
+	}
+	link := func(connID string) {
+		if err := f.st.InsertBankConnection(ctx, store.BankConnectionRow{ID: connID, UserID: "ann", Provider: "fake", ItemID: connID + "-item",
+			AccessToken: "x", InstitutionName: "Bank", Status: "ok", CreatedAt: 1, UpdatedAt: 1,
+			Accounts: []store.BankAccountRow{{ExternalID: "x", Name: "Inv", Type: "investment", Currency: "CAD"}}}, 10); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.st.LedgerWrite(ctx, func(l store.Ledger) error {
+			return l.MapBankAccounts(ctx, connID, []store.BankAccountRow{{ExternalID: "x", AccountID: fed}}, 1)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	feed := func(connID, day string) {
+		at(day)
+		if _, err := f.p.ApplyHoldings(ctx, "ann", connID, fed, []connector.Holding{{AccountID: "x", Ticker: "XEQT",
+			Name: "XEQT", Type: "etf", Currency: "CAD", Quantity: "100", Price: "10", PriceAsOf: day}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.p.Snapshot(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	link("gapconn")
+	feed("gapconn", "2026-11-13")
+	feed("gapconn", "2026-11-15") // 11-14 was missed
+	at("2026-11-18")
+
+	if err := f.p.ReleaseAccount(ctx, fed); err != nil {
+		t.Fatal(err)
+	}
+	f.buy("ann", fed, f.security("VFV", "CAD", "etf").ID, "2026-11-16", "5", "10", 0)
+
+	h, err := f.p.NetWorthHistory(ctx, "ann", "", "2026-11-13", "", "day", "CAD")
+	if err != nil || len(h) != 6 {
+		t.Fatalf("%+v %v", h, err)
+	}
+	for i, w := range []int64{100000, 100000, 100000} {
+		eq(t, "gap "+h[i].Date, h[i].Investments, w, "CAD")
+	}
+	for _, n := range h[3:] {
+		if n.Investments != h[5].Investments {
+			t.Errorf("%s = %v, want the Operations as today: %v", n.Date, n.Investments, h[5].Investments)
+		}
+	}
+	// a range that is only the missing day
+	h, err = f.p.NetWorthHistory(ctx, "ann", "", "2026-11-14", "2026-11-14", "day", "CAD")
+	if err != nil || len(h) != 1 {
+		t.Fatalf("%+v %v", h, err)
+	}
+	eq(t, "gap alone", h[0].Investments, 100000, "CAD")
+}
