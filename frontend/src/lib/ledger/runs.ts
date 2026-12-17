@@ -36,12 +36,21 @@ export function announceUndo(res: UndoResult): void {
 	);
 }
 
+/** What a run did, for the message that tells the User about it. */
+export type RunKind = 'categorise' | 'share';
+
 /**
  * Tells the User what one or several runs did (a request cut in pieces is several): a toast with Undo, which puts
  * every run back, when something changed, otherwise that nothing changed. `onundone` runs after an undo so the
- * screen can reload.
+ * screen can reload. A `share` run says what it shared — with a Household (`household`), or private again —
+ * instead of “categorised”, and why it left lines aside.
  */
-export function announceRuns(results: RunResult[], onundone: () => void): void {
+export function announceRuns(
+	results: RunResult[],
+	onundone: () => void,
+	kind: RunKind = 'categorise',
+	household?: string
+): void {
 	const categorised = results.reduce((n, r) => n + r.categorised, 0);
 	const skipped = results.reduce((n, r) => n + r.skipped, 0);
 	const truncated = results.some((r) => r.truncated);
@@ -49,6 +58,13 @@ export function announceRuns(results: RunResult[], onundone: () => void): void {
 	const rulesFailed = results.reduce((n, r) => n + (r.rulesFailed ?? 0), 0);
 	const ids = results.flatMap((r) => (r.runId ? [r.runId] : []));
 	if (ids.length === 0 || categorised === 0) {
+		if (kind === 'share') {
+			// nothing changed: say why the lines were left aside, not a category reason
+			toast.info(
+				skipped > 0 ? t('sharing.skipped', { skipped }) : t('review.nothing', { skipped })
+			);
+			return;
+		}
 		if (rulesFailed > 0) toast.error(t('review.ruleFailed'));
 		toast.info(
 			t('review.nothing', { skipped }) +
@@ -57,9 +73,14 @@ export function announceRuns(results: RunResult[], onundone: () => void): void {
 		return;
 	}
 	let message =
-		skipped > 0
-			? t('review.done.skipped', { count: categorised, skipped })
-			: t('review.done', { count: categorised });
+		kind === 'share'
+			? household !== undefined
+				? t('sharing.done.with', { count: categorised, household })
+				: t('sharing.done.private', { count: categorised })
+			: skipped > 0
+				? t('review.done.skipped', { count: categorised, skipped })
+				: t('review.done', { count: categorised });
+	if (kind === 'share' && skipped > 0) message += ', ' + t('sharing.skipped', { skipped });
 	if (rules > 0) message += ' ' + t('review.ruleCreated', { count: rules });
 	if (rulesFailed > 0) message += ' ' + t('review.ruleFailed');
 	if (truncated) message += ' ' + t('review.truncated');
@@ -80,8 +101,13 @@ export function announceRuns(results: RunResult[], onundone: () => void): void {
 }
 
 /** Tells the User what one run did (see announceRuns). */
-export function announceRun(res: RunResult, onundone: () => void): void {
-	announceRuns([res], onundone);
+export function announceRun(
+	res: RunResult,
+	onundone: () => void,
+	kind: RunKind = 'categorise',
+	household?: string
+): void {
+	announceRuns([res], onundone, kind, household);
 }
 
 /** Undoes runs one after the other, adding up what was put back; stops at the first failure. */

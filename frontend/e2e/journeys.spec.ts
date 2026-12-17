@@ -206,6 +206,87 @@ test('a linked Settlement line can be unlinked and re-linked', async ({
 	await expect.poll(settlement).toEqual({ paidTransactionId: tx, status: 'paid' });
 });
 
+test('sharing the ticked lines waits for the Share button, and says what it shared', async ({
+	world: { ann, household }
+}) => {
+	const { id: card } = await ann.call<{ id: string }>('POST', '/accounts', {
+		name: 'Card',
+		type: 'checking',
+		currency: 'CAD',
+		openingBalance: cad(0)
+	});
+	const { id: tx } = await ann.call<{ id: string }>('POST', '/transactions', {
+		accountId: card,
+		amount: cad(-10000),
+		date: today,
+		description: 'Groceries'
+	});
+	const stored = async () =>
+		(await ann.call<{ shared?: boolean }>('GET', `/transactions/${tx}`)).shared;
+	await ann.open('/transactions');
+	const page = ann.page;
+	await page.getByRole('button', { name: 'Select lines' }).click();
+	await page.getByLabel('Select Groceries').check();
+	const share = page.locator('#select-share');
+	await share.selectOption(household);
+	// one arrow-key press moves the choice but shares nothing: a button acts now
+	await share.press('ArrowDown');
+	await expect(share.locator('option:checked')).toHaveText('Make private');
+	await expect(page.getByText(/Transaction (shared|made private|categorised)/)).toHaveCount(0, {
+		timeout: 1000
+	});
+	await expect.poll(stored).toBe(false);
+	// the Share button acts, and the toast says what happened, not a category
+	await share.selectOption(household);
+	await page.getByRole('button', { name: 'Share', exact: true }).click();
+	await expect(page.getByText('1 Transaction shared with Home', { exact: false })).toBeVisible();
+	await expect.poll(stored).toBe(true);
+	// the Undo puts the line back to private
+	await page.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(page.getByText('put back', { exact: false })).toBeVisible();
+	await expect.poll(stored).toBe(false);
+});
+
+test('a role choice waits for Save, and lowering your own admin role asks twice', async ({
+	world: { ann, bob, household }
+}) => {
+	const me = await ann.call<{ id: string; displayName: string }>('GET', '/me');
+	const him = await bob.call<{ id: string; displayName: string }>('GET', '/me');
+	const roles = async () => {
+		const list = await ann.call<{ userId: string; role: string }[]>(
+			'GET',
+			`/households/${household}/members`
+		);
+		return Object.fromEntries(list.map((m) => [m.userId, m.role]));
+	};
+	await ann.open('/more/households', household);
+	const page = ann.page;
+	// Bob's row: an arrow press moves the choice, Save appears, nothing is applied yet
+	const bobRole = page.getByLabel(`Role of ${him.displayName}`, { exact: true });
+	await bobRole.press('ArrowDown');
+	await expect(bobRole.locator('option:checked')).toHaveText('Household admin');
+	await expect.poll(roles).toEqual({ [me.id]: 'admin', [him.id]: 'member' });
+	const bobSave = page.getByRole('button', { name: `Save the role of ${him.displayName}` });
+	await bobSave.click();
+	await expect.poll(roles).toEqual({ [me.id]: 'admin', [him.id]: 'admin' });
+	await expect(bobSave).toHaveCount(0);
+	// Ann lowers her own role: the choice waits for Save, then asks twice
+	const annRole = page.getByLabel(`Role of ${me.displayName}`, { exact: true });
+	await annRole.press('ArrowUp');
+	await expect(annRole.locator('option:checked')).toHaveText('Member');
+	const annSave = page.getByRole('button', { name: `Save the role of ${me.displayName}` });
+	await annSave.click();
+	await expect(page.getByText('Give up your admin role?')).toBeVisible();
+	await expect.poll(roles).toEqual({ [me.id]: 'admin', [him.id]: 'admin' });
+	// Cancel drops the question and keeps the choice
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByText('Give up your admin role?')).toHaveCount(0);
+	await annSave.click();
+	await expect(page.getByText('Give up your admin role?')).toBeVisible();
+	await annSave.click();
+	await expect.poll(roles).toEqual({ [me.id]: 'member', [him.id]: 'admin' });
+});
+
 test('the main screens have no serious accessibility defect', async ({
 	world: { ann, household }
 }) => {

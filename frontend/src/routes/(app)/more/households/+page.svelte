@@ -42,6 +42,10 @@
 	let leaving = $state('');
 	let leaveError = $state('');
 	let leaveBusy = $state(false);
+	/** The role picked in a select but not saved yet, and the Member whose own lowering is being confirmed. */
+	let roleDraft = $state<Record<string, Role>>({});
+	let confirmRole = $state('');
+	let roleBusy = $state(false);
 	/** Ids of the invitations being answered. */
 	let answering = $state<string[]>([]);
 
@@ -81,6 +85,9 @@
 	$effect(() => {
 		const id = household?.id;
 		members = [];
+		// a Household switch drops the pending role picks: they belonged to the former one
+		roleDraft = {};
+		confirmRole = '';
 		if (!id) return;
 		let stale = false;
 		void loadMembers(id).then((res) => {
@@ -221,6 +228,24 @@
 		}
 		toast.success(t('households.deleted'));
 		await households.load();
+	}
+
+	/** Saves the role picked for a Member; an admin lowering their own role is asked twice. */
+	function pressRole(m: Member) {
+		const role = roleDraft[m.userId] ?? m.role;
+		if (!household || role === m.role) return;
+		// alone they cannot take admin back, so a self-lowering asks again
+		if (m.userId === session.user?.id && m.role === 'admin') confirmRole = m.userId;
+		else void applyRole(m);
+	}
+
+	async function applyRole(m: Member) {
+		const role = roleDraft[m.userId] ?? m.role;
+		if (!household || role === m.role) return;
+		roleBusy = true;
+		await setRole(m, role);
+		roleBusy = false;
+		confirmRole = '';
 	}
 
 	async function setRole(m: Member, role: Role) {
@@ -370,15 +395,43 @@
 					<div class="flex flex-wrap items-center gap-3 px-5 py-3">
 						<span class="flex-1 font-medium">{m.displayName}</span>
 						{#if isAdmin}
+							{@const draft = roleDraft[m.userId] ?? m.role}
 							<select
 								class="{SELECT_CLASS} w-auto"
 								aria-label={t('households.role.of', { name: m.displayName })}
-								value={m.role}
-								onchange={(e) => setRole(m, e.currentTarget.value as Role)}
+								value={draft}
+								onchange={(e) => (roleDraft[m.userId] = e.currentTarget.value as Role)}
 							>
 								<option value="member">{t('households.role.member')}</option>
 								<option value="admin">{t('households.role.admin')}</option>
 							</select>
+							{#if draft !== m.role}
+								{#if confirmRole === m.userId}
+									<span class="text-sm">{t('households.confirmLowerRole')}</span>
+									<Button
+										size="sm"
+										variant="outline"
+										aria-label={t('households.role.saveOf', { name: m.displayName })}
+										disabled={roleBusy}
+										onclick={() => void applyRole(m)}
+									>
+										{t('common.save')}
+									</Button>
+									<Button size="sm" variant="ghost" onclick={() => (confirmRole = '')}>
+										{t('common.cancel')}
+									</Button>
+								{:else}
+									<Button
+										size="sm"
+										variant="outline"
+										aria-label={t('households.role.saveOf', { name: m.displayName })}
+										disabled={roleBusy}
+										onclick={() => pressRole(m)}
+									>
+										{t('common.save')}
+									</Button>
+								{/if}
+							{/if}
 						{:else}
 							<Badge variant="outline">{t(`households.role.${m.role}`)}</Badge>
 						{/if}

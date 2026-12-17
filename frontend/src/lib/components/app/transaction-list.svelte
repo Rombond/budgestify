@@ -161,6 +161,8 @@
 	const selected = new SvelteSet<string>();
 	let setCategory = $state('');
 	let replaceUser = $state(false);
+	// where the ticked lines go when shared: a Household, or private again
+	let shareWith = $state('');
 	let applying = $state(false);
 
 	// how many chosen lines already have a category the User set themselves
@@ -186,6 +188,7 @@
 		selected.clear();
 		setCategory = '';
 		replaceUser = false;
+		shareWith = '';
 	}
 
 	async function applyCategory() {
@@ -225,7 +228,16 @@
 			error = res.message;
 			return;
 		}
-		announceRun(res.data, () => void fetchPage(true, { accountId, householdId }));
+		// the toast says what was shared: with which Household, or private again
+		const householdName = shareWithHouseholdId
+			? households.list.find((h) => h.id === shareWithHouseholdId)?.name
+			: undefined;
+		announceRun(
+			res.data,
+			() => void fetchPage(true, { accountId, householdId }),
+			'share',
+			householdName
+		);
 		stopSelecting();
 		void fetchPage(true, { accountId, householdId });
 	}
@@ -387,13 +399,8 @@
 					<select
 						id="select-share"
 						class={[SELECT_CLASS, 'sm:max-w-56']}
-						value=""
+						bind:value={shareWith}
 						disabled={applying || selected.size === 0}
-						onchange={(e) => {
-							const to = e.currentTarget.value;
-							e.currentTarget.value = '';
-							if (to) void share(to === 'private' ? undefined : to);
-						}}
 					>
 						<option value="">{t('tx.select.share')}</option>
 						{#each households.list as h (h.id)}
@@ -401,6 +408,12 @@
 						{/each}
 						<option value="private">{t('tx.select.private')}</option>
 					</select>
+					<Button
+						disabled={applying || !shareWith || selected.size === 0}
+						onclick={() => share(shareWith === 'private' ? undefined : shareWith)}
+					>
+						{t('tx.select.shareGo')}
+					</Button>
 				{/if}
 				<Button variant="ghost" onclick={stopSelecting}>{t('common.cancel')}</Button>
 				<p class="w-full text-xs text-muted-foreground">{t('tx.select.hint')}</p>
