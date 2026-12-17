@@ -303,6 +303,7 @@
   "households.archive.hint": "An archived Household leaves the picker and the alerts. It can be brought back. Settle every balance first.",
   "households.archived.title": "Archived",
   "households.restore": "Bring back",
+  "households.open": "Open",
   "households.delete": "Delete",
   "households.delete.confirm": "Delete for good",
   "households.delete.used": "Something was recorded in this Household: archive it instead.",

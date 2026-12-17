@@ -85,7 +85,10 @@
 								{#if part}
 									<dt class="text-muted-foreground">
 										{t('home.ltl.part', {
-											household: households.list.find((h) => h.id === p.householdId)?.name ?? ''
+											household:
+												households.list.find((h) => h.id === p.householdId)?.name ??
+												households.archived.find((h) => h.id === p.householdId)?.name ??
+												''
 										})}
 									</dt>
 									<dd class="text-right">

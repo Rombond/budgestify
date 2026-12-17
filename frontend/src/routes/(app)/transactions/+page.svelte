@@ -35,7 +35,9 @@
 			? [{ householdId: selected.id, label: selected.name }]
 			: [
 					{ label: t('shell.personal') },
-					...households.list.map((h) => ({ householdId: h.id, label: h.name }))
+					...households.list.map((h) => ({ householdId: h.id, label: h.name })),
+					// an archived Household's lines stay listed, so its tree must load too (#146)
+					...households.archived.map((h) => ({ householdId: h.id, label: h.name }))
 				];
 		let stale = false;
 		void loadCategoryGroups(trees).then((groups) => {

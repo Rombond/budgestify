@@ -287,6 +287,50 @@ test('a role choice waits for Save, and lowering your own admin role asks twice'
 	await expect.poll(roles).toEqual({ [me.id]: 'member', [him.id]: 'admin' });
 });
 
+test('an archived Household stays readable, and only its admin brings it back', async ({
+	world: { ann, bob, household }
+}) => {
+	// the admin archives the Household through the API
+	const homes = await ann.call<
+		{ id: string; name: string; referenceCurrency: string; timezone: string }[]
+	>('GET', '/households');
+	const home = homes.find((h) => h.id === household);
+	expect(home, 'the fixture Household is listed').toBeDefined();
+	await ann.call('PUT', `/households/${household}`, {
+		name: home!.name,
+		referenceCurrency: home!.referenceCurrency,
+		timezone: home!.timezone,
+		archived: true
+	});
+
+	// its address still opens for a Member: the Household's balances, not "pick one first"
+	await bob.open('/more/balances', household);
+	await bob.page.waitForLoadState('networkidle');
+	const trigger = bob.page.getByRole('combobox', { name: 'Household' });
+	await expect(trigger).toContainText(home!.name);
+	await expect(trigger).toContainText('Archived');
+	await expect(bob.page.getByText('Pick a Household in the header first')).toHaveCount(0);
+
+	// in the Archived list a Member can open it, but only an admin brings it back
+	await bob.open('/more/households');
+	await bob.page.waitForLoadState('networkidle');
+	await expect(bob.page.getByRole('heading', { name: 'Archived' })).toBeVisible();
+	await expect(bob.page.getByRole('button', { name: 'Open' })).toBeVisible();
+	await expect(bob.page.getByRole('button', { name: 'Bring back' })).toHaveCount(0);
+
+	// "Open" picks it for the tab: the header shows its name with the badge
+	await bob.page.getByRole('button', { name: 'Open' }).click();
+	await expect(bob.page.getByRole('combobox', { name: 'Household' })).toContainText(home!.name);
+
+	// the admin does see "Bring back", and it restores the Household
+	await ann.open('/more/households');
+	await ann.page.waitForLoadState('networkidle');
+	const bringBack = ann.page.getByRole('button', { name: 'Bring back' });
+	await expect(bringBack).toBeVisible();
+	await bringBack.click();
+	await expect(bringBack).toHaveCount(0);
+});
+
 test('the main screens have no serious accessibility defect', async ({
 	world: { ann, household }
 }) => {

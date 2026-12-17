@@ -50,7 +50,12 @@
 			? pinned
 			: (households.selected?.id ?? '')
 	);
-	const household = $derived(households.list.find((h) => h.id === ownerId) ?? null);
+	// the pick may be an archived Household, which `list` leaves out
+	const household = $derived(
+		households.selected?.id === ownerId
+			? households.selected
+			: (households.list.find((h) => h.id === ownerId) ?? null)
+	);
 	let prefill = $state(initialPrefill);
 	/** 'new', the rule being edited, or null when no form is open. */
 	let editing = $state<'new' | Rule | null>(initialPrefill ? 'new' : null);

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import UserMenu from '#lib/components/app/user-menu.svelte';
 	import { isActive, isItemActive, NAV, sidebarFor } from '#lib/components/app/nav.js';
@@ -73,12 +74,18 @@
 			>
 				<Select.Trigger class="min-w-36" aria-label={t('shell.household')}>
 					{households.selected?.name ?? t('shell.personal')}
+					{#if households.selected?.archived}
+						<Badge variant="secondary" class="text-xs">{t('households.archived.title')}</Badge>
+					{/if}
 				</Select.Trigger>
 				<Select.Content>
 					<Select.Item value={PERSONAL} label={t('shell.personal')} />
 					{#each households.list as h (h.id)}
 						<Select.Item value={h.id} label={h.name} />
 					{/each}
+					{#if households.selected?.archived}
+						<Select.Item value={households.selected.id} label={households.selected.name} />
+					{/if}
 				</Select.Content>
 			</Select.Root>
 			{#if user}

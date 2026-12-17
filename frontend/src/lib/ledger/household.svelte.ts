@@ -19,9 +19,10 @@ class Households {
 	loaded = $state(false);
 	selectedId = $state<string>(PERSONAL);
 
-	/** The picked Household, or null for the personal view. */
+	/** The picked Household, or null for the personal view. An archived one stays pickable while its links are readable (#146). */
 	get selected(): Household | null {
-		return this.list.find((h) => h.id === this.selectedId) ?? null;
+		const id = this.selectedId;
+		return this.list.find((h) => h.id === id) ?? this.archived.find((h) => h.id === id) ?? null;
 	}
 
 	/** Fetches the Households and restores this tab's pick (falling back to personal if it is gone). */
@@ -54,7 +55,7 @@ class Households {
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the alert's own address, from location.href
 			void goto(url.toString(), { reset: false, replace: true });
 		}
-		this.select(saved && this.list.some((h) => h.id === saved) ? saved : PERSONAL);
+		this.select(saved ?? PERSONAL);
 	}
 
 	/** Civil dates follow the picked Household, or the zone the User chose for their personal view. */
@@ -63,7 +64,11 @@ class Households {
 	}
 
 	select(id: string) {
-		this.selectedId = id === PERSONAL || this.list.some((h) => h.id === id) ? id : PERSONAL;
+		const known =
+			id === PERSONAL ||
+			this.list.some((h) => h.id === id) ||
+			this.archived.some((h) => h.id === id);
+		this.selectedId = known ? id : PERSONAL;
 		this.applyZone();
 		try {
 			sessionStorage.setItem(STORAGE_KEY, this.selectedId);

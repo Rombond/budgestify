@@ -303,6 +303,7 @@
   "households.archive.hint": "Un foyer archivé quitte le sélecteur et les alertes. Tu peux le rétablir. Règle d’abord tous les soldes.",
   "households.archived.title": "Archivés",
   "households.restore": "Rétablir",
+  "households.open": "Ouvrir",
   "households.delete": "Supprimer",
   "households.delete.confirm": "Supprimer définitivement",
   "households.delete.used": "Quelque chose a été enregistré dans ce foyer : archive-le plutôt.",

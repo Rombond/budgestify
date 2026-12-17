@@ -48,6 +48,8 @@
 	let roleBusy = $state(false);
 	/** Ids of the invitations being answered. */
 	let answering = $state<string[]>([]);
+	/** Ids of the archived Households the caller administers, so only they see "Bring back" (#146). */
+	let archivedAdmins = $state<Set<string>>(new Set());
 
 	const household = $derived(households.selected);
 	const isAdmin = $derived(
@@ -92,6 +94,27 @@
 		let stale = false;
 		void loadMembers(id).then((res) => {
 			if (!stale && res.ok) members = res.data;
+		});
+		return () => {
+			stale = true;
+		};
+	});
+
+	// the caller's role in each archived Household: only its admin can bring it back (#146)
+	$effect(() => {
+		const homes = households.archived;
+		archivedAdmins = new Set();
+		if (homes.length === 0) return;
+		let stale = false;
+		void Promise.all(
+			homes.map(async (h) => {
+				const res = await loadMembers(h.id);
+				return res.ok && res.data.some((m) => m.userId === session.user?.id && m.role === 'admin')
+					? h.id
+					: null;
+			})
+		).then((ids) => {
+			if (!stale) archivedAdmins = new Set(ids.filter((id): id is string => id !== null));
 		});
 		return () => {
 			stale = true;
@@ -576,13 +599,15 @@
 						</div>
 						<div class="flex flex-wrap gap-2">
 							<Button type="submit" disabled={saving}>{t('common.save')}</Button>
-							<Button
-								variant="outline"
-								disabled={saving}
-								onclick={() => put(household, { archived: true })}
-							>
-								{t(household.kind === 'trip' ? 'households.endTrip' : 'households.archive')}
-							</Button>
+							{#if !household.archived}
+								<Button
+									variant="outline"
+									disabled={saving}
+									onclick={() => put(household, { archived: true })}
+								>
+									{t(household.kind === 'trip' ? 'households.endTrip' : 'households.archive')}
+								</Button>
+							{/if}
 							{#if members.length === 1}
 								{#if deleting}
 									<Button variant="destructive" disabled={saving} onclick={() => remove(household)}>
@@ -622,9 +647,14 @@
 				{#each households.archived as h (h.id)}
 					<div class="flex items-center gap-3 px-5 py-3">
 						<span class="flex-1 font-medium">{h.name}</span>
-						<Button size="sm" variant="outline" disabled={saving} onclick={() => restore(h)}>
-							{t('households.restore')}
+						<Button size="sm" variant="ghost" onclick={() => households.select(h.id)}>
+							{t('households.open')}
 						</Button>
+						{#if archivedAdmins.has(h.id)}
+							<Button size="sm" variant="outline" disabled={saving} onclick={() => restore(h)}>
+								{t('households.restore')}
+							</Button>
+						{/if}
 					</div>
 				{/each}
 			</Card.Root>
