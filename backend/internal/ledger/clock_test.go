@@ -247,3 +247,17 @@ func TestArchiveAHouseholdOnceSettledAndDeleteAnUnusedOne(t *testing.T) {
 		t.Errorf("still there: %v", err)
 	}
 }
+
+func TestArchivingAHouseholdWithIncompleteBalancesIsRefused(t *testing.T) { // issue #153
+	f := newFixture(t)
+	h := f.household() // EUR, and no USD rate is loaded
+	// a Shared expense of 100.00 USD paid by one Member, on that Member's own account: it cannot be
+	// converted, so it is left out of the balances though every net is zero
+	mine := must[ledger.Account](t)(f.l.CreateAccount(ctx, "ann", ledger.AccountInput{Name: "Mine",
+		Type: ledger.Checking, Currency: "USD", OpeningBalance: usd(t, 0)}))
+	f.record("ann", ledger.TransactionInput{AccountID: mine.ID, Amount: usd(t, -10000), Date: "2026-11-18", HouseholdID: h.ID, Shared: yes})
+	in := ledger.HouseholdInput{Name: h.Name, ReferenceCurrency: h.ReferenceCurrency, Archived: yes}
+	if _, err := f.l.UpdateHousehold(ctx, "ann", h.ID, in); !errors.Is(err, ledger.ErrBalanceNotSettled) {
+		t.Errorf("archived with incomplete balances: %v", err)
+	}
+}

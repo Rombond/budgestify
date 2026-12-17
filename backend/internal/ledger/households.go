@@ -205,6 +205,10 @@ func (s *Service) UpdateHousehold(ctx context.Context, actor, id string, in Hous
 				if err != nil {
 					return err
 				}
+				// an incomplete balance is not settled either: archiving would hide what is left out (issue #153)
+				if !b.Complete {
+					return fmt.Errorf("%w: the balances are incomplete", ErrBalanceNotSettled)
+				}
 				for _, m := range b.Members {
 					if m.Net.Minor() != 0 {
 						return fmt.Errorf("%w: balance of %s is %v", ErrBalanceNotSettled, m.Name, m.Net)
