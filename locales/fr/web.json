@@ -1086,6 +1086,7 @@
   "projection.hint": "Le solde du jour et les charges prévues sur ce compte pendant 45 jours. Les dépenses du quotidien n’y sont pas.",
   "projection.lowest": "Au plus bas : {amount} le {date}",
   "projection.notIncluded": "{count, plural, one {# charge n’indique aucun compte : elle n’est pas incluse.} other {# charges n’indiquent aucun compte : elles ne sont pas incluses.}}",
+  "projection.overdue": "{count, plural, one {# charge en retard n’est pas comptée.} other {# charges en retard ne sont pas comptées.}}",
   "projection.short": "{account} : {amount} prévus le {date}",
   "tx.pending.title": "En attente",
   "tx.pending.hint": "Annoncées par la banque, pas encore comptabilisées : aucun chiffre ne les compte et leur montant peut changer.",

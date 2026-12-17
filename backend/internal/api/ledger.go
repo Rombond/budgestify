@@ -607,7 +607,7 @@ func (s Server) GetAccountProjection(ctx context.Context, req GetAccountProjecti
 	point := func(x ledger.ProjectionPoint) ProjectionPoint {
 		return ProjectionPoint{Date: Date(x.Date), Balance: x.Balance}
 	}
-	out := GetAccountProjection200JSONResponse{Lowest: point(p.Lowest), NotIncluded: p.NotIncluded, Points: []ProjectionPoint{}, Items: []DueItem{}}
+	out := GetAccountProjection200JSONResponse{Lowest: point(p.Lowest), NotIncluded: p.NotIncluded, Overdue: p.Overdue, Points: []ProjectionPoint{}, Items: []DueItem{}}
 	for _, x := range p.Points {
 		out.Points = append(out.Points, point(x))
 	}

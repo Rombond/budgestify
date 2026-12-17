@@ -56,7 +56,7 @@
 	const negative = $derived(Boolean(projection && minorOf(projection.lowest.balance) < 0n));
 </script>
 
-{#if projection && projection.items.length > 0}
+{#if projection && (projection.items.length > 0 || projection.points.length > 1 || projection.overdue > 0)}
 	<Card.Root class="mb-6 rounded-2xl border-none shadow-sm">
 		<Card.Header>
 			<Card.Title>{t('projection.title')}</Card.Title>
@@ -107,6 +107,11 @@
 			{#if projection.notIncluded > 0}
 				<p class="text-xs text-muted-foreground">
 					{t('projection.notIncluded', { count: projection.notIncluded })}
+				</p>
+			{/if}
+			{#if projection.overdue > 0}
+				<p class="text-xs text-muted-foreground">
+					{t('projection.overdue', { count: projection.overdue })}
 				</p>
 			{/if}
 		</Card.Content>

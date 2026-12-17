@@ -2708,8 +2708,10 @@ export interface paths {
         };
         /**
          * The expected balance of an Account over the next weeks
-         * @description Today's balance and the open Due items (overdue, due, upcoming) of the Recurring charges attached to the Account,
-         *     day by day. Everyday spending is not in it. A joint Account only takes Shared charges.
+         * @description Today's balance, the open Due items (due, upcoming) of the Recurring charges attached to the Account and the
+         *     Transactions dated to come on it, day by day. An open item a line on the Account could have settled is counted
+         *     once, by the line; one past its Grace period with no such line is left out and counted in overdue. Everyday
+         *     spending is not in it. A joint Account only takes Shared charges.
          */
         get: operations["getAccountProjection"];
         put?: never;
@@ -8624,6 +8626,8 @@ export interface operations {
                         items: components["schemas"]["DueItem"][];
                         /** @description Active charges that name no Account, left out. */
                         notIncluded: number;
+                        /** @description Open Due items past their Grace period that no line on the Account could have settled, left out. */
+                        overdue: number;
                     };
                 };
             };

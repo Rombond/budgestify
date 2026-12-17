@@ -1086,6 +1086,7 @@
   "projection.hint": "Today's balance and the charges planned on this Account over 45 days. Everyday spending is not in it.",
   "projection.lowest": "Lowest: {amount} on {date}",
   "projection.notIncluded": "{count, plural, one {# charge names no Account: it is not included.} other {# charges name no Account: they are not included.}}",
+  "projection.overdue": "{count, plural, one {# overdue charge is not counted.} other {# overdue charges are not counted.}}",
   "projection.short": "{account}: {amount} expected on {date}",
   "tx.pending.title": "Pending",
   "tx.pending.hint": "Announced by the bank, not posted yet: no figure counts them, and their amount may change.",

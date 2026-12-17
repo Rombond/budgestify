@@ -3465,8 +3465,10 @@ paths:
       operationId: getAccountProjection
       summary: The expected balance of an Account over the next weeks
       description: |
-        Today's balance and the open Due items (overdue, due, upcoming) of the Recurring charges attached to the Account,
-        day by day. Everyday spending is not in it. A joint Account only takes Shared charges.
+        Today's balance, the open Due items (due, upcoming) of the Recurring charges attached to the Account and the
+        Transactions dated to come on it, day by day. An open item a line on the Account could have settled is counted
+        once, by the line; one past its Grace period with no such line is left out and counted in overdue. Everyday
+        spending is not in it. A joint Account only takes Shared charges.
       tags: [ledger]
       parameters:
         - name: days
@@ -3484,7 +3486,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [points, lowest, items, notIncluded]
+                required: [points, lowest, items, notIncluded, overdue]
                 properties:
                   points:
                     type: array
@@ -3500,6 +3502,9 @@ paths:
                   notIncluded:
                     type: integer
                     description: Active charges that name no Account, left out.
+                  overdue:
+                    type: integer
+                    description: Open Due items past their Grace period that no line on the Account could have settled, left out.
         default:
           $ref: '#/components/responses/Error'
   /accounts/{accountId}/operations:
