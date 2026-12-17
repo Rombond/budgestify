@@ -357,6 +357,8 @@ func (s *Service) ReorderRules(ctx context.Context, actor, householdID string, i
 type ruleBook struct {
 	l     store.Ledger
 	cache map[string][]store.RuleRow
+	// skipSharing passes over the rules that share the line: the next matching one applies.
+	skipSharing bool
 }
 
 func newRuleBook(l store.Ledger) *ruleBook {
@@ -386,9 +388,12 @@ func (b *ruleBook) pick(ctx context.Context, t store.TransactionRow) (*store.Rul
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	rules := make([]matching.Rule, len(rows))
-	for i, r := range rows {
-		rules[i] = matchingRule(r)
+	rules := make([]matching.Rule, 0, len(rows))
+	for _, r := range rows {
+		if b.skipSharing && r.ShareHouseholdID != "" {
+			continue
+		}
+		rules = append(rules, matchingRule(r))
 	}
 	m, ok := matching.Apply(rules, matching.Line{Description: t.Description, MerchantKey: t.MerchantKey, Minor: t.AmountMinor, Currency: t.Currency, AccountID: t.AccountID})
 	if !ok {

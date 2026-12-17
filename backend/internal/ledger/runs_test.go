@@ -369,6 +369,21 @@ func TestAPersonalRuleSharesNewLines(t *testing.T) {
 	if got := line(); got.OwnerUserID != "" || got.HouseholdID != h.ID || got.CategoryID != groceries {
 		t.Errorf("a new line = %+v", got)
 	}
+	// a line the User typed as private is not shared by the rule, even when it matches (issue #148)
+	no := false
+	private := f.record("ann", ledger.TransactionInput{AccountID: card.ID, Amount: eur(t, -1000), Date: "2026-11-20",
+		Description: "Super U gift for Bob", Shared: &no})
+	if private.OwnerUserID != "ann" || private.HouseholdID != "" || private.CategoryID != "" {
+		t.Errorf("a private line = %+v", private)
+	}
+	// the next matching rule, which does not share, still categorises it
+	mine := seeded(must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", "")), "groceries")
+	must[ledger.Rule](t)(f.l.CreateRule(ctx, "ann", ledger.RuleInput{Name: "Mine", Contains: "super u", CategoryID: mine}))
+	private = f.record("ann", ledger.TransactionInput{AccountID: card.ID, Amount: eur(t, -1000), Date: "2026-11-21",
+		Description: "Super U gift for Bob", Shared: &no})
+	if private.OwnerUserID != "ann" || private.HouseholdID != "" || private.CategoryID != mine {
+		t.Errorf("a private line with a second rule = %+v", private)
+	}
 	if got := must[ledger.Transaction](t)(f.l.Transaction(ctx, "ann", past.ID)); got.OwnerUserID != "ann" {
 		t.Error("a past line was shared without asking")
 	}

@@ -300,7 +300,10 @@ func (s *Service) Record(ctx context.Context, actor string, in TransactionInput)
 		}
 		now := s.now().Unix()
 		row.ID, row.CreatedBy, row.CreatedAt, row.UpdatedAt = newID(), actor, now, now
-		rule, err := newRuleBook(sc.l).pick(ctx, row) // only fills an empty category
+		rules := newRuleBook(sc.l)
+		// a line the User typed as private keeps its privacy: the rules that would share it are passed over (issue #148)
+		rules.skipSharing = in.Shared != nil && !*in.Shared
+		rule, err := rules.pick(ctx, row) // only fills an empty category
 		if err != nil {
 			return err
 		}
