@@ -21,7 +21,8 @@ const admin: Actor = { ...user, isAdmin: true };
 const settlement = (
 	from: string,
 	to: string,
-	status: Settlement['status'] = 'paid'
+	status: Settlement['status'] = 'paid',
+	over: Partial<Settlement> = {}
 ): Settlement => ({
 	id: 's',
 	householdId: 'h',
@@ -31,7 +32,8 @@ const settlement = (
 	date: '2026-11-10',
 	status,
 	createdAt: '',
-	updatedAt: ''
+	updatedAt: '',
+	...over
 });
 
 describe('settlementActions', () => {
@@ -40,7 +42,8 @@ describe('settlementActions', () => {
 			cancel: true,
 			confirm: false,
 			reopen: false,
-			match: true
+			match: true,
+			unlink: false
 		});
 	});
 	it('lets the creditor confirm, cancel, match a paid one and reopen a confirmed one', () => {
@@ -48,17 +51,19 @@ describe('settlementActions', () => {
 			cancel: true,
 			confirm: true,
 			reopen: false,
-			match: true
+			match: true,
+			unlink: false
 		});
 		expect(settlementActions(settlement('bob', 'me', 'confirmed'), user)).toEqual({
 			cancel: false,
 			confirm: false,
 			reopen: true,
-			match: true
+			match: true,
+			unlink: false
 		});
 	});
 	it('offers nothing on a cancelled one or to a bystander', () => {
-		const none = { cancel: false, confirm: false, reopen: false, match: false };
+		const none = { cancel: false, confirm: false, reopen: false, match: false, unlink: false };
 		expect(settlementActions(settlement('bob', 'me', 'cancelled'), user)).toEqual(none);
 		expect(settlementActions(settlement('bob', 'zoe'), user)).toEqual(none);
 		expect(settlementActions(settlement('bob', 'old'), user)).toEqual(none);
@@ -75,6 +80,37 @@ describe('settlementActions', () => {
 		expect(settlementActions(settlement('me', 'zoe'), admin).confirm).toBe(false);
 		// a Guest never proxies match: only the creditor's own Transactions qualify
 		expect(settlementActions(settlement('bob', 'zoe'), admin).match).toBe(false);
+	});
+	it('lets each side take its own linked line back, and only that one', () => {
+		// the debtor linked their outflow: they can take it back
+		expect(
+			settlementActions(settlement('me', 'bob', 'paid', { paidTransactionId: 't-out' }), user)
+				.unlink
+		).toBe(true);
+		// the creditor linked their inflow: they can take it back
+		expect(
+			settlementActions(settlement('bob', 'me', 'confirmed', { transactionId: 't-in' }), user)
+				.unlink
+		).toBe(true);
+		// the link on the other side is not mine to take
+		expect(
+			settlementActions(settlement('bob', 'me', 'paid', { paidTransactionId: 't-out' }), user)
+				.unlink
+		).toBe(false);
+		expect(
+			settlementActions(settlement('me', 'bob', 'confirmed', { transactionId: 't-in' }), user)
+				.unlink
+		).toBe(false);
+		// nor is a link between two others, even for an admin
+		expect(
+			settlementActions(settlement('bob', 'zoe', 'confirmed', { transactionId: 't-in' }), admin)
+				.unlink
+		).toBe(false);
+		// a cancelled Settlement keeps no link
+		expect(
+			settlementActions(settlement('bob', 'me', 'cancelled', { transactionId: 't-in' }), user)
+				.unlink
+		).toBe(false);
 	});
 });
 

@@ -1051,6 +1051,8 @@
   "settlements.match": "Link a transaction",
   "settlements.match.none": "None of your own lines fits: exactly this amount on one of your personal Accounts, within 5 days.",
   "settlements.linked": "Payment linked: it no longer counts as spending.",
+  "settlements.unlink": "Unlink the transaction",
+  "settlements.unlinked": "Transaction unlinked: it counts again as income or spending.",
   "settlements.match.pick": "Pick the line that shows the payment:",
   "settlements.match.use": "Use",
   "settlements.provedBy": "Shown by a transaction",

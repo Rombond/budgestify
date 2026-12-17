@@ -147,15 +147,16 @@ func (l Ledger) TransferPartners(ctx context.Context, ownerUserID string, accoun
 			(SELECT a.household_id FROM accounts a WHERE a.id = transactions.account_id)))
 		AND account_id IN (`+placeholders(len(accountIDs))+`)
 		AND NOT EXISTS (SELECT 1 FROM due_items d WHERE d.transaction_id = transactions.id)
-		AND NOT EXISTS (SELECT 1 FROM settlements s WHERE transactions.id IN (s.transaction_id, s.paid_transaction_id))
+		AND NOT EXISTS (SELECT 1 FROM settlements s WHERE s.status <> 'cancelled' AND transactions.id IN (s.transaction_id, s.paid_transaction_id))
 		ORDER BY date, id LIMIT ?`, append(args, limit)...)
 }
 
 // SettlesSomething reports whether a Transaction is matched to a Due item or recorded as a Settlement's payment.
+// A cancelled Settlement's lines settle nothing, as settlementPayment already ignores them.
 func (l Ledger) SettlesSomething(ctx context.Context, id string) (bool, error) {
 	var n int
 	err := l.q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM due_items WHERE transaction_id = ?) +
-		(SELECT count(*) FROM settlements WHERE transaction_id = ? OR paid_transaction_id = ?)`, id, id, id).Scan(&n)
+		(SELECT count(*) FROM settlements WHERE status <> 'cancelled' AND (transaction_id = ? OR paid_transaction_id = ?))`, id, id, id).Scan(&n)
 	return n > 0, err
 }
 

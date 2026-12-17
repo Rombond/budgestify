@@ -1051,6 +1051,8 @@
   "settlements.match": "Lier une transaction",
   "settlements.match.none": "Aucune de tes lignes ne convient : exactement ce montant sur un de tes comptes perso, à 5 jours près.",
   "settlements.linked": "Paiement lié : il ne compte plus comme dépense.",
+  "settlements.unlink": "Délier la transaction",
+  "settlements.unlinked": "Transaction déliée : elle compte à nouveau comme revenu ou dépense.",
   "settlements.match.pick": "Choisis la ligne qui montre le paiement :",
   "settlements.match.use": "Utiliser",
   "settlements.provedBy": "Montré par une transaction",

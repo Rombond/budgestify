@@ -397,6 +397,10 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 		if err := l.UpdateTransaction(ctx, after); err != nil {
 			return err
 		}
+		// a bank update can mean the line no longer proves its Settlement, like an edit (#150)
+		if err := s.dropStaleSettlementLink(ctx, sc, after); err != nil {
+			return err
+		}
 		res.Updated++
 		return s.audit(ctx, sc, "transaction", after.ID, "update", lineSnap(before), lineSnap(after))
 	}

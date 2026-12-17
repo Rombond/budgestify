@@ -378,6 +378,10 @@ func (s *Service) Update(ctx context.Context, actor, id string, in TransactionIn
 		if err := s.dropStaleSharing(ctx, sc, before, row); err != nil {
 			return err
 		}
+		// an edit that means the line no longer proves its Settlement drops the link (#150)
+		if err := s.dropStaleSettlementLink(ctx, sc, row); err != nil {
+			return err
+		}
 		return s.audit(ctx, sc, "transaction", id, "update", lineSnap(before), lineSnap(row))
 	})
 	return transactionOf(row), err

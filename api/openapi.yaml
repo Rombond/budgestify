@@ -1060,7 +1060,10 @@ paths:
     post:
       operationId: cancelSettlement
       summary: Either party cancels a `paid` Settlement, the creditor reopens a `confirmed` one (for a Guest or former party, an admin)
-      description: 403 for anyone else; 409 `conflict` unless it is `paid` or `confirmed`. A cancelled Settlement no longer counts.
+      description: |
+        403 for anyone else; 409 `conflict` unless it is `paid` or `confirmed`. A cancelled Settlement no longer
+        counts, and its Transaction links are removed: its lines count again and can be linked to the Settlement
+        recorded instead, or as a Transfer.
       tags: [sharing]
       responses:
         '200':
@@ -1081,9 +1084,10 @@ paths:
         The line leaves income and spending, like a Transfer. The creditor links the inflow that received the payment
         (a `paid` Settlement becomes `confirmed`), the debtor the outflow that paid it (no status changes). It is the
         actor's own line (not Shared) on one of their personal Accounts, outside any Household or in this one, of
-        exactly the Settlement's amount and currency, dated within 5 days of it, linked to no other Settlement (404
-        when not visible, 400 `bad_request` otherwise, 409 `conflict` when already linked or the Settlement is
-        cancelled).
+        exactly the Settlement's amount and currency, dated within 5 days of it, linked to no other live Settlement
+        Transaction (404 when not visible, 400 `bad_request` otherwise, 409 `conflict` when this side's Transaction
+        is still linked or the Settlement is cancelled). A link whose Transaction was deleted frees its slot, so
+        another line can replace it.
       tags: [sharing]
       requestBody:
         required: true
@@ -1098,6 +1102,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Settlement'
+        default:
+          $ref: '#/components/responses/Error'
+  /settlements/{settlementId}/transaction:
+    parameters:
+      - $ref: '#/components/parameters/SettlementId'
+    delete:
+      operationId: unlinkSettlementTransaction
+      summary: Remove the actor's own Transaction link from a Settlement
+      description: |
+        The line goes back to income and spending; the Settlement keeps its status, and the other side's link. Each
+        party unlinks the line they linked. 403 for anyone who is not a party, 409 `conflict` when the Settlement
+        has no Transaction on this side.
+      tags: [sharing]
+      responses:
+        '204':
+          description: The link is gone.
         default:
           $ref: '#/components/responses/Error'
   /me/household-invitations:

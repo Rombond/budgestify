@@ -156,6 +156,56 @@ test('a debtor links the payment line to the Settlement, and it stops counting a
 	expect(settlement.paidTransactionId).toBe(payment.id);
 });
 
+test('a linked Settlement line can be unlinked and re-linked', async ({
+	world: { ann, bob, household }
+}) => {
+	const me = await ann.call<{ id: string }>('GET', '/me');
+	const him = await bob.call<{ id: string }>('GET', '/me');
+	const { id: card } = await ann.call<{ id: string }>('POST', '/accounts', {
+		name: 'Card',
+		type: 'checking',
+		currency: 'CAD',
+		openingBalance: cad(0)
+	});
+	const { id: tx } = await ann.call<{ id: string }>('POST', '/transactions', {
+		accountId: card,
+		amount: cad(-10000),
+		date: today,
+		description: 'Groceries'
+	});
+	const { id: st } = await ann.call<{ id: string }>(
+		'POST',
+		`/households/${household}/settlements`,
+		{
+			fromMemberId: me.id,
+			toMemberId: him.id,
+			amount: cad(10000),
+			date: today
+		}
+	);
+	// the debtor links their own outflow: it stops counting as spending
+	await ann.call('PUT', `/settlements/${st}/match`, { transactionId: tx });
+	const settlement = async () => {
+		const list = await ann.call<{ paidTransactionId?: string; status: string; id: string }[]>(
+			'GET',
+			`/households/${household}/settlements`
+		);
+		const s = list.find((x) => x.id === st);
+		return { paidTransactionId: s?.paidTransactionId, status: s?.status };
+	};
+	await expect.poll(settlement).toEqual({ paidTransactionId: tx, status: 'paid' });
+	await ann.open('/more/balances', household);
+	const unlinkButton = ann.page.getByRole('button', { name: 'Unlink the transaction' });
+	await expect(unlinkButton).toBeVisible();
+	await unlinkButton.click();
+	await expect(ann.page.getByText('Transaction unlinked', { exact: false })).toBeVisible();
+	// the line is free again: the Settlement keeps its status, and another link works
+	await expect.poll(settlement).toEqual({ paidTransactionId: undefined, status: 'paid' });
+	await expect(unlinkButton).toHaveCount(0);
+	await ann.call('PUT', `/settlements/${st}/match`, { transactionId: tx });
+	await expect.poll(settlement).toEqual({ paidTransactionId: tx, status: 'paid' });
+});
+
 test('the main screens have no serious accessibility defect', async ({
 	world: { ann, household }
 }) => {

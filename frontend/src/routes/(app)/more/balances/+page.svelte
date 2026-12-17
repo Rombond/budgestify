@@ -250,6 +250,26 @@
 		await reload();
 	}
 
+	/** Takes the Settlement's own linked line back: it counts again as income or spending. */
+	async function unlink(s: Settlement) {
+		busy = true;
+		error = '';
+		const res = await request(
+			api.DELETE('/settlements/{settlementId}/transaction', {
+				params: { path: { settlementId: s.id } }
+			})
+		);
+		busy = false;
+		if (!res.ok) {
+			error = res.message;
+			// a 409 means it changed meanwhile
+			if (res.status === 409) await reload();
+			return;
+		}
+		toast.success(t('settlements.unlinked'));
+		await reload();
+	}
+
 	/** The line a balance issue is about: a Transaction links to it, a Settlement is shown by its parties. */
 	function issueSettlement(id: string | undefined): Settlement | undefined {
 		return settlements.find((s) => s.id === id);
@@ -477,6 +497,11 @@
 											onclick={() => pickMatch(s)}
 										>
 											{t('settlements.match')}
+										</Button>
+									{/if}
+									{#if can.unlink}
+										<Button size="sm" variant="outline" disabled={busy} onclick={() => unlink(s)}>
+											{t('settlements.unlink')}
 										</Button>
 									{/if}
 									{#if can.cancel}

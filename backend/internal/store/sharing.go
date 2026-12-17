@@ -193,6 +193,14 @@ func (l Ledger) Settlement(ctx context.Context, id string) (SettlementRow, error
 	return scanSettlement(l.q.QueryRowContext(ctx, `SELECT `+settlementCols+` FROM settlements WHERE id = ?`, id))
 }
 
+// SettlementOf is the Settlement that links a Transaction, as the creditor's proof or the debtor's payment, among
+// those that count. ErrNotFound when none does.
+func (l Ledger) SettlementOf(ctx context.Context, transactionID string) (SettlementRow, error) {
+	return scanSettlement(l.q.QueryRowContext(ctx, `SELECT `+settlementCols+` FROM settlements
+		WHERE status <> 'cancelled' AND (transaction_id = ? OR paid_transaction_id = ?)
+		ORDER BY created_at DESC LIMIT 1`, transactionID, transactionID))
+}
+
 // Settlements lists a Household's Settlements, newest first.
 func (l Ledger) Settlements(ctx context.Context, householdID string) ([]SettlementRow, error) {
 	rows, err := l.q.QueryContext(ctx, `SELECT `+settlementCols+` FROM settlements WHERE household_id = ?

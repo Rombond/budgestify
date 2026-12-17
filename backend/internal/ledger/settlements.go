@@ -265,6 +265,8 @@ func (s *Service) CancelSettlement(ctx context.Context, actor, id string) (Settl
 			return conflict("the Settlement is %s", r.Status)
 		}
 		r.Status = string(SettlementCancelled)
+		// its lines go back to income and spending, and can be linked again (#150)
+		r.TransactionID, r.PaidTransactionID = "", ""
 		return nil
 	})
 }
@@ -280,8 +282,21 @@ func (s *Service) MatchSettlement(ctx context.Context, actor, id, transactionID 
 		if r.Status == string(SettlementCancelled) {
 			return conflict("the Settlement is %s", r.Status)
 		}
+		// a link whose Transaction was deleted frees its slot: another line can replace it (#150)
 		if (r.From == sc.actor && r.PaidTransactionID != "") || (r.From != sc.actor && r.TransactionID != "") {
-			return conflict("the Settlement already has this side's Transaction")
+			side := r.PaidTransactionID
+			if r.From != sc.actor {
+				side = r.TransactionID
+			}
+			if t, err := sc.line(ctx, side, true); err != nil || t.DeletedAt != 0 {
+				if r.From == sc.actor {
+					r.PaidTransactionID = ""
+				} else {
+					r.TransactionID = ""
+				}
+			} else {
+				return conflict("the Settlement already has this side's Transaction")
+			}
 		}
 		if r.From == sc.actor {
 			if err := sc.matches(ctx, *r, transactionID, r.From, -r.AmountMinor); err != nil {
@@ -296,6 +311,60 @@ func (s *Service) MatchSettlement(ctx context.Context, actor, id, transactionID 
 		r.Status, r.TransactionID = string(SettlementConfirmed), transactionID
 		return nil
 	})
+}
+
+// UnlinkSettlement removes the actor's own Transaction link from a Settlement: the line goes back to income and
+// spending, while the Settlement keeps its status and the other side's link. Each side unlinks the line it linked.
+func (s *Service) UnlinkSettlement(ctx context.Context, actor, id string) (Settlement, error) {
+	return s.changeSettlement(ctx, actor, id, func(sc scope, r *store.SettlementRow, _ []person) error {
+		if sc.actor != r.From && sc.actor != r.To {
+			return ErrForbidden // a line is its party's own: not even an admin acts for them here
+		}
+		if r.From == sc.actor {
+			if r.PaidTransactionID == "" {
+				return conflict("the Settlement has no Transaction on this side")
+			}
+			r.PaidTransactionID = ""
+			return nil
+		}
+		if r.TransactionID == "" {
+			return conflict("the Settlement has no Transaction on this side")
+		}
+		r.TransactionID = ""
+		return nil
+	})
+}
+
+// dropStaleSettlementLink unlinks a Transaction from the Settlement it proved or paid once an edit means the line
+// no longer shows that payment (#150): the line goes back to income and spending, and the Settlement keeps the old
+// link in its History, and the other side's link. A line that still shows the payment keeps its link.
+func (s *Service) dropStaleSettlementLink(ctx context.Context, sc scope, t store.TransactionRow) error {
+	st, err := sc.l.SettlementOf(ctx, t.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	party, minor := st.To, st.AmountMinor
+	if st.PaidTransactionID == t.ID {
+		party, minor = st.From, -st.AmountMinor
+	}
+	err = sc.shows(ctx, st, t, party, minor)
+	if !errors.Is(err, ErrInvalid) {
+		return err // nil: the edit still shows the payment
+	}
+	before := st
+	if st.PaidTransactionID == t.ID {
+		st.PaidTransactionID = ""
+	} else {
+		st.TransactionID = ""
+	}
+	st.UpdatedAt = s.now().Unix()
+	if err := sc.l.UpdateSettlement(ctx, st); err != nil {
+		return err
+	}
+	return s.auditSharing(ctx, sc, st.HouseholdID, "update", settlementSnap(before), settlementSnap(st))
 }
 
 func (s *Service) changeSettlement(ctx context.Context, actor, id string, fn func(scope, *store.SettlementRow, []person) error) (Settlement, error) {
@@ -334,6 +403,11 @@ func (sc scope) matches(ctx context.Context, r store.SettlementRow, transactionI
 	if err != nil {
 		return err
 	}
+	return sc.shows(ctx, r, t, party, minor)
+}
+
+// shows is matches for a line already read, whoever the actor is.
+func (sc scope) shows(ctx context.Context, r store.SettlementRow, t store.TransactionRow, party string, minor int64) error {
 	acc, err := sc.l.Account(ctx, t.AccountID)
 	if err != nil {
 		return notFound(err)

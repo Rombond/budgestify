@@ -977,3 +977,34 @@ func TestPendingPurchasesAreShownApartUntilPosted(t *testing.T) {
 		t.Errorf("once posted: pending %+v, %d lines", got, len(f.lines("ann", chq.ID)))
 	}
 }
+
+// A bank update that means the line no longer proves its Settlement drops the link, like an edit (#150).
+func TestAProviderAmountChangeUnlinksTheSettlement(t *testing.T) {
+	f := newFixture(t)
+	h := ok[ledger.Household](t)(f.led.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "CAD"}))
+	if err := f.led.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	inv := ok[[]ledger.HouseholdInvitation](t)(f.led.HouseholdInvitations(ctx, "bob"))
+	ok[ledger.Household](t)(f.led.AcceptHouseholdInvitation(ctx, "bob", inv[0].ID))
+	chq := f.account("ann", "", "Everyday")
+	c := f.connect("ann", "item-1", chq.ID)
+	f.bank.Added("item-1", tx("s1", "chq", -5000, "2026-11-10", "E-TRANSFER"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	st := ok[ledger.Settlement](t)(f.led.CreateSettlement(ctx, "ann", h.ID, ledger.SettlementInput{To: "bob", Amount: cad(5000), Date: "2026-11-10"}))
+	line := f.lines("ann", chq.ID)[0].ID
+	ok[ledger.Settlement](t)(f.led.MatchSettlement(ctx, "ann", st.ID, line))
+	linked := func() string {
+		return ok[[]ledger.Settlement](t)(f.led.Settlements(ctx, "ann", h.ID))[0].PaidTransactionID
+	}
+	f.bank.Modified("item-1", tx("s1", "chq", -5000, "2026-11-11", "E-TRANSFER"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if linked() != line {
+		t.Fatal("a one-day move dropped the link")
+	}
+	f.bank.Modified("item-1", tx("s1", "chq", -90000, "2026-11-11", "E-TRANSFER"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if linked() != "" {
+		t.Fatal("another amount kept the link")
+	}
+}

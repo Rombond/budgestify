@@ -806,7 +806,9 @@ export interface paths {
         put?: never;
         /**
          * Either party cancels a `paid` Settlement, the creditor reopens a `confirmed` one (for a Guest or former party, an admin)
-         * @description 403 for anyone else; 409 `conflict` unless it is `paid` or `confirmed`. A cancelled Settlement no longer counts.
+         * @description 403 for anyone else; 409 `conflict` unless it is `paid` or `confirmed`. A cancelled Settlement no longer
+         *     counts, and its Transaction links are removed: its lines count again and can be linked to the Settlement
+         *     recorded instead, or as a Transfer.
          */
         post: operations["cancelSettlement"];
         delete?: never;
@@ -830,13 +832,38 @@ export interface paths {
          * @description The line leaves income and spending, like a Transfer. The creditor links the inflow that received the payment
          *     (a `paid` Settlement becomes `confirmed`), the debtor the outflow that paid it (no status changes). It is the
          *     actor's own line (not Shared) on one of their personal Accounts, outside any Household or in this one, of
-         *     exactly the Settlement's amount and currency, dated within 5 days of it, linked to no other Settlement (404
-         *     when not visible, 400 `bad_request` otherwise, 409 `conflict` when already linked or the Settlement is
-         *     cancelled).
+         *     exactly the Settlement's amount and currency, dated within 5 days of it, linked to no other live Settlement
+         *     Transaction (404 when not visible, 400 `bad_request` otherwise, 409 `conflict` when this side's Transaction
+         *     is still linked or the Settlement is cancelled). A link whose Transaction was deleted frees its slot, so
+         *     another line can replace it.
          */
         put: operations["matchSettlement"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settlements/{settlementId}/transaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settlementId: components["parameters"]["SettlementId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove the actor's own Transaction link from a Settlement
+         * @description The line goes back to income and spending; the Settlement keeps its status, and the other side's link. Each
+         *     party unlinks the line they linked. 403 for anyone who is not a party, 409 `conflict` when the Settlement
+         *     has no Transaction on this side.
+         */
+        delete: operations["unlinkSettlementTransaction"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5985,6 +6012,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Settlement"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unlinkSettlementTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settlementId: components["parameters"]["SettlementId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

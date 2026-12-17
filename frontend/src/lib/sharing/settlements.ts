@@ -36,11 +36,16 @@ export type Actions = {
 	reopen: boolean;
 	/** Either party links their own line of the payment: it stops counting as income or spending. */
 	match: boolean;
+	/** The debtor or the creditor takes their own linked line back: it counts again as income or spending. */
+	unlink: boolean;
 };
 
 export function settlementActions(s: Settlement, a: Actor): Actions {
 	const creditor = actsFor(a, s.toMemberId, s.fromMemberId);
 	const debtor = actsFor(a, s.fromMemberId, s.toMemberId);
+	// the line linked on my own side, if any: mine to take back
+	const ownLink =
+		(s.fromMemberId === a.me && s.paidTransactionId) || (s.toMemberId === a.me && s.transactionId);
 	return {
 		cancel: s.status === 'paid' && (creditor || debtor),
 		confirm: s.status === 'paid' && creditor,
@@ -49,7 +54,8 @@ export function settlementActions(s: Settlement, a: Actor): Actions {
 		match:
 			s.status !== 'cancelled' &&
 			((s.toMemberId === a.me && !s.transactionId) ||
-				(s.fromMemberId === a.me && !s.paidTransactionId))
+				(s.fromMemberId === a.me && !s.paidTransactionId)),
+		unlink: !!ownLink && s.status !== 'cancelled'
 	};
 }
 

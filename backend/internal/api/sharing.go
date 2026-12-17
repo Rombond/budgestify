@@ -269,6 +269,16 @@ func (s Server) MatchSettlement(ctx context.Context, req MatchSettlementRequestO
 	return MatchSettlement200JSONResponse(settlementJSON(st)), nil
 }
 
+// UnlinkSettlementTransaction removes the actor's own Transaction link from a Settlement: the line goes back to
+// income and spending, the Settlement keeps its status.
+func (s Server) UnlinkSettlementTransaction(ctx context.Context, req UnlinkSettlementTransactionRequestObject) (UnlinkSettlementTransactionResponseObject, error) {
+	if _, err := s.ledger.UnlinkSettlement(ctx, actor(ctx), req.SettlementId); err != nil {
+		code, body, err := ledgerError(err)
+		return UnlinkSettlementTransactiondefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return UnlinkSettlementTransaction204Response{}, nil
+}
+
 func dateStr(d *Date) string {
 	if d == nil {
 		return ""
