@@ -49,6 +49,8 @@
 	// a category of the previous Household means nothing in the next one: drop it from the filters
 	let previous: string | undefined | null = null;
 	$effect(() => {
+		// the first pick arrives with the Households, not from the User: wait for them (#143)
+		if (!households.loaded) return;
 		const id = householdId;
 		if (previous !== null && previous !== id && page.url.searchParams.has('category')) {
 			const kept = filtersFromParams(page.url.searchParams);

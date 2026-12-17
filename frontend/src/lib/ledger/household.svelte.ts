@@ -1,5 +1,6 @@
 // The Households of the current User and the one picked in the header. The pick is kept per tab
 // (sessionStorage), so two tabs can look at two Households.
+import { goto } from '$app/navigation';
 import { api } from '#lib/api/client.js';
 import { session } from '#lib/session.svelte.js';
 import { setZone } from '#lib/zone.js';
@@ -48,7 +49,10 @@ class Households {
 		if (asked) {
 			saved = asked;
 			url.searchParams.delete('household');
-			history.replaceState(history.state, '', url);
+			// a full goto, so page.url follows the address (#143): history.replaceState and a shallow goto
+			// both leave page.url holding the Household the alert asked for
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the alert's own address, from location.href
+			void goto(url.toString(), { reset: false, replace: true });
 		}
 		this.select(saved && this.list.some((h) => h.id === saved) ? saved : PERSONAL);
 	}

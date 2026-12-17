@@ -301,3 +301,38 @@ test('the main screens have no serious accessibility defect', async ({
 		expect(serious).toEqual([]);
 	}
 });
+
+test('a Cap alert address opens on its category', async ({
+	world: { ann, household, joint, category }
+}) => {
+	const groceries = await category('groceries');
+	const salary = await category('salary');
+	await ann.call('POST', '/transactions', {
+		accountId: joint,
+		amount: cad(-4500),
+		date: today,
+		description: 'Groceries at the store',
+		categoryId: groceries
+	});
+	await ann.call('POST', '/transactions', {
+		accountId: joint,
+		amount: cad(120000),
+		date: today,
+		description: 'Salary',
+		categoryId: salary
+	});
+	// the address a Cap alert sends: the month of the category, on the Household it is about
+	const last = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
+	await ann.page.goto(
+		`/transactions?category=${groceries}&from=${month}-01&to=${month}-${String(last).padStart(2, '0')}&household=${household}`
+	);
+	await ann.page.waitForLoadState('networkidle');
+	await expect(ann.page.getByText('Groceries at the store')).toBeVisible();
+	await expect(ann.page.getByText('Salary', { exact: true })).toHaveCount(0);
+	await expect(ann.page.url()).toContain('category=');
+	// the User then picks another view: the alert's Household does not come back in the address
+	await ann.page.getByRole('combobox', { name: 'Household' }).click();
+	await ann.page.getByRole('option', { name: 'Personal' }).click();
+	await expect(ann.page).not.toHaveURL(/category=/);
+	expect(ann.page.url()).not.toContain('household=');
+});
