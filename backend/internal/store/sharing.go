@@ -115,7 +115,8 @@ func (l Ledger) DeleteTransactionPayer(ctx context.Context, transactionID string
 
 // --- Balance lines
 
-// SharingLineRow is a non-deleted, non-Transfer line of a Household that may move a Member balance, with what
+// SharingLineRow is a non-deleted line of a Household (of a Transfer, only the leg out of a joint Account to a
+// personal one) that may move a Member balance, with what
 // decides how: the User of its Account ("" for a joint one), its Personal charge, its payer and the Split
 // rules of the line and of the Recurring charge it settles.
 type SharingLineRow struct {
@@ -124,18 +125,23 @@ type SharingLineRow struct {
 	AccountOwner, Charged, Payer string
 	ChangedAt                    int64 // last edit of the line or of its own override (unix seconds)
 	RuleJSON, ChargeRuleJSON     string
+	Reimbursed                   string // the User whose personal Account a Transfer out of the joint Account went to
 }
 
 // SharingLines lists the lines of a Household that may move a Member balance (decided by the ledger), by date.
 func (l Ledger) SharingLines(ctx context.Context, householdID string) ([]SharingLineRow, error) {
 	rows, err := l.q.QueryContext(ctx, `SELECT t.id, t.date, t.currency, t.amount_minor, COALESCE(a.owner_user_id, ''),
-			COALESCE(t.charged_user_id, ''), COALESCE(p.member_id, ''), COALESCE(r.rule_json, ''), COALESCE(cr.rule_json, ''), t.updated_at, COALESCE(r.updated_at, 0)
+			COALESCE(t.charged_user_id, ''), COALESCE(p.member_id, ''), COALESCE(r.rule_json, ''), COALESCE(cr.rule_json, ''), t.updated_at, COALESCE(r.updated_at, 0),
+			COALESCE(la.owner_user_id, '')
 		FROM transactions t JOIN accounts a ON a.id = t.account_id
 		LEFT JOIN transaction_payers p ON p.transaction_id = t.id AND p.household_id = t.household_id
 		LEFT JOIN split_rules r ON r.scope = 'transaction' AND r.scope_id = t.id AND r.household_id = t.household_id
 		LEFT JOIN due_items d ON d.transaction_id = t.id
 		LEFT JOIN split_rules cr ON cr.scope = 'charge' AND cr.scope_id = d.charge_id AND cr.household_id = t.household_id
-		WHERE t.household_id = ? AND t.deleted_at IS NULL AND t.transfer_id IS NULL
+		LEFT JOIN transactions leg ON leg.transfer_id = t.transfer_id AND leg.id <> t.id AND leg.deleted_at IS NULL
+		LEFT JOIN accounts la ON la.id = leg.account_id
+		WHERE t.household_id = ? AND t.deleted_at IS NULL
+			AND (t.transfer_id IS NULL OR (a.owner_user_id IS NULL AND t.amount_minor < 0 AND la.owner_user_id IS NOT NULL))
 			AND t.amount_minor <> 0 AND (t.owner_user_id IS NULL OR t.charged_user_id IS NOT NULL)
 		ORDER BY t.date, t.id`, householdID)
 	if err != nil {
@@ -147,7 +153,7 @@ func (l Ledger) SharingLines(ctx context.Context, householdID string) ([]Sharing
 		var r SharingLineRow
 		var ruleAt int64
 		if err := rows.Scan(&r.ID, &r.Date, &r.Currency, &r.AmountMinor, &r.AccountOwner, &r.Charged, &r.Payer,
-			&r.RuleJSON, &r.ChargeRuleJSON, &r.ChangedAt, &ruleAt); err != nil {
+			&r.RuleJSON, &r.ChargeRuleJSON, &r.ChangedAt, &ruleAt, &r.Reimbursed); err != nil {
 			return nil, err
 		}
 		r.ChangedAt = max(r.ChangedAt, ruleAt)

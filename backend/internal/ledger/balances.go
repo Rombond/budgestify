@@ -247,6 +247,21 @@ func divide(rule split.Rule, abs money.Amount, ps []string, conv money.Amount) (
 	return out, nil
 }
 
+// nets is the Member balances that are not zero, in minor units of the Reference currency.
+func (sc scope) nets(ctx context.Context, householdID string) (map[string]int64, error) {
+	b, err := sc.balances(ctx, householdID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int64{}
+	for _, m := range b.Members {
+		if m.Net.Minor() != 0 {
+			out[m.ID] = m.Net.Minor()
+		}
+	}
+	return out, nil
+}
+
 func (sc scope) balances(ctx context.Context, householdID string) (Balances, error) {
 	out := Balances{Members: []MemberBalance{}, Suggestions: []SuggestedSettlement{}, Unconverted: []BalanceIssue{},
 		Unresolved: []BalanceIssue{}, Complete: true}
@@ -287,6 +302,11 @@ func (sc scope) balances(ctx context.Context, householdID string) (Balances, err
 		issue.Involved = involvedIn(l, people, versions, payer0(l))
 		var payer, charged string
 		switch {
+		case l.Reimbursed != "":
+			if _, ok := byID[l.Reimbursed]; !ok || h.Kind != "home" {
+				continue
+			}
+			payer = l.Reimbursed
 		case l.Charged != "" && l.AccountOwner == "":
 			charged = l.Charged
 		case l.Payer != "":
@@ -321,8 +341,8 @@ func (sc scope) balances(ctx context.Context, householdID string) (Balances, err
 			out.Unresolved = append(out.Unresolved, issue)
 			continue
 		}
-		if l.AmountMinor > 0 {
-			mv = mv.Reversed() // a refund
+		if l.AmountMinor > 0 || l.Reimbursed != "" {
+			mv = mv.Reversed() // a refund, or money taken back from the joint Account
 		}
 		moves = append(moves, mv)
 	}
@@ -456,6 +476,8 @@ func (in *incomes) lineRule(ctx context.Context, l store.SharingLineRow, def Spl
 // payer0 is who paid a line or owes it (the Personal charge), "" when no one.
 func payer0(l store.SharingLineRow) string {
 	switch {
+	case l.Reimbursed != "":
+		return l.Reimbursed
 	case l.Charged != "" && l.AccountOwner == "":
 		return l.Charged
 	case l.Payer != "":

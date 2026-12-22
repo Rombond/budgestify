@@ -58,7 +58,7 @@ the converted total follow the weights of the shares in the line's currency):
    Household default rule restricted to them (`split.Restrict`: equal, incomes of those left, fixed shares rebased
    to 10000 basis points);
 3. a Shared line on a joint Account: none, except in a trip with a payer (below).
-A positive amount (refund) reverses signs (`split.Movement.Reversed`); Transfers and zero amounts are excluded.
+A positive amount (refund) reverses signs (`split.Movement.Reversed`); Transfers (but see the addendum on Reimbursements) and zero amounts are excluded.
 `split.Net` sums `Movement`s and Settlements (a generalisation of `Balances`, which cannot take refunds or several
 creditors). `GET /households/{id}/balances` lists, apart, **unconverted** lines (no rate) and **unresolved** ones
 (rule cannot be computed); neither is counted and `complete` is false. A Member whose `paid` Settlements exceed what
@@ -122,3 +122,14 @@ The invitation carries the date (`joins_from`, migration 047), used when it is a
 in the meantime, the newcomer counts from that departure. A date the admin gives also applies to someone who comes back.
 The web says, before a Guest or a User is added to a trip, that settled balances will change when a Settlement that is
 not cancelled is dated on or after the day they start to share.
+
+## Addendum (2026-12-22): Reimbursements from the joint Account
+Members who fund a joint Account and pay with their own cards take the money back from it. The Shared line said the
+others owe the payer; the Transfer back said nothing, so the debt stayed. A Transfer from a joint Account to a Member's
+personal Account is now a **Reimbursement**: the reverse of a Shared expense of that amount paid by that Member, under the
+default rule in force at its date (the joint money belongs to the Members in that proportion). Not a Personal charge,
+which would make them owe the whole amount, their own part included. It stays a Transfer: neither income nor spending.
+- Transfers **into** the joint Account move no balance: they are each Member's part, assumed to follow the default rule.
+- A line with its own override, taken back under the default, leaves the difference as a balance.
+- Not in a trip, whose joint Accounts have payers. Only a linked Transfer counts: an unlinked line is spending.
+- An Account does not change owner (`reimbursements`) when that would change the balances.

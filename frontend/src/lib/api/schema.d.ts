@@ -708,7 +708,8 @@ export interface paths {
          * @description Net per Member in the Reference currency (positive: owed money), from Shared Transactions on Members'
          *     personal Accounts (the Account's User paid; in a trip also `paidByMemberId`), Personal charges on joint
          *     Accounts (owed to the other Members) and the Settlements `paid` or `confirmed`. Shared lines on joint
-         *     Accounts and Transfers create no balance. A line with no exchange rate is in `unconverted`, one whose Split
+         *     Accounts and Transfers create no balance, except a Transfer from a joint Account to a Member's own: it
+         *     reimburses them, the reverse of a Shared expense they paid (not in a trip). A line with no exchange rate is in `unconverted`, one whose Split
          *     rule cannot be computed (no income, no rate for an income) in `unresolved`: neither is counted, and
          *     `complete` is false. `suggestions` clear the balances with the fewest payments (greedy).
          */
@@ -3215,7 +3216,7 @@ export interface components {
              *     registered_investment.
              * @enum {string}
              */
-            reason?: "shared_lines" | "personal_charges" | "matches" | "recurring_charges" | "bank_connection" | "rules" | "foreign_lines" | "investment_operations" | "registered_investment";
+            reason?: "shared_lines" | "personal_charges" | "matches" | "recurring_charges" | "bank_connection" | "rules" | "foreign_lines" | "investment_operations" | "registered_investment" | "reimbursements";
         };
         /** @description An amount in integer minor units of an ISO 4217 currency (ADR 0001). */
         Money: {

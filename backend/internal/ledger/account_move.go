@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"maps"
 
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
@@ -24,6 +25,7 @@ const (
 	MoveForeignLines         MoveReason = "foreign_lines"
 	MoveInvestmentOperations MoveReason = "investment_operations"
 	MoveRegisteredInvestment MoveReason = "registered_investment"
+	MoveReimbursements       MoveReason = "reimbursements"
 )
 
 // MoveBlockedError is the ErrAccountMoveBlocked of one MoveReason.
@@ -45,7 +47,7 @@ func moveBlocked(r MoveReason) error { return &MoveBlockedError{Reason: r} }
 // move would change Member balances or break a link: Shared lines on a personal Account, Personal charges,
 // payers, Split rule overrides, lines matched to a Due item or a Settlement, planned Recurring charges, a bank
 // connection mapped to it, lines recorded by another Member (moving out), a registered investment Account (moving
-// in: room is personal). Every moved line and the Account get an audit row.
+// in: room is personal), Transfers that reimburse a Member from a joint Account (ADR 0013). Every moved line and the Account get an audit row.
 func (s *Service) MoveAccount(ctx context.Context, actor, id, householdID string) (Account, error) {
 	var row store.AccountRow
 	err := s.write(ctx, actor, func(sc scope) error {
@@ -114,6 +116,14 @@ func (s *Service) MoveAccount(ctx context.Context, actor, id, householdID string
 				byKey[c.SeedKey] = c.ID
 			}
 		}
+		household := householdID
+		if household == "" {
+			household = before.HouseholdID
+		}
+		owed, err := sc.nets(ctx, household)
+		if err != nil {
+			return err
+		}
 		mapped := map[string]string{}
 		for _, l := range lines {
 			if l.CategoryID == "" {
@@ -170,6 +180,12 @@ func (s *Service) MoveAccount(ctx context.Context, actor, id, householdID string
 			if err := s.audit(ctx, sc, "transaction", l.ID, "update", lineSnap(l), lineSnap(after)); err != nil {
 				return err
 			}
+		}
+		// what is left that moves a balance is a Transfer from a joint Account to a Member's own
+		if now, err := sc.nets(ctx, household); err != nil {
+			return err
+		} else if !maps.Equal(owed, now) {
+			return moveBlocked(MoveReimbursements)
 		}
 		return nil
 	})
