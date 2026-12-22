@@ -247,263 +247,280 @@
 	}
 </script>
 
-<form class="flex flex-col gap-4" onsubmit={submit}>
-	<FormError message={error} />
+<!-- two columns of fields where the form has the room -->
+<div class="@container">
+	<form
+		class="flex flex-col gap-4 @3xl:grid @3xl:grid-cols-2 @3xl:items-start @3xl:gap-x-8 @3xl:[&>[role=alert]]:col-span-full"
+		onsubmit={submit}
+	>
+		<FormError message={error} />
 
-	<div class="grid gap-2">
-		<Label for="rc-name">{t('recurring.field.name')}</Label>
-		<Input id="rc-name" required maxlength={191} bind:value={form.name} />
-	</div>
-
-	<fieldset class="grid gap-2">
-		<legend class="mb-2 text-sm font-medium">{t('tx.field.kind')}</legend>
-		<div class="flex gap-4 text-sm">
-			<label class="flex items-center gap-2">
-				<input type="radio" name="kind" value="spending" bind:group={form.kind} />
-				{t('tx.kind.spending')}
-			</label>
-			<label class="flex items-center gap-2">
-				<input type="radio" name="kind" value="income" bind:group={form.kind} />
-				{t('tx.kind.income')}
-			</label>
-		</div>
-	</fieldset>
-
-	<div class="grid gap-2">
-		<Label for="rc-account">{t('recurring.field.account')}</Label>
-		<select
-			id="rc-account"
-			class={SELECT_CLASS}
-			bind:value={() => form.accountId, pickAccount}
-			disabled={locked}
-		>
-			{#if foreign}
-				<option value={form.accountId}>{t('tx.otherMemberAccount')}</option>
-			{/if}
-			<option value="">{t('recurring.noAccount')}</option>
-			{#each accounts as a (a.id)}
-				<option value={a.id}>{a.name} ({a.currency})</option>
-			{/each}
-		</select>
-	</div>
-
-	<div class="grid gap-4 sm:grid-cols-2">
 		<div class="grid gap-2">
-			<Label for="rc-amount">
-				{t('tx.field.amount')}{#if currency}&nbsp;({currency}){/if}
-			</Label>
-			<Input
-				id="rc-amount"
-				inputmode="decimal"
-				autocomplete="off"
-				required
-				placeholder={knownCurrency(currency) ? amountPlaceholder(currency, decimalSeparator()) : ''}
-				bind:value={form.amount}
-			/>
+			<Label for="rc-name">{t('recurring.field.name')}</Label>
+			<Input id="rc-name" required maxlength={191} bind:value={form.name} />
 		</div>
-		{#if !account && !locked}
+
+		<fieldset class="grid gap-2">
+			<legend class="mb-2 text-sm font-medium">{t('tx.field.kind')}</legend>
+			<div class="flex gap-4 text-sm">
+				<label class="flex items-center gap-2">
+					<input type="radio" name="kind" value="spending" bind:group={form.kind} />
+					{t('tx.kind.spending')}
+				</label>
+				<label class="flex items-center gap-2">
+					<input type="radio" name="kind" value="income" bind:group={form.kind} />
+					{t('tx.kind.income')}
+				</label>
+			</div>
+		</fieldset>
+
+		<div class="grid gap-2">
+			<Label for="rc-account">{t('recurring.field.account')}</Label>
+			<select
+				id="rc-account"
+				class={SELECT_CLASS}
+				bind:value={() => form.accountId, pickAccount}
+				disabled={locked}
+			>
+				{#if foreign}
+					<option value={form.accountId}>{t('tx.otherMemberAccount')}</option>
+				{/if}
+				<option value="">{t('recurring.noAccount')}</option>
+				{#each accounts as a (a.id)}
+					<option value={a.id}>{a.name} ({a.currency})</option>
+				{/each}
+			</select>
+		</div>
+
+		<div class="grid gap-4 sm:grid-cols-2">
 			<div class="grid gap-2">
-				<Label for="rc-currency">{t('recurring.field.currency')}</Label>
+				<Label for="rc-amount">
+					{t('tx.field.amount')}{#if currency}&nbsp;({currency}){/if}
+				</Label>
 				<Input
-					id="rc-currency"
-					required
-					maxlength={3}
+					id="rc-amount"
+					inputmode="decimal"
 					autocomplete="off"
-					bind:value={form.currency}
+					required
+					placeholder={knownCurrency(currency)
+						? amountPlaceholder(currency, decimalSeparator())
+						: ''}
+					bind:value={form.amount}
 				/>
 			</div>
-		{/if}
-	</div>
+			{#if !account && !locked}
+				<div class="grid gap-2">
+					<Label for="rc-currency">{t('recurring.field.currency')}</Label>
+					<Input
+						id="rc-currency"
+						required
+						maxlength={3}
+						autocomplete="off"
+						bind:value={form.currency}
+					/>
+				</div>
+			{/if}
+		</div>
 
-	<label class="-mt-2 flex items-center gap-2 text-sm">
-		<input type="checkbox" bind:checked={form.varies} />
-		{t('recurring.field.varies')}
-	</label>
-	{#if amountChanged}
-		<fieldset class="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
-			<legend class="sr-only">{t('recurring.amountFrom.legend')}</legend>
-			<p class="font-medium" aria-hidden="true">{t('recurring.amountFrom.legend')}</p>
-			{#each ['today', 'date', 'start'] as const as s (s)}
-				<label class="flex items-center gap-2">
-					<input type="radio" name="since" value={s} bind:group={form.since} />
-					{t(`recurring.amountFrom.${s}`)}
-				</label>
-			{/each}
-			{#if form.since === 'date'}
+		<label class="-mt-2 flex items-center gap-2 text-sm">
+			<input type="checkbox" bind:checked={form.varies} />
+			{t('recurring.field.varies')}
+		</label>
+		{#if amountChanged}
+			<fieldset class="grid gap-2 rounded-lg bg-muted/50 p-3 text-sm">
+				<legend class="sr-only">{t('recurring.amountFrom.legend')}</legend>
+				<p class="font-medium" aria-hidden="true">{t('recurring.amountFrom.legend')}</p>
+				{#each ['today', 'date', 'start'] as const as s (s)}
+					<label class="flex items-center gap-2">
+						<input type="radio" name="since" value={s} bind:group={form.since} />
+						{t(`recurring.amountFrom.${s}`)}
+					</label>
+				{/each}
+				{#if form.since === 'date'}
+					<Input
+						type="date"
+						class="max-w-48"
+						min={DATE_MIN}
+						max={DATE_MAX}
+						required
+						aria-label={t('recurring.amountFrom.date')}
+						bind:value={form.amountFrom}
+					/>
+				{/if}
+				<p class="text-xs text-muted-foreground">
+					{t(
+						form.since === 'start' ? 'recurring.amountFrom.startHint' : 'recurring.amountFrom.hint'
+					)}
+				</p>
+			</fieldset>
+		{/if}
+		{#if charge && nextAmount(charge, today())}
+			<p class="-mt-2 text-sm text-muted-foreground">
+				{t('recurring.amounts.today', {
+					amount: formatMoney(minorOf(charge.currentAmount), charge.currentAmount.currency)
+				})}
+			</p>
+		{/if}
+		{#if charge?.amounts}
+			<div class="grid gap-1 text-sm">
+				<p class="font-medium">{t('recurring.amounts.title')}</p>
+				<ul class="text-muted-foreground">
+					{#each charge.amounts as a (a.from ?? '')}
+						<li class="tabular-nums">
+							{a.from
+								? t('recurring.amounts.from', { date: formatDate(`${a.from}T00:00:00`) })
+								: t('recurring.amounts.first')}
+							{formatMoney(minorOf(a.amount), a.amount.currency)}
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+
+		<div class="grid gap-2">
+			<Label for="rc-category">{t('tx.field.category')}</Label>
+			<CategorySelect
+				id="rc-category"
+				bind:value={form.categoryId}
+				options={categories ?? []}
+				householdId={chargeHousehold}
+				empty={categories ? t('tx.noCategory') : t('common.loading')}
+				elsewhere={categoryElsewhere ? t('tx.categoryElsewhere') : undefined}
+				oncreated={(list) => (categories = list)}
+			/>
+		</div>
+
+		<div class="grid gap-4 sm:grid-cols-3">
+			<div class="grid gap-2">
+				<Label for="rc-every">{t('recurring.field.every')}</Label>
+				<Input id="rc-every" type="number" min={1} max={1000} required bind:value={form.every} />
+			</div>
+			<div class="grid gap-2">
+				<Label for="rc-unit">{t('recurring.field.unit')}</Label>
+				<select id="rc-unit" class={SELECT_CLASS} bind:value={form.unit}>
+					{#each UNITS as u (u)}
+						<option value={u}>
+							{t(`recurring.unit.${u}`, { every: Number(form.every) || 1 })}
+						</option>
+					{/each}
+				</select>
+			</div>
+			{#if monthly}
+				<div class="grid gap-2">
+					<Label for="rc-daymode">{t('recurring.field.dayMode')}</Label>
+					<select id="rc-daymode" class={SELECT_CLASS} bind:value={form.dayMode}>
+						{#each DAY_MODES as m (m)}
+							<option value={m}>{t(`recurring.dayMode.${m}`)}</option>
+						{/each}
+					</select>
+				</div>
+			{/if}
+		</div>
+
+		<div class="grid gap-4 sm:grid-cols-2">
+			<div class="grid gap-2">
+				<Label for="rc-start">{t('recurring.field.start')}</Label>
 				<Input
+					id="rc-start"
 					type="date"
-					class="max-w-48"
 					min={DATE_MIN}
 					max={DATE_MAX}
 					required
-					aria-label={t('recurring.amountFrom.date')}
-					bind:value={form.amountFrom}
+					bind:value={form.start}
 				/>
-			{/if}
-			<p class="text-xs text-muted-foreground">
-				{t(form.since === 'start' ? 'recurring.amountFrom.startHint' : 'recurring.amountFrom.hint')}
-			</p>
-		</fieldset>
-	{/if}
-	{#if charge && nextAmount(charge, today())}
-		<p class="-mt-2 text-sm text-muted-foreground">
-			{t('recurring.amounts.today', {
-				amount: formatMoney(minorOf(charge.currentAmount), charge.currentAmount.currency)
-			})}
-		</p>
-	{/if}
-	{#if charge?.amounts}
-		<div class="grid gap-1 text-sm">
-			<p class="font-medium">{t('recurring.amounts.title')}</p>
-			<ul class="text-muted-foreground">
-				{#each charge.amounts as a (a.from ?? '')}
-					<li class="tabular-nums">
-						{a.from
-							? t('recurring.amounts.from', { date: formatDate(`${a.from}T00:00:00`) })
-							: t('recurring.amounts.first')}
-						{formatMoney(minorOf(a.amount), a.amount.currency)}
-					</li>
-				{/each}
-			</ul>
-		</div>
-	{/if}
-
-	<div class="grid gap-2">
-		<Label for="rc-category">{t('tx.field.category')}</Label>
-		<CategorySelect
-			id="rc-category"
-			bind:value={form.categoryId}
-			options={categories ?? []}
-			householdId={chargeHousehold}
-			empty={categories ? t('tx.noCategory') : t('common.loading')}
-			elsewhere={categoryElsewhere ? t('tx.categoryElsewhere') : undefined}
-			oncreated={(list) => (categories = list)}
-		/>
-	</div>
-
-	<div class="grid gap-4 sm:grid-cols-3">
-		<div class="grid gap-2">
-			<Label for="rc-every">{t('recurring.field.every')}</Label>
-			<Input id="rc-every" type="number" min={1} max={1000} required bind:value={form.every} />
-		</div>
-		<div class="grid gap-2">
-			<Label for="rc-unit">{t('recurring.field.unit')}</Label>
-			<select id="rc-unit" class={SELECT_CLASS} bind:value={form.unit}>
-				{#each UNITS as u (u)}
-					<option value={u}>
-						{t(`recurring.unit.${u}`, { every: Number(form.every) || 1 })}
-					</option>
-				{/each}
-			</select>
-		</div>
-		{#if monthly}
+			</div>
 			<div class="grid gap-2">
-				<Label for="rc-daymode">{t('recurring.field.dayMode')}</Label>
-				<select id="rc-daymode" class={SELECT_CLASS} bind:value={form.dayMode}>
-					{#each DAY_MODES as m (m)}
-						<option value={m}>{t(`recurring.dayMode.${m}`)}</option>
-					{/each}
+				<Label for="rc-ends">{t('recurring.field.ends')}</Label>
+				<select id="rc-ends" class={SELECT_CLASS} bind:value={form.ends}>
+					<option value="never">{t('recurring.ends.never')}</option>
+					<option value="date">{t('recurring.ends.date')}</option>
+					<option value="count">{t('recurring.ends.count')}</option>
 				</select>
 			</div>
-		{/if}
-	</div>
+			{#if form.ends === 'date'}
+				<div class="grid gap-2">
+					<Label for="rc-end">{t('recurring.field.end')}</Label>
+					<Input
+						id="rc-end"
+						type="date"
+						min={form.start || DATE_MIN}
+						max={DATE_MAX}
+						required
+						bind:value={form.end}
+					/>
+				</div>
+			{:else if form.ends === 'count'}
+				<div class="grid gap-2">
+					<Label for="rc-count">{t('recurring.field.count')}</Label>
+					<Input
+						id="rc-count"
+						type="number"
+						min={1}
+						max={100000}
+						required
+						bind:value={form.count}
+					/>
+				</div>
+			{/if}
+		</div>
 
-	<div class="grid gap-4 sm:grid-cols-2">
-		<div class="grid gap-2">
-			<Label for="rc-start">{t('recurring.field.start')}</Label>
-			<Input
-				id="rc-start"
-				type="date"
-				min={DATE_MIN}
-				max={DATE_MAX}
-				required
-				bind:value={form.start}
-			/>
-		</div>
-		<div class="grid gap-2">
-			<Label for="rc-ends">{t('recurring.field.ends')}</Label>
-			<select id="rc-ends" class={SELECT_CLASS} bind:value={form.ends}>
-				<option value="never">{t('recurring.ends.never')}</option>
-				<option value="date">{t('recurring.ends.date')}</option>
-				<option value="count">{t('recurring.ends.count')}</option>
-			</select>
-		</div>
-		{#if form.ends === 'date'}
+		{#if form.ends !== 'never'}
 			<div class="grid gap-2">
-				<Label for="rc-end">{t('recurring.field.end')}</Label>
+				<Label for="rc-provision">{t('recurring.field.provisionFrom')}</Label>
 				<Input
-					id="rc-end"
+					id="rc-provision"
 					type="date"
-					min={form.start || DATE_MIN}
-					max={DATE_MAX}
-					required
-					bind:value={form.end}
+					min={DATE_MIN}
+					max={form.start || DATE_MAX}
+					aria-describedby="rc-provision-hint"
+					bind:value={form.provisionFrom}
 				/>
-			</div>
-		{:else if form.ends === 'count'}
-			<div class="grid gap-2">
-				<Label for="rc-count">{t('recurring.field.count')}</Label>
-				<Input id="rc-count" type="number" min={1} max={100000} required bind:value={form.count} />
+				<p id="rc-provision-hint" class="text-xs text-muted-foreground">
+					{t('recurring.field.provisionFromHint')}
+				</p>
 			</div>
 		{/if}
-	</div>
 
-	{#if form.ends !== 'never'}
 		<div class="grid gap-2">
-			<Label for="rc-provision">{t('recurring.field.provisionFrom')}</Label>
+			<Label for="rc-grace">{t('recurring.field.graceDays')}</Label>
 			<Input
-				id="rc-provision"
-				type="date"
-				min={DATE_MIN}
-				max={form.start || DATE_MAX}
-				aria-describedby="rc-provision-hint"
-				bind:value={form.provisionFrom}
+				id="rc-grace"
+				type="number"
+				min={0}
+				max={90}
+				required
+				aria-describedby="rc-grace-hint"
+				bind:value={form.graceDays}
 			/>
-			<p id="rc-provision-hint" class="text-xs text-muted-foreground">
-				{t('recurring.field.provisionFromHint')}
+			<p id="rc-grace-hint" class="text-xs text-muted-foreground">
+				{t('recurring.field.graceHint')}
 			</p>
 		</div>
-	{/if}
 
-	<div class="grid gap-2">
-		<Label for="rc-grace">{t('recurring.field.graceDays')}</Label>
-		<Input
-			id="rc-grace"
-			type="number"
-			min={0}
-			max={90}
-			required
-			aria-describedby="rc-grace-hint"
-			bind:value={form.graceDays}
-		/>
-		<p id="rc-grace-hint" class="text-xs text-muted-foreground">
-			{t('recurring.field.graceHint')}
-		</p>
-	</div>
+		{#if canShare}
+			<div class="grid gap-2">
+				<label class="flex items-center gap-2 text-sm font-medium">
+					<input type="checkbox" bind:checked={form.shared} />
+					{t('tx.field.shared')}
+				</label>
+				{#if form.shared}
+					<select
+						class={SELECT_CLASS}
+						bind:value={form.sharedHouseholdId}
+						aria-label={t('shell.household')}
+						required
+					>
+						<option value="" disabled>{t('shell.household')}</option>
+						{#each households.list as h (h.id)}
+							<option value={h.id}>{h.name}</option>
+						{/each}
+					</select>
+				{/if}
+			</div>
+		{/if}
 
-	{#if canShare}
-		<div class="grid gap-2">
-			<label class="flex items-center gap-2 text-sm font-medium">
-				<input type="checkbox" bind:checked={form.shared} />
-				{t('tx.field.shared')}
-			</label>
-			{#if form.shared}
-				<select
-					class={SELECT_CLASS}
-					bind:value={form.sharedHouseholdId}
-					aria-label={t('shell.household')}
-					required
-				>
-					<option value="" disabled>{t('shell.household')}</option>
-					{#each households.list as h (h.id)}
-						<option value={h.id}>{h.name}</option>
-					{/each}
-				</select>
-			{/if}
-		</div>
-	{/if}
-
-	<Button type="submit" disabled={busy}>
-		{submitLabel ?? (charge ? t('common.save') : t('recurring.create'))}
-	</Button>
-</form>
+		<Button type="submit" class="@3xl:col-span-full @3xl:justify-self-start" disabled={busy}>
+			{submitLabel ?? (charge ? t('common.save') : t('recurring.create'))}
+		</Button>
+	</form>
+</div>

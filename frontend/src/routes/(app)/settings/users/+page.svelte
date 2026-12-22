@@ -111,9 +111,10 @@
 {#if !data.user.isAdmin}
 	<FormError message={t('error.forbidden')} />
 {:else}
-	<div class="flex flex-col gap-6">
-		<FormError message={error} />
-
+	<FormError message={error} />
+	<div
+		class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+	>
 		<Card.Root class="rounded-2xl border-none shadow-sm">
 			<Card.Header>
 				<Card.Title>{t('users.invite.title')}</Card.Title>

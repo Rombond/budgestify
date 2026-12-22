@@ -75,11 +75,13 @@
 {#if rooms === null && !error}
 	<p class="text-sm text-muted-foreground" aria-live="polite">{t('common.loading')}</p>
 {:else if rooms}
-	<div class="flex flex-col gap-4">
+	<div class="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
 		{#each rooms as status (`${status.year}-${status.subtype}`)}
-			<RoomCard {status} {defaultCurrency} onsaved={saved} />
-			<RoomConfirm {status} onconfirmed={() => version++} />
+			<div class="flex flex-col gap-4">
+				<RoomCard {status} {defaultCurrency} onsaved={saved} />
+				<RoomConfirm {status} onconfirmed={() => version++} />
+			</div>
 		{/each}
-		<p class="text-xs text-muted-foreground">{t('room.hint')}</p>
+		<p class="col-span-full text-xs text-muted-foreground">{t('room.hint')}</p>
 	</div>
 {/if}

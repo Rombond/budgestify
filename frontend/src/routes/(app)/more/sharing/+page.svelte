@@ -205,7 +205,7 @@
 	{#if !loaded}
 		<p class="text-sm text-muted-foreground" aria-live="polite">{t('common.loading')}</p>
 	{:else}
-		<div class="flex flex-col gap-8">
+		<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2">
 			<section class="space-y-3">
 				<h2 class="px-1 text-lg font-semibold">{t('split.default.title')}</h2>
 				<Card.Root class="rounded-2xl border-none shadow-sm">

@@ -52,7 +52,9 @@
 {#if !households.loaded || (!portfolio && !error)}
 	<p class="text-sm text-muted-foreground" aria-live="polite">{t('common.loading')}</p>
 {:else if portfolio}
-	<div class="flex flex-col gap-6">
+	<div
+		class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2 xl:[&>:first-child]:col-span-full"
+	>
 		<Card.Root class="gap-4 rounded-2xl border-none p-5 shadow-sm">
 			<dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
 				<div>

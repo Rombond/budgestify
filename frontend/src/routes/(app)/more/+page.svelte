@@ -38,38 +38,40 @@
 
 <h1 class="mb-6 text-3xl font-semibold tracking-tight">{t('nav.more')}</h1>
 
-<section class="mb-8 space-y-2">
-	<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
-		{@render row(resolve('/(app)/recurring/upcoming'), CalendarClockIcon, t('due.title'))}
-		{@render row(resolve('/(app)/budget'), PiggyBankIcon, t('page.more.budget'))}
-		{@render row(resolve('/(app)/more/balances'), ScaleIcon, t('balances.title'))}
-		{@render row(resolve('/(app)/more/sharing'), SplitIcon, t('sharing.title'))}
-		{@render row(resolve('/(app)/more/portfolio'), TrendingUpIcon, t('portfolio.title'))}
-		{@render row(resolve('/(app)/more/net-worth'), WalletIcon, t('networth.title'))}
-		{@render row(resolve('/(app)/more/contribution-room'), GaugeIcon, t('room.title'))}
-		{@render row(resolve('/(app)/more/reports'), ChartColumnIcon, t('reports.title'))}
-	</Card.Root>
-</section>
-
-<section class="space-y-2">
-	<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('page.more.settings')}</h2>
-	<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
-		{@render row(resolve('/(app)/profile'), UserIcon, t('shell.profile'))}
-		{@render row(resolve('/(app)/settings/security'), ShieldIcon, t('shell.security'))}
-		{@render row(resolve('/(app)/settings/notifications'), BellIcon, t('shell.notifications'))}
-		{@render row(resolve('/(app)/settings/categories'), FolderTreeIcon, t('categories.title'))}
-		{@render row(resolve('/(app)/settings/rules'), TagsIcon, t('nav.rules'))}
-		{@render row(resolve('/(app)/settings/connections'), LandmarkIcon, t('bank.title'))}
-		{@render row(resolve('/(app)/more/households'), UsersIcon, t('households.title'))}
-	</Card.Root>
-</section>
-
-{#if session.user?.isAdmin}
-	<section class="mt-8 space-y-2">
-		<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('page.more.admin')}</h2>
+<div class="grid items-start gap-8 lg:grid-cols-2 xl:grid-cols-3">
+	<section class="space-y-2">
 		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
-			{@render row(resolve('/(app)/settings/users'), UserCogIcon, t('users.title'))}
-			{@render row(resolve('/(app)/more/invitations'), TicketIcon, t('invitations.title'))}
+			{@render row(resolve('/(app)/recurring/upcoming'), CalendarClockIcon, t('due.title'))}
+			{@render row(resolve('/(app)/budget'), PiggyBankIcon, t('page.more.budget'))}
+			{@render row(resolve('/(app)/more/balances'), ScaleIcon, t('balances.title'))}
+			{@render row(resolve('/(app)/more/sharing'), SplitIcon, t('sharing.title'))}
+			{@render row(resolve('/(app)/more/portfolio'), TrendingUpIcon, t('portfolio.title'))}
+			{@render row(resolve('/(app)/more/net-worth'), WalletIcon, t('networth.title'))}
+			{@render row(resolve('/(app)/more/contribution-room'), GaugeIcon, t('room.title'))}
+			{@render row(resolve('/(app)/more/reports'), ChartColumnIcon, t('reports.title'))}
 		</Card.Root>
 	</section>
-{/if}
+
+	<section class="space-y-2">
+		<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('page.more.settings')}</h2>
+		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			{@render row(resolve('/(app)/profile'), UserIcon, t('shell.profile'))}
+			{@render row(resolve('/(app)/settings/security'), ShieldIcon, t('shell.security'))}
+			{@render row(resolve('/(app)/settings/notifications'), BellIcon, t('shell.notifications'))}
+			{@render row(resolve('/(app)/settings/categories'), FolderTreeIcon, t('categories.title'))}
+			{@render row(resolve('/(app)/settings/rules'), TagsIcon, t('nav.rules'))}
+			{@render row(resolve('/(app)/settings/connections'), LandmarkIcon, t('bank.title'))}
+			{@render row(resolve('/(app)/more/households'), UsersIcon, t('households.title'))}
+		</Card.Root>
+	</section>
+
+	{#if session.user?.isAdmin}
+		<section class="space-y-2">
+			<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('page.more.admin')}</h2>
+			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+				{@render row(resolve('/(app)/settings/users'), UserCogIcon, t('users.title'))}
+				{@render row(resolve('/(app)/more/invitations'), TicketIcon, t('invitations.title'))}
+			</Card.Root>
+		</section>
+	{/if}
+</div>

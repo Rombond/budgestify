@@ -190,7 +190,9 @@
 <FormError message={error} />
 
 {#if options}
-	<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+	<Card.Root
+		class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm xl:block xl:columns-2 xl:gap-0 xl:[&>*]:break-inside-avoid"
+	>
 		{#if action?.kind === 'add' && action.id === ''}{@render editor(null)}{/if}
 		{#each options as o (o.id)}
 			{@const name = optionLabel(o)}

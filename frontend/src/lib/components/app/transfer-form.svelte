@@ -79,73 +79,81 @@
 	}
 </script>
 
-<form class="flex flex-col gap-4" onsubmit={submit}>
-	<FormError message={error} />
+<!-- two columns of fields where the form has the room -->
+<div class="@container">
+	<form
+		class="flex flex-col gap-4 @3xl:grid @3xl:grid-cols-2 @3xl:items-start @3xl:gap-x-8 @3xl:[&>[role=alert]]:col-span-full"
+		onsubmit={submit}
+	>
+		<FormError message={error} />
 
-	<div class="grid gap-4 sm:grid-cols-2">
+		<div class="grid gap-4 sm:grid-cols-2">
+			<div class="grid gap-2">
+				<Label for="tr-from">{t('transfer.from')}</Label>
+				<select id="tr-from" class={SELECT_CLASS} bind:value={form.from} required>
+					{#each accounts as a (a.id)}
+						<option value={a.id}>{a.name} ({a.currency})</option>
+					{/each}
+				</select>
+			</div>
+			<div class="grid gap-2">
+				<Label for="tr-to">{t('transfer.to')}</Label>
+				<select id="tr-to" class={SELECT_CLASS} bind:value={form.to} required>
+					{#each accounts as a (a.id)}
+						<option value={a.id} disabled={a.id === form.from}>{a.name} ({a.currency})</option>
+					{/each}
+				</select>
+			</div>
+		</div>
+
+		<div class="grid gap-4 sm:grid-cols-2">
+			<div class="grid gap-2">
+				<Label for="tr-amount">
+					{t('tx.field.amount')}{#if from}&nbsp;({from.currency}){/if}
+				</Label>
+				<Input
+					id="tr-amount"
+					inputmode="decimal"
+					autocomplete="off"
+					required
+					placeholder={from ? amountPlaceholder(from.currency, decimalSeparator()) : ''}
+					bind:value={form.amount}
+				/>
+			</div>
+			<div class="grid gap-2">
+				<Label for="tr-date">{t('tx.field.date')}</Label>
+				<Input id="tr-date" type="date" required bind:value={form.date} />
+			</div>
+		</div>
+
+		{#if needsRate && from && to}
+			<div class="grid gap-2">
+				<Label for="tr-rate">{t('transfer.rate')}</Label>
+				<Input
+					id="tr-rate"
+					inputmode="decimal"
+					autocomplete="off"
+					required
+					bind:value={form.rate}
+					aria-describedby="tr-rate-hint"
+				/>
+				<p id="tr-rate-hint" class="text-xs text-muted-foreground">
+					{t('transfer.rateHint', { from: from.currency, to: to.currency })}
+				</p>
+			</div>
+		{/if}
+
 		<div class="grid gap-2">
-			<Label for="tr-from">{t('transfer.from')}</Label>
-			<select id="tr-from" class={SELECT_CLASS} bind:value={form.from} required>
-				{#each accounts as a (a.id)}
-					<option value={a.id}>{a.name} ({a.currency})</option>
-				{/each}
-			</select>
+			<Label for="tr-description">{t('tx.field.description')}</Label>
+			<Input id="tr-description" maxlength={500} bind:value={form.description} />
 		</div>
 		<div class="grid gap-2">
-			<Label for="tr-to">{t('transfer.to')}</Label>
-			<select id="tr-to" class={SELECT_CLASS} bind:value={form.to} required>
-				{#each accounts as a (a.id)}
-					<option value={a.id} disabled={a.id === form.from}>{a.name} ({a.currency})</option>
-				{/each}
-			</select>
+			<Label for="tr-note">{t('tx.field.note')}</Label>
+			<Input id="tr-note" maxlength={2000} bind:value={form.note} />
 		</div>
-	</div>
 
-	<div class="grid gap-4 sm:grid-cols-2">
-		<div class="grid gap-2">
-			<Label for="tr-amount">
-				{t('tx.field.amount')}{#if from}&nbsp;({from.currency}){/if}
-			</Label>
-			<Input
-				id="tr-amount"
-				inputmode="decimal"
-				autocomplete="off"
-				required
-				placeholder={from ? amountPlaceholder(from.currency, decimalSeparator()) : ''}
-				bind:value={form.amount}
-			/>
-		</div>
-		<div class="grid gap-2">
-			<Label for="tr-date">{t('tx.field.date')}</Label>
-			<Input id="tr-date" type="date" required bind:value={form.date} />
-		</div>
-	</div>
-
-	{#if needsRate && from && to}
-		<div class="grid gap-2">
-			<Label for="tr-rate">{t('transfer.rate')}</Label>
-			<Input
-				id="tr-rate"
-				inputmode="decimal"
-				autocomplete="off"
-				required
-				bind:value={form.rate}
-				aria-describedby="tr-rate-hint"
-			/>
-			<p id="tr-rate-hint" class="text-xs text-muted-foreground">
-				{t('transfer.rateHint', { from: from.currency, to: to.currency })}
-			</p>
-		</div>
-	{/if}
-
-	<div class="grid gap-2">
-		<Label for="tr-description">{t('tx.field.description')}</Label>
-		<Input id="tr-description" maxlength={500} bind:value={form.description} />
-	</div>
-	<div class="grid gap-2">
-		<Label for="tr-note">{t('tx.field.note')}</Label>
-		<Input id="tr-note" maxlength={2000} bind:value={form.note} />
-	</div>
-
-	<Button type="submit" disabled={busy}>{t('transfer.create')}</Button>
-</form>
+		<Button type="submit" class="@3xl:col-span-full @3xl:justify-self-start" disabled={busy}>
+			{t('transfer.create')}
+		</Button>
+	</form>
+</div>

@@ -73,7 +73,9 @@
 	{#if charges.length === 0}
 		<p class="text-sm text-muted-foreground">{t('recurring.empty')}</p>
 	{:else}
-		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+		<Card.Root
+			class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm xl:block xl:columns-2 xl:gap-0 xl:[&>*]:break-inside-avoid"
+		>
 			{#each charges as c (c.id)}
 				{@const next = nextAmount(c, today())}
 				<a

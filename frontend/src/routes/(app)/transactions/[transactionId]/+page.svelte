@@ -244,130 +244,137 @@
 <FormError message={error} />
 
 {#if tx}
-	<div class="flex flex-col gap-6">
-		{#if similar}
-			<Card.Root
-				class="rounded-2xl border-none shadow-sm"
-				role="region"
-				aria-labelledby="similar-q"
-			>
-				<Card.Content class="flex flex-col gap-3">
-					<p id="similar-q" class="font-medium">
-						{similar.more
-							? t('tx.similar.questionMore', { count: similar.count })
-							: t('tx.similar.question', { count: similar.count })}
-					</p>
-					<label class="flex items-center gap-2 text-sm">
-						<input type="checkbox" bind:checked={always} disabled={busy} />
-						{t('review.always')}
-					</label>
+	<div
+		class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+	>
+		<div class="flex flex-col gap-6">
+			{#if similar}
+				<Card.Root
+					class="rounded-2xl border-none shadow-sm"
+					role="region"
+					aria-labelledby="similar-q"
+				>
+					<Card.Content class="flex flex-col gap-3">
+						<p id="similar-q" class="font-medium">
+							{similar.more
+								? t('tx.similar.questionMore', { count: similar.count })
+								: t('tx.similar.question', { count: similar.count })}
+						</p>
+						<label class="flex items-center gap-2 text-sm">
+							<input type="checkbox" bind:checked={always} disabled={busy} />
+							{t('review.always')}
+						</label>
+						<FormError message={actionError} />
+						<div class="flex gap-2">
+							<Button disabled={busy} onclick={applySimilar}>{t('tx.similar.apply')}</Button>
+							<Button variant="ghost" disabled={busy} onclick={() => back(similar!.line.accountId)}>
+								{t('tx.similar.no')}
+							</Button>
+						</div>
+					</Card.Content>
+				</Card.Root>
+			{/if}
+			<Card.Root class="rounded-2xl border-none shadow-sm">
+				<Card.Content class="flex flex-col gap-4">
+					{#if tx.transferId}
+						<p class="text-sm text-muted-foreground">
+							{t('tx.transferReadOnly', {
+								amount: formatMoney(minorOf(tx.amount), tx.amount.currency)
+							})}
+						</p>
+					{:else}
+						{#key tx.id}
+							<EntryForm accounts={editable} transaction={tx} onsaved={saved} />
+						{/key}
+					{/if}
+
+					{#if tx.bankDescription && tx.bankDescription !== tx.description}
+						<div class="text-sm">
+							<p class="text-muted-foreground">{t('tx.bankDescription')}</p>
+							<p class="break-words">{tx.bankDescription}</p>
+						</div>
+					{/if}
+
+					{#if tx.tags.length > 0}
+						<div class="flex flex-wrap gap-1" role="group" aria-label={t('tx.field.tags')}>
+							{#each tx.tags as tag (tag)}
+								<Button
+									size="sm"
+									variant="outline"
+									href={tagHref(tag)}
+									aria-label={t('tx.tag.only', { tag })}
+								>
+									#{tag}
+								</Button>
+							{/each}
+						</div>
+					{/if}
+
+					{#if linking && !tx.transferId}
+						<LinkTransfer
+							transaction={tx}
+							{accounts}
+							onlinked={() => {
+								linking = false;
+								void load(params.transactionId, () => false);
+							}}
+						/>
+					{/if}
+
 					<FormError message={actionError} />
-					<div class="flex gap-2">
-						<Button disabled={busy} onclick={applySimilar}>{t('tx.similar.apply')}</Button>
-						<Button variant="ghost" disabled={busy} onclick={() => back(similar!.line.accountId)}>
-							{t('tx.similar.no')}
-						</Button>
+					<div class="flex flex-wrap items-center gap-2 border-t pt-4">
+						{#if confirming}
+							<span class="text-sm">
+								{tx.transferId ? t('tx.confirmDeleteTransfer') : t('tx.confirmDelete')}
+							</span>
+							<Button variant="destructive" disabled={busy} onclick={remove}>
+								{t('tx.delete')}
+							</Button>
+							<Button variant="ghost" onclick={() => (confirming = false)}>
+								{t('common.cancel')}
+							</Button>
+						{:else}
+							<Button variant="outline" onclick={() => (confirming = true)}>
+								{t('tx.delete')}
+							</Button>
+							{#if tx.transferId}
+								<Button variant="outline" disabled={busy} onclick={unlink}>
+									{t('tx.unlinkTransfer')}
+								</Button>
+							{:else}
+								<Button
+									variant="outline"
+									aria-expanded={linking}
+									onclick={() => (linking = !linking)}
+								>
+									{t('tx.link.open')}
+								</Button>
+								<Button variant="outline" href={ruleHref(tx)}>{t('rules.fromTransaction')}</Button>
+							{/if}
+						{/if}
 					</div>
 				</Card.Content>
 			</Card.Root>
-		{/if}
-		<Card.Root class="rounded-2xl border-none shadow-sm">
-			<Card.Content class="flex flex-col gap-4">
-				{#if tx.transferId}
-					<p class="text-sm text-muted-foreground">
-						{t('tx.transferReadOnly', {
-							amount: formatMoney(minorOf(tx.amount), tx.amount.currency)
-						})}
-					</p>
-				{:else}
-					{#key tx.id}
-						<EntryForm accounts={editable} transaction={tx} onsaved={saved} />
-					{/key}
-				{/if}
-
-				{#if tx.bankDescription && tx.bankDescription !== tx.description}
-					<div class="text-sm">
-						<p class="text-muted-foreground">{t('tx.bankDescription')}</p>
-						<p class="break-words">{tx.bankDescription}</p>
-					</div>
-				{/if}
-
-				{#if tx.tags.length > 0}
-					<div class="flex flex-wrap gap-1" role="group" aria-label={t('tx.field.tags')}>
-						{#each tx.tags as tag (tag)}
-							<Button
-								size="sm"
-								variant="outline"
-								href={tagHref(tag)}
-								aria-label={t('tx.tag.only', { tag })}
-							>
-								#{tag}
-							</Button>
-						{/each}
-					</div>
-				{/if}
-
-				{#if linking && !tx.transferId}
-					<LinkTransfer
-						transaction={tx}
-						{accounts}
-						onlinked={() => {
-							linking = false;
-							void load(params.transactionId, () => false);
-						}}
+		</div>
+		<div class="flex flex-col gap-6">
+			{#if sharing && tx.householdId}
+				{#key tx.id}
+					<SharingOverride
+						householdId={tx.householdId}
+						{trip}
+						transactionId={tx.id}
+						currency={tx.amount.currency}
+						total={minorOf(tx.amount) < 0n ? -minorOf(tx.amount) : minorOf(tx.amount)}
+						{payerAllowed}
 					/>
-				{/if}
+				{/key}
+			{/if}
 
-				<FormError message={actionError} />
-				<div class="flex flex-wrap items-center gap-2 border-t pt-4">
-					{#if confirming}
-						<span class="text-sm">
-							{tx.transferId ? t('tx.confirmDeleteTransfer') : t('tx.confirmDelete')}
-						</span>
-						<Button variant="destructive" disabled={busy} onclick={remove}>
-							{t('tx.delete')}
-						</Button>
-						<Button variant="ghost" onclick={() => (confirming = false)}>
-							{t('common.cancel')}
-						</Button>
-					{:else}
-						<Button variant="outline" onclick={() => (confirming = true)}>{t('tx.delete')}</Button>
-						{#if tx.transferId}
-							<Button variant="outline" disabled={busy} onclick={unlink}>
-								{t('tx.unlinkTransfer')}
-							</Button>
-						{:else}
-							<Button
-								variant="outline"
-								aria-expanded={linking}
-								onclick={() => (linking = !linking)}
-							>
-								{t('tx.link.open')}
-							</Button>
-							<Button variant="outline" href={ruleHref(tx)}>{t('rules.fromTransaction')}</Button>
-						{/if}
-					{/if}
-				</div>
-			</Card.Content>
-		</Card.Root>
-
-		{#if sharing && tx.householdId}
-			{#key tx.id}
-				<SharingOverride
-					householdId={tx.householdId}
-					{trip}
-					transactionId={tx.id}
-					currency={tx.amount.currency}
-					total={minorOf(tx.amount) < 0n ? -minorOf(tx.amount) : minorOf(tx.amount)}
-					{payerAllowed}
-				/>
-			{/key}
-		{/if}
-
-		<section class="space-y-3">
-			<h2 class="text-lg font-semibold">{t('history.title')}</h2>
-			<HistoryList entries={history} {names} />
-		</section>
+			<section class="space-y-3">
+				<h2 class="text-lg font-semibold">{t('history.title')}</h2>
+				<HistoryList entries={history} {names} />
+			</section>
+		</div>
 	</div>
 {:else if !error}
 	<p class="text-sm text-muted-foreground">{t('common.loading')}</p>

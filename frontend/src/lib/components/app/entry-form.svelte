@@ -200,156 +200,164 @@
 	}
 </script>
 
-<form class="flex flex-col gap-4" onsubmit={submit}>
-	<FormError message={error} />
+<!-- two columns of fields where the form has the room -->
+<div class="@container">
+	<form
+		class="flex flex-col gap-4 @3xl:grid @3xl:grid-cols-2 @3xl:items-start @3xl:gap-x-8 @3xl:[&>[role=alert]]:col-span-full"
+		onsubmit={submit}
+	>
+		<FormError message={error} />
 
-	<div class="grid gap-2">
-		<Label for="tx-account">{t('tx.field.account')}</Label>
-		<select
-			id="tx-account"
-			class={SELECT_CLASS}
-			bind:value={form.accountId}
-			disabled={foreign || Boolean(transaction?.transferId)}
-			required
-		>
-			{#if foreign}
-				<option value={form.accountId}>{t('tx.otherMemberAccount')}</option>
-			{/if}
-			{#each accounts as a (a.id)}
-				<option value={a.id}>{a.name} ({a.currency})</option>
-			{/each}
-		</select>
-	</div>
-
-	<fieldset class="grid gap-2">
-		<legend class="mb-2 text-sm font-medium">{t('tx.field.kind')}</legend>
-		<div class="flex gap-4 text-sm">
-			<label class="flex items-center gap-2">
-				<input type="radio" name="kind" value="spending" bind:group={form.kind} />
-				{t('tx.kind.spending')}
-			</label>
-			<label class="flex items-center gap-2">
-				<input type="radio" name="kind" value="income" bind:group={form.kind} />
-				{t('tx.kind.income')}
-			</label>
-		</div>
-	</fieldset>
-
-	<div class="grid gap-4 sm:grid-cols-2">
 		<div class="grid gap-2">
-			<Label for="tx-amount">
-				{t('tx.field.amount')}{#if currency}&nbsp;({currency}){/if}
-			</Label>
-			<Input
-				id="tx-amount"
-				inputmode="decimal"
-				autocomplete="off"
-				required
-				placeholder={currency ? amountPlaceholder(currency, decimalSeparator()) : ''}
-				bind:value={form.amount}
-			/>
-		</div>
-		<div class="grid gap-2">
-			<Label for="tx-date">{t('tx.field.date')}</Label>
-			<Input id="tx-date" type="date" required bind:value={form.date} />
-		</div>
-	</div>
-
-	<div class="grid gap-2">
-		<Label for="tx-description">{t('tx.field.description')}</Label>
-		<Input id="tx-description" maxlength={500} bind:value={form.description} />
-	</div>
-
-	<div class="grid gap-2">
-		<Label for="tx-category">{t('tx.field.category')}</Label>
-		<CategorySelect
-			id="tx-category"
-			bind:value={form.categoryId}
-			options={categories}
-			householdId={lineHousehold}
-			empty={t('tx.noCategory')}
-			elsewhere={categoryElsewhere ? t('tx.categoryElsewhere') : undefined}
-			describedby={categoryElsewhere ? 'tx-category-hint' : undefined}
-			oncreated={(list) => (categories = list)}
-		/>
-		{#if categoryElsewhere}
-			<p id="tx-category-hint" class="text-xs text-destructive">{t('tx.error.category')}</p>
-		{/if}
-	</div>
-
-	{#if joint}
-		<div class="grid gap-2">
-			<Label for="tx-charge">{t('tx.field.personalCharge')}</Label>
+			<Label for="tx-account">{t('tx.field.account')}</Label>
 			<select
-				id="tx-charge"
+				id="tx-account"
 				class={SELECT_CLASS}
-				bind:value={form.personalChargeUserId}
-				aria-describedby="tx-charge-hint"
+				bind:value={form.accountId}
+				disabled={foreign || Boolean(transaction?.transferId)}
+				required
 			>
-				<option value="" disabled={keepsCharge}>{t('tx.personalCharge.none')}</option>
-				{#each members as m (m.userId)}
-					<option value={m.userId}>{m.displayName}</option>
+				{#if foreign}
+					<option value={form.accountId}>{t('tx.otherMemberAccount')}</option>
+				{/if}
+				{#each accounts as a (a.id)}
+					<option value={a.id}>{a.name} ({a.currency})</option>
 				{/each}
 			</select>
-			<p id="tx-charge-hint" class="text-xs text-muted-foreground">
-				{t(keepsCharge ? 'tx.personalCharge.adminOnly' : 'tx.personalCharge.hint')}
-			</p>
 		</div>
-	{:else if canShare}
-		<div class="grid gap-2">
-			<label class="flex items-center gap-2 text-sm font-medium">
-				<input type="checkbox" bind:checked={form.shared} />
-				{t('tx.field.shared')}
-			</label>
-			{#if form.shared}
-				<select
-					class={SELECT_CLASS}
-					bind:value={form.sharedHouseholdId}
-					aria-label={t('shell.household')}
+
+		<fieldset class="grid gap-2">
+			<legend class="mb-2 text-sm font-medium">{t('tx.field.kind')}</legend>
+			<div class="flex gap-4 text-sm">
+				<label class="flex items-center gap-2">
+					<input type="radio" name="kind" value="spending" bind:group={form.kind} />
+					{t('tx.kind.spending')}
+				</label>
+				<label class="flex items-center gap-2">
+					<input type="radio" name="kind" value="income" bind:group={form.kind} />
+					{t('tx.kind.income')}
+				</label>
+			</div>
+		</fieldset>
+
+		<div class="grid gap-4 sm:grid-cols-2">
+			<div class="grid gap-2">
+				<Label for="tx-amount">
+					{t('tx.field.amount')}{#if currency}&nbsp;({currency}){/if}
+				</Label>
+				<Input
+					id="tx-amount"
+					inputmode="decimal"
+					autocomplete="off"
 					required
-				>
-					<option value="" disabled>{t('shell.household')}</option>
-					{#each households.list as h (h.id)}
-						<option value={h.id}>{h.name}</option>
-					{/each}
-				</select>
+					placeholder={currency ? amountPlaceholder(currency, decimalSeparator()) : ''}
+					bind:value={form.amount}
+				/>
+			</div>
+			<div class="grid gap-2">
+				<Label for="tx-date">{t('tx.field.date')}</Label>
+				<Input id="tx-date" type="date" required bind:value={form.date} />
+			</div>
+		</div>
+
+		<div class="grid gap-2">
+			<Label for="tx-description">{t('tx.field.description')}</Label>
+			<Input id="tx-description" maxlength={500} bind:value={form.description} />
+		</div>
+
+		<div class="grid gap-2">
+			<Label for="tx-category">{t('tx.field.category')}</Label>
+			<CategorySelect
+				id="tx-category"
+				bind:value={form.categoryId}
+				options={categories}
+				householdId={lineHousehold}
+				empty={t('tx.noCategory')}
+				elsewhere={categoryElsewhere ? t('tx.categoryElsewhere') : undefined}
+				describedby={categoryElsewhere ? 'tx-category-hint' : undefined}
+				oncreated={(list) => (categories = list)}
+			/>
+			{#if categoryElsewhere}
+				<p id="tx-category-hint" class="text-xs text-destructive">{t('tx.error.category')}</p>
 			{/if}
 		</div>
-	{/if}
 
-	<div class="grid gap-2">
-		<Label for="tx-note">{t('tx.field.note')}</Label>
-		<textarea
-			id="tx-note"
-			class="min-h-20 rounded-md border border-input bg-transparent px-2.5 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
-			maxlength={2000}
-			bind:value={form.note}></textarea>
-	</div>
-
-	<div class="grid gap-2">
-		<Label for="tx-tags">{t('tx.field.tags')}</Label>
-		<Input
-			id="tx-tags"
-			maxlength={500}
-			autocomplete="off"
-			placeholder={t('tx.field.tagsHint')}
-			bind:value={form.tags}
-		/>
-		{#if proposed.length > 0}
-			<div class="flex flex-wrap gap-1" role="group" aria-label={t('tx.field.tagsKnown')}>
-				{#each proposed as tag (tag)}
-					<Button
-						type="button"
-						size="sm"
-						variant="secondary"
-						onclick={() => (form.tags = addTag(form.tags, tag))}
+		{#if joint}
+			<div class="grid gap-2">
+				<Label for="tx-charge">{t('tx.field.personalCharge')}</Label>
+				<select
+					id="tx-charge"
+					class={SELECT_CLASS}
+					bind:value={form.personalChargeUserId}
+					aria-describedby="tx-charge-hint"
+				>
+					<option value="" disabled={keepsCharge}>{t('tx.personalCharge.none')}</option>
+					{#each members as m (m.userId)}
+						<option value={m.userId}>{m.displayName}</option>
+					{/each}
+				</select>
+				<p id="tx-charge-hint" class="text-xs text-muted-foreground">
+					{t(keepsCharge ? 'tx.personalCharge.adminOnly' : 'tx.personalCharge.hint')}
+				</p>
+			</div>
+		{:else if canShare}
+			<div class="grid gap-2">
+				<label class="flex items-center gap-2 text-sm font-medium">
+					<input type="checkbox" bind:checked={form.shared} />
+					{t('tx.field.shared')}
+				</label>
+				{#if form.shared}
+					<select
+						class={SELECT_CLASS}
+						bind:value={form.sharedHouseholdId}
+						aria-label={t('shell.household')}
+						required
 					>
-						#{tag}
-					</Button>
-				{/each}
+						<option value="" disabled>{t('shell.household')}</option>
+						{#each households.list as h (h.id)}
+							<option value={h.id}>{h.name}</option>
+						{/each}
+					</select>
+				{/if}
 			</div>
 		{/if}
-	</div>
 
-	<Button type="submit" disabled={busy}>{transaction ? t('common.save') : t('tx.create')}</Button>
-</form>
+		<div class="grid gap-2">
+			<Label for="tx-note">{t('tx.field.note')}</Label>
+			<textarea
+				id="tx-note"
+				class="min-h-20 rounded-md border border-input bg-transparent px-2.5 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+				maxlength={2000}
+				bind:value={form.note}></textarea>
+		</div>
+
+		<div class="grid gap-2">
+			<Label for="tx-tags">{t('tx.field.tags')}</Label>
+			<Input
+				id="tx-tags"
+				maxlength={500}
+				autocomplete="off"
+				placeholder={t('tx.field.tagsHint')}
+				bind:value={form.tags}
+			/>
+			{#if proposed.length > 0}
+				<div class="flex flex-wrap gap-1" role="group" aria-label={t('tx.field.tagsKnown')}>
+					{#each proposed as tag (tag)}
+						<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							onclick={() => (form.tags = addTag(form.tags, tag))}
+						>
+							#{tag}
+						</Button>
+					{/each}
+				</div>
+			{/if}
+		</div>
+
+		<Button type="submit" class="@3xl:col-span-full @3xl:justify-self-start" disabled={busy}>
+			{transaction ? t('common.save') : t('tx.create')}
+		</Button>
+	</form>
+</div>

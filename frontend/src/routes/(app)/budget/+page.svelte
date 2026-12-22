@@ -147,7 +147,9 @@
 	</div>
 </header>
 
-<div class="flex flex-col gap-8">
+<div
+	class="grid grid-cols-[minmax(0,1fr)] items-start gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]"
+>
 	<section class="flex flex-col gap-3" aria-labelledby="ltl-heading">
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<h2 id="ltl-heading" class="text-lg font-semibold">{t('budget.ltl.heading')}</h2>
@@ -183,7 +185,7 @@
 		{:else if totals.length === 0}
 			<p class="text-sm text-muted-foreground">{t('budget.ltl.empty')}</p>
 		{:else}
-			<div class="grid gap-4 md:grid-cols-2">
+			<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
 				{#each totals as tot (tot.currency)}
 					<LeftToLiveCard totals={tot} {cash} />
 				{/each}

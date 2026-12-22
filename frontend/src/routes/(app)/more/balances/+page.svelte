@@ -312,7 +312,9 @@
 	{#if !loaded}
 		<p class="text-sm text-muted-foreground" aria-live="polite">{t('common.loading')}</p>
 	{:else if balances}
-		<div class="flex flex-col gap-8">
+		<div
+			class="grid grid-cols-[minmax(0,1fr)] items-start gap-8 xl:grid-cols-2 xl:[&>:last-child]:col-span-full xl:[&>[role=alert]]:col-span-full"
+		>
 			{#if !balances.complete}
 				<Alert.Root>
 					<Alert.Title>{t('balances.incomplete.title')}</Alert.Title>

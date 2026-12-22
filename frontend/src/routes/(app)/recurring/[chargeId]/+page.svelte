@@ -172,57 +172,62 @@
 			{t('recurring.dueItems')}
 		</a>
 	</div>
-	<div class="flex flex-col gap-6">
-		<PriceChange {charge} onchanged={() => version++} />
-		<Card.Root class="rounded-2xl border-none shadow-sm">
-			<Card.Content class="flex flex-col gap-4">
-				{#key `${charge.id}:${charge.updatedAt}`}
-					<ChargeForm accounts={editable} {charge} {mayRestructure} onsaved={saved} />
-				{/key}
+	<div
+		class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+	>
+		<div class="flex flex-col gap-6">
+			<PriceChange {charge} onchanged={() => version++} />
+			<Card.Root class="rounded-2xl border-none shadow-sm">
+				<Card.Content class="flex flex-col gap-4">
+					{#key `${charge.id}:${charge.updatedAt}`}
+						<ChargeForm accounts={editable} {charge} {mayRestructure} onsaved={saved} />
+					{/key}
 
-				{#if !charge.archived && minorOf(charge.amount) > 0n}
-					<p class="text-sm text-muted-foreground">{t('recurring.incomeEndHint')}</p>
-				{/if}
-				<FormError message={actionError} />
-				<div class="flex flex-wrap items-center gap-2 border-t pt-4">
-					{#if confirming}
-						<span class="text-sm">{t('recurring.confirmDelete')}</span>
-						<Button variant="destructive" disabled={busy} onclick={remove}>
-							{t('recurring.delete')}
-						</Button>
-						<Button variant="ghost" onclick={() => (confirming = false)}>
-							{t('common.cancel')}
-						</Button>
-					{:else}
-						<Button
-							variant="outline"
-							disabled={busy}
-							onclick={() => setArchived(!charge?.archived)}
-						>
-							{charge.archived ? t('recurring.unarchive') : t('recurring.archive')}
-						</Button>
-						<Button variant="outline" onclick={() => (confirming = true)}>
-							{t('recurring.delete')}
-						</Button>
+					{#if !charge.archived && minorOf(charge.amount) > 0n}
+						<p class="text-sm text-muted-foreground">{t('recurring.incomeEndHint')}</p>
 					{/if}
-				</div>
-			</Card.Content>
-		</Card.Root>
+					<FormError message={actionError} />
+					<div class="flex flex-wrap items-center gap-2 border-t pt-4">
+						{#if confirming}
+							<span class="text-sm">{t('recurring.confirmDelete')}</span>
+							<Button variant="destructive" disabled={busy} onclick={remove}>
+								{t('recurring.delete')}
+							</Button>
+							<Button variant="ghost" onclick={() => (confirming = false)}>
+								{t('common.cancel')}
+							</Button>
+						{:else}
+							<Button
+								variant="outline"
+								disabled={busy}
+								onclick={() => setArchived(!charge?.archived)}
+							>
+								{charge.archived ? t('recurring.unarchive') : t('recurring.archive')}
+							</Button>
+							<Button variant="outline" onclick={() => (confirming = true)}>
+								{t('recurring.delete')}
+							</Button>
+						{/if}
+					</div>
+				</Card.Content>
+			</Card.Root>
+		</div>
+		<div class="flex flex-col gap-6">
+			{#if charge.shared && charge.householdId}
+				{#key charge.id}
+					<SharingOverride
+						householdId={charge.householdId}
+						trip={households.list.find((h) => h.id === charge?.householdId)?.kind === 'trip'}
+						chargeId={charge.id}
+					/>
+				{/key}
+			{/if}
 
-		{#if charge.shared && charge.householdId}
-			{#key charge.id}
-				<SharingOverride
-					householdId={charge.householdId}
-					trip={households.list.find((h) => h.id === charge?.householdId)?.kind === 'trip'}
-					chargeId={charge.id}
-				/>
-			{/key}
-		{/if}
-
-		<section class="space-y-3">
-			<h2 class="text-lg font-semibold">{t('history.title')}</h2>
-			<HistoryList entries={history} {names} />
-		</section>
+			<section class="space-y-3">
+				<h2 class="text-lg font-semibold">{t('history.title')}</h2>
+				<HistoryList entries={history} {names} />
+			</section>
+		</div>
 	</div>
 {:else if !error}
 	<p class="text-sm text-muted-foreground">{t('common.loading')}</p>

@@ -202,7 +202,10 @@
 		role="tabpanel"
 		id="rep-panel"
 		aria-labelledby={`rep-tab-${tab}`}
-		class="flex flex-col gap-8"
+		class={[
+			'flex flex-col gap-8',
+			tab !== 'rate' && 'xl:block xl:columns-2 xl:gap-10 xl:[&>*]:mb-8 xl:[&>*]:break-inside-avoid'
+		]}
 	>
 		{#if spending}
 			{#each ['expense', 'income'] as kind (kind)}

@@ -110,7 +110,7 @@
 	const money = (m: Money) => formatMoney(minorOf(m), m.currency);
 </script>
 
-<ul class="divide-y">
+<ul class="divide-y 2xl:columns-2 2xl:gap-10 2xl:[&>*]:break-inside-avoid">
 	{#each nodes as n (n.id)}
 		{@const p = n.status ? statusProgress(n.status) : null}
 		<li class="flex flex-col gap-2 py-3" style:padding-left="{n.depth * 1.25}rem">

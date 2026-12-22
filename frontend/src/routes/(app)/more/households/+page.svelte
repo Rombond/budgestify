@@ -343,7 +343,9 @@
 
 <h1 class="mb-6 text-3xl font-semibold tracking-tight">{t('households.title')}</h1>
 
-<div class="flex flex-col gap-8">
+<div
+	class="flex flex-col gap-8 xl:block xl:columns-2 xl:gap-6 xl:[&>*]:mb-8 xl:[&>*]:break-inside-avoid"
+>
 	<section class="space-y-2">
 		<h2 class="px-1 text-lg font-semibold">
 			{t('households.invitations.title')}

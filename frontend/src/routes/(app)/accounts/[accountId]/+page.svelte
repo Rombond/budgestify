@@ -219,10 +219,6 @@
 		</div>
 	</header>
 
-	{#if account.type !== 'investment' && !account.archived}<ProjectionCard
-			accountId={account.id}
-		/>{/if}
-
 	{#if editing && canEdit}
 		<AccountEdit
 			{account}
@@ -251,29 +247,40 @@
 		</div>
 	{/if}
 
-	{#if account.type === 'investment'}
-		<InvestmentPanel {account} onchange={refreshAccount} />
-		<h2 class="mt-8 mb-3 text-lg font-semibold">{t('nav.transactions')}</h2>
-	{/if}
-	<TransactionList accountId={account.id} {accounts} {categories} />
-
-	<AccountMove
-		{account}
-		onmoved={() => {
-			editing = false;
-			reloadKey++;
-		}}
-	/>
-
-	<section class="mt-8 space-y-3">
-		<h2 class="text-lg font-semibold">{t('history.title')}</h2>
-		<FormError message={historyError} />
-		{#if history}
-			<HistoryList entries={history} {names} />
-		{:else}
-			<Button variant="outline" onclick={showHistory}>{t('history.show')}</Button>
+	<!-- wide: the lines on the left, what is about the Account beside them -->
+	<div
+		class="grid grid-cols-[minmax(0,1fr)] items-start gap-x-6 2xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] 2xl:grid-rows-[auto_1fr]"
+	>
+		{#if account.type !== 'investment' && !account.archived}
+			<div class="2xl:col-start-2"><ProjectionCard accountId={account.id} /></div>
 		{/if}
-	</section>
+		<div class="2xl:col-start-1 2xl:row-span-2 2xl:row-start-1">
+			{#if account.type === 'investment'}
+				<InvestmentPanel {account} onchange={refreshAccount} />
+				<h2 class="mt-8 mb-3 text-lg font-semibold">{t('nav.transactions')}</h2>
+			{/if}
+			<TransactionList accountId={account.id} {accounts} {categories} />
+		</div>
+		<div class="2xl:col-start-2 2xl:[&>:first-child]:mt-0">
+			<AccountMove
+				{account}
+				onmoved={() => {
+					editing = false;
+					reloadKey++;
+				}}
+			/>
+
+			<section class="mt-8 space-y-3">
+				<h2 class="text-lg font-semibold">{t('history.title')}</h2>
+				<FormError message={historyError} />
+				{#if history}
+					<HistoryList entries={history} {names} />
+				{:else}
+					<Button variant="outline" onclick={showHistory}>{t('history.show')}</Button>
+				{/if}
+			</section>
+		</div>
+	</div>
 {:else if !error}
 	<p class="text-sm text-muted-foreground" aria-live="polite">{t('common.loading')}</p>
 {/if}
