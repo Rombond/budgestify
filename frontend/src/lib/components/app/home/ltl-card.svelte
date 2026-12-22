@@ -12,7 +12,7 @@
 	import type { components } from '#lib/api/schema.js';
 	import HomeCard from './home-card.svelte';
 
-	/** The month's Left to live of a scope, one hero figure per currency (what falls due this month, nothing spread). */
+	/** The month's Left to live of a scope, one hero figure per currency (a charge is spread only when set aside). */
 	let { householdId, month }: { householdId?: string; month: string } = $props();
 
 	// the personal view counts the User's part of the Shared costs; `own` is the same without it
@@ -60,7 +60,7 @@
 	{:else if totals}
 		<div class="grid gap-4 sm:grid-cols-2">
 			{#each totals as tot (tot.currency)}
-				{@const left = minorOf(tot.cashLeftToLive)}
+				{@const left = minorOf(tot.leftToLive)}
 				<div class="flex flex-col gap-1">
 					<p class="text-sm text-muted-foreground">
 						{t('home.ltl.label', { currency: tot.currency })}
@@ -78,7 +78,7 @@
 						<dl class="my-1 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-sm tabular-nums">
 							<dt class="text-muted-foreground">{t('home.ltl.own')}</dt>
 							<dd class="text-right">
-								{formatMoney(mine ? minorOf(mine.cashLeftToLive) : 0n, tot.currency)}
+								{formatMoney(mine ? minorOf(mine.leftToLive) : 0n, tot.currency)}
 							</dd>
 							{#each parts as p (p.householdId)}
 								{@const part = p.totals.find((x) => x.currency === tot.currency)}
@@ -92,7 +92,7 @@
 										})}
 									</dt>
 									<dd class="text-right">
-										{formatMoney(minorOf(part.cashLeftToLive), tot.currency)}
+										{formatMoney(minorOf(part.leftToLive), tot.currency)}
 									</dd>
 								{/if}
 							{/each}

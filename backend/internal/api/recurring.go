@@ -45,6 +45,12 @@ func chargeJSON(c ledger.RecurringCharge) RecurringCharge {
 		OwnerUserId: ptr(c.OwnerUserID), Name: c.Name, Amount: c.Amount, CurrentAmount: c.CurrentAmount, AccountId: ptr(c.AccountID),
 		CategoryId: ptr(c.CategoryID), Schedule: scheduleJSON(c.Rule), GraceDays: c.GraceDays, Archived: c.Archived,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
+	if c.SetAside {
+		out.SetAside = &c.SetAside
+		if a, err := c.MonthlySetAside(); err == nil {
+			out.MonthlySetAside = a
+		}
+	}
 	if c.AmountVaries {
 		out.AmountVaries = &c.AmountVaries
 	}
@@ -66,7 +72,7 @@ func chargeJSON(c ledger.RecurringCharge) RecurringCharge {
 }
 
 func chargeInput(b *RecurringChargeInput) ledger.RecurringChargeInput {
-	in := ledger.RecurringChargeInput{HouseholdID: str(b.HouseholdId), Shared: b.Shared, Name: b.Name, Amount: b.Amount, AmountFrom: ledger.Date(str(b.AmountFrom)), AmountVaries: b.AmountVaries,
+	in := ledger.RecurringChargeInput{HouseholdID: str(b.HouseholdId), Shared: b.Shared, Name: b.Name, Amount: b.Amount, AmountFrom: ledger.Date(str(b.AmountFrom)), AmountVaries: b.AmountVaries, SetAside: b.SetAside,
 		AccountID: str(b.AccountId), CategoryID: str(b.CategoryId), Rule: scheduleRule(b.Schedule), GraceDays: b.GraceDays,
 		Archived: b.Archived}
 	if b.ProvisionFrom != nil {

@@ -46,6 +46,8 @@ type Line struct {
 	ProvisionFrom *schedule.Date
 	// Adjust is what the month's Due items really came to, against the plan. A Scenario's replacement has none.
 	Adjust Adjustment
+	// Whole counts the Line where it falls due, never spread over the months: its smoothed amount is its cash one.
+	Whole bool
 }
 
 // Adjustment corrects a Line's month once its Due items are settled or skipped: what is added (negative: taken off)
@@ -60,7 +62,7 @@ type Plan struct {
 }
 
 // Totals is the month for one currency. Income, Charges and LeftToLive use
-// Monthly-equivalent amounts, each Line rounded on its own (half-even) before
+// Monthly-equivalent amounts (the cash one of a Whole Line), each Line rounded on its own (half-even) before
 // summing; the Cash fields count the Due items that actually fall in the
 // month. Both Left to live subtract SpentOutsideCharges.
 type Totals struct {
@@ -134,6 +136,9 @@ func Evaluate(p Plan, year int, month time.Month, opts ...Option) (Result, error
 					return nil, fmt.Errorf("forecast: line %q: %w", l.ID, err)
 				}
 			}
+		}
+		if l.Whole {
+			smooth = cash
 		}
 		if !active {
 			continue

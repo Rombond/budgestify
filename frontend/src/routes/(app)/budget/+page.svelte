@@ -154,7 +154,7 @@
 			<h2 id="ltl-heading" class="text-lg font-semibold">{t('budget.ltl.heading')}</h2>
 		</div>
 		<p class="text-sm text-muted-foreground">
-			{t('budget.ltl.cashHint')}
+			{t('budget.ltl.hint')}
 		</p>
 		<FormError message={ltlError} />
 		{#if totals === null}

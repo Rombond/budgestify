@@ -45,10 +45,12 @@ type RecurringCharge struct {
 	Amounts []ChargeAmount
 	// AmountVaries: an estimate. PriceChange: what it now really costs, set on reads (nil for none).
 	AmountVaries bool
-	PriceChange  *PriceChange
-	AccountID    string
-	CategoryID   string
-	Rule         schedule.Rule
+	// SetAside: put aside a little every month (ADR 0006), else it counts whole in the month it falls due.
+	SetAside    bool
+	PriceChange *PriceChange
+	AccountID   string
+	CategoryID  string
+	Rule        schedule.Rule
 	// ProvisionFrom: finite charges provision their first Due item from this date's month (nil: the period rule).
 	ProvisionFrom *schedule.Date
 	GraceDays     int
@@ -79,9 +81,11 @@ type RecurringChargeInput struct {
 	AmountFrom Date
 	// AmountVaries nil is unchanged on update, false on create.
 	AmountVaries *bool
-	AccountID    string
-	CategoryID   string
-	Rule         schedule.Rule
+	// SetAside as AmountVaries.
+	SetAside   *bool
+	AccountID  string
+	CategoryID string
+	Rule       schedule.Rule
 	// ProvisionFrom: optional, 1900-2200 and not after the first Due item; nil clears it (a replace).
 	ProvisionFrom *schedule.Date
 	GraceDays     *int
@@ -182,6 +186,24 @@ func ruleOf(r store.RecurringChargeRow) schedule.Rule {
 	return rule
 }
 
+// MonthlySetAside is what to put aside every month for a charge set aside: its current amount over the months between
+// two Due items. nil when it is not set aside, is due every month or more often, or ends (its share then depends on the month).
+func (c RecurringCharge) MonthlySetAside() (*money.Amount, error) {
+	months := c.Rule.Every
+	switch c.Rule.Unit {
+	case schedule.Months:
+	case schedule.Years:
+		months *= 12
+	default:
+		return nil, nil
+	}
+	if !c.SetAside || months < 2 || c.Rule.End != nil || c.Rule.Count != 0 {
+		return nil, nil
+	}
+	a, err := money.MulRatio(c.CurrentAmount, 1, int64(months))
+	return &a, err
+}
+
 // provisionOf is the row's ProvisionFrom, nil when none.
 func provisionOf(r store.RecurringChargeRow) *schedule.Date {
 	if d, ok := schedule.ParseDate(r.ProvisionFrom); ok {
@@ -199,7 +221,7 @@ func chargeOf(r store.RecurringChargeRow, today string) RecurringCharge {
 		a, _ := money.New(x.Minor, r.Currency)
 		hist = append(hist, ChargeAmount{From: Date(x.From), Amount: a})
 	}
-	return RecurringCharge{Amounts: hist, AmountVaries: r.AmountVaries, ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Amount: amt, CurrentAmount: current,
+	return RecurringCharge{Amounts: hist, AmountVaries: r.AmountVaries, SetAside: r.SetAside, ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Amount: amt, CurrentAmount: current,
 		AccountID: r.AccountID, CategoryID: r.CategoryID, Rule: ruleOf(r), ProvisionFrom: provisionOf(r), GraceDays: r.GraceDays, Archived: r.Archived,
 		CreatedBy: r.CreatedBy, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
@@ -246,9 +268,12 @@ func (sc scope) charge(ctx context.Context, id string, withDeleted bool) (store.
 func (s *Service) chargeRow(ctx context.Context, sc scope, in RecurringChargeInput, before *store.RecurringChargeRow) (store.RecurringChargeRow, error) {
 	var r store.RecurringChargeRow
 	name := strings.TrimSpace(in.Name)
-	grace, archived, varies := DefaultGraceDays, false, false
+	grace, archived, varies, aside := DefaultGraceDays, false, false, false
 	if before != nil {
-		grace, archived, varies = before.GraceDays, before.Archived, before.AmountVaries
+		grace, archived, varies, aside = before.GraceDays, before.Archived, before.AmountVaries, before.SetAside
+	}
+	if in.SetAside != nil {
+		aside = *in.SetAside
 	}
 	if in.AmountVaries != nil {
 		varies = *in.AmountVaries
@@ -354,7 +379,7 @@ func (s *Service) chargeRow(ctx context.Context, sc scope, in RecurringChargeInp
 		}
 		provisionFrom = pf.String()
 	}
-	return store.RecurringChargeRow{AmountVaries: varies, ProvisionFrom: provisionFrom, HouseholdID: household, OwnerUserID: owner, Name: name, AmountMinor: in.Amount.Minor(),
+	return store.RecurringChargeRow{AmountVaries: varies, SetAside: aside, ProvisionFrom: provisionFrom, HouseholdID: household, OwnerUserID: owner, Name: name, AmountMinor: in.Amount.Minor(),
 		Currency: in.Amount.Currency().Code(), AccountID: in.AccountID, CategoryID: in.CategoryID, Every: rule.Every,
 		Unit: unitNames[rule.Unit], DayMode: dayModeNames[rule.DayMode], StartDate: rule.Anchor.String(),
 		EndDate: ruleEnd(rule), Count: rule.Count, GraceDays: grace, Archived: archived}, nil
@@ -909,6 +934,7 @@ type chargeSnapshot struct {
 	End           string       `json:"end,omitempty"`
 	Count         int          `json:"count,omitempty"`
 	ProvisionFrom string       `json:"provisionFrom,omitempty"`
+	SetAside      bool         `json:"setAside,omitempty"`
 	GraceDays     int          `json:"graceDays"`
 	Archived      bool         `json:"archived"`
 	DeletedAt     int64        `json:"deletedAt,omitempty"`
@@ -918,7 +944,7 @@ func chargeSnap(r store.RecurringChargeRow) chargeSnapshot {
 	amt, _ := money.New(r.AmountMinor, r.Currency)
 	return chargeSnapshot{V: 1, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Amount: amt,
 		AccountID: r.AccountID, CategoryID: r.CategoryID, Every: r.Every, Unit: r.Unit, DayMode: r.DayMode,
-		Start: r.StartDate, End: r.EndDate, Count: r.Count, ProvisionFrom: r.ProvisionFrom, GraceDays: r.GraceDays, Archived: r.Archived, DeletedAt: r.DeletedAt}
+		Start: r.StartDate, End: r.EndDate, Count: r.Count, ProvisionFrom: r.ProvisionFrom, SetAside: r.SetAside, GraceDays: r.GraceDays, Archived: r.Archived, DeletedAt: r.DeletedAt}
 }
 
 // dueSnapshot is a Due item's stored match or skip; it carries the charge's owner and Household (as they were

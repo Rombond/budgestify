@@ -137,7 +137,7 @@ func (f *fixture) equity() (ledger.Household, ledger.Account, map[string]ledger.
 		{"plates", -36000, schedule.Rule{Every: 1, Unit: schedule.Years, Anchor: schedule.NewDate(2026, 11, 10)}},
 	} {
 		out[c.name] = must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{
-			Name: c.name, Amount: cad(t, c.minor), AccountID: joint.ID, Rule: c.rule}))
+			Name: c.name, Amount: cad(t, c.minor), AccountID: joint.ID, Rule: c.rule, SetAside: yes}))
 	}
 	return h, joint, out
 }
@@ -531,7 +531,7 @@ func TestLeftToLiveFollowsWhatDueItemsReallyCost(t *testing.T) {
 	joint := f.account("ann", h.ID, "Joint", "EUR")
 	charge := func(name string, minor int64, day int) string {
 		return must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{Name: name,
-			Amount: eur(t, minor), AccountID: joint.ID, Rule: monthly(day)})).ID
+			Amount: eur(t, minor), AccountID: joint.ID, Rule: monthly(day), SetAside: yes})).ID
 	}
 	hydro, gym := charge("Hydro", -10000, 5), charge("Gym", -5000, 6)
 	left := func(m ledger.Month, smoothed, cash int64) {
@@ -738,7 +738,7 @@ func TestAWeeklyChargeThatChangesBetweenTwoPayments(t *testing.T) {
 	h := f.household()
 	joint := f.account("ann", h.ID, "Joint", "EUR")
 	bus := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{
-		Name: "Bus", Amount: eur(t, -5000), AccountID: joint.ID,
+		Name: "Bus", Amount: eur(t, -5000), AccountID: joint.ID, SetAside: yes,
 		Rule: schedule.Rule{Every: 1, Unit: schedule.Weeks, Anchor: schedule.NewDate(2026, 9, 4)}})).ID
 	first := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -5000), Date: "2026-11-06"})
 	must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", bus, "2026-11-06", first.ID))
@@ -789,7 +789,7 @@ func TestABillOfAnotherMonthPaidEarlyKeepsItsOwnAmount(t *testing.T) {
 	h := f.household()
 	joint := f.account("ann", h.ID, "Joint", "EUR")
 	rent := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{
-		Name: "Rent", Amount: eur(t, -100000), AccountID: joint.ID, Rule: monthly(5)})).ID
+		Name: "Rent", Amount: eur(t, -100000), AccountID: joint.ID, Rule: monthly(5), SetAside: yes})).ID
 	early := f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -100000), Date: "2026-11-30"})
 	must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", rent, "2026-12-05", early.ID))
 	charges := func(m ledger.Month, smoothed, cash int64) {
@@ -813,7 +813,7 @@ func TestAYearlyBillThatChangesAfterItsPayment(t *testing.T) {
 		f := newFixture(t) // 2026-11-18
 		h := f.household()
 		joint := f.account("ann", h.ID, "Joint", "EUR")
-		in := ledger.RecurringChargeInput{Name: "Insurance", Amount: eur(t, -120000), AccountID: joint.ID,
+		in := ledger.RecurringChargeInput{Name: "Insurance", Amount: eur(t, -120000), AccountID: joint.ID, SetAside: yes,
 			Rule: schedule.Rule{Every: 1, Unit: schedule.Years, Anchor: schedule.NewDate(2025, 11, 5)}}
 		id := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", in)).ID
 		want := int64(10000)
@@ -833,5 +833,30 @@ func TestAYearlyBillThatChangesAfterItsPayment(t *testing.T) {
 		in.Amount = eur(t, -180000)
 		must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "ann", id, in))
 		check("after")
+	}
+}
+
+// A yearly bill counts whole in its month, and nothing in the others, unless it is set aside: then a twelfth every month.
+func TestAYearlyBillIsSpreadOnlyWhenSetAside(t *testing.T) {
+	f := newFixture(t) // 2026-11-18
+	h := f.household()
+	joint := f.account("ann", h.ID, "Joint", "EUR")
+	in := ledger.RecurringChargeInput{Name: "Plates", Amount: eur(t, -120000), AccountID: joint.ID,
+		Rule: schedule.Rule{Every: 1, Unit: schedule.Years, Anchor: schedule.NewDate(2025, 12, 5)}}
+	c := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", in))
+	charges := func(november, december int64) {
+		t.Helper()
+		for m, want := range map[ledger.Month]int64{"2026-11": november, "2026-12": december} {
+			if got := must[map[string]ledgerTotals](t)(leftToLive(f, "bob", h.ID, m))["EUR"]; got[1] != want {
+				t.Errorf("%s: charges %d, want %d", m, got[1], want)
+			}
+		}
+	}
+	charges(0, 120000)
+	in.SetAside = yes
+	c = must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "ann", c.ID, in))
+	charges(10000, 10000)
+	if a, err := c.MonthlySetAside(); err != nil || a == nil || a.Minor() != -10000 {
+		t.Errorf("to put aside every month = %v, %v", a, err)
 	}
 }

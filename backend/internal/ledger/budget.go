@@ -692,7 +692,8 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, planIn
 				return p, info, err
 			}
 		}
-		p.Lines = append(p.Lines, forecast.Line{ID: c.ID, Kind: kind, Amount: amt, Rule: ruleOf(c), ProvisionFrom: provisionOf(c)})
+		p.Lines = append(p.Lines, forecast.Line{ID: c.ID, Kind: kind, Amount: amt, Rule: ruleOf(c), ProvisionFrom: provisionOf(c),
+			Whole: !c.SetAside && c.ProvisionFrom == ""})
 	}
 	from, to := m.bounds()
 	stored, err := sc.l.DueItemsSettledBetween(ctx, f, from, to)
@@ -1129,9 +1130,9 @@ func (s *Service) EvaluateScenario(ctx context.Context, actor, id string, month 
 		if err != nil {
 			return err
 		}
-		inPlan := map[string]bool{}
+		inPlan, aside := map[string]bool{}, map[string]bool{}
 		for _, l := range p.Lines {
-			inPlan[l.ID] = true
+			inPlan[l.ID], aside[l.ID] = true, !l.Whole
 		}
 		scen, err := scenarioOf(row)
 		if err != nil {
@@ -1154,7 +1155,8 @@ func (s *Service) EvaluateScenario(ctx context.Context, actor, id string, month 
 			if l.Kind == LineCharge {
 				kind = forecast.Charge
 			}
-			fs.Set = append(fs.Set, forecast.Line{ID: l.ID, Kind: kind, Amount: l.Amount, Rule: l.Rule})
+			// a replaced charge stays set aside if it was; a new line counts where it falls due
+			fs.Set = append(fs.Set, forecast.Line{ID: l.ID, Kind: kind, Amount: l.Amount, Rule: l.Rule, Whole: !aside[l.ID]})
 		}
 		out.ScenarioResult, err = forecast.EvaluateScenario(p, fs, y, m)
 		return forecastError(err)

@@ -5882,6 +5882,16 @@ components:
         amountVaries:
           type: boolean
           description: The amount is an estimate; no price change is flagged.
+        setAside:
+          type: boolean
+          description: |
+            Put aside a little every month: Left to live counts its Monthly-equivalent amount. Otherwise it counts whole
+            in the month it falls due.
+        monthlySetAside:
+          description: |
+            What to put aside every month for an open-ended charge set aside, signed as its amount. Absent otherwise.
+          allOf:
+            - $ref: '#/components/schemas/Money'
         priceChange:
           $ref: '#/components/schemas/PriceChange'
         amounts:
@@ -6083,6 +6093,9 @@ components:
         amountVaries:
           type: boolean
           description: The amount is an estimate. Omitted is false on create and unchanged on update.
+        setAside:
+          type: boolean
+          description: Put aside a little every month (see RecurringCharge). Omitted is false on create and unchanged on update.
         amountFrom:
           description: |
             On update, the first day of a changed `amount`: today when absent. Earlier months keep the former amount,
@@ -6305,7 +6318,9 @@ components:
       type: object
       additionalProperties: false
       required: [currency, income, charges, spentOutsideCharges, leftToLive, cashIncome, cashCharges, cashLeftToLive]
-      description: One currency's month. The first four use Monthly-equivalent amounts; the cash ones the Due items in the month.
+      description: |
+        One currency's month. The first four count a charge set aside (`setAside`) for its Monthly-equivalent amount and any
+        other one whole in the month it falls due; the cash ones count every Due item in the month.
       properties:
         currency:
           type: string

@@ -23,6 +23,7 @@ export function inputOfCharge(c: RecurringCharge, archived: boolean): RecurringC
 		...(c.accountId ? { accountId: c.accountId } : {}),
 		...(c.categoryId ? { categoryId: c.categoryId } : {}),
 		...(c.provisionFrom ? { provisionFrom: c.provisionFrom } : {}),
+		setAside: c.setAside ?? false,
 		graceDays: c.graceDays,
 		archived
 	};
@@ -31,6 +32,17 @@ export function inputOfCharge(c: RecurringCharge, archived: boolean): RecurringC
 /** The next amount planned after `today`, if any. */
 export function nextAmount(c: RecurringCharge, today: string) {
 	return c.amounts?.find((a) => a.from && a.from > today);
+}
+
+/** Whether setting a charge aside every month changes anything: not one already due every month or more often. */
+export function canSetAside(f: {
+	kind: string;
+	unit: string;
+	every: string;
+	ends: string;
+}): boolean {
+	if (f.kind !== 'spending') return false;
+	return f.ends !== 'never' || f.unit === 'year' || (f.unit === 'month' && Number(f.every) > 1);
 }
 
 /** Grace days of a new charge. */

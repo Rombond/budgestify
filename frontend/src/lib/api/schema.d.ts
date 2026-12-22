@@ -4014,6 +4014,13 @@ export interface components {
             currentAmount: components["schemas"]["Money"];
             /** @description The amount is an estimate; no price change is flagged. */
             amountVaries?: boolean;
+            /**
+             * @description Put aside a little every month: Left to live counts its Monthly-equivalent amount. Otherwise it counts whole
+             *     in the month it falls due.
+             */
+            setAside?: boolean;
+            /** @description What to put aside every month for an open-ended charge set aside, signed as its amount. Absent otherwise. */
+            monthlySetAside?: components["schemas"]["Money"];
             priceChange?: components["schemas"]["PriceChange"];
             /** @description The amounts over time, oldest first, the last one being `amount`; absent when it never changed. */
             amounts?: components["schemas"]["ChargeAmount"][];
@@ -4118,6 +4125,8 @@ export interface components {
             amount: components["schemas"]["Money"];
             /** @description The amount is an estimate. Omitted is false on create and unchanged on update. */
             amountVaries?: boolean;
+            /** @description Put aside a little every month (see RecurringCharge). Omitted is false on create and unchanged on update. */
+            setAside?: boolean;
             /**
              * @description On update, the first day of a changed `amount`: today when absent. Earlier months keep the former amount,
              *     so plans and income-proportional shares of the past do not move. A date not after the start of the
@@ -4240,7 +4249,10 @@ export interface components {
             /** @description Spending in another currency than the tree's with no rate to convert it, not counted in any Cap. */
             unconverted: components["schemas"]["CategorySpending"][];
         };
-        /** @description One currency's month. The first four use Monthly-equivalent amounts; the cash ones the Due items in the month. */
+        /**
+         * @description One currency's month. The first four count a charge set aside (`setAside`) for its Monthly-equivalent amount and any
+         *     other one whole in the month it falls due; the cash ones count every Due item in the month.
+         */
         ForecastTotals: {
             currency: string;
             income: components["schemas"]["Money"];

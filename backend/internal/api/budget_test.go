@@ -33,7 +33,7 @@ func TestEquityLeftToLiveCapsAndScenarioOverHTTP(t *testing.T) {
 		{"plates", "-36000", map[string]any{"every": 1, "unit": "year", "start": "2026-11-10"}},
 	} {
 		r = e.do(ann, "POST", v1+"/recurring-charges", map[string]any{"name": c.name, "amount": cadJSON(c.minor),
-			"accountId": joint, "schedule": c.sched})
+			"accountId": joint, "schedule": c.sched, "setAside": true})
 		e.expect(r, 201, "")
 		charges[c.name] = r.body["id"].(string)
 	}

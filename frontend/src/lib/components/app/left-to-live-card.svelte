@@ -6,27 +6,27 @@
 	import { minorOf } from '#lib/ledger/money.js';
 
 	/**
-	 * One currency's month: what really falls due in it, a yearly charge whole in its month and never spread. delta:
+	 * One currency's month: a charge counts whole where it falls due, unless it is set aside every month. delta:
 	 * the difference from the base plan, shown next to each figure (a Scenario's evaluation).
 	 */
 	let { totals, delta }: { totals: ForecastTotals; delta?: ForecastTotals } = $props();
 
 	const currency = $derived(totals.currency);
-	const left = $derived(minorOf(totals.cashLeftToLive));
+	const left = $derived(minorOf(totals.leftToLive));
 	// charges and spending are positive amounts subtracted from income: a rise is bad news
 	const rows = $derived([
 		{
 			key: 'income',
 			label: t('budget.ltl.income'),
-			value: totals.cashIncome,
-			d: delta?.cashIncome,
+			value: totals.income,
+			d: delta?.income,
 			invert: false
 		},
 		{
 			key: 'charges',
 			label: t('budget.ltl.charges'),
-			value: totals.cashCharges,
-			d: delta?.cashCharges,
+			value: totals.charges,
+			d: delta?.charges,
 			invert: true
 		},
 		{
@@ -37,7 +37,7 @@
 			invert: true
 		}
 	]);
-	const leftDelta = $derived(delta?.cashLeftToLive);
+	const leftDelta = $derived(delta?.leftToLive);
 
 	const money = (m: bigint) => formatMoney(m, currency);
 </script>

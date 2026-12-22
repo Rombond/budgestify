@@ -21,6 +21,7 @@
 		toMoney
 	} from '#lib/ledger/money.js';
 	import {
+		canSetAside,
 		DATE_MAX,
 		DATE_MIN,
 		DEFAULT_GRACE_DAYS,
@@ -86,11 +87,14 @@
 			graceDays: String(c?.graceDays ?? DEFAULT_GRACE_DAYS),
 			provisionFrom: c?.provisionFrom ?? '',
 			varies: c?.amountVaries ?? false,
+			// a Provision start alone, from before the box existed, sets it aside too
+			setAside: (c?.setAside ?? false) || !!c?.provisionFrom,
 			since: 'today' as 'today' | 'date' | 'start',
 			amountFrom: today()
 		};
 	})();
 	let form = $state(start);
+	const setAside = $derived(canSetAside(form) && form.setAside);
 
 	/** The edited amount differs from the saved one, of a charge that has begun: from when does it apply? */
 	const amountChanged = $derived.by(() => {
@@ -202,6 +206,7 @@
 			schedule.count = count;
 		}
 		if (
+			setAside &&
 			form.ends !== 'never' &&
 			form.provisionFrom &&
 			(form.provisionFrom < DATE_MIN || form.provisionFrom > DATE_MAX)
@@ -211,6 +216,7 @@
 			name,
 			amount: toMoney(form.kind === 'spending' ? -parsed : parsed, currency),
 			amountVaries: form.varies,
+			setAside,
 			schedule,
 			graceDays: grace
 		};
@@ -222,7 +228,8 @@
 		if (accountId) body.accountId = accountId;
 		if (form.categoryId) body.categoryId = form.categoryId;
 		// only a finite charge uses it
-		if (form.ends !== 'never' && form.provisionFrom) body.provisionFrom = form.provisionFrom;
+		if (setAside && form.ends !== 'never' && form.provisionFrom)
+			body.provisionFrom = form.provisionFrom;
 		if (canShare) {
 			body.shared = form.shared;
 			if (form.shared) {
@@ -464,7 +471,18 @@
 			{/if}
 		</div>
 
-		{#if form.ends !== 'never'}
+		{#if canSetAside(form)}
+			<div class="grid gap-1 text-sm">
+				<label class="flex items-center gap-2">
+					<input type="checkbox" aria-describedby="rc-aside-hint" bind:checked={form.setAside} />
+					{t('recurring.field.setAside')}
+				</label>
+				<p id="rc-aside-hint" class="text-xs text-muted-foreground">
+					{t('recurring.field.setAsideHint')}
+				</p>
+			</div>
+		{/if}
+		{#if setAside && form.ends !== 'never'}
 			<div class="grid gap-2">
 				<Label for="rc-provision">{t('recurring.field.provisionFrom')}</Label>
 				<Input

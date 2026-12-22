@@ -157,7 +157,7 @@ func TestARaiseDoesNotReopenSettledBalances(t *testing.T) {
 	h := f.household()
 	salary := func(user string) ledger.RecurringCharge {
 		return must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, user, ledger.RecurringChargeInput{Name: "Salary",
-			Amount: eur(t, 300000), Rule: monthly(1)}))
+			Amount: eur(t, 300000), Rule: monthly(1), SetAside: yes}))
 	}
 	salary("ann")
 	bob := salary("bob")

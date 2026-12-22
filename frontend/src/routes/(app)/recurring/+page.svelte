@@ -89,6 +89,14 @@
 							{#if c.archived}<Badge variant="outline">{t('recurring.archived')}</Badge>{/if}
 						</div>
 						<p class="text-sm text-muted-foreground">{ruleText(c.schedule)}</p>
+						{#if c.monthlySetAside}
+							{@const aside = minorOf(c.monthlySetAside)}
+							<p class="text-sm text-muted-foreground">
+								{t('recurring.setAside.monthly', {
+									amount: formatMoney(aside < 0n ? -aside : aside, c.monthlySetAside.currency)
+								})}
+							</p>
+						{/if}
 						{#if next?.from}
 							<p class="text-sm text-muted-foreground">
 								{t('recurring.amounts.next', {

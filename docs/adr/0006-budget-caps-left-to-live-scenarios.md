@@ -76,7 +76,10 @@ and its matchability rule.
 - When conversion arrives, `unconverted` empties and Left to live can add a Reference-currency total without
   changing the per-currency results.
 
-## Addendum (2026-12-22): the web shows the cash view only
-The owner does not want charges spread over the months: a yearly charge counts whole in its month. The home page, the
-Budget screen and Scenarios show the cash figures and the smoothed/cash switch is gone. The API keeps both, and the
+## Addendum (2026-12-22): a charge is spread only when set aside
+The owner does not want charges spread over the months by default, but some common ones are saved up for in the joint
+Account bit by bit. So it is a choice per Recurring charge (`setAside`, false by default): set aside, it counts for its
+Monthly-equivalent amount in Left to live; otherwise it counts whole in the month it falls due. A charge with a
+Provision start is set aside too. A Scenario line keeps the choice of the charge it replaces, a new one is not set
+aside. The web shows this one figure and the smoothed/cash switch is gone; the API keeps the cash figures. The
 income-proportional split still uses Monthly-equivalent incomes (0013).
