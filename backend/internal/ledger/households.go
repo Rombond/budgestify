@@ -79,6 +79,7 @@ type HouseholdInvitation struct {
 	ExpiresAt     time.Time
 	// Undelivered: the invitee declined maxDeclines times, so it was stored for the admins and never shown to them.
 	Undelivered bool
+	From        Date // in a trip, the first day they share; "" for its beginning
 }
 
 func (s *Service) householdOf(r store.HouseholdRow) Household {
@@ -278,15 +279,31 @@ const (
 // a row with the typed login is stored in every case, but only a known User who has not declined this
 // Household maxDeclines times can accept it (past that the row is undelivered). A login that is already a Member stores nothing (admins see the
 // Members anyway). An admin may invite invitesPerWindow times per hour (ErrRateLimited); a failed attempt gives
-// its slot back. The invitation expires after 7 days; the User joins only by accepting.
-func (s *Service) InviteMember(ctx context.Context, actor, householdID, login string, role Role) error {
+// its slot back. The invitation expires after 7 days; the User joins only by accepting. In a trip they share the lines
+// dated from on ("" for all, see tripStart).
+func (s *Service) InviteMember(ctx context.Context, actor, householdID, login string, role Role, from Date) error {
 	if !role.valid() {
 		return invalid("role")
+	}
+	if from != "" && !from.valid() {
+		return invalid("from")
 	}
 	var release func()
 	err := s.write(ctx, actor, func(sc scope) error {
 		if err := sc.admin(householdID); err != nil {
 			return err
+		}
+		if from != "" {
+			h, err := sc.l.Household(ctx, householdID)
+			if err != nil {
+				return notFound(err)
+			}
+			if HouseholdKind(h.Kind) != KindTrip {
+				return invalid("from: only in a trip")
+			}
+			if _, err := sc.tripStart(ctx, householdID, from); err != nil {
+				return err
+			}
 		}
 		now := s.now()
 		var ok bool
@@ -316,7 +333,7 @@ func (s *Service) InviteMember(ctx context.Context, actor, householdID, login st
 		}
 		row := store.HouseholdInvitationRow{ID: newID(), HouseholdID: householdID, InviteeLogin: login,
 			Role: string(role), InvitedBy: actor, Status: "pending", CreatedAt: now.Unix(),
-			ExpiresAt: now.Add(invitationTTL).Unix()}
+			ExpiresAt: now.Add(invitationTTL).Unix(), JoinsFrom: string(from)}
 		if known && declined < maxDeclines {
 			row.InviteeUserID = uid
 		} else if known {
@@ -334,7 +351,7 @@ func invitationOf(r store.HouseholdInvitationRow) HouseholdInvitation {
 	return HouseholdInvitation{ID: r.ID, HouseholdID: r.HouseholdID, HouseholdName: r.HouseholdName,
 		InvitedByName: r.InviterName, InviteeLogin: r.InviteeLogin, Role: Role(r.Role),
 		CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), ExpiresAt: time.Unix(r.ExpiresAt, 0).UTC(),
-		Undelivered: r.Status == "undelivered"}
+		Undelivered: r.Status == "undelivered", From: Date(r.JoinsFrom)}
 }
 
 // HouseholdInvitations lists actor's live Household invitations (pending, unexpired, inviter still an admin),
@@ -412,7 +429,7 @@ func (s *Service) AcceptHouseholdInvitation(ctx context.Context, actor, id strin
 			if err := sc.l.InsertMember(ctx, store.MemberRow{HouseholdID: inv.HouseholdID, UserID: actor, Role: inv.Role, CreatedAt: now}); err != nil {
 				return err
 			}
-			start, err := sc.joinsAt(ctx, inv.HouseholdID, now)
+			start, err := sc.joinsAt(ctx, inv.HouseholdID, Date(inv.JoinsFrom), now)
 			if err != nil {
 				return err
 			}
@@ -426,12 +443,19 @@ func (s *Service) AcceptHouseholdInvitation(ctx context.Context, actor, id strin
 	return s.householdOf(h), err
 }
 
-// joinsAt is when a new Member starts to count: now in a home, and for someone who comes back; from the beginning of
-// a trip otherwise (see tripStart).
-func (sc scope) joinsAt(ctx context.Context, householdID string, now int64) (int64, error) {
+// joinsAt is when a new Member starts to count: now in a home; in a trip, on the date the admin gave, else now for
+// someone who comes back and from the beginning for anyone else (see tripStart).
+func (sc scope) joinsAt(ctx context.Context, householdID string, from Date, now int64) (int64, error) {
 	h, err := sc.l.Household(ctx, householdID)
 	if err != nil || HouseholdKind(h.Kind) != KindTrip {
 		return now, err
+	}
+	if from != "" {
+		start, err := sc.tripStart(ctx, householdID, from)
+		if errors.Is(err, ErrRuleBeforeDeparture) { // someone left since the invitation
+			return sc.tripStart(ctx, householdID, "")
+		}
+		return start, err
 	}
 	periods, err := sc.l.Periods(ctx, householdID)
 	if err != nil {

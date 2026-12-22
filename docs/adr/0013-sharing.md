@@ -116,3 +116,9 @@ admin gives for someone who arrives later (`from`). If someone has already left,
 the earliest: their arrival never reopens a former Member's balance. Someone who comes back counts from now. A home
 keeps the first rule: a later Member never shares lines from before they joined. Migration 029 applies this to
 existing trips without departure nor Settlement.
+
+## Addendum (2026-12-22): the date of an invited User (#149)
+The invitation carries the date (`joins_from`, migration 047), used when it is accepted; if someone left after that date
+in the meantime, the newcomer counts from that departure. A date the admin gives also applies to someone who comes back.
+The web says, before a Guest or a User is added to a trip, that settled balances will change when a Settlement that is
+not cancelled is dated on or after the day they start to share.

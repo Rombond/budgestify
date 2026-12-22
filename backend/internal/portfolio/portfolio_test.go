@@ -293,7 +293,7 @@ func TestVisibilityFollowsAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.led.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
+	if err := f.led.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember, ""); err != nil {
 		t.Fatal(err)
 	}
 	inv, _ := f.led.HouseholdInvitations(ctx, "bob")

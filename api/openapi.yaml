@@ -4897,6 +4897,12 @@ components:
           maxLength: 191
         role:
           $ref: '#/components/schemas/Role'
+        from:
+          description: |
+            In a trip only (400 otherwise): first day they share its lines, as on GuestInput. Before a departure: 409
+            `rule_before_departure`.
+          allOf:
+            - $ref: '#/components/schemas/Date'
     HouseholdInvitation:
       type: object
       additionalProperties: false
@@ -4938,6 +4944,10 @@ components:
           type: string
         role:
           $ref: '#/components/schemas/Role'
+        from:
+          description: First day they will share the trip's lines; its beginning when absent.
+          allOf:
+            - $ref: '#/components/schemas/Date'
         createdAt:
           type: string
           format: date-time

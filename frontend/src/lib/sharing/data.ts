@@ -15,6 +15,14 @@ export function loadGuests(householdId: string): Promise<Result<Guest[]>> {
 	);
 }
 
+export function loadSettlements(
+	householdId: string
+): Promise<Result<components['schemas']['Settlement'][]>> {
+	return request(
+		api.GET('/households/{householdId}/settlements', { params: { path: { householdId } } })
+	);
+}
+
 /** Who can share a line of a Household: its Members, and a trip's Guests. */
 export async function loadParticipants(
 	householdId: string,

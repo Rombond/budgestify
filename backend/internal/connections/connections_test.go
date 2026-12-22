@@ -212,7 +212,7 @@ func TestTwinsStayTwoLinesAndAnAccountTakesOneLiveConnection(t *testing.T) {
 func TestATargetTheUserMayNoLongerWriteToBlocksTheSyncAndBecomesUnmapped(t *testing.T) {
 	f := newFixture(t)
 	h := ok[ledger.Household](t)(f.led.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "CAD"}))
-	if err := f.led.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleAdmin); err != nil {
+	if err := f.led.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleAdmin, ""); err != nil {
 		t.Fatal(err)
 	}
 	inv := ok[[]ledger.HouseholdInvitation](t)(f.led.HouseholdInvitations(ctx, "bob"))
@@ -982,7 +982,7 @@ func TestPendingPurchasesAreShownApartUntilPosted(t *testing.T) {
 func TestAProviderAmountChangeUnlinksTheSettlement(t *testing.T) {
 	f := newFixture(t)
 	h := ok[ledger.Household](t)(f.led.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "CAD"}))
-	if err := f.led.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
+	if err := f.led.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember, ""); err != nil {
 		t.Fatal(err)
 	}
 	inv := ok[[]ledger.HouseholdInvitation](t)(f.led.HouseholdInvitations(ctx, "bob"))

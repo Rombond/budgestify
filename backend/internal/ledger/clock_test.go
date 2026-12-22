@@ -113,6 +113,43 @@ func TestGuestsCountFromTheBeginningOfATrip(t *testing.T) {
 	}
 }
 
+// A settled trip: a User invited with the day they arrived leaves the balances alone.
+func TestAnInvitedUserSharesATripFromTheDateGiven(t *testing.T) {
+	f := newFixture(t) // 2026-11-18
+	trip := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Trip", ReferenceCurrency: "EUR",
+		Kind: ledger.KindTrip}))
+	mine := f.account("ann", "", "Mine", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: mine.ID, Amount: eur(t, -10000), Date: "2026-11-14", HouseholdID: trip.ID, Shared: yes})
+	paul := must[ledger.Guest](t)(f.l.CreateGuest(ctx, "ann", trip.ID, "Paul", ""))
+	must[ledger.Settlement](t)(f.l.CreateSettlement(ctx, "ann", trip.ID, ledger.SettlementInput{From: paul.ID, To: "ann", Amount: eur(t, 5000)}))
+	if err := f.l.InviteMember(ctx, "ann", trip.ID, "bob", ledger.RoleMember, "2026-11-16"); err != nil {
+		t.Fatal(err)
+	}
+	if sent := must[[]ledger.HouseholdInvitation](t)(f.l.SentInvitations(ctx, "ann", trip.ID)); sent[0].From != "2026-11-16" {
+		t.Errorf("sent = %+v", sent)
+	}
+	inv := must[[]ledger.HouseholdInvitation](t)(f.l.HouseholdInvitations(ctx, "bob"))
+	must[ledger.Household](t)(f.l.AcceptHouseholdInvitation(ctx, "bob", inv[0].ID))
+	net := func() map[string]int64 {
+		out := map[string]int64{}
+		for _, m := range must[ledger.Balances](t)(f.l.Balances(ctx, "ann", trip.ID)).Members {
+			out[m.ID] = m.Net.Minor()
+		}
+		return out
+	}
+	if got := net(); got["ann"] != 0 || got[paul.ID] != 0 || got["bob"] != 0 {
+		t.Errorf("settled balances moved: %v", got)
+	}
+	f.record("ann", ledger.TransactionInput{AccountID: mine.ID, Amount: eur(t, -3000), Date: "2026-11-16", HouseholdID: trip.ID, Shared: yes})
+	if got := net(); got["ann"] != 2000 || got[paul.ID] != -1000 || got["bob"] != -1000 {
+		t.Errorf("a line of the day they arrived: %v", got)
+	}
+	home := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "EUR"}))
+	if err := f.l.InviteMember(ctx, "ann", home.ID, "bob", ledger.RoleMember, "2026-11-16"); !errors.Is(err, ledger.ErrInvalid) {
+		t.Errorf("a date in a home: %v", err)
+	}
+}
+
 // Ann and Bob share by income, 3000 each, and November is settled. Bob's raise counts from the day he gives: nothing
 // settled moves. Saying it was a mistake all along does rewrite the past, on purpose.
 func TestARaiseDoesNotReopenSettledBalances(t *testing.T) {

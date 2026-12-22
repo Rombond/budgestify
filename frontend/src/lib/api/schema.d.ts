@@ -3440,6 +3440,11 @@ export interface components {
         InviteMemberRequest: {
             login: string;
             role?: components["schemas"]["Role"];
+            /**
+             * @description In a trip only (400 otherwise): first day they share its lines, as on GuestInput. Before a departure: 409
+             *     `rule_before_departure`.
+             */
+            from?: components["schemas"]["Date"];
         };
         HouseholdInvitation: {
             id: string;
@@ -3464,6 +3469,8 @@ export interface components {
             inviteeLogin: string;
             invitedByName: string;
             role: components["schemas"]["Role"];
+            /** @description First day they will share the trip's lines; its beginning when absent. */
+            from?: components["schemas"]["Date"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */

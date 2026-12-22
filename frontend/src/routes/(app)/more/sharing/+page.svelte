@@ -5,6 +5,7 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import SharingHistory from '#lib/components/app/sharing-history.svelte';
 	import SplitRuleForm from '#lib/components/app/split-rule-form.svelte';
+	import TripFrom from '#lib/components/app/trip-from.svelte';
 	import { splitRuleText } from '#lib/components/app/split-rule-text.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -322,11 +323,7 @@
 										/>
 										<p class="text-sm text-muted-foreground">{t('guests.hint')}</p>
 									</div>
-									<div class="grid gap-2">
-										<Label for="guest-from">{t('guests.field.from')}</Label>
-										<Input id="guest-from" type="date" class="max-w-48" bind:value={guestFrom} />
-										<p class="text-sm text-muted-foreground">{t('guests.fromHint')}</p>
-									</div>
+									<TripFrom id="guest-from" householdId={household.id} bind:value={guestFrom} />
 									<Button type="submit" disabled={busy}>{t('guests.add')}</Button>
 								</form>
 							</Card.Content>

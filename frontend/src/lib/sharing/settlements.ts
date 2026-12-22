@@ -113,3 +113,11 @@ export function matchCandidates(
 export function leftOut(b: Balances): number {
 	return b.unconverted.length + b.unresolved.length;
 }
+
+/** Whether someone new who shares a trip from `from` ('' for its beginning) re-divides expenses already settled. */
+export function reopensSettled(
+	settlements: { status: string; date: string }[],
+	from: string
+): boolean {
+	return settlements.some((s) => s.status !== 'cancelled' && (!from || s.date >= from));
+}

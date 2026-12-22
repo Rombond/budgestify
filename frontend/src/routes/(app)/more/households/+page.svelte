@@ -3,6 +3,7 @@
 	import { api } from '#lib/api/client.js';
 	import type { components } from '#lib/api/schema.js';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import TripFrom from '#lib/components/app/trip-from.svelte';
 	import FxRates from '#lib/components/app/fx-rates.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -28,7 +29,7 @@
 	let listError = $state('');
 	let members = $state<Member[]>([]);
 	let sent = $state<SentInvitation[]>([]);
-	let invite = $state({ login: '', role: 'member' as Role });
+	let invite = $state({ login: '', role: 'member' as Role, from: '' });
 	let inviteError = $state('');
 	let create = $state({
 		name: '',
@@ -150,7 +151,11 @@
 		const res = await request(
 			api.POST('/households/{householdId}/invitations', {
 				params: { path: { householdId: household.id } },
-				body: { login: invite.login.trim(), role: invite.role }
+				body: {
+					login: invite.login.trim(),
+					role: invite.role,
+					from: (household.kind === 'trip' && invite.from) || undefined
+				}
 			})
 		);
 		inviting = false;
@@ -161,6 +166,7 @@
 		// the answer is the same whether the login exists or not
 		toast.success(t('households.invite.sent'));
 		invite.login = '';
+		invite.from = '';
 		sent = await loadSent(household.id);
 	}
 
@@ -506,6 +512,9 @@
 									<span class="truncate font-medium">{s.inviteeLogin}</span>
 									<span class="text-sm text-muted-foreground">
 										{t('households.sent.expires', { date: formatDate(s.expiresAt) })}
+										{#if s.from}
+											· {t('households.sent.from', { date: formatDate(`${s.from}T00:00:00`) })}
+										{/if}
 									</span>
 								</div>
 								<Badge variant="outline">{t(`households.role.${s.role}`)}</Badge>
@@ -553,6 +562,9 @@
 									</select>
 								</div>
 							</div>
+							{#if household.kind === 'trip'}
+								<TripFrom id="inv-from" householdId={household.id} bind:value={invite.from} />
+							{/if}
 							<Button type="submit" disabled={inviting}>{t('households.invite.submit')}</Button>
 						</form>
 					</Card.Content>

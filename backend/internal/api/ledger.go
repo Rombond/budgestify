@@ -231,7 +231,11 @@ func (s Server) InviteMember(ctx context.Context, req InviteMemberRequestObject)
 	if req.Body.Role != nil {
 		role = ledger.Role(*req.Body.Role)
 	}
-	if err := s.ledger.InviteMember(ctx, actor(ctx), req.HouseholdId, req.Body.Login, role); err != nil {
+	var from ledger.Date
+	if req.Body.From != nil {
+		from = ledger.Date(*req.Body.From)
+	}
+	if err := s.ledger.InviteMember(ctx, actor(ctx), req.HouseholdId, req.Body.Login, role, from); err != nil {
 		code, body, err := ledgerError(err)
 		return InviteMemberdefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
@@ -251,7 +255,12 @@ func (s Server) ListHouseholdInvitations(ctx context.Context, req ListHouseholdI
 		if i.Undelivered {
 			status = SentHouseholdInvitationStatusUndelivered
 		}
-		out = append(out, SentHouseholdInvitation{Id: i.ID, InviteeLogin: i.InviteeLogin, Status: status,
+		var from *Date
+		if i.From != "" {
+			d := Date(i.From)
+			from = &d
+		}
+		out = append(out, SentHouseholdInvitation{Id: i.ID, From: from, InviteeLogin: i.InviteeLogin, Status: status,
 			InvitedByName: i.InvitedByName, Role: Role(i.Role), CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt})
 	}
 	return out, nil

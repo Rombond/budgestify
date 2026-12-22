@@ -20,7 +20,7 @@ func (f *fixture) invitations(user string) []ledger.HouseholdInvitation {
 func TestAHouseholdInvitationExpires(t *testing.T) {
 	f := newFixture(t)
 	h := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "EUR"}))
-	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember, ""); err != nil {
 		t.Fatal(err)
 	}
 	inv := f.invitations("bob")
@@ -35,7 +35,7 @@ func TestAHouseholdInvitationExpires(t *testing.T) {
 		t.Errorf("accepting an expired invitation: %v, want ErrNotFound", err)
 	}
 	// an expired invitation does not block a new one
-	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.invitations("bob"); len(got) != 1 || got[0].ID == inv[0].ID {
@@ -47,7 +47,7 @@ func TestHouseholdAdminsListAndRevokeTheirHouseholdsInvitations(t *testing.T) {
 	f := newFixture(t)
 	h := f.household() // bob is a plain Member
 	for _, login := range []string{"CID", "ghost"} {
-		if err := f.l.InviteMember(ctx, "ann", h.ID, login, ledger.RoleAdmin); err != nil {
+		if err := f.l.InviteMember(ctx, "ann", h.ID, login, ledger.RoleAdmin, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -56,7 +56,7 @@ func TestHouseholdAdminsListAndRevokeTheirHouseholdsInvitations(t *testing.T) {
 	if len(sent) != 2 || sent[0].InviteeLogin != "CID" || sent[1].InviteeLogin != "ghost" || sent[0].Role != ledger.RoleAdmin || sent[0].InvitedByName != "ann" {
 		t.Fatalf("sent = %+v", sent)
 	}
-	if err := f.l.InviteMember(ctx, "ann", h.ID, "Ghost", ledger.RoleAdmin); err != nil {
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "Ghost", ledger.RoleAdmin, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := must[[]ledger.HouseholdInvitation](t)(f.l.SentInvitations(ctx, "ann", h.ID)); len(got) != 2 {
@@ -96,7 +96,7 @@ func TestAcceptingNeedsTheInviterToStillBeAnAdmin(t *testing.T) {
 	f := newFixture(t)
 	h := f.household()
 	must[ledger.Member](t)(f.l.SetMemberRole(ctx, "ann", h.ID, "bob", ledger.RoleAdmin))
-	if err := f.l.InviteMember(ctx, "bob", h.ID, "cid", ledger.RoleAdmin); err != nil {
+	if err := f.l.InviteMember(ctx, "bob", h.ID, "cid", ledger.RoleAdmin, ""); err != nil {
 		t.Fatal(err)
 	}
 	inv := f.invitations("cid")
@@ -111,7 +111,7 @@ func TestAcceptingNeedsTheInviterToStillBeAnAdmin(t *testing.T) {
 		t.Errorf("cid became a member: %v", err)
 	}
 	// demoting revoked bob's invitation: re-promoting him does not revive it
-	if err := f.l.InviteMember(ctx, "ann", h.ID, "cid", ledger.RoleMember); err != nil {
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "cid", ledger.RoleMember, ""); err != nil {
 		t.Fatal(err)
 	}
 	must[ledger.Member](t)(f.l.SetMemberRole(ctx, "ann", h.ID, "bob", ledger.RoleAdmin))
@@ -124,13 +124,13 @@ func TestAMemberWhoLeavesTakesTheirInvitationsAlong(t *testing.T) {
 	f := newFixture(t)
 	h := f.household()
 	must[ledger.Member](t)(f.l.SetMemberRole(ctx, "ann", h.ID, "bob", ledger.RoleAdmin))
-	if err := f.l.InviteMember(ctx, "bob", h.ID, "cid", ledger.RoleMember); err != nil {
+	if err := f.l.InviteMember(ctx, "bob", h.ID, "cid", ledger.RoleMember, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.l.RemoveMember(ctx, "ann", h.ID, "bob"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleAdmin); err != nil {
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleAdmin, ""); err != nil {
 		t.Fatal(err)
 	}
 	must[ledger.Household](t)(f.l.AcceptHouseholdInvitation(ctx, "bob", f.invitations("bob")[0].ID))
@@ -143,22 +143,22 @@ func TestInvitingIsRateLimitedPerAdmin(t *testing.T) {
 	f := newFixture(t)
 	h := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "EUR"}))
 	for i := range 20 { // unknown logins count as much as real ones
-		if err := f.l.InviteMember(ctx, "ann", h.ID, fmt.Sprintf("ghost%d", i), ledger.RoleMember); err != nil {
+		if err := f.l.InviteMember(ctx, "ann", h.ID, fmt.Sprintf("ghost%d", i), ledger.RoleMember, ""); err != nil {
 			t.Fatalf("invite %d: %v", i, err)
 		}
 	}
-	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); !errors.Is(err, ledger.ErrRateLimited) {
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember, ""); !errors.Is(err, ledger.ErrRateLimited) {
 		t.Errorf("21st invite in an hour: %v, want ErrRateLimited", err)
 	}
 	if got := f.invitations("bob"); len(got) != 0 {
 		t.Errorf("a rate-limited invite was sent: %+v", got)
 	}
 	cidHome := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "cid", ledger.HouseholdInput{Name: "Cid", ReferenceCurrency: "EUR"}))
-	if err := f.l.InviteMember(ctx, "cid", cidHome.ID, "bob", ledger.RoleMember); err != nil {
+	if err := f.l.InviteMember(ctx, "cid", cidHome.ID, "bob", ledger.RoleMember, ""); err != nil {
 		t.Errorf("another admin is not limited: %v", err)
 	}
 	f.now = f.now.Add(time.Hour + time.Second)
-	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember, ""); err != nil {
 		t.Errorf("after the window: %v", err)
 	}
 }
@@ -167,7 +167,7 @@ func TestReInvitesAreUndeliveredAfterFiveDeclines(t *testing.T) {
 	f := newFixture(t)
 	h := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "EUR"}))
 	for i := range 5 {
-		if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
+		if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember, ""); err != nil {
 			t.Fatal(err)
 		}
 		inv := f.invitations("bob")
@@ -182,7 +182,7 @@ func TestReInvitesAreUndeliveredAfterFiveDeclines(t *testing.T) {
 		}
 	}
 	// the sixth is answered like any other, stored as undelivered for the admins, and never reaches bob
-	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember, ""); err != nil {
 		t.Fatalf("sixth invite: %v, want nil (same answer)", err)
 	}
 	if got := f.invitations("bob"); len(got) != 0 {
@@ -193,7 +193,7 @@ func TestReInvitesAreUndeliveredAfterFiveDeclines(t *testing.T) {
 		t.Fatalf("admins' list = %+v, want one undelivered row for bob", sent)
 	}
 	// a second invite while it is live stores nothing; an admin may revoke it
-	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember); err != nil {
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := must[[]ledger.HouseholdInvitation](t)(f.l.SentInvitations(ctx, "ann", h.ID)); len(got) != 1 {
@@ -203,7 +203,7 @@ func TestReInvitesAreUndeliveredAfterFiveDeclines(t *testing.T) {
 		t.Errorf("revoking an undelivered invitation: %v", err)
 	}
 	// an unknown login stays an ordinary-looking pending row
-	if err := f.l.InviteMember(ctx, "ann", h.ID, "nobody", ledger.RoleMember); err != nil {
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "nobody", ledger.RoleMember, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := must[[]ledger.HouseholdInvitation](t)(f.l.SentInvitations(ctx, "ann", h.ID)); len(got) != 1 || got[0].Undelivered {

@@ -71,7 +71,7 @@ func (f *fixture) household() ledger.Household {
 	t := f.t
 	t.Helper()
 	h := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "EUR"}))
-	if err := f.l.InviteMember(ctx, "ann", h.ID, "BOB", ledger.RoleMember); err != nil {
+	if err := f.l.InviteMember(ctx, "ann", h.ID, "BOB", ledger.RoleMember, ""); err != nil {
 		t.Fatal(err)
 	}
 	inv := must[[]ledger.HouseholdInvitation](t)(f.l.HouseholdInvitations(ctx, "bob"))
@@ -561,11 +561,11 @@ func TestJoiningAHouseholdNeedsTheInviteesConsent(t *testing.T) {
 	f := newFixture(t)
 	h := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "EUR"}))
 	for _, login := range []string{"bob", "nobody", "ann"} { // unknown logins and members answer the same
-		if err := f.l.InviteMember(ctx, "ann", h.ID, login, ledger.RoleMember); err != nil {
+		if err := f.l.InviteMember(ctx, "ann", h.ID, login, ledger.RoleMember, ""); err != nil {
 			t.Errorf("invite %s: %v", login, err)
 		}
 	}
-	if err := f.l.InviteMember(ctx, "bob", h.ID, "cid", ledger.RoleMember); !errors.Is(err, ledger.ErrNotFound) {
+	if err := f.l.InviteMember(ctx, "bob", h.ID, "cid", ledger.RoleMember, ""); !errors.Is(err, ledger.ErrNotFound) {
 		t.Errorf("non-member inviting: %v, want ErrNotFound", err)
 	}
 	if _, err := f.l.Members(ctx, "bob", h.ID); !errors.Is(err, ledger.ErrNotFound) {
@@ -586,7 +586,7 @@ func TestJoiningAHouseholdNeedsTheInviteesConsent(t *testing.T) {
 		t.Errorf("accepting twice: %v, want ErrNotFound", err)
 	}
 	must[ledger.Member](t)(f.l.SetMemberRole(ctx, "ann", h.ID, "bob", ledger.RoleAdmin))
-	if err := f.l.InviteMember(ctx, "bob", h.ID, "cid", ledger.RoleMember); err != nil {
+	if err := f.l.InviteMember(ctx, "bob", h.ID, "cid", ledger.RoleMember, ""); err != nil {
 		t.Fatal(err)
 	}
 	inv = must[[]ledger.HouseholdInvitation](t)(f.l.HouseholdInvitations(ctx, "cid"))

@@ -476,20 +476,21 @@ func (l Ledger) CategoryHasChildren(ctx context.Context, id string) (bool, error
 type HouseholdInvitationRow struct {
 	ID, HouseholdID, InviteeUserID, InviteeLogin, Role, InvitedBy, Status string
 	HouseholdName, InviterName                                            string
+	JoinsFrom                                                             string // civil date, "" for none
 	CreatedAt, ExpiresAt, RespondedAt                                     int64
 }
 
 func (l Ledger) InsertHouseholdInvitation(ctx context.Context, r HouseholdInvitationRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO household_invitations (id, household_id, invitee_user_id,
-		invitee_login, invitee_login_key, role, invited_by, status, created_at, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.ID, r.HouseholdID, nullable(r.InviteeUserID), r.InviteeLogin,
-		LoginKey(r.InviteeLogin), r.Role, nullable(r.InvitedBy), r.Status, r.CreatedAt, r.ExpiresAt)
+		invitee_login, invitee_login_key, role, invited_by, status, created_at, expires_at, joins_from)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.ID, r.HouseholdID, nullable(r.InviteeUserID), r.InviteeLogin,
+		LoginKey(r.InviteeLogin), r.Role, nullable(r.InvitedBy), r.Status, r.CreatedAt, r.ExpiresAt, nullable(r.JoinsFrom))
 	return err
 }
 
 const invitationSelect = `SELECT i.id, i.household_id, COALESCE(i.invitee_user_id, ''), i.invitee_login, i.role,
 	COALESCE(i.invited_by, ''), i.status, h.name, COALESCE(u.display_name, ''), i.created_at, i.expires_at,
-	COALESCE(i.responded_at, 0)
+	COALESCE(i.responded_at, 0), COALESCE(i.joins_from, '')
 	FROM household_invitations i JOIN households h ON h.id = i.household_id LEFT JOIN users u ON u.id = i.invited_by`
 
 // liveInvitation: pending, not expired at ?, and its inviter is still an admin of the Household. liveSent also
@@ -504,7 +505,7 @@ const (
 func scanInvitation(row interface{ Scan(...any) error }) (HouseholdInvitationRow, error) {
 	var r HouseholdInvitationRow
 	err := row.Scan(&r.ID, &r.HouseholdID, &r.InviteeUserID, &r.InviteeLogin, &r.Role, &r.InvitedBy, &r.Status,
-		&r.HouseholdName, &r.InviterName, &r.CreatedAt, &r.ExpiresAt, &r.RespondedAt)
+		&r.HouseholdName, &r.InviterName, &r.CreatedAt, &r.ExpiresAt, &r.RespondedAt, &r.JoinsFrom)
 	return r, one(err)
 }
 
