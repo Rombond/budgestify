@@ -4238,7 +4238,8 @@ export interface components {
             month: string;
             /**
              * @description Categories whose Cap is at 80 % or more and not over, except a Cap that the month's planned Recurring
-             *     charges fill to that point on their own (a rent, an insurance).
+             *     charges fill to that point on their own (a rent, an insurance), or whose category cost the same (within 5 %) in
+             *     each of the last three months.
              */
             near: string[];
             /** @description The tree's currency; absent for a personal tree with no Cap. */

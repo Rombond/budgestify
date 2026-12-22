@@ -3,6 +3,7 @@ package ledger_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -582,6 +583,36 @@ func TestACapIsNearAtEightyPercentUnlessItsPlannedChargesFillIt(t *testing.T) {
 	}
 	if got := spend(-5000); len(got) != 0 {
 		t.Errorf("over: %v", got)
+	}
+}
+
+// A bill nobody planned costs the same every month: its Cap is no news. Groceries that move still are.
+func TestACapOfACategoryThatCostsTheSameEveryMonthIsNotNear(t *testing.T) {
+	f := newFixture(t) // 2026-11-18
+	acc := f.account("ann", "", "Mine", "EUR")
+	cats := must[[]ledger.Category](t)(f.l.Categories(ctx, "ann", ""))
+	insurance, food := seeded(cats, "insurance"), seeded(cats, "food")
+	spend := func(category string, day ledger.Date, minor int64) {
+		f.record("ann", ledger.TransactionInput{AccountID: acc.ID, Amount: eur(t, minor), Date: day, CategoryID: category})
+	}
+	near := func() []string {
+		return must[ledger.CapReport](t)(f.l.CapStatus(ctx, "ann", "", "2026-11")).Near
+	}
+	must[ledger.Cap](t)(f.l.PutCap(ctx, "ann", insurance, eur(t, 22183)))
+	must[ledger.Cap](t)(f.l.PutCap(ctx, "ann", food, eur(t, 50000)))
+	spend(insurance, "2026-11-10", -22183)
+	spend(food, "2026-11-10", -45000)
+	spend(insurance, "2026-09-10", -23334)
+	spend(insurance, "2026-10-10", -23334)
+	if got := near(); !slices.Contains(got, insurance) || !slices.Contains(got, food) {
+		t.Errorf("two months are not enough to tell: %v", got)
+	}
+	spend(insurance, "2026-08-10", -23334)
+	for day, minor := range map[ledger.Date]int64{"2026-08-10": -45000, "2026-09-10": -30000, "2026-10-10": -52000} {
+		spend(food, day, minor)
+	}
+	if got := near(); !equal(got, []string{food}) {
+		t.Errorf("near = %v, want food only", got)
 	}
 }
 

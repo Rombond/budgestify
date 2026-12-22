@@ -340,7 +340,8 @@ type CapReport struct {
 	Alerts      []caps.Alert
 	Unconverted []CategorySpending
 	// Near are the categories whose Cap is at NearPercent or more and not over, except a Cap that the month's planned
-	// Recurring charges fill to that point on their own: a rent under a housing Cap is there every month by design.
+	// Recurring charges fill to that point on their own (a rent under a housing Cap is there every month by design) and
+	// one whose category costs the same every month (see steady): a bill, planned or not.
 	Near []string
 }
 
@@ -367,6 +368,46 @@ func (sc scope) plannedUnder(ctx context.Context, t tree, cats []store.CategoryR
 		for id, n := p.CategoryID, 0; id != "" && n <= len(parents); id, n = parents[id], n+1 {
 			out[id] += p.Amount.Minor()
 		}
+	}
+	return out, nil
+}
+
+// steadyMonths before a month that cost the same make its category steady.
+const steadyMonths = 3
+
+// steady tells which categories cost the same (within 5 %) in each of the steadyMonths before month, subcategories
+// included: their spending is a bill that comes back, not something to keep an eye on.
+func (sc scope) steady(ctx context.Context, t tree, nodes []caps.Category, limits map[string]money.Amount, currency string, month Month) (map[string]bool, error) {
+	low, high := map[string]int64{}, map[string]int64{}
+	for i := 1; i <= steadyMonths; i++ {
+		net, err := monthSpending(ctx, sc, t, month.shift(-i), nil)
+		if err != nil {
+			return nil, err
+		}
+		inTree, spent := map[string]bool{}, map[string]money.Amount{}
+		for _, n := range nodes {
+			inTree[n.ID] = true
+		}
+		for k, a := range net {
+			if inTree[k.category] && k.currency == currency {
+				spent[k.category] = a
+			}
+		}
+		r, err := caps.Check(nodes, limits, spent)
+		if err != nil {
+			return nil, err
+		}
+		for _, st := range r.Statuses {
+			v := st.Spent.Minor()
+			if i == 1 {
+				low[st.Category], high[st.Category] = v, v
+			}
+			low[st.Category], high[st.Category] = min(low[st.Category], v), max(high[st.Category], v)
+		}
+	}
+	out := map[string]bool{}
+	for id, h := range high {
+		out[id] = low[id] > 0 && h-low[id] <= h/20
 	}
 	return out, nil
 }
@@ -444,6 +485,14 @@ func (s *Service) CapStatus(ctx context.Context, actor, householdID string, mont
 				rep.Near = append(rep.Near, st.Category)
 			}
 		}
+		if len(rep.Near) == 0 {
+			return nil
+		}
+		steady, err := sc.steady(ctx, t, nodes, limits, rep.Currency, month)
+		if err != nil {
+			return err
+		}
+		rep.Near = slices.DeleteFunc(rep.Near, func(id string) bool { return steady[id] })
 		return nil
 	})
 	return rep, err

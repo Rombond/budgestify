@@ -92,3 +92,8 @@ A Bank connection goes on syncing while an account waits to be mapped (0008), so
 day. That cause now has its own kind, `connection_attention_map`, with its own text and the same preference, once per
 connection and set of waiting accounts. A new login and a stopped sync keep `connection_attention` and the day. The push
 relay needs a template for the new kind (0009): without one it rejects the alert.
+
+## Addendum (2026-12-22): a steady bill is not to watch
+A Cap is not near either when its category cost the same, within 5 %, in each of the three months before: a bill paid
+from a personal Account while its Recurring charge is planned in the Household has no planned charge in that tree. The
+home page and the `cap_near` alert share the rule. A Cap that is over is always said.
