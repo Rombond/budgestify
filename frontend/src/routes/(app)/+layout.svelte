@@ -95,9 +95,11 @@
 
 		<main
 			id="main"
-			class="mx-auto w-full flex-1 px-4 pt-6 pb-28 md:pb-10 {page.route.id === '/(app)/cashflow'
-				? 'max-w-7xl'
-				: 'max-w-3xl'}"
+			class="mx-auto w-full flex-1 px-4 pt-6 pb-28 md:pb-10 {page.route.id === '/(app)'
+				? 'max-w-3xl lg:max-w-[100rem]'
+				: page.route.id === '/(app)/cashflow'
+					? 'max-w-7xl'
+					: 'max-w-3xl'}"
 		>
 			{@render children()}
 		</main>

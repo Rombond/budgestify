@@ -71,14 +71,27 @@
 	<div class="mb-4 flex flex-col gap-2 empty:hidden">
 		<BankBanner /><OverdraftBanner {householdId} />
 	</div>
-	<div class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
-		<div class="lg:col-span-2"><LtlCard {householdId} {month} /></div>
-		<div class="lg:col-span-2"><NetworthCard {householdId} /></div>
-		<div class="lg:col-span-2"><CashflowCard {householdId} {month} /></div>
-		<DueCard {householdId} {today} userId={data.user.id} />
-		<CapsCard {householdId} {month} userId={data.user.id} />
-		<ReviewCard {householdId} />
-		<div class="lg:col-span-2"><RecentCard {householdId} /></div>
+	<!-- the lists go beside the diagram when there is room: in one column, then in two -->
+	<div
+		class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-3 min-[106rem]:grid-cols-4"
+	>
+		<div class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 xl:col-span-2">
+			<LtlCard {householdId} {month} />
+			<NetworthCard {householdId} />
+			<div class="lg:col-span-2"><CashflowCard {householdId} {month} /></div>
+		</div>
+		<div
+			class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2 xl:grid-cols-1 min-[106rem]:col-span-2 min-[106rem]:grid-cols-2"
+		>
+			<div class="flex flex-col gap-4">
+				<DueCard {householdId} {today} userId={data.user.id} />
+				<CapsCard {householdId} {month} userId={data.user.id} />
+			</div>
+			<div class="flex flex-col gap-4">
+				<ReviewCard {householdId} />
+				<RecentCard {householdId} />
+			</div>
+		</div>
 	</div>
 {:else}
 	<p class="text-sm text-muted-foreground">{t('common.loading')}</p>
