@@ -40,7 +40,6 @@
 	let capsError = $state('');
 	let treeError = $state('');
 	let membersError = $state('');
-	let cash = $state(false);
 	let canEdit = $state(false);
 	let memberNames = $state(new Map<string, string>());
 	let accountCurrency = $state<string | null>(null);
@@ -153,31 +152,9 @@
 	<section class="flex flex-col gap-3" aria-labelledby="ltl-heading">
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<h2 id="ltl-heading" class="text-lg font-semibold">{t('budget.ltl.heading')}</h2>
-			<div
-				class="flex rounded-lg bg-muted p-1 text-sm"
-				role="group"
-				aria-label={t('budget.ltl.view')}
-			>
-				<button
-					type="button"
-					class={['rounded-md px-3 py-1', !cash && 'bg-background font-medium shadow-sm']}
-					aria-pressed={!cash}
-					onclick={() => (cash = false)}
-				>
-					{t('budget.ltl.smoothed')}
-				</button>
-				<button
-					type="button"
-					class={['rounded-md px-3 py-1', cash && 'bg-background font-medium shadow-sm']}
-					aria-pressed={cash}
-					onclick={() => (cash = true)}
-				>
-					{t('budget.ltl.cash')}
-				</button>
-			</div>
 		</div>
 		<p class="text-sm text-muted-foreground">
-			{cash ? t('budget.ltl.cashHint') : t('budget.ltl.smoothedHint')}
+			{t('budget.ltl.cashHint')}
 		</p>
 		<FormError message={ltlError} />
 		{#if totals === null}
@@ -187,7 +164,7 @@
 		{:else}
 			<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
 				{#each totals as tot (tot.currency)}
-					<LeftToLiveCard totals={tot} {cash} />
+					<LeftToLiveCard totals={tot} />
 				{/each}
 			</div>
 		{/if}

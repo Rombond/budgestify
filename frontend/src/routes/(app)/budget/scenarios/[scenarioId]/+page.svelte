@@ -43,7 +43,6 @@
 	let editing = $state(false);
 	let confirming = $state(false);
 	let busy = $state(false);
-	let cash = $state(false);
 	let version = $state(0);
 	let serverCurrency = $state('');
 
@@ -196,13 +195,9 @@
 		<section class="flex flex-col gap-3" aria-labelledby="eval-heading">
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<h2 id="eval-heading" class="text-lg font-semibold">{t('budget.scenario.evaluation')}</h2>
-				<label class="flex items-center gap-2 text-sm">
-					<input type="checkbox" bind:checked={cash} />
-					{t('budget.ltl.cash')}
-				</label>
 			</div>
 			<p class="text-sm text-muted-foreground">{t('budget.scenario.evaluationHint')}</p>
-			<ScenarioEvaluation scenarioId={scenario.id} {month} {cash} {version} />
+			<ScenarioEvaluation scenarioId={scenario.id} {month} {version} />
 		</section>
 
 		<section class="flex flex-col gap-3" aria-labelledby="def-heading">

@@ -75,3 +75,8 @@ and its matchability rule.
   Scenario is only evaluated against it.
 - When conversion arrives, `unconverted` empties and Left to live can add a Reference-currency total without
   changing the per-currency results.
+
+## Addendum (2026-12-22): the web shows the cash view only
+The owner does not want charges spread over the months: a yearly charge counts whole in its month. The home page, the
+Budget screen and Scenarios show the cash figures and the smoothed/cash switch is gone. The API keeps both, and the
+income-proportional split still uses Monthly-equivalent incomes (0013).

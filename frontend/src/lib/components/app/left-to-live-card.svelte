@@ -6,31 +6,27 @@
 	import { minorOf } from '#lib/ledger/money.js';
 
 	/**
-	 * One currency's month. cash: the Due items of the month instead of the Monthly-equivalent amounts. delta:
+	 * One currency's month: what really falls due in it, a yearly charge whole in its month and never spread. delta:
 	 * the difference from the base plan, shown next to each figure (a Scenario's evaluation).
 	 */
-	let {
-		totals,
-		cash = false,
-		delta
-	}: { totals: ForecastTotals; cash?: boolean; delta?: ForecastTotals } = $props();
+	let { totals, delta }: { totals: ForecastTotals; delta?: ForecastTotals } = $props();
 
 	const currency = $derived(totals.currency);
-	const left = $derived(minorOf(cash ? totals.cashLeftToLive : totals.leftToLive));
+	const left = $derived(minorOf(totals.cashLeftToLive));
 	// charges and spending are positive amounts subtracted from income: a rise is bad news
 	const rows = $derived([
 		{
 			key: 'income',
 			label: t('budget.ltl.income'),
-			value: cash ? totals.cashIncome : totals.income,
-			d: cash ? delta?.cashIncome : delta?.income,
+			value: totals.cashIncome,
+			d: delta?.cashIncome,
 			invert: false
 		},
 		{
 			key: 'charges',
 			label: t('budget.ltl.charges'),
-			value: cash ? totals.cashCharges : totals.charges,
-			d: cash ? delta?.cashCharges : delta?.charges,
+			value: totals.cashCharges,
+			d: delta?.cashCharges,
 			invert: true
 		},
 		{
@@ -41,7 +37,7 @@
 			invert: true
 		}
 	]);
-	const leftDelta = $derived(delta ? (cash ? delta.cashLeftToLive : delta.leftToLive) : undefined);
+	const leftDelta = $derived(delta?.cashLeftToLive);
 
 	const money = (m: bigint) => formatMoney(m, currency);
 </script>
@@ -66,7 +62,7 @@
 <Card.Root class="gap-4 rounded-2xl border-none shadow-sm">
 	<Card.Header>
 		<Card.Description>
-			{cash ? t('budget.ltl.titleCash') : t('budget.ltl.title')} · {currency}
+			{t('budget.ltl.title')} · {currency}
 		</Card.Description>
 		<Card.Title
 			class={[

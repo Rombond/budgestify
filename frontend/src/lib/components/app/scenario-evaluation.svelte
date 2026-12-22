@@ -15,9 +15,8 @@
 	let {
 		scenarioId,
 		month,
-		cash = false,
 		version = 0
-	}: { scenarioId: string; month: string; cash?: boolean; version?: number } = $props();
+	}: { scenarioId: string; month: string; version?: number } = $props();
 
 	let result = $state<Evaluation | null>(null);
 	let error = $state('');
@@ -64,7 +63,7 @@
 	{:else}
 		<div class="grid gap-4 md:grid-cols-2">
 			{#each result.totals as tot (tot.currency)}
-				<LeftToLiveCard totals={tot} {cash} delta={deltaFor(result.delta, tot.currency)} />
+				<LeftToLiveCard totals={tot} delta={deltaFor(result.delta, tot.currency)} />
 			{/each}
 		</div>
 		{#if missing.length > 0}
