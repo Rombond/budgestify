@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { toast } from 'svelte-sonner';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { api } from '#lib/api/client.js';
 	import FormError from '#lib/components/app/form-error.svelte';
@@ -138,6 +139,31 @@
 		await load(householdId);
 	}
 
+	const ticked = $derived(shown.filter((g) => selected.has(groupKey(g))));
+
+	/** Takes Merchants off the review, or brings them back; the toast undoes it. */
+	async function ignore(groups: SuggestionGroup[], ignored: boolean) {
+		busy = true;
+		error = '';
+		const merchants = groups.map((g) => ({
+			merchantKey: g.merchantKey,
+			sign: g.sign,
+			...(g.householdId ? { householdId: g.householdId } : {})
+		}));
+		const res = await request(api.PUT('/categorisation/ignored', { body: { merchants, ignored } }));
+		busy = false;
+		if (!res.ok) {
+			error = res.message;
+			return;
+		}
+		for (const g of groups) selected.delete(groupKey(g));
+		if (ignored)
+			toast.success(t('review.ignored.done', { count: groups.length }), {
+				action: { label: t('review.undo'), onClick: () => void ignore(groups, false) }
+			});
+		await load(householdId);
+	}
+
 	// `groups` runs over exactly the selected rows, with the category picked in each, at most 100 groups a request
 	const acceptSelected = () =>
 		runAll(
@@ -184,6 +210,13 @@
 					<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
 						<Button disabled={busy || acceptance.length === 0} onclick={acceptSelected}>
 							{t('review.acceptSelection', { count: acceptance.length })}
+						</Button>
+						<Button
+							variant="outline"
+							disabled={busy || ticked.length === 0}
+							onclick={() => ignore(ticked, true)}
+						>
+							{t('review.ignoreSelection', { count: ticked.length })}
 						</Button>
 						<label class="flex items-center gap-2 text-sm">
 							<input type="checkbox" bind:checked={always} disabled={busy} />
@@ -290,11 +323,50 @@
 										{t('review.transfers.open')}
 									</Button>
 								{/if}
+								<Button
+									variant="ghost"
+									size="sm"
+									disabled={busy}
+									aria-label={t('review.ignoreLabel', { merchant: g.merchant })}
+									onclick={() => ignore([g], true)}
+								>
+									{t('review.ignore')}
+								</Button>
 							</div>
 						</div>
 					{/each}
 				</Card.Root>
 			</section>
+		{/if}
+
+		{#if split.ignored.length > 0}
+			<details class="space-y-3">
+				<summary class="cursor-pointer text-lg font-semibold">
+					{t('review.ignored.title', { count: split.ignored.length })}
+				</summary>
+				<p class="text-sm text-muted-foreground">{t('review.ignored.hint')}</p>
+				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+					{#each split.ignored as g (`${groupKey(g)}|${g.possibleTransfer}`)}
+						<div class="flex items-center justify-between gap-3 px-5 py-3">
+							<div class="flex min-w-0 flex-col gap-0.5">
+								<span class="truncate font-medium">{g.merchant}</span>
+								<span class="text-xs text-muted-foreground">
+									{t('review.group.lines', { count: g.count })}
+								</span>
+							</div>
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={busy}
+								aria-label={t('review.ignored.restoreLabel', { merchant: g.merchant })}
+								onclick={() => ignore([g], false)}
+							>
+								{t('review.ignored.restore')}
+							</Button>
+						</div>
+					{/each}
+				</Card.Root>
+			</details>
 		{/if}
 	</div>
 {/if}

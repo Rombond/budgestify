@@ -23,14 +23,16 @@ export function isConfident(g: SuggestionGroup, threshold = DEFAULT_SELECT_THRES
 	return !g.possibleTransfer && !!g.suggestion && g.suggestion.confidence >= threshold;
 }
 
-/** The groups to review, and those that look like moves between the User's own Accounts (shown apart). */
+/** The groups to review, those that look like moves between the User's own Accounts, and those ignored (shown apart). */
 export function splitGroups(groups: SuggestionGroup[]): {
 	review: SuggestionGroup[];
 	transfers: SuggestionGroup[];
+	ignored: SuggestionGroup[];
 } {
 	return {
-		review: groups.filter((g) => !g.possibleTransfer),
-		transfers: groups.filter((g) => g.possibleTransfer)
+		review: groups.filter((g) => !g.ignored && !g.possibleTransfer),
+		transfers: groups.filter((g) => !g.ignored && g.possibleTransfer),
+		ignored: groups.filter((g) => g.ignored)
 	};
 }
 

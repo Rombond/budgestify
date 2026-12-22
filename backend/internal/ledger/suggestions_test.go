@@ -184,3 +184,43 @@ func TestLearningIsPerSign(t *testing.T) {
 		t.Fatalf("an outflow learned from income lines: %+v", g)
 	}
 }
+
+func TestAnIgnoredMerchantLeavesTheReviewUntilBroughtBack(t *testing.T) {
+	f := newFixture(t)
+	acc := f.account("ann", "", "Mine", "EUR")
+	line := func(desc string) {
+		f.record("ann", ledger.TransactionInput{AccountID: acc.ID, Amount: eur(t, -500), Date: "2026-11-02", Description: desc})
+	}
+	for range 3 {
+		line("IGA EXTRA 8421")
+	}
+	line("CAFE OLIMPICO")
+	line("CAFE OLIMPICO")
+	iga := []ledger.IgnoreInput{{MerchantKey: "IGA EXTRA", Sign: "out"}}
+	check := func(count int, ignored bool) {
+		t.Helper()
+		res := must[ledger.Suggestions](t)(f.l.Suggestions(ctx, "ann", ""))
+		badge := must[ledger.Suggestions](t)(f.l.UncategorisedCount(ctx, "ann", ""))
+		if g, _ := f.group(res, "IGA EXTRA"); g.Ignored != ignored || res.Uncategorised != count || badge.Uncategorised != count {
+			t.Fatalf("ignored %v, count %d, badge %d; want %v and %d", g.Ignored, res.Uncategorised, badge.Uncategorised, ignored, count)
+		}
+	}
+	if err := f.l.IgnoreMerchants(ctx, "ann", iga, true); err != nil {
+		t.Fatal(err)
+	}
+	line("IGA EXTRA 9") // those to come too
+	check(2, true)
+	run := must[ledger.RunResult](t)(f.l.Run(ctx, "ann", ledger.RunInput{Mode: ledger.RunSuggestions}))
+	if g, _ := f.group(must[ledger.Suggestions](t)(f.l.Suggestions(ctx, "ann", "")), "IGA EXTRA"); g.Count != 4 {
+		t.Fatalf("a suggestions run took an ignored Merchant: %+v", run)
+	}
+	if err := f.l.IgnoreMerchants(ctx, "ann", iga, false); err != nil {
+		t.Fatal(err)
+	}
+	if g, _ := f.group(must[ledger.Suggestions](t)(f.l.Suggestions(ctx, "ann", "")), "IGA EXTRA"); g.Ignored {
+		t.Fatal("still ignored")
+	}
+	if err := f.l.IgnoreMerchants(ctx, "ann", []ledger.IgnoreInput{{HouseholdID: "nope", MerchantKey: "X", Sign: "out"}}, true); !errors.Is(err, ledger.ErrNotFound) {
+		t.Fatalf("another Household: %v", err)
+	}
+}

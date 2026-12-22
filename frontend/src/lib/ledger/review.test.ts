@@ -25,6 +25,7 @@ function group(over: Partial<SuggestionGroup> & { merchantKey: string }): Sugges
 		samples: [],
 		alternatives: [],
 		possibleTransfer: false,
+		ignored: false,
 		...over
 	};
 }

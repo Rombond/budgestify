@@ -1928,6 +1928,25 @@ paths:
                 $ref: '#/components/schemas/CategorySuggestions'
         default:
           $ref: '#/components/responses/Error'
+  /categorisation/ignored:
+    put:
+      operationId: ignoreReviewMerchants
+      summary: Ignore Merchants in the lines to categorise, or bring them back
+      description: |
+        The current User's own choice, for the lines there are and those to come. The lines do not change: they stay
+        uncategorised, and out of the count to categorise. 404 for a Household the User is not a Member of.
+      tags: [rules]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IgnoreMerchantsInput'
+      responses:
+        '204':
+          description: Done.
+        default:
+          $ref: '#/components/responses/Error'
   /categorisation/suggest:
     get:
       operationId: suggestCategory
@@ -5443,7 +5462,7 @@ components:
     CategorySuggestionGroup:
       type: object
       additionalProperties: false
-      required: [merchantKey, merchant, sign, count, totals, from, to, samples, alternatives, possibleTransfer]
+      required: [merchantKey, merchant, sign, count, totals, from, to, samples, alternatives, possibleTransfer, ignored]
       properties:
         householdId:
           type: string
@@ -5481,6 +5500,37 @@ components:
         possibleTransfer:
           type: boolean
           description: The connector says these look like moves between the User's own Accounts; no category is suggested.
+        ignored:
+          type: boolean
+          description: The User ignores this Merchant; listed last, left out of `uncategorised` and of a suggestions run.
+    IgnoreMerchantsInput:
+      type: object
+      additionalProperties: false
+      required: [merchants, ignored]
+      properties:
+        ignored:
+          type: boolean
+          description: False brings them back.
+        merchants:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [merchantKey, sign]
+            properties:
+              householdId:
+                type: string
+                maxLength: 191
+                description: The group's category set; absent for the personal one.
+              merchantKey:
+                type: string
+                minLength: 1
+                maxLength: 191
+              sign:
+                type: string
+                enum: [in, out]
     CategorySuggestions:
       type: object
       additionalProperties: false

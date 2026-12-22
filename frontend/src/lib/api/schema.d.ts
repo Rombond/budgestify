@@ -1435,6 +1435,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/categorisation/ignored": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Ignore Merchants in the lines to categorise, or bring them back
+         * @description The current User's own choice, for the lines there are and those to come. The lines do not change: they stay
+         *     uncategorised, and out of the count to categorise. 404 for a Household the User is not a Member of.
+         */
+        put: operations["ignoreReviewMerchants"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/categorisation/suggest": {
         parameters: {
             query?: never;
@@ -3796,6 +3817,19 @@ export interface components {
             alternatives: components["schemas"]["CategorySuggestion"][];
             /** @description The connector says these look like moves between the User's own Accounts; no category is suggested. */
             possibleTransfer: boolean;
+            /** @description The User ignores this Merchant; listed last, left out of `uncategorised` and of a suggestions run. */
+            ignored: boolean;
+        };
+        IgnoreMerchantsInput: {
+            /** @description False brings them back. */
+            ignored: boolean;
+            merchants: {
+                /** @description The group's category set; absent for the personal one. */
+                householdId?: string;
+                merchantKey: string;
+                /** @enum {string} */
+                sign: "in" | "out";
+            }[];
         };
         CategorySuggestions: {
             /**
@@ -6888,6 +6922,29 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CategorySuggestions"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    ignoreReviewMerchants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IgnoreMerchantsInput"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

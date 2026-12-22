@@ -314,7 +314,7 @@ func (s *Service) planRun(ctx context.Context, actor string, in RunInput) (runPl
 			}
 			p.truncated = res.Truncated
 			for _, g := range res.Groups {
-				if g.Suggestion == nil || g.PossibleTransfer || g.Suggestion.Confidence < in.MinConfidence {
+				if g.Suggestion == nil || g.Ignored || g.PossibleTransfer || g.Suggestion.Confidence < in.MinConfidence {
 					continue
 				}
 				if err := category(g.Suggestion.CategoryID); err != nil {

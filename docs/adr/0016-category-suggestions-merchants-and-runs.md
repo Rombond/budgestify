@@ -93,3 +93,9 @@ Mode `share` shares up to 500 ticked lines with a Household, or makes them priva
 personal Account that settle nothing; the others are skipped. Without a category each keeps its own when the other set has
 the same default one. The run keeps how it found each line (`before_sharing`), so undoing it takes the sharing back, with
 any Split override set since.
+
+## Addendum (2026-12-22): ignoring a Merchant in the review
+Some lines need no category, and nothing took them off the list. A User ignores a Merchant (per category set and sign,
+`review_ignored`, migration 048), for its lines and those to come: no line changes, they stay uncategorised in reports,
+but leave the count, the badge and a suggestions run. It is per User, like a dismissed charge suggestion, works for the
+possible Transfers too, and the review screen lists what is ignored to bring it back.

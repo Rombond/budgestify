@@ -103,6 +103,23 @@ func (s *Service) RekeyMerchants(ctx context.Context) (int, error) {
 				return err
 			}
 		}
+		ignored, err := l.ReviewIgnoredOf(ctx, "")
+		if err != nil {
+			return err
+		}
+		for _, r := range ignored {
+			nk := rename(r.MerchantKey)
+			if nk == "" || nk == r.MerchantKey {
+				continue
+			}
+			if err := l.DeleteReviewIgnored(ctx, r); err != nil {
+				return err
+			}
+			r.MerchantKey = nk
+			if err := l.PutReviewIgnored(ctx, r); err != nil {
+				return err
+			}
+		}
 		return l.SetDerivedVersion(ctx, derivedMerchant, merchant.Version, s.now().Unix())
 	})
 }

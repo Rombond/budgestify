@@ -40,6 +40,7 @@ type SuggestionGroup struct {
 	Suggestion       *CategorySuggestion
 	Alternatives     []CategorySuggestion
 	PossibleTransfer bool
+	Ignored          bool // by the actor: listed last, not counted
 }
 
 // Suggestions is the review list: the groups of uncategorised lines the actor sees that share a recurring
@@ -154,10 +155,59 @@ func (s *Service) UncategorisedCount(ctx context.Context, actor, householdID str
 		if err != nil {
 			return err
 		}
-		res.Uncategorised = recurringCount(rows)
+		ignored, err := sc.ignored(ctx)
+		if err != nil {
+			return err
+		}
+		res.Uncategorised = recurringCount(rows, ignored)
 		return nil
 	})
 	return res, err
+}
+
+// reviewKey is a Merchant of the review: its category set (a Household, "" for the personal one), key and sign.
+type reviewKey struct{ household, key, sign string }
+
+// ignored is the Merchants the actor ignores in the review.
+func (sc scope) ignored(ctx context.Context) (map[reviewKey]bool, error) {
+	rows, err := sc.l.ReviewIgnoredOf(ctx, sc.actor)
+	out := make(map[reviewKey]bool, len(rows))
+	for _, r := range rows {
+		out[reviewKey{r.HouseholdID, r.MerchantKey, r.Sign}] = true
+	}
+	return out, err
+}
+
+// IgnoreInput names a Merchant of the review: its category set (HouseholdID, "" for the personal one), key and sign.
+type IgnoreInput struct {
+	HouseholdID, MerchantKey, Sign string
+}
+
+// IgnoreMerchants hides Merchants from the lines actor has to categorise, those to come included, or with ignore false
+// brings them back. It is the actor's own choice and changes no line.
+func (s *Service) IgnoreMerchants(ctx context.Context, actor string, in []IgnoreInput, ignore bool) error {
+	return s.write(ctx, actor, func(sc scope) error {
+		for _, m := range in {
+			if m.MerchantKey == "" || len(m.MerchantKey) > 191 || (m.Sign != "in" && m.Sign != "out") {
+				return invalid("merchantKey, sign: required (sign is in or out)")
+			}
+			if m.HouseholdID != "" {
+				if err := sc.member(m.HouseholdID); err != nil {
+					return err
+				}
+			}
+			row := store.ReviewIgnored{UserID: actor, HouseholdID: m.HouseholdID, MerchantKey: m.MerchantKey, Sign: m.Sign,
+				CreatedAt: s.now().Unix()}
+			change := sc.l.DeleteReviewIgnored
+			if ignore {
+				change = sc.l.PutReviewIgnored
+			}
+			if err := change(ctx, row); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // MinReviewLines is how many uncategorised lines a Merchant needs to be listed for review: a one-off line is
@@ -165,13 +215,13 @@ func (s *Service) UncategorisedCount(ctx context.Context, actor, householdID str
 var MinReviewLines = 2
 
 // recurringCount is the number of lines to review in rows: lines of Merchant groups (per Household, Merchant
-// and sign, every currency together) of at least MinReviewLines lines that are not possible Transfers.
-func recurringCount(rows []store.GroupRow) int {
-	type gk struct{ household, key, sign string }
-	n := map[gk]int{}
+// and sign, every currency together) of at least MinReviewLines lines that are not possible Transfers nor ignored.
+func recurringCount(rows []store.GroupRow, ignored map[reviewKey]bool) int {
+	n := map[reviewKey]int{}
 	for _, r := range rows {
-		if !r.Transfer {
-			n[gk{r.HouseholdID, r.MerchantKey, r.Sign}] += r.N
+		k := reviewKey{r.HouseholdID, r.MerchantKey, r.Sign}
+		if !r.Transfer && !ignored[k] {
+			n[k] += r.N
 		}
 	}
 	total := 0
@@ -200,7 +250,11 @@ func (sc scope) suggestions(ctx context.Context, householdID string, withSamples
 	if err != nil {
 		return res, err
 	}
-	res.Uncategorised = recurringCount(rows)
+	ignored, err := sc.ignored(ctx)
+	if err != nil {
+		return res, err
+	}
+	res.Uncategorised = recurringCount(rows, ignored)
 	type gk struct {
 		household, key, sign string
 		transfer             bool // the Connector tags the lines as a move between Accounts: a group of its own
@@ -212,7 +266,7 @@ func (sc scope) suggestions(ctx context.Context, householdID string, withSamples
 		g := groups[k]
 		if g == nil {
 			g = &SuggestionGroup{HouseholdID: r.HouseholdID, MerchantKey: r.MerchantKey, Merchant: merchant.Label(r.MerchantKey),
-				Sign: r.Sign, PossibleTransfer: r.Transfer, From: Date(r.From), To: Date(r.To), Totals: []money.Amount{}, Samples: []Transaction{}}
+				Sign: r.Sign, PossibleTransfer: r.Transfer, Ignored: ignored[reviewKey{r.HouseholdID, r.MerchantKey, r.Sign}], From: Date(r.From), To: Date(r.To), Totals: []money.Amount{}, Samples: []Transaction{}}
 			groups[k] = g
 			order = append(order, k)
 		}
@@ -226,6 +280,9 @@ func (sc scope) suggestions(ctx context.Context, householdID string, withSamples
 	order = slices.DeleteFunc(order, func(k gk) bool { return !k.transfer && groups[k].Count < MinReviewLines })
 	sort.Slice(order, func(i, j int) bool {
 		a, b := groups[order[i]], groups[order[j]]
+		if a.Ignored != b.Ignored {
+			return b.Ignored
+		}
 		if a.Count != b.Count {
 			return a.Count > b.Count
 		}

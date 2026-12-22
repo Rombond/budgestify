@@ -163,9 +163,22 @@ func (s Server) ListCategorySuggestions(ctx context.Context, req ListCategorySug
 		out.Groups = append(out.Groups, CategorySuggestionGroup{HouseholdId: ptr(g.HouseholdID), MerchantKey: g.MerchantKey,
 			Merchant: g.Merchant, Sign: CategorySuggestionGroupSign(g.Sign), Count: g.Count, Totals: g.Totals, From: string(g.From),
 			To: string(g.To), Samples: samples, Suggestion: categorySuggestionJSON(g.Suggestion),
-			Alternatives: categorySuggestionsJSON(g.Alternatives), PossibleTransfer: g.PossibleTransfer})
+			Alternatives: categorySuggestionsJSON(g.Alternatives), PossibleTransfer: g.PossibleTransfer, Ignored: g.Ignored})
 	}
 	return ListCategorySuggestions200JSONResponse(out), nil
+}
+
+// IgnoreReviewMerchants hides Merchants from the review, or brings them back.
+func (s Server) IgnoreReviewMerchants(ctx context.Context, req IgnoreReviewMerchantsRequestObject) (IgnoreReviewMerchantsResponseObject, error) {
+	in := make([]ledger.IgnoreInput, 0, len(req.Body.Merchants))
+	for _, m := range req.Body.Merchants {
+		in = append(in, ledger.IgnoreInput{HouseholdID: str(m.HouseholdId), MerchantKey: m.MerchantKey, Sign: string(m.Sign)})
+	}
+	if err := s.ledger.IgnoreMerchants(ctx, actor(ctx), in, req.Body.Ignored); err != nil {
+		code, body, err := ledgerError(err)
+		return IgnoreReviewMerchantsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return IgnoreReviewMerchants204Response{}, nil
 }
 
 // SuggestCategory ranks the categories for a line being typed.
