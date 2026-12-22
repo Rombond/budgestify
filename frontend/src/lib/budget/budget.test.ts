@@ -9,7 +9,7 @@ import {
 	statusProgress
 } from './caps.js';
 import { monthRange, nodeQuery, shareOf } from './cashflow.js';
-import { layoutCashflow, levels } from './sankey.js';
+import { LABEL_ROOM, layoutCashflow, levels } from './sankey.js';
 import { firstDay, monthFromParams, monthOf, shiftMonth, validMonth } from './month.js';
 import {
 	byCurrency,
@@ -548,6 +548,30 @@ describe('cashflow diagram', () => {
 		expect(Math.max(...nodes.map((n) => n.x))).toBeLessThan(width - 100);
 		expect(links.find((l) => l.source === 'i2')?.subject).toBe('i2');
 		expect(links.find((l) => l.source === 'e1')?.subject).toBe('e2');
+	});
+
+	it('keeps room for the labels of the first and last nodes, however thin', () => {
+		const thin = Array.from({ length: 12 }, (_, i) => `t${i}`);
+		const { nodes, height } = layoutCashflow(
+			{
+				nodes: [
+					{ id: 'b', kind: 'budget' },
+					{ id: 'big', kind: 'expense' },
+					...thin.map((id) => ({ id, kind: 'expense' as const }))
+				],
+				links: ['big', ...thin].map((target) => ({
+					source: 'b',
+					target,
+					amount: eur(target === 'big' ? '1000000' : '1')
+				}))
+			},
+			900,
+			100
+		);
+		for (const n of nodes) {
+			expect(n.y).toBeGreaterThanOrEqual(LABEL_ROOM);
+			expect(n.y + n.height).toBeLessThanOrEqual(height - LABEL_ROOM + 0.001);
+		}
 	});
 
 	it('gives shares of spending and of income', () => {

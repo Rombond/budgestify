@@ -31,6 +31,8 @@ type Flow = Pick<Cashflow, 'nodes' | 'links'>;
 
 export const NODE_WIDTH = 12;
 export const NODE_GAP = 28;
+/** Room above and under the nodes: the two lines of a thin node's label, and the budget's label, stand out of it. */
+export const LABEL_ROOM = 24;
 /** The least room between two columns: a label fits over the ribbons. */
 export const COLUMN_GAP = 130;
 
@@ -101,11 +103,16 @@ export function layoutCashflow(
 	const fullWidth = Math.max(width, 2 * margin + NODE_WIDTH + gaps * (NODE_WIDTH + COLUMN_GAP));
 	const step = gaps > 0 ? (fullWidth - 2 * margin - NODE_WIDTH) / gaps : 0;
 
-	for (const [i, col] of columns.entries()) {
-		const used =
+	// thin nodes are drawn thicker than their share, so a column may be taller than `height`
+	const used = columns.map(
+		(col) =>
 			col.reduce((s, n) => s + Math.max(1.5, Number(minorOf(n.amount)) * scale), 0) +
-			nodeGap * Math.max(0, col.length - 1);
-		let y = (height - used) / 2;
+			nodeGap * Math.max(0, col.length - 1)
+	);
+	const fullHeight = Math.max(height, ...used) + 2 * LABEL_ROOM;
+
+	for (const [i, col] of columns.entries()) {
+		let y = (fullHeight - used[i]) / 2;
 		for (const n of col) {
 			n.x = margin + i * step;
 			n.y = y;
@@ -145,5 +152,5 @@ export function layoutCashflow(
 			subject: s.side === 'in' ? s.id : t.id
 		});
 	}
-	return { width: fullWidth, height, nodes: columns.flat(), links };
+	return { width: fullWidth, height: fullHeight, nodes: columns.flat(), links };
 }
