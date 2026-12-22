@@ -21,34 +21,41 @@ const due = (date: string, state: DueItem['state'], id = 'c'): DueItem => ({
 });
 
 describe('capsAtRisk', () => {
-	it('keeps Caps over or at least 80 % used, over ones first then the most used', () => {
-		const got = capsAtRisk([
+	it('keeps the Caps over and those near their limit, over ones first then the most used', () => {
+		const statuses = [
 			status('low', 500, 1000),
 			status('eighty', 800, 1000),
 			status('ninety', 900, 1000),
 			status('over', 1100, 1000),
 			status('way-over', 3000, 1000)
-		]);
+		];
+		const got = capsAtRisk({ statuses, near: ['eighty', 'ninety'] });
 		expect(got.map((c) => c.status.categoryId)).toEqual(['way-over', 'over', 'ninety', 'eighty']);
 		expect(got[0]).toMatchObject({ over: true, percent: 100 });
 		expect(got[3]).toMatchObject({ over: false, percent: 80 });
 	});
 
+	it('leaves out a full Cap that the server does not call near: planned charges fill it', () => {
+		expect(capsAtRisk({ statuses: [status('insurance', 22183, 22183)], near: [] })).toEqual([]);
+	});
+
 	it('treats a zero Cap with spending as over and ignores negative spending', () => {
-		const got = capsAtRisk([
-			status('zero', 1, 0, false),
-			status('refund', -500, 1000),
-			status('empty', 0, 0)
-		]);
+		const got = capsAtRisk({
+			statuses: [status('zero', 1, 0, false), status('refund', -500, 1000), status('empty', 0, 0)],
+			near: []
+		});
 		expect(got.map((c) => c.status.categoryId)).toEqual(['zero']);
 		expect(got[0].over).toBe(true);
 	});
 
 	it('trusts the server over flag and stops at the limit', () => {
-		expect(capsAtRisk([status('a', 10, 1000, true)])[0].over).toBe(true);
-		const many = Array.from({ length: 8 }, (_, i) => status(`c${i}`, 1000 + i, 1000));
-		expect(capsAtRisk(many)).toHaveLength(5);
-		expect(capsAtRisk(many, 80, 2).map((c) => c.status.categoryId)).toEqual(['c7', 'c6']);
+		expect(capsAtRisk({ statuses: [status('a', 10, 1000, true)], near: [] })[0].over).toBe(true);
+		const statuses = Array.from({ length: 8 }, (_, i) => status(`c${i}`, 1001 + i, 1000));
+		expect(capsAtRisk({ statuses, near: [] })).toHaveLength(5);
+		expect(capsAtRisk({ statuses, near: [] }, 2).map((c) => c.status.categoryId)).toEqual([
+			'c7',
+			'c6'
+		]);
 	});
 });
 

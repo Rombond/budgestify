@@ -1,10 +1,8 @@
 // Pure helpers of the home dashboard: which Caps are at risk this month, and which Due items come next.
-import { statusProgress, type CapStatus } from '#lib/budget/caps.js';
+import { statusProgress, type CapReport, type CapStatus } from '#lib/budget/caps.js';
 import { minorOf } from '#lib/ledger/money.js';
 import { addDays, OVERDUE_LOOKBACK_DAYS, type DueItem } from '#lib/ledger/recurring.js';
 
-/** Share of a Cap (in percent) from which it is shown as at risk. */
-export const AT_RISK_PERCENT = 80;
 /** How many lines each list of the dashboard shows. */
 export const HOME_LIMIT = 5;
 /** How far ahead the Upcoming card looks, in days. */
@@ -21,17 +19,16 @@ function usage(status: CapStatus): bigint {
 }
 
 /**
- * The Caps over or at least `threshold` percent used (statusProgress), over ones first, then the most used, at
- * most `limit`.
+ * The Caps over, and those the server says are `near` their limit (not the ones planned charges fill), over ones
+ * first, then the most used, at most `limit`.
  */
 export function capsAtRisk(
-	statuses: CapStatus[],
-	threshold = AT_RISK_PERCENT,
+	report: Pick<CapReport, 'statuses' | 'near'>,
 	limit = HOME_LIMIT
 ): CapAtRisk[] {
-	return statuses
+	return report.statuses
 		.map((status) => ({ status, ...statusProgress(status), use: usage(status) }))
-		.filter((c) => c.over || c.percent >= threshold)
+		.filter((c) => c.over || report.near.includes(c.status.categoryId))
 		.sort((a, b) => Number(b.over) - Number(a.over) || (b.use > a.use ? 1 : b.use < a.use ? -1 : 0))
 		.slice(0, limit)
 		.map(({ status, percent, over }) => ({ status, percent, over }));

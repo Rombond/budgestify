@@ -46,7 +46,7 @@ func (s Server) GetCapStatus(ctx context.Context, req GetCapStatusRequestObject)
 		return GetCapStatusdefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
 	out := GetCapStatus200JSONResponse{Month: req.Params.Month, Currency: ptr(r.Currency), Caps: []Cap{},
-		Statuses: []CapStatus{}, Alerts: []CoherenceAlert{}, Unconverted: []CategorySpending{}}
+		Statuses: []CapStatus{}, Near: append([]string{}, r.Near...), Alerts: []CoherenceAlert{}, Unconverted: []CategorySpending{}}
 	for _, c := range r.Caps {
 		out.Caps = append(out.Caps, capJSON(c))
 	}

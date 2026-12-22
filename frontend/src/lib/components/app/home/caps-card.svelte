@@ -23,7 +23,7 @@
 	let report = $state<CapReport | null>(null);
 	let names = $state(new Map<string, string>());
 	let error = $state('');
-	const atRisk = $derived(report ? capsAtRisk(report.statuses) : []);
+	const atRisk = $derived(report ? capsAtRisk(report) : []);
 
 	$effect(() => {
 		const scope = householdId ? { householdId } : {};
