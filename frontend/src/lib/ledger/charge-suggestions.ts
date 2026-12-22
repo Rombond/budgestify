@@ -34,6 +34,7 @@ export function draftOfSuggestion(s: ChargeSuggestion, matchPast = true): Recurr
 		id: '',
 		name: s.merchant,
 		amount: s.amount,
+		currentAmount: s.amount,
 		accountId: s.accountId,
 		categoryId: s.categoryId,
 		householdId: s.householdId,

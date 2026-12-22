@@ -7,11 +7,12 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { formatMoney } from '#lib/i18n/format.js';
+	import { formatDate, formatMoney } from '#lib/i18n/format.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import { today } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { minorOf } from '#lib/ledger/money.js';
-	import type { RecurringCharge } from '#lib/ledger/recurring.js';
+	import { nextAmount, type RecurringCharge } from '#lib/ledger/recurring.js';
 	import { request } from '#lib/ledger/request.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 
@@ -74,6 +75,7 @@
 	{:else}
 		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
 			{#each charges as c (c.id)}
+				{@const next = nextAmount(c, today())}
 				<a
 					href={resolve('/(app)/recurring/[chargeId]', { chargeId: c.id })}
 					class="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-muted/60"
@@ -85,6 +87,14 @@
 							{#if c.archived}<Badge variant="outline">{t('recurring.archived')}</Badge>{/if}
 						</div>
 						<p class="text-sm text-muted-foreground">{ruleText(c.schedule)}</p>
+						{#if next?.from}
+							<p class="text-sm text-muted-foreground">
+								{t('recurring.amounts.next', {
+									amount: formatMoney(minorOf(next.amount), next.amount.currency),
+									date: formatDate(`${next.from}T00:00:00`)
+								})}
+							</p>
+						{/if}
 						{#if c.priceChange}
 							<p class="text-sm text-destructive">
 								{t('recurring.price.now', {
@@ -94,7 +104,7 @@
 						{/if}
 					</div>
 					<span class="font-medium tabular-nums">
-						{formatMoney(minorOf(c.amount), c.amount.currency)}
+						{formatMoney(minorOf(c.currentAmount), c.currentAmount.currency)}
 					</span>
 					<ChevronRightIcon class="size-4 text-muted-foreground" />
 				</a>

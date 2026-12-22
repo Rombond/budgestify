@@ -24,6 +24,7 @@
 		DATE_MAX,
 		DATE_MIN,
 		DEFAULT_GRACE_DAYS,
+		nextAmount,
 		type RecurringCharge,
 		type Schedule
 	} from '#lib/ledger/recurring.js';
@@ -343,6 +344,13 @@
 				{t(form.since === 'start' ? 'recurring.amountFrom.startHint' : 'recurring.amountFrom.hint')}
 			</p>
 		</fieldset>
+	{/if}
+	{#if charge && nextAmount(charge, today())}
+		<p class="-mt-2 text-sm text-muted-foreground">
+			{t('recurring.amounts.today', {
+				amount: formatMoney(minorOf(charge.currentAmount), charge.currentAmount.currency)
+			})}
+		</p>
 	{/if}
 	{#if charge?.amounts}
 		<div class="grid gap-1 text-sm">

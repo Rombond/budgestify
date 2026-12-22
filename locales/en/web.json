@@ -410,6 +410,8 @@
   "recurring.amountFrom.startHint": "Past months are recomputed: balances shared by income may change, even settled ones.",
   "recurring.amounts.title": "Amount over time",
   "recurring.amounts.from": "From {date}:",
+  "recurring.amounts.next": "{amount} from {date}",
+  "recurring.amounts.today": "The amount above is planned for later. Today: {amount}.",
   "recurring.amounts.first": "At first:",
   "recurring.error.amountFrom": "Enter the date the new amount starts.",
   "recurring.incomeEndHint": "To keep past months as they are, give this income an end date instead: an archived or deleted income no longer counts in any month, which can change balances shared by income.",

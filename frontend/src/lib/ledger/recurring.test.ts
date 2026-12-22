@@ -118,6 +118,7 @@ describe('inputOfCharge', () => {
 		id: 'c',
 		name: 'Tyres',
 		amount: { minor: '-120000', currency: 'EUR' },
+		currentAmount: { minor: '-120000', currency: 'EUR' },
 		shared: false,
 		schedule: { every: 1, unit: 'year', dayMode: 'fixed', start: '2026-12-01', count: 1 },
 		provisionFrom: '2026-09-10',

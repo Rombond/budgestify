@@ -28,6 +28,11 @@ export function inputOfCharge(c: RecurringCharge, archived: boolean): RecurringC
 	};
 }
 
+/** The next amount planned after `today`, if any. */
+export function nextAmount(c: RecurringCharge, today: string) {
+	return c.amounts?.find((a) => a.from && a.from > today);
+}
+
 /** Grace days of a new charge. */
 export const DEFAULT_GRACE_DAYS = 3;
 

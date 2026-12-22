@@ -42,7 +42,7 @@ func scheduleRule(s Schedule) schedule.Rule {
 
 func chargeJSON(c ledger.RecurringCharge) RecurringCharge {
 	out := RecurringCharge{Id: c.ID, HouseholdId: ptr(c.HouseholdID), Shared: c.OwnerUserID == "",
-		OwnerUserId: ptr(c.OwnerUserID), Name: c.Name, Amount: c.Amount, AccountId: ptr(c.AccountID),
+		OwnerUserId: ptr(c.OwnerUserID), Name: c.Name, Amount: c.Amount, CurrentAmount: c.CurrentAmount, AccountId: ptr(c.AccountID),
 		CategoryId: ptr(c.CategoryID), Schedule: scheduleJSON(c.Rule), GraceDays: c.GraceDays, Archived: c.Archived,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
 	if c.AmountVaries {
@@ -132,6 +132,16 @@ func (s Server) IgnorePriceChange(ctx context.Context, req IgnorePriceChangeRequ
 		return IgnorePriceChangedefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
 	return IgnorePriceChange204Response{}, nil
+}
+
+// AcceptPriceChange plans a charge's new price.
+func (s Server) AcceptPriceChange(ctx context.Context, req AcceptPriceChangeRequestObject) (AcceptPriceChangeResponseObject, error) {
+	c, err := s.ledger.AcceptPriceChange(ctx, actor(ctx), req.ChargeId)
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return AcceptPriceChangedefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return AcceptPriceChange200JSONResponse(chargeJSON(c)), nil
 }
 
 // DeleteRecurringCharge soft-deletes a Recurring charge.

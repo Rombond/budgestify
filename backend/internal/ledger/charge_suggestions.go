@@ -191,6 +191,7 @@ func (s *Service) AcceptChargeSuggestion(ctx context.Context, actor string, in A
 		if row, err = s.insertCharge(ctx, sc, actor, in.Charge); err != nil {
 			return err
 		}
+		res.Charge = chargeOf(row, sc.clock.in(row.HouseholdID))
 		if in.CreateRule {
 			if row.OwnerUserID != "" && row.HouseholdID != "" {
 				return invalid("createRule: a charge that is yours alone inside a household has no rule set; share it or leave the household out")
@@ -219,7 +220,6 @@ func (s *Service) AcceptChargeSuggestion(ctx context.Context, actor string, in A
 		release()
 		return AcceptChargeResult{}, err
 	}
-	res.Charge = chargeOf(row)
 	if in.MatchPast {
 		r, err := s.matchPast(ctx, actor, row.ID, in)
 		res.RunID, res.Matched = r.RunID, r.Settled

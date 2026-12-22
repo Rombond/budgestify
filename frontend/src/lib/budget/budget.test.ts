@@ -247,6 +247,7 @@ describe('scenario draft', () => {
 			id: 'c1',
 			name: 'Salary',
 			amount: eur('250000'),
+			currentAmount: eur('250000'),
 			shared: false,
 			schedule: {
 				every: 1,
@@ -273,6 +274,7 @@ describe('scenario draft', () => {
 				...scenario.lines[1],
 				id: 'c2',
 				amount: eur('-1234'),
+				currentAmount: eur('-1234'),
 				shared: false,
 				graceDays: 3,
 				archived: false,
@@ -303,6 +305,7 @@ describe('deltas', () => {
 describe('charges in scope', () => {
 	const base = {
 		amount: eur('-100'),
+		currentAmount: eur('-100'),
 		schedule: { every: 1, unit: 'month' as const, dayMode: 'fixed' as const, start: '2026-01-01' },
 		graceDays: 3,
 		archived: false,

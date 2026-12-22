@@ -1706,7 +1706,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Plan the price a Recurring charge now has, from its `since` on (409 `conflict` without one)
+         * @description The amounts planned for dates after today stay.
+         */
+        post: operations["acceptPriceChange"];
         /** Stop flagging the price a Recurring charge now has (409 `conflict` without one); another is flagged again */
         delete: operations["ignorePriceChange"];
         options?: never;
@@ -3964,6 +3968,8 @@ export interface components {
             ownerUserId?: string;
             name: string;
             amount: components["schemas"]["Money"];
+            /** @description The amount in force today; `amount`, the last one planned, may start later. */
+            currentAmount: components["schemas"]["Money"];
             /** @description The amount is an estimate; no price change is flagged. */
             amountVaries?: boolean;
             priceChange?: components["schemas"]["PriceChange"];
@@ -7214,6 +7220,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    acceptPriceChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chargeId: components["parameters"]["ChargeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The charge. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringCharge"];
+                };
             };
             default: components["responses"]["Error"];
         };

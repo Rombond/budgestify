@@ -410,6 +410,8 @@
   "recurring.amountFrom.startHint": "Les mois passés sont recalculés : les soldes partagés selon les revenus peuvent changer, même réglés.",
   "recurring.amounts.title": "Évolution du montant",
   "recurring.amounts.from": "À partir du {date} :",
+  "recurring.amounts.next": "{amount} à partir du {date}",
+  "recurring.amounts.today": "Le montant ci-dessus est prévu pour plus tard. Aujourd’hui : {amount}.",
   "recurring.amounts.first": "Au début :",
   "recurring.error.amountFrom": "Indique la date de début du nouveau montant.",
   "recurring.incomeEndHint": "Pour garder les mois passés tels quels, donne plutôt une date de fin à ce revenu : archivé ou supprimé, il ne compte plus dans aucun mois, ce qui peut changer les soldes partagés selon les revenus.",

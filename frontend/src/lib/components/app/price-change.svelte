@@ -6,7 +6,7 @@
 	import { formatDate, formatMoney } from '#lib/i18n/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { minorOf, type Money } from '#lib/ledger/money.js';
-	import { inputOfCharge, type RecurringCharge } from '#lib/ledger/recurring.js';
+	import type { RecurringCharge } from '#lib/ledger/recurring.js';
 	import { request } from '#lib/ledger/request.js';
 
 	/** A bill that changed price: say it, and update the plan or ignore it. */
@@ -30,17 +30,7 @@
 		onchanged();
 	}
 	const path = $derived({ params: { path: { chargeId: charge.id } } });
-	const update = () =>
-		request(
-			api.PUT('/recurring-charges/{chargeId}', {
-				...path,
-				body: {
-					...inputOfCharge(charge, charge.archived),
-					amount: change!.amount,
-					amountFrom: change!.since
-				}
-			})
-		);
+	const update = () => request(api.POST('/recurring-charges/{chargeId}/price-change', path));
 	const ignore = () => request(api.DELETE('/recurring-charges/{chargeId}/price-change', path));
 </script>
 
@@ -51,7 +41,7 @@
 			<span class="font-medium">
 				{t('recurring.price.changed', {
 					now: money(change.amount),
-					before: money(charge.amount),
+					before: money(charge.currentAmount),
 					date: formatDate(`${change.since}T00:00:00`)
 				})}
 			</span>

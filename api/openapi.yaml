@@ -2283,6 +2283,20 @@ paths:
   /recurring-charges/{chargeId}/price-change:
     parameters:
       - $ref: '#/components/parameters/ChargeId'
+    post:
+      operationId: acceptPriceChange
+      summary: Plan the price a Recurring charge now has, from its `since` on (409 `conflict` without one)
+      description: The amounts planned for dates after today stay.
+      tags: [recurring]
+      responses:
+        '200':
+          description: The charge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringCharge'
+        default:
+          $ref: '#/components/responses/Error'
     delete:
       operationId: ignorePriceChange
       summary: Stop flagging the price a Recurring charge now has (409 `conflict` without one); another is flagged again
@@ -5784,7 +5798,7 @@ components:
     RecurringCharge:
       type: object
       additionalProperties: false
-      required: [id, name, amount, shared, schedule, graceDays, archived, createdAt, updatedAt]
+      required: [id, name, amount, currentAmount, shared, schedule, graceDays, archived, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -5800,6 +5814,10 @@ components:
           type: string
         amount:
           $ref: '#/components/schemas/Money'
+        currentAmount:
+          description: The amount in force today; `amount`, the last one planned, may start later.
+          allOf:
+            - $ref: '#/components/schemas/Money'
         amountVaries:
           type: boolean
           description: The amount is an estimate; no price change is flagged.

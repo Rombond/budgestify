@@ -35,11 +35,12 @@ const (
 // RecurringCharge is a planned movement that repeats. Amount is non-zero, negative for spending; with an
 // Account it is in the Account's currency. OwnerUserID "" means Shared (owned by HouseholdID).
 type RecurringCharge struct {
-	ID          string
-	HouseholdID string
-	OwnerUserID string
-	Name        string
-	Amount      money.Amount
+	ID            string
+	HouseholdID   string
+	OwnerUserID   string
+	Name          string
+	Amount        money.Amount
+	CurrentAmount money.Amount // the one in force today; Amount is the last one planned
 	// Amounts is the history of Amount, oldest first; empty when it never changed (ADR 0005 addendum).
 	Amounts []ChargeAmount
 	// AmountVaries: an estimate. PriceChange: what it now really costs, set on reads (nil for none).
@@ -189,14 +190,16 @@ func provisionOf(r store.RecurringChargeRow) *schedule.Date {
 	return nil
 }
 
-func chargeOf(r store.RecurringChargeRow) RecurringCharge {
+// chargeOf is a stored charge as of the civil date today.
+func chargeOf(r store.RecurringChargeRow, today string) RecurringCharge {
 	amt, _ := money.New(r.AmountMinor, r.Currency) // validated on write
+	current, _ := money.New(r.AmountOn(today), r.Currency)
 	var hist []ChargeAmount
 	for _, x := range r.Amounts {
 		a, _ := money.New(x.Minor, r.Currency)
 		hist = append(hist, ChargeAmount{From: Date(x.From), Amount: a})
 	}
-	return RecurringCharge{Amounts: hist, AmountVaries: r.AmountVaries, ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Amount: amt,
+	return RecurringCharge{Amounts: hist, AmountVaries: r.AmountVaries, ID: r.ID, HouseholdID: r.HouseholdID, OwnerUserID: r.OwnerUserID, Name: r.Name, Amount: amt, CurrentAmount: current,
 		AccountID: r.AccountID, CategoryID: r.CategoryID, Rule: ruleOf(r), ProvisionFrom: provisionOf(r), GraceDays: r.GraceDays, Archived: r.Archived,
 		CreatedBy: r.CreatedBy, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), UpdatedAt: time.Unix(r.UpdatedAt, 0).UTC()}
 }
@@ -359,12 +362,13 @@ func (s *Service) chargeRow(ctx context.Context, sc scope, in RecurringChargeInp
 
 // CreateRecurringCharge creates a Recurring charge.
 func (s *Service) CreateRecurringCharge(ctx context.Context, actor string, in RecurringChargeInput) (RecurringCharge, error) {
-	var row store.RecurringChargeRow
-	err := s.write(ctx, actor, func(sc scope) (err error) {
-		row, err = s.insertCharge(ctx, sc, actor, in)
+	var out RecurringCharge
+	err := s.write(ctx, actor, func(sc scope) error {
+		row, err := s.insertCharge(ctx, sc, actor, in)
+		out = chargeOf(row, sc.clock.in(row.HouseholdID))
 		return err
 	})
-	return chargeOf(row), err
+	return out, err
 }
 
 // insertCharge is CreateRecurringCharge inside a write scope.
@@ -390,8 +394,8 @@ func (s *Service) RecurringCharge(ctx context.Context, actor, id string) (Recurr
 			return err
 		}
 		items, err := sc.l.AllDueItems(ctx, id)
-		out = chargeOf(r)
-		out.PriceChange = priceChange(r, items, s.now())
+		out = chargeOf(r, sc.clock.in(r.HouseholdID))
+		out.PriceChange = priceChange(r, items, sc.clock.local(r.HouseholdID))
 		return err
 	})
 	return out, err
@@ -412,7 +416,7 @@ func (s *Service) RecurringCharges(ctx context.Context, actor, householdID strin
 		rows, err := sc.l.RecurringCharges(ctx, f)
 		for _, r := range rows {
 			if withArchived || !r.Archived {
-				out = append(out, chargeOf(r))
+				out = append(out, chargeOf(r, sc.clock.in(r.HouseholdID)))
 			}
 		}
 		if err != nil {
@@ -459,6 +463,7 @@ func amountsAfter(before, after store.RecurringChargeRow, from string) []store.C
 // currency or sign changed), are dropped and audited as unmatch/unskip.
 func (s *Service) UpdateRecurringCharge(ctx context.Context, actor, id string, in RecurringChargeInput) (RecurringCharge, error) {
 	var row store.RecurringChargeRow
+	var out RecurringCharge
 	err := s.write(ctx, actor, func(sc scope) error {
 		before, err := sc.charge(ctx, id, false)
 		if err != nil {
@@ -475,6 +480,7 @@ func (s *Service) UpdateRecurringCharge(ctx context.Context, actor, id string, i
 			return invalid("amountFrom")
 		}
 		row.Amounts = amountsAfter(before, row, string(from))
+		out = chargeOf(row, sc.clock.in(row.HouseholdID))
 		if err := sc.l.UpdateRecurringCharge(ctx, row); err != nil {
 			return err
 		}
@@ -499,7 +505,7 @@ func (s *Service) UpdateRecurringCharge(ctx context.Context, actor, id string, i
 		}
 		return nil
 	})
-	return chargeOf(row), err
+	return out, err
 }
 
 // dropDue removes a stored Due item and audits it against c, the charge as it was when the row was stored.

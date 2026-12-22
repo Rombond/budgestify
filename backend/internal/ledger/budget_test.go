@@ -620,6 +620,64 @@ func TestABillThatChangesPriceIsSaid(t *testing.T) {
 	}
 }
 
+func TestAPlannedRiseIsNoPriceChange(t *testing.T) {
+	f := newFixture(t) // 2026-11-18
+	acc := f.account("ann", "", "Mine", "EUR")
+	in := ledger.RecurringChargeInput{Name: "Rent", Amount: eur(t, -100000), AccountID: acc.ID, Rule: monthly(5)}
+	c := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", in))
+	pay := func(day ledger.Date, minor int64) {
+		tx := f.record("ann", ledger.TransactionInput{AccountID: acc.ID, Amount: eur(t, minor), Date: day})
+		must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", c.ID, day, tx.ID))
+	}
+	read := func() ledger.RecurringCharge {
+		return must[ledger.RecurringCharge](t)(f.l.RecurringCharge(ctx, "ann", c.ID))
+	}
+	pay("2026-09-05", -100000)
+	pay("2026-10-05", -100000)
+	in.Amount, in.AmountFrom = eur(t, -105000), "2027-01-01"
+	must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "ann", c.ID, in))
+	got := read()
+	if got.PriceChange != nil || got.CurrentAmount.Minor() != -100000 || got.Amount.Minor() != -105000 {
+		t.Fatalf("paid as planned, before the rise: %+v", got)
+	}
+
+	// another price before the rise: planning it keeps the rise
+	pay("2026-11-05", -120000)
+	if got = read(); got.PriceChange == nil || got.PriceChange.Yearly.Minor() != -240000 {
+		t.Fatalf("a jump against the amount of today: %+v", got.PriceChange)
+	}
+	got = must[ledger.RecurringCharge](t)(f.l.AcceptPriceChange(ctx, "ann", c.ID))
+	var hist []string
+	for _, a := range got.Amounts {
+		hist = append(hist, fmt.Sprint(a.From, a.Amount.Minor()))
+	}
+	if want := []string{"-100000", "2026-11-05-120000", "2027-01-01-105000"}; !equal(hist, want) {
+		t.Errorf("history %q, want %q", hist, want)
+	}
+	if got = read(); got.PriceChange != nil || got.CurrentAmount.Minor() != -120000 {
+		t.Errorf("once accepted: %+v", got)
+	}
+	if _, err := f.l.AcceptPriceChange(ctx, "ann", c.ID); !errors.Is(err, ledger.ErrConflict) {
+		t.Errorf("nothing left to accept: %v", err)
+	}
+}
+
+func TestARiseThatJustStartedIsNoPriceChange(t *testing.T) {
+	f := newFixture(t) // 2026-11-18
+	acc := f.account("ann", "", "Mine", "EUR")
+	in := ledger.RecurringChargeInput{Name: "Rent", Amount: eur(t, -100000), AccountID: acc.ID, Rule: monthly(5)}
+	c := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", in))
+	for _, day := range []ledger.Date{"2026-10-05", "2026-11-05"} {
+		tx := f.record("ann", ledger.TransactionInput{AccountID: acc.ID, Amount: eur(t, -100000), Date: day})
+		must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", c.ID, day, tx.ID))
+	}
+	in.Amount, in.AmountFrom = eur(t, -120000), "2026-11-10"
+	must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "ann", c.ID, in))
+	if got := must[ledger.RecurringCharge](t)(f.l.RecurringCharge(ctx, "ann", c.ID)); got.PriceChange != nil || got.CurrentAmount.Minor() != -120000 {
+		t.Errorf("no payment since the rise: %+v", got)
+	}
+}
+
 func TestProjectedBalanceFindsTheGapBeforeThePay(t *testing.T) {
 	f := newFixture(t) // 2026-11-18
 	h := f.household()

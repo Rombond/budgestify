@@ -80,3 +80,10 @@ A charge says what it now really costs (`priceChange`, computed on read) when it
 1 % and differ from the plan by more than 2 %, or at once when the last one differs by more than 15 %. Updating the plan
 applies the amount from the first Due item at that price. Ignoring remembers that price (`ignored_price_minor`, migration
 043); another one is said again. A charge whose amount is an estimate (`amount_varies`) is never flagged.
+
+## Addendum (2026-12-22): an amount planned for later (#144)
+`amount` stays the last planned amount, the one a PUT replaces; `currentAmount` is the one in force today in the
+charge's Household, and is what the list shows. A price change compares the payments with the amount of today, and is
+silent when they were what was planned on their date or are an amount planned for later. Accepting it is
+`POST /recurring-charges/{id}/price-change`: the new price applies from the first Due item at that price, and the amounts
+planned for after today stay.
