@@ -1,7 +1,7 @@
 // Package categorise ranks Category suggestions for a Transaction or a group of them (ADR 0016). Pure: the
 // ledger gathers the evidence (past Transactions the actor can see, per category set) and applies nothing; a
 // suggestion is only a proposal. Tiers, strongest first: learned exact Merchant, learned Connector category,
-// the Connector's category mapped to a seeded category, built-in knowledge of Canadian merchants, learned
+// the Connector's category mapped to a seeded category, what the model reads in the description (model.go), learned
 // Merchant prefix. A User's choice (source user) is never a target here: callers skip lines that have a category.
 package categorise
 
@@ -22,7 +22,7 @@ const (
 	ReasonMerchantHistory   = "merchant_history"
 	ReasonConnectorHistory  = "connector_history"
 	ReasonConnectorCategory = "connector_category"
-	ReasonKnownMerchant     = "known_merchant"
+	ReasonDescription       = "description"
 	ReasonSimilarMerchant   = "similar_merchant"
 )
 
@@ -51,6 +51,8 @@ func (e Evidence) Side(sign string) (merchant, connector map[string]Counts) {
 type Query struct {
 	MerchantKey, Sign             string
 	Primary, Detailed, Confidence string
+	// Guess is what the model reads in the description (Read), the zero Guess when it was not asked.
+	Guess Guess
 }
 
 // Suggestion is a proposed category. Confidence is 0 to 100.
@@ -91,14 +93,15 @@ func Suggest(q Query, ev Evidence, seeds map[string]string) Result {
 	}
 	if !res.PossibleTransfer {
 		if seed, conf, ok := PlaidSeed(q.Primary, q.Detailed, q.Confidence); ok && allowed(seed, q.Sign) {
-			if id := seeds[seed]; id != "" {
+			if id := seedID(seeds, seed, q.Guess); id != "" {
 				add(cand{Suggestion: Suggestion{CategoryID: id, Source: SourceConnector, Reason: ReasonConnectorCategory, Confidence: conf}, eligible: true})
 			}
 		}
 	}
-	if seed, ok := KnownMerchant(q.MerchantKey); ok && allowed(seed, q.Sign) {
-		if id := seeds[seed]; id != "" {
-			add(cand{Suggestion: Suggestion{CategoryID: id, Source: SourceBuiltin, Reason: ReasonKnownMerchant, Confidence: 60}, eligible: true})
+	if g := q.Guess; g.P >= MinGuess && allowed(g.Label, q.Sign) && (!res.PossibleTransfer || g.Label == "cash") {
+		if id := seedID(seeds, g.Label, g); id != "" {
+			add(cand{Suggestion: Suggestion{CategoryID: id, Source: SourceBuiltin, Reason: ReasonDescription,
+				Confidence: g.confidence()}, eligible: true})
 		}
 	}
 	if q.MerchantKey != "" {
@@ -131,7 +134,7 @@ const StrongHistory = 75
 const MaxUnlearned = 89
 
 // signal groups the reasons that are not independent of each other: Merchant history (exact or prefix), what the
-// Connector's category, built-in knowledge. The history of a Connector category comes from the same past lines as
+// Connector's category, the model's reading. The history of a Connector category comes from the same past lines as
 // Merchant history, so it is the same signal.
 func signal(reason string) string {
 	switch reason {
@@ -235,11 +238,26 @@ func prefixCounts(byMerchant map[string]Counts, key string) Counts {
 	return out
 }
 
+// seedID is the category of a seed in a set: the subcategory the model reads when the set has it, else the seed's own.
+func seedID(seeds map[string]string, seed string, g Guess) string {
+	if g.Label == seed && g.SubP >= SureSub {
+		if id := seeds[g.Sub]; id != "" {
+			return id
+		}
+	}
+	return seeds[seed]
+}
+
 var incomeSeeds = map[string]bool{"income": true, "salary": true}
 
 // allowed: income seeds only for inflows, expense seeds only for outflows.
 func allowed(seed, sign string) bool {
-	if incomeSeeds[seed] {
+	switch {
+	case seed == LabelTransfer:
+		return false
+	case seed == "cash": // taken out of a machine, or paid in
+		return true
+	case incomeSeeds[seed]:
 		return sign == "in"
 	}
 	return sign != "in"

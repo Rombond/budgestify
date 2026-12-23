@@ -108,21 +108,8 @@ func TestTransfersAreFlaggedAndGetNoConnectorCategory(t *testing.T) {
 	}
 }
 
-func TestBuiltinCanadianMerchants(t *testing.T) {
-	for key, want := range map[string]string{"IGA EXTRA MARCHE": "c-groc", "IGA": "c-groc", "SUPER C": "c-groc", "HYDRO QUEBEC": "c-util",
-		"STM": "c-pt", "NETFLIX": "c-sub", "NETFLIX COM": "c-sub", "AMAZON": "c-shop", "PETRO CANADA": "c-fuel"} {
-		r := Suggest(Query{MerchantKey: key, Sign: "out"}, Evidence{}, seeds)
-		if r.Best == nil || r.Best.CategoryID != want || r.Best.Source != SourceBuiltin || r.Best.Confidence != 60 {
-			t.Errorf("%s → %+v", key, r.Best)
-		}
-	}
-	if r := Suggest(Query{MerchantKey: "IGAMEZ", Sign: "out"}, Evidence{}, seeds); r.Best != nil {
-		t.Fatalf("matched inside a word: %+v", r.Best)
-	}
-}
-
 func TestInflowsNeverGetExpenseSeedsAndOutflowsNeverIncome(t *testing.T) {
-	if r := Suggest(Query{MerchantKey: "IGA", Sign: "in"}, Evidence{}, seeds); r.Best != nil {
+	if r := Suggest(Query{MerchantKey: "IGA", Guess: iga, Sign: "in"}, Evidence{}, seeds); r.Best != nil {
 		t.Fatalf("refund of IGA got %+v", r.Best)
 	}
 	q := Query{Sign: "in", Primary: "FOOD_AND_DRINK", Detailed: "FOOD_AND_DRINK_RESTAURANT", Confidence: "HIGH"}
@@ -137,7 +124,7 @@ func TestInflowsNeverGetExpenseSeedsAndOutflowsNeverIncome(t *testing.T) {
 	}
 	// learned history is allowed on an inflow (a User's own refund habit)
 	e := Evidence{MerchantIn: map[string]Counts{"IGA": {"c-groc": 3}}}
-	if r := Suggest(Query{MerchantKey: "IGA", Sign: "in"}, e, seeds); r.Best == nil || r.Best.Source != SourceLearned {
+	if r := Suggest(Query{MerchantKey: "IGA", Guess: iga, Sign: "in"}, e, seeds); r.Best == nil || r.Best.Source != SourceLearned {
 		t.Fatalf("learned inflow = %+v", r.Best)
 	}
 }
@@ -155,14 +142,14 @@ func TestPrefixLearningRanksBelowEverythingElse(t *testing.T) {
 	}
 	// a built-in outranks a prefix guess
 	e := Evidence{Merchant: map[string]Counts{"IGA SOMETHING": {"c-rest": 9}}}
-	if r := Suggest(Query{MerchantKey: "IGA OTHER", Sign: "out"}, e, seeds); r.Best == nil || r.Best.Source != SourceBuiltin {
+	if r := Suggest(Query{MerchantKey: "IGA OTHER", Guess: iga, Sign: "out"}, e, seeds); r.Best == nil || r.Best.Source != SourceBuiltin {
 		t.Fatalf("builtin vs prefix = %+v", r.Best)
 	}
 }
 
 func TestTiersOrderAndDeduplicate(t *testing.T) {
 	e := Evidence{Merchant: map[string]Counts{"IGA": {"c-groc": 4}}}
-	q := Query{MerchantKey: "IGA", Sign: "out", Primary: "FOOD_AND_DRINK", Detailed: "FOOD_AND_DRINK_RESTAURANT", Confidence: "HIGH"}
+	q := Query{MerchantKey: "IGA", Guess: iga, Sign: "out", Primary: "FOOD_AND_DRINK", Detailed: "FOOD_AND_DRINK_RESTAURANT", Confidence: "HIGH"}
 	r := Suggest(q, e, seeds)
 	if r.Best == nil || r.Best.CategoryID != "c-groc" || r.Best.Source != SourceLearned {
 		t.Fatalf("best = %+v", r.Best)

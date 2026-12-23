@@ -2039,6 +2039,55 @@ paths:
                 $ref: '#/components/schemas/CategorisationSettings'
         default:
           $ref: '#/components/responses/Error'
+  /categorisation/subcategories:
+    get:
+      operationId: listSubcategorySuggestions
+      summary: Subcategories worth creating, from the lines there are
+      description: |
+        The kinds of spending found inside a default category, with enough lines to be a subcategory of their own
+        ("Cafés" in Restaurants). Nothing is created before the User accepts. The largest first, at most 6; never one the
+        User declined, or a name the set already has.
+      tags: [rules]
+      parameters:
+        - name: householdId
+          in: query
+          description: Only this Household's categories (404 when the User is not a Member).
+          schema:
+            type: string
+            maxLength: 191
+      responses:
+        '200':
+          description: The suggested subcategories.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SubcategorySuggestion'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: answerSubcategorySuggestion
+      summary: Create a suggested subcategory with its lines, or decline it
+      description: |
+        Accepted: the subcategory is created and its lines move there, as a Categorisation run that can be undone (the
+        category stays). Declined: it is not proposed to this User again. 409 when the suggestion no longer holds.
+      tags: [rules]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubcategoryAnswer'
+      responses:
+        '200':
+          description: The run that moved the lines; absent counts are 0 when declined.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorisationRunResult'
+        default:
+          $ref: '#/components/responses/Error'
   /categorisation/runs:
     get:
       operationId: listCategorisationRuns
@@ -5220,7 +5269,8 @@ components:
           enum: [user, rule, learned, connector, builtin]
           description: |
             Where the category came from; absent when the line has no category. A category typed or accepted by a
-            User is `user` and is never replaced by an automatic source.
+            User is `user` and is never replaced by an automatic source; a line a User saves with the category an
+            automatic source gave it becomes `user` too, except for `rule`.
         bankDescription:
           type: string
           description: |
@@ -5464,7 +5514,50 @@ components:
           maximum: 100
         reason:
           type: string
-          enum: [merchant_history, connector_history, connector_category, known_merchant, similar_merchant]
+          enum: [merchant_history, connector_history, connector_category, description, similar_merchant]
+    SubcategorySuggestion:
+      type: object
+      additionalProperties: false
+      required: [key, name, parentId, count, totals, merchants]
+      properties:
+        householdId:
+          type: string
+          description: The Household whose categories it splits; absent for the User's personal set.
+        key:
+          type: string
+          description: Stable key of the subcategory, which clients translate (`restaurants/cafe`).
+        name:
+          type: string
+          description: Its English name, for a client that does not know the key.
+        parentId:
+          type: string
+          description: The category it splits.
+        count:
+          type: integer
+          description: The lines that would move there.
+        totals:
+          type: array
+          items:
+            $ref: '#/components/schemas/Money'
+        merchants:
+          type: array
+          description: The most frequent Merchants of these lines, at most 3.
+          items:
+            type: string
+    SubcategoryAnswer:
+      type: object
+      additionalProperties: false
+      required: [key, accept]
+      properties:
+        householdId:
+          type: string
+          maxLength: 191
+        key:
+          type: string
+          minLength: 1
+          maxLength: 64
+        accept:
+          type: boolean
     CategorySuggestionGroup:
       type: object
       additionalProperties: false

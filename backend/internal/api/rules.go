@@ -325,3 +325,34 @@ func (s Server) SetCategorisationSettings(ctx context.Context, req SetCategorisa
 	}
 	return SetCategorisationSettings200JSONResponse(settingsJSON(res)), nil
 }
+
+// ListSubcategorySuggestions lists the subcategories worth creating.
+func (s Server) ListSubcategorySuggestions(ctx context.Context, req ListSubcategorySuggestionsRequestObject) (ListSubcategorySuggestionsResponseObject, error) {
+	list, err := s.ledger.SubcategorySuggestions(ctx, actor(ctx), str(req.Params.HouseholdId))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return ListSubcategorySuggestionsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := make(ListSubcategorySuggestions200JSONResponse, 0, len(list))
+	for _, x := range list {
+		out = append(out, SubcategorySuggestion{HouseholdId: ptr(x.HouseholdID), Key: x.Key, Name: x.Name, ParentId: x.ParentID,
+			Count: x.Count, Totals: x.Totals, Merchants: x.Merchants})
+	}
+	return out, nil
+}
+
+// AnswerSubcategorySuggestion creates a suggested subcategory with its lines, or declines it.
+func (s Server) AnswerSubcategorySuggestion(ctx context.Context, req AnswerSubcategorySuggestionRequestObject) (AnswerSubcategorySuggestionResponseObject, error) {
+	household, res := str(req.Body.HouseholdId), ledger.RunResult{}
+	var err error
+	if req.Body.Accept {
+		_, res, err = s.ledger.AcceptSubcategory(ctx, actor(ctx), household, req.Body.Key)
+	} else {
+		err = s.ledger.DismissSubcategory(ctx, actor(ctx), household, req.Body.Key)
+	}
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return AnswerSubcategorySuggestiondefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return AnswerSubcategorySuggestion200JSONResponse{RunId: ptr(res.RunID), Categorised: res.Categorised, Settled: res.Settled, Skipped: res.Skipped}, nil
+}

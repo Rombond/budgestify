@@ -318,7 +318,7 @@ func (sc scope) suggestions(ctx context.Context, householdID string, withSamples
 		}
 		h := best[k]
 		r := categorise.Suggest(categorise.Query{MerchantKey: k.key, Sign: k.sign, Primary: h.Primary, Detailed: h.Detailed,
-			Confidence: h.Confidence}, es.ev, es.seeds)
+			Confidence: h.Confidence, Guess: categorise.Read(g.Merchant)}, es.ev, es.seeds)
 		g.Suggestion, g.Alternatives, g.PossibleTransfer = r.Best, r.Alternatives, r.PossibleTransfer || k.transfer
 		if !withSamples {
 			res.Groups = append(res.Groups, *g)
@@ -376,7 +376,7 @@ func (s *Service) Suggest(ctx context.Context, actor string, in SuggestInput) (S
 		}
 		res.MerchantKey = merchant.Key(in.Description)
 		res.Merchant = merchant.Label(res.MerchantKey)
-		r := categorise.Suggest(categorise.Query{MerchantKey: res.MerchantKey, Sign: sign}, ev[set].ev, ev[set].seeds)
+		r := categorise.Suggest(categorise.Query{MerchantKey: res.MerchantKey, Sign: sign, Guess: categorise.Read(in.Description)}, ev[set].ev, ev[set].seeds)
 		res.Suggestion, res.Alternatives, res.PossibleTransfer = r.Best, r.Alternatives, r.PossibleTransfer
 		return nil
 	})

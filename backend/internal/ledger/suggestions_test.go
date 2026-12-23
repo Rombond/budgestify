@@ -66,7 +66,7 @@ func TestSuggestionsGroupUncategorisedLinesByMerchantAndLearnFromTheUsersChoices
 	if iga, _ := f.group(res, "IGA EXTRA"); iga.Suggestion == nil || iga.Suggestion.CategoryID != f.seedID("ann", "", "groceries") || iga.Suggestion.Source != "builtin" {
 		t.Fatalf("iga = %+v", iga.Suggestion)
 	}
-	if sal, _ := f.group(res, "SALARY ACME"); sal.Sign != "in" || sal.Suggestion != nil {
+	if sal, _ := f.group(res, "SALARY ACME"); sal.Sign != "in" || sal.Suggestion == nil || sal.Suggestion.CategoryID != f.seedID("ann", "", "salary") {
 		t.Fatalf("salary = %+v", sal)
 	}
 	if res.Groups[0].MerchantKey != "CAFE OLIMPICO" {
@@ -117,7 +117,7 @@ func TestSuggestionsNeverLearnFromAnotherMembersPrivateLines(t *testing.T) {
 	rec("bob", joint.ID, "FAMILY BAKERY", "", true)
 
 	bob := must[ledger.Suggestions](t)(f.l.Suggestions(ctx, "bob", ""))
-	if g, ok := f.group(bob, "SECRET CLUB"); !ok || g.Suggestion != nil || len(g.Alternatives) != 0 {
+	if g, ok := f.group(bob, "SECRET CLUB"); !ok || g.Suggestion != nil && g.Suggestion.Source == "learned" || len(g.Alternatives) != 0 {
 		t.Fatalf("bob learned from ann's private lines: %+v", g)
 	}
 	if g, ok := f.group(bob, "FAMILY BAKERY"); !ok || g.Suggestion == nil || g.Suggestion.CategoryID != shop {
@@ -132,12 +132,12 @@ func TestSuggestionsNeverLearnFromAnotherMembersPrivateLines(t *testing.T) {
 	}
 	// the single-line endpoint has the same boundary
 	r := must[ledger.SuggestionResult](t)(f.l.Suggest(ctx, "bob", ledger.SuggestInput{Description: "SECRET CLUB", AccountID: joint.ID, Minor: -500}))
-	if r.Suggestion != nil || len(r.Alternatives) != 0 {
+	if r.Suggestion != nil && r.Suggestion.Source == "learned" || len(r.Alternatives) != 0 {
 		t.Fatalf("suggest leaked: %+v", r)
 	}
 	// a Household's set learns from Shared lines only, ann's own included: her private lines teach nobody
 	r = must[ledger.SuggestionResult](t)(f.l.Suggest(ctx, "ann", ledger.SuggestInput{Description: "SECRET CLUB", AccountID: annOwn.ID, Minor: -500, HouseholdID: h.ID}))
-	if r.Suggestion != nil {
+	if r.Suggestion != nil && r.Suggestion.Source == "learned" {
 		t.Fatalf("ann's private lines in the Household taught its set: %+v", r)
 	}
 	// a non-Member cannot ask for the Household, nor use its Account
@@ -161,7 +161,7 @@ func TestPersonalAndHouseholdCategorySetsLearnApart(t *testing.T) {
 	f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -100), Date: "2026-11-02", Description: "GYM CLUB"})
 	res := must[ledger.Suggestions](t)(f.l.Suggestions(ctx, "ann", ""))
 	g, ok := f.group(res, "GYM CLUB")
-	if !ok || g.HouseholdID != h.ID || g.Suggestion != nil {
+	if !ok || g.HouseholdID != h.ID || g.Suggestion != nil && g.Suggestion.Source == "learned" {
 		t.Fatalf("the Household set used a personal category: %+v", g)
 	}
 	_ = ours

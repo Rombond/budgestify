@@ -319,7 +319,7 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 				sign = "in"
 			}
 			sug, err := imp.auto.suggest(ctx, row.HouseholdID, categorise.Query{MerchantKey: row.MerchantKey, Sign: sign,
-				Primary: in.CategoryPrimary, Detailed: in.CategoryDetailed, Confidence: in.CategoryConfidence})
+				Primary: in.CategoryPrimary, Detailed: in.CategoryDetailed, Confidence: in.CategoryConfidence, Guess: categorise.Read(desc)})
 			if err != nil {
 				return err
 			}

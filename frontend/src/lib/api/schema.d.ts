@@ -1511,6 +1511,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/categorisation/subcategories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Subcategories worth creating, from the lines there are
+         * @description The kinds of spending found inside a default category, with enough lines to be a subcategory of their own
+         *     ("Cafés" in Restaurants). Nothing is created before the User accepts. The largest first, at most 6; never one the
+         *     User declined, or a name the set already has.
+         */
+        get: operations["listSubcategorySuggestions"];
+        put?: never;
+        /**
+         * Create a suggested subcategory with its lines, or decline it
+         * @description Accepted: the subcategory is created and its lines move there, as a Categorisation run that can be undone (the
+         *     category stays). Declined: it is not proposed to this User again. 409 when the suggestion no longer holds.
+         */
+        post: operations["answerSubcategorySuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/categorisation/runs": {
         parameters: {
             query?: never;
@@ -3657,7 +3684,8 @@ export interface components {
             merchant?: string;
             /**
              * @description Where the category came from; absent when the line has no category. A category typed or accepted by a
-             *     User is `user` and is never replaced by an automatic source.
+             *     User is `user` and is never replaced by an automatic source; a line a User saves with the category an
+             *     automatic source gave it becomes `user` too, except for `rule`.
              * @enum {string}
              */
             categorySource?: "user" | "rule" | "learned" | "connector" | "builtin";
@@ -3799,7 +3827,27 @@ export interface components {
             source: "learned" | "connector" | "builtin";
             confidence: number;
             /** @enum {string} */
-            reason: "merchant_history" | "connector_history" | "connector_category" | "known_merchant" | "similar_merchant";
+            reason: "merchant_history" | "connector_history" | "connector_category" | "description" | "similar_merchant";
+        };
+        SubcategorySuggestion: {
+            /** @description The Household whose categories it splits; absent for the User's personal set. */
+            householdId?: string;
+            /** @description Stable key of the subcategory, which clients translate (`restaurants/cafe`). */
+            key: string;
+            /** @description Its English name, for a client that does not know the key. */
+            name: string;
+            /** @description The category it splits. */
+            parentId: string;
+            /** @description The lines that would move there. */
+            count: number;
+            totals: components["schemas"]["Money"][];
+            /** @description The most frequent Merchants of these lines, at most 3. */
+            merchants: string[];
+        };
+        SubcategoryAnswer: {
+            householdId?: string;
+            key: string;
+            accept: boolean;
         };
         CategorySuggestionGroup: {
             /** @description The Household whose categories apply; absent for the User's personal set. */
@@ -7048,6 +7096,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategorisationSettings"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listSubcategorySuggestions: {
+        parameters: {
+            query?: {
+                /** @description Only this Household's categories (404 when the User is not a Member). */
+                householdId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suggested subcategories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubcategorySuggestion"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    answerSubcategorySuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubcategoryAnswer"];
+            };
+        };
+        responses: {
+            /** @description The run that moved the lines; absent counts are 0 when declined. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorisationRunResult"];
                 };
             };
             default: components["responses"]["Error"];

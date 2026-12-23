@@ -3,7 +3,6 @@ package ledger
 import (
 	"context"
 	"log/slog"
-	"slices"
 	"strings"
 
 	"github.com/Rombond/budgestify/backend/internal/categorise"
@@ -158,7 +157,7 @@ func (s *Service) sortCategories(ctx context.Context, sc scope) (int, error) {
 		}
 		h := hints[t.ID]
 		sug, err := auto.suggest(ctx, t.HouseholdID, categorise.Query{MerchantKey: t.MerchantKey, Sign: signOf(t.AmountMinor),
-			Primary: h.Primary, Detailed: h.Detailed, Confidence: h.Confidence})
+			Primary: h.Primary, Detailed: h.Detailed, Confidence: h.Confidence, Guess: categorise.Read(t.Description)})
 		if err != nil {
 			return 0, err
 		}
@@ -192,11 +191,12 @@ func signOf(minor int64) string {
 // derivedSeeds names the seeded categories in derived_versions; seedsVersion counts the times defaults were added.
 const (
 	derivedSeeds = "category_seeds"
-	seedsVersion = 1
+	seedsVersion = 2
 )
 
-// addedSeeds are the defaults added to the sets that existed before them.
-var addedSeeds = []string{"home", "personal_care", "pets", "gifts", "taxes", "bank_fees"}
+// addedSeeds are the defaults added to the sets that existed before them, with the seedsVersion that added each: one a
+// User deleted since does not come back.
+var addedSeeds = map[string]int{"home": 1, "personal_care": 1, "pets": 1, "gifts": 1, "taxes": 1, "bank_fees": 1, "cash": 2, "education": 2}
 
 // AddSeeds gives the category sets of before ADR 0021 the defaults added since, once. A category the User had made under
 // that name becomes the default instead of having a twin.
@@ -228,7 +228,7 @@ func (s *Service) AddSeeds(ctx context.Context) error {
 				continue // a set of the User's own making
 			}
 			for _, d := range defaultCategories {
-				if byKey[d.key] != "" || !slices.Contains(addedSeeds, d.key) {
+				if byKey[d.key] != "" || addedSeeds[d.key] <= v {
 					continue
 				}
 				if same := namedLike(cats, d); same != nil {

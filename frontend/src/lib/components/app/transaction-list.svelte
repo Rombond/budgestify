@@ -499,7 +499,9 @@
 							<span class="flex flex-wrap gap-1">
 								{#if tx.transferId}<Badge variant="outline">{t('tx.transfer')}</Badge>{/if}
 								{#if tx.categoryId && tx.categorySource && tx.categorySource !== 'user'}
-									<Badge variant="outline">{t(`review.source.${tx.categorySource}`)}</Badge>
+									<Badge variant="outline" title={t(`review.source.${tx.categorySource}`)}>
+										{tx.categorySource === 'rule' ? t('review.source.rule') : t('tx.auto')}
+									</Badge>
 								{/if}
 								{#if tx.shared}<Badge variant="secondary">{t('tx.shared')}</Badge>{/if}
 								{#if tx.personalChargeUserId}

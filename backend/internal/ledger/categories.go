@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -80,34 +81,76 @@ var defaultCategories = []seed{
 	{"gifts", "", "Gifts and donations", "Cadeaux et dons"},
 	{"taxes", "", "Taxes and government", "Impôts et administration"},
 	{"bank_fees", "", "Bank fees", "Frais bancaires"},
+	{"education", "", "Education", "Éducation"},
+	{"cash", "", "Cash", "Espèces"},
 	{"income", "", "Income", "Revenus"},
 	{"salary", "income", "Salary", "Salaire"},
 	{"other", "", "Other", "Autre"},
 }
 
+// subCategories are the subcategories the model tells apart (categorise.Guess.Sub): none is seeded, each is proposed once
+// a set has enough lines for it (SubcategorySuggestions).
+var subCategories = []seed{
+	{"groceries/bakery", "groceries", "Bakery", "Boulangerie"},
+	{"groceries/butcher", "groceries", "Butcher and fishmonger", "Boucherie et poissonnerie"},
+	{"groceries/alcohol", "groceries", "Wine, beer and spirits", "Vins et alcools"},
+	{"groceries/convenience", "groceries", "Convenience stores", "Dépanneurs et supérettes"},
+	{"restaurants/fast_food", "restaurants", "Fast food", "Restauration rapide"},
+	{"restaurants/cafe", "restaurants", "Cafés", "Cafés"},
+	{"restaurants/bar", "restaurants", "Bars and nights out", "Bars et sorties"},
+	{"transport/parking", "transport", "Parking", "Stationnement"},
+	{"transport/taxi", "transport", "Taxi and rides", "Taxi et VTC"},
+	{"transport/car_repair", "transport", "Car upkeep", "Entretien auto"},
+	{"transport/car_rental", "transport", "Car rental", "Location de voiture"},
+	{"health/pharmacy", "health", "Pharmacy", "Pharmacie"},
+	{"health/dentist", "health", "Dentist", "Dentiste"},
+	{"health/optician", "health", "Optician", "Opticien"},
+	{"leisure/sport", "leisure", "Sport", "Sport"},
+	{"leisure/cinema", "leisure", "Cinema, shows and museums", "Cinéma, spectacles et musées"},
+	{"leisure/books", "leisure", "Books", "Livres"},
+	{"leisure/games", "leisure", "Games and toys", "Jeux et jouets"},
+	{"travel/hotel", "travel", "Hotels and stays", "Hôtels et séjours"},
+	{"travel/flights", "travel", "Flights", "Avion"},
+	{"shopping/clothes", "shopping", "Clothes and shoes", "Vêtements et chaussures"},
+	{"shopping/electronics", "shopping", "Electronics", "Électronique"},
+	{"home/furniture", "home", "Furniture and decoration", "Meubles et décoration"},
+	{"home/diy", "home", "DIY and garden", "Bricolage et jardin"},
+	{"home/services", "home", "Tradespeople and repairs", "Artisans et réparations"},
+	{"personal_care/hair", "personal_care", "Hairdresser", "Coiffeur"},
+	{"personal_care/beauty", "personal_care", "Beauty", "Beauté"},
+	{"pets/vet", "pets", "Vet", "Vétérinaire"},
+	{"education/childcare", "education", "Childcare", "Garde d’enfants"},
+	{"gifts/charity", "gifts", "Charity", "Dons"},
+}
+
+func seedOf(key string) (seed, bool) {
+	for _, list := range [][]seed{defaultCategories, subCategories} {
+		if i := slices.IndexFunc(list, func(d seed) bool { return d.key == key }); i >= 0 {
+			return list[i], true
+		}
+	}
+	return seed{}, false
+}
+
+func (d seed) name(fr bool) string {
+	if fr {
+		return d.fr
+	}
+	return d.en
+}
+
 // SeedName is the default name of a seeded category in the locale (French for "fr…", English otherwise); ""
 // for an unknown key.
 func SeedName(key, locale string) string {
-	for _, d := range defaultCategories {
-		if d.key == key {
-			if strings.HasPrefix(strings.ToLower(locale), "fr") {
-				return d.fr
-			}
-			return d.en
-		}
-	}
-	return ""
+	d, _ := seedOf(key)
+	return d.name(strings.HasPrefix(strings.ToLower(locale), "fr"))
 }
 
 // isSeedDefault reports whether name is the English or French default of the seed. A form that sends back the
 // translated label it displayed (on a move, say) is not a rename.
 func isSeedDefault(key, name string) bool {
-	for _, d := range defaultCategories {
-		if d.key == key {
-			return name == d.en || name == d.fr
-		}
-	}
-	return false
+	d, ok := seedOf(key)
+	return ok && (name == d.en || name == d.fr)
 }
 
 // SeedPersonalCategories seeds a new User's personal categories. It is the store.NewUser OnCreate hook, run in

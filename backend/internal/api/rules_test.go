@@ -105,8 +105,8 @@ func TestCategorySuggestionsOverHTTP(t *testing.T) {
 	}
 	r = e.do(ann, "GET", v1+"/categorisation/suggest?accountId="+acc+"&amount=-100&description=blue+bottle+coffee", nil)
 	e.expect(r, 200, "")
-	if sg, _ := r.body["suggestion"].(map[string]any); r.body["merchantKey"] != "BLUE BOTTLE COFFEE" || sg == nil || sg["reason"] != "similar_merchant" {
-		t.Fatalf("suggest = %v", r.body) // a longer name of a known Merchant: the prefix guess
+	if alt, _ := r.body["alternatives"].([]any); r.body["merchantKey"] != "BLUE BOTTLE COFFEE" || len(alt) != 1 || alt[0].(map[string]any)["reason"] != "similar_merchant" {
+		t.Fatalf("suggest = %v", r.body) // a longer name of a known Merchant: the prefix guess, after the reading of "coffee"
 	}
 	r = e.do(ann, "GET", v1+"/categorisation/suggest?accountId="+acc+"&amount=-100&description=Blue+Bottle", nil)
 	if s, _ := r.body["suggestion"].(map[string]any); s == nil || s["categoryId"] != coffee {

@@ -5,17 +5,28 @@ package categorise
 // guess costs one correction, which it then learns from, while a line without a category is missing from every figure.
 //
 //  1. what the User chose for this very Merchant, even once;
-//  2. built-in knowledge of the Merchant;
+//  2. what the model reads in the description, when it is sure;
 //  3. what the User chose for the Connector's category;
 //  4. the Connector's own category;
-//  5. what the User chose for Merchants of the same name.
+//  5. what the User chose for Merchants of the same name;
+//  6. what the model reads, when it only leans towards it.
 //
 // An inflow the Connector does not call income is a refund: it goes where the purchases go, which it lowers. A line
-// the Connector tags as a move between Accounts only takes 2, or a well-established 1: it is probably a Transfer.
+// the Connector tags as a move between Accounts only takes a well-established 1, or cash: it is probably a Transfer.
 func Automatic(q Query, ev Evidence, seeds map[string]string) *Suggestion {
 	byMerchant, byConnector := ev.Side(q.Sign)
 	transfer := IsTransfer(q)
-	refund := q.Sign == "in" && !transfer && q.Primary != "" && q.Primary != "INCOME"
+	g := q.Guess
+	refund := q.Sign == "in" && !transfer && q.Primary != "" && q.Primary != "INCOME" ||
+		q.Sign == "in" && q.Primary == "" && g.P >= refundGuess
+	guessed := func() *Suggestion {
+		if g.Label != LabelTransfer && (allowed(g.Label, q.Sign) || refund) {
+			if id := seedID(seeds, g.Label, g); id != "" {
+				return &Suggestion{CategoryID: id, Source: SourceBuiltin, Reason: ReasonDescription, Confidence: g.confidence()}
+			}
+		}
+		return nil
+	}
 
 	if q.MerchantKey != "" {
 		if s := top(byMerchant[q.MerchantKey], 1, 100, ReasonMerchantHistory); s != nil && (!transfer || s.Confidence >= StrongHistory) {
@@ -27,13 +38,19 @@ func Automatic(q Query, ev Evidence, seeds map[string]string) *Suggestion {
 			}
 		}
 	}
-	if seed, ok := KnownMerchant(q.MerchantKey); ok && (allowed(seed, q.Sign) || refund) {
-		if id := seeds[seed]; id != "" {
-			return &Suggestion{CategoryID: id, Source: SourceBuiltin, Reason: ReasonKnownMerchant, Confidence: 60}
-		}
-	}
 	if transfer {
+		if g.Label == "cash" && g.P >= SureGuess {
+			return guessed()
+		}
+		if id := seeds["cash"]; id != "" && plaidDetailed[q.Detailed] == "cash" {
+			return &Suggestion{CategoryID: id, Source: SourceConnector, Reason: ReasonConnectorCategory, Confidence: plaidConfidence["MEDIUM"]}
+		}
 		return nil
+	}
+	if g.P >= SureGuess {
+		if s := guessed(); s != nil {
+			return s
+		}
 	}
 	if q.Detailed != "" {
 		if refund {
@@ -48,12 +65,17 @@ func Automatic(q Query, ev Evidence, seeds map[string]string) *Suggestion {
 		level = "LOW"
 	}
 	if seed, conf, ok := PlaidSeed(q.Primary, q.Detailed, level); ok && (allowed(seed, q.Sign) || refund) {
-		if id := seeds[seed]; id != "" {
+		if id := seedID(seeds, seed, g); id != "" {
 			return &Suggestion{CategoryID: id, Source: SourceConnector, Reason: ReasonConnectorCategory, Confidence: conf}
 		}
 	}
 	if q.MerchantKey != "" {
-		return top(prefixCounts(byMerchant, q.MerchantKey), MinExamples, 60, ReasonSimilarMerchant)
+		if s := top(prefixCounts(byMerchant, q.MerchantKey), MinExamples, 60, ReasonSimilarMerchant); s != nil {
+			return s
+		}
+	}
+	if g.P >= MinGuess {
+		return guessed()
 	}
 	return nil
 }

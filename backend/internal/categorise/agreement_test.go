@@ -4,7 +4,7 @@ import "testing"
 
 func TestIndependentSourcesAgreeingBoostTheConfidence(t *testing.T) {
 	// built-in IGA (60) + Plaid groceries HIGH (70): max + 15
-	q := Query{MerchantKey: "IGA", Sign: "out", Primary: "FOOD_AND_DRINK", Detailed: "FOOD_AND_DRINK_GROCERIES", Confidence: "HIGH"}
+	q := Query{MerchantKey: "IGA", Guess: iga, Sign: "out", Primary: "FOOD_AND_DRINK", Detailed: "FOOD_AND_DRINK_GROCERIES", Confidence: "HIGH"}
 	r := Suggest(q, Evidence{}, seeds)
 	if r.Best == nil || r.Best.CategoryID != "c-groc" || r.Best.Confidence != 85 {
 		t.Fatalf("builtin + connector = %+v", r.Best)
@@ -16,12 +16,12 @@ func TestIndependentSourcesAgreeingBoostTheConfidence(t *testing.T) {
 	}
 	// learned (2 of 2: 67) + built-in: boosted, still the learned suggestion
 	e := Evidence{Merchant: map[string]Counts{"IGA": {"c-groc": 2}}}
-	r = Suggest(Query{MerchantKey: "IGA", Sign: "out"}, e, seeds)
+	r = Suggest(Query{MerchantKey: "IGA", Guess: iga, Sign: "out"}, e, seeds)
 	if r.Best == nil || r.Best.Source != SourceLearned || r.Best.Confidence != 82 {
 		t.Fatalf("learned + builtin = %+v", r.Best)
 	}
 	// agreement on a category does not help another one
-	r = Suggest(Query{MerchantKey: "IGA", Sign: "out", Primary: "FOOD_AND_DRINK", Detailed: "FOOD_AND_DRINK_RESTAURANT", Confidence: "HIGH"}, Evidence{}, seeds)
+	r = Suggest(Query{MerchantKey: "IGA", Guess: iga, Sign: "out", Primary: "FOOD_AND_DRINK", Detailed: "FOOD_AND_DRINK_RESTAURANT", Confidence: "HIGH"}, Evidence{}, seeds)
 	if r.Best == nil || r.Best.CategoryID != "c-rest" || r.Best.Confidence != 70 || len(r.Alternatives) != 1 || r.Alternatives[0].Confidence != 60 {
 		t.Fatalf("disagreement = %+v", r)
 	}

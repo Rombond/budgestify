@@ -248,11 +248,11 @@ func (s *Service) row(ctx context.Context, sc scope, in TransactionInput, before
 			return r, invalid("categoryId: not a category of this line's household (or personal set)")
 		}
 	}
-	// a typed category is the User's; an unchanged one keeps its source
+	// a typed category is the User's, and so is the one an automatic path gave once they save the line with it: they saw it
 	source := ""
 	if in.CategoryID != "" {
 		source = store.SourceUser
-		if before != nil && before.CategoryID == in.CategoryID && before.CategorySource != "" {
+		if before != nil && before.CategoryID == in.CategoryID && before.CategorySource == store.SourceRule {
 			source = before.CategorySource
 		}
 	}

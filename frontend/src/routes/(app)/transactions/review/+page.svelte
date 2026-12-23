@@ -6,6 +6,7 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import ReviewRow from '#lib/components/app/review-row.svelte';
 	import ReviewRuns from '#lib/components/app/review-runs.svelte';
+	import SubcategorySuggestions from '#lib/components/app/subcategory-suggestions.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { formatMoney } from '#lib/i18n/format.js';
@@ -43,6 +44,8 @@
 	let busy = $state(false);
 	// bumped after each run, to reload the drawer's list
 	let runVersion = $state(0);
+	// bumped when a category was created outside the rows, to reload the pickers
+	let treeVersion = $state(0);
 
 	const householdId = $derived(households.selected?.id);
 
@@ -73,6 +76,7 @@
 	// the category trees the groups may use: the Household's, or the personal one and every Household's
 	$effect(() => {
 		if (!households.loaded) return;
+		void treeVersion;
 		const selected = households.selected;
 		const trees = selected
 			? [{ householdId: selected.id, label: selected.name }]
@@ -292,6 +296,17 @@
 				</ul>
 			</Card.Root>
 		{/if}
+
+		<SubcategorySuggestions
+			{householdId}
+			{categories}
+			version={runVersion}
+			onchanged={() => {
+				runVersion++;
+				treeVersion++;
+				void load(householdId);
+			}}
+		/>
 
 		{#if split.transfers.length > 0}
 			<section class="space-y-3" aria-labelledby="review-transfers">

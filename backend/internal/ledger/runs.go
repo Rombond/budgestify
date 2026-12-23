@@ -232,7 +232,7 @@ func (s *Service) pages(ctx context.Context, st *runState, q func(scope) store.T
 // writable reports whether a run may write cat on t for actor: t is not a Transfer leg, is in cat's set (the same
 // Household, or the actor's own personal line for a personal category), and has no category, or one that the
 // run may replace: an automatic source with replaceAuto, a User's own with replaceUser too. A line already in
-// cat is left alone.
+// cat is left alone, unless an automatic path put it there and replaceAuto: it becomes the User's choice.
 func writable(t store.TransactionRow, cat store.CategoryRow, actor string, replaceAuto, replaceUser bool) bool {
 	if t.TransferID != "" || t.DeletedAt != 0 || t.HouseholdID != cat.HouseholdID {
 		return false
@@ -243,8 +243,8 @@ func writable(t store.TransactionRow, cat store.CategoryRow, actor string, repla
 	switch {
 	case t.CategoryID == "":
 		return true
-	case t.CategoryID == cat.ID:
-		return false
+	case t.CategoryID == cat.ID: // choosing the category an automatic path gave confirms it
+		return replaceAuto && t.CategorySource != "" && t.CategorySource != store.SourceUser && t.CategorySource != store.SourceRule
 	case t.CategorySource == "" || t.CategorySource == store.SourceUser:
 		return replaceUser
 	}

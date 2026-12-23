@@ -75,8 +75,21 @@ const SEEDED: Record<string, CategoryLook> = {
 	gifts: look(GiftIcon, 'pink'),
 	taxes: look(LandmarkIcon, 'slate'),
 	bank_fees: look(ReceiptTextIcon, 'slate'),
-	other: look(EllipsisIcon, 'slate')
+	other: look(EllipsisIcon, 'slate'),
+	education: look(GraduationCapIcon, 'violet'),
+	cash: look(HandCoinsIcon, 'green'),
+	// suggested subcategories that do not look like their parent
+	'restaurants/cafe': look(CoffeeIcon, 'orange'),
+	'transport/car_repair': look(HammerIcon, 'red'),
+	'leisure/sport': look(DumbbellIcon, 'pink'),
+	'shopping/clothes': look(ShirtIcon, 'yellow'),
+	'home/diy': look(HammerIcon, 'blue'),
+	'education/childcare': look(BabyIcon, 'violet')
 };
+
+/** The look of a seeded key, a suggested subcategory's ("restaurants/cafe") included. */
+export const seedLook = (key: string): CategoryLook =>
+	SEEDED[key] ?? SEEDED[key.split('/')[0]] ?? look(TagIcon, 'slate');
 
 /** The beginnings of words (French and English, without accents) that tell what a category is; the first match wins. */
 const WORDS: [RegExp, CategoryLook][] = (

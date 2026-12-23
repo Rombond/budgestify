@@ -198,6 +198,26 @@
 		back(line.accountId);
 	}
 
+	const automatic = $derived(
+		!!tx?.categoryId && ['learned', 'connector', 'builtin'].includes(tx.categorySource ?? '')
+	);
+
+	/** The category Budgestify gave is right: it becomes the User's, and the next lines learn from it. */
+	async function confirmCategory() {
+		if (!tx?.categoryId) return;
+		busy = true;
+		actionError = '';
+		const res = await createRun({
+			mode: 'lines',
+			transactionIds: [tx.id],
+			categoryId: tx.categoryId,
+			replaceAutomatic: true
+		});
+		busy = false;
+		if (!res.ok) actionError = res.message;
+		else tx = { ...tx, categorySource: 'user' };
+	}
+
 	async function unlink() {
 		if (!tx) return;
 		busy = true;
@@ -279,6 +299,16 @@
 							})}
 						</p>
 					{:else}
+						{#if automatic}
+							<div
+								class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/60 p-3 text-sm"
+							>
+								<p>{t('tx.auto.hint', { category: names.get(tx.categoryId!) ?? '' })}</p>
+								<Button size="sm" variant="outline" disabled={busy} onclick={confirmCategory}>
+									{t('tx.auto.confirm')}
+								</Button>
+							</div>
+						{/if}
 						{#key tx.id}
 							<EntryForm accounts={editable} transaction={tx} onsaved={saved} />
 						{/key}

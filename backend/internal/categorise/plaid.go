@@ -1,12 +1,6 @@
 package categorise
 
-import (
-	"embed"
-	"encoding/json"
-	"strings"
-
-	"github.com/Rombond/budgestify/backend/internal/merchant"
-)
+import "strings"
 
 // plaidDetailed maps Plaid's personal_finance_category.detailed to a seeded category key.
 var plaidDetailed = map[string]string{
@@ -38,6 +32,10 @@ var plaidDetailed = map[string]string{
 	"TRAVEL_FLIGHTS":                                 "travel",
 	"TRAVEL_LODGING":                                 "travel",
 	"TRAVEL_RENTAL_CARS_AND_RIDES":                   "travel",
+	"TRANSFER_OUT_WITHDRAWAL":                        "cash", // a cash machine
+	"TRANSFER_OUT_WITHDRAWALS":                       "cash",
+	"GENERAL_SERVICES_EDUCATION":                     "education",
+	"GENERAL_SERVICES_CHILDCARE":                     "education",
 	"INCOME_WAGES":                                   "salary", // taxonomy v1
 	"INCOME_SALARY":                                  "salary", // taxonomy v2
 }
@@ -86,42 +84,4 @@ func IsTransfer(q Query) bool {
 	// account transfer, wire, deposit...): any of them is a possible move between the User's own Accounts
 	return strings.HasPrefix(q.Primary, "TRANSFER_") || strings.HasPrefix(q.Detailed, "TRANSFER_IN_") ||
 		strings.HasPrefix(q.Detailed, "TRANSFER_OUT_") || q.Detailed == "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"
-}
-
-//go:embed merchants.json
-var merchantsFS embed.FS
-
-// known: normalised merchant key → seeded category key.
-var known = func() map[string]string {
-	raw, err := merchantsFS.ReadFile("merchants.json")
-	if err != nil {
-		panic(err)
-	}
-	var by map[string][]string
-	if err := json.Unmarshal(raw, &by); err != nil {
-		panic(err)
-	}
-	out := map[string]string{}
-	for seed, names := range by {
-		for _, n := range names {
-			out[merchant.Key(n)] = seed
-		}
-	}
-	return out
-}()
-
-// KnownMerchant is the seeded category key of a built-in Canadian merchant: the key equals the entry or starts
-// with it as whole words ("IGA EXTRA MARCHE" is IGA). The longest entry wins.
-func KnownMerchant(key string) (seed string, ok bool) {
-	for k := key; k != ""; {
-		if s, found := known[k]; found {
-			return s, true
-		}
-		i := strings.LastIndexByte(k, ' ')
-		if i < 0 {
-			break
-		}
-		k = k[:i]
-	}
-	return "", false
 }
