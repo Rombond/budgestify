@@ -170,11 +170,12 @@ func TestMatchingLinksOneTransactionToOneDueItem(t *testing.T) {
 func TestSuggestionsRankVisibleUnmatchedLinesWithinTheGracePeriod(t *testing.T) {
 	f := newFixture(t)
 	_, joint, c := f.rent()
-	exact := f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -90000), Date: "2026-11-05"})
-	near := f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -89000), Date: "2026-11-07"})
+	// amounts too far from the plan to settle it without asking
+	exact := f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -93000), Date: "2026-11-05"})
+	near := f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -86000), Date: "2026-11-07"})
 	f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -90000), Date: "2026-11-09"}) // past grace
 	f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, 90000), Date: "2026-11-05"})  // income
-	taken := f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -90000), Date: "2026-11-04"})
+	taken := f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -80000), Date: "2026-11-04"})
 	must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "bob", c.ID, "2026-10-05", taken.ID)) // a match outside its window is allowed
 	got := must[[]ledger.Suggestion](t)(f.l.DueItemSuggestions(ctx, "ann", c.ID, "2026-11-05"))
 	if len(got) != 2 || got[0].Transaction.ID != exact.ID || got[1].Transaction.ID != near.ID || got[0].Score <= got[1].Score {

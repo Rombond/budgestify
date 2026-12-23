@@ -759,23 +759,39 @@ func plan(ctx context.Context, sc scope, t tree, m Month) (forecast.Plan, planIn
 		}
 	}
 	info.settled = settled
-	net, err := monthSpending(ctx, sc, t, m, settled)
+	lines, err := monthLines(ctx, sc, t, m)
 	if err != nil {
 		return p, info, err
 	}
-	total := map[string]money.Amount{}
-	for k, a := range net {
-		if sum, ok := total[k.currency]; ok {
-			if a, err = sum.Add(a); err != nil {
-				return p, info, err
-			}
+	lines = slices.DeleteFunc(lines, func(r store.SpendingRow) bool { return settled[r.ID] })
+	p.SpentOutsideCharges, p.ReceivedOutsideCharges, err = outsideCharges(lines)
+	return p, info, err
+}
+
+// outsideCharges is what lines that settle no Due item spent and brought in, one amount per currency each.
+func outsideCharges(lines []store.SpendingRow) (spent, received []money.Amount, err error) {
+	for _, x := range []struct {
+		to  *[]money.Amount
+		net func([]store.SpendingRow) (map[spendKey]money.Amount, error)
+	}{{&spent, netByCategory}, {&received, netIncomeByCategory}} {
+		net, err := x.net(lines)
+		if err != nil {
+			return nil, nil, err
 		}
-		total[k.currency] = a
+		total := map[string]money.Amount{}
+		for k, a := range net {
+			if sum, ok := total[k.currency]; ok {
+				if a, err = sum.Add(a); err != nil {
+					return nil, nil, err
+				}
+			}
+			total[k.currency] = a
+		}
+		for _, code := range sortedCodes(total) {
+			*x.to = append(*x.to, total[code])
+		}
 	}
-	for _, code := range sortedCodes(total) {
-		p.SpentOutsideCharges = append(p.SpentOutsideCharges, total[code])
-	}
-	return p, info, nil
+	return spent, received, nil
 }
 
 func sortedCodes[V any](m map[string]V) []string {

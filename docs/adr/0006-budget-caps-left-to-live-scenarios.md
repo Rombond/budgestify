@@ -83,3 +83,19 @@ Monthly-equivalent amount in Left to live; otherwise it counts whole in the mont
 Provision start is set aside too. A Scenario line keeps the choice of the charge it replaces, a new one is not set
 aside. The web shows this one figure and the smoothed/cash switch is gone; the API keeps the cash figures. The
 income-proportional split still uses Monthly-equivalent incomes (0013).
+
+## Addendum (2026-12-23): money received counts, and payments settle their charge on their own
+Checked against seven real months. Income only came from Recurring charges: whoever had not planned their salary saw their
+spending with a minus sign, and a bonus never showed. Now what came in outside the plan counts too (the Cashflow's income
+rule, without the lines that settle a Due item). A planned charge also counted twice, as planned and as spent, until someone
+matched its payment by hand. An automatic pass (`ledger/settle_due.go`, after each sync, a new line or a changed charge, 400
+days back) now settles a Due item when its payment is unmistakable (`matching.Settles`): within the grace period, and
+either named after the charge or from a Merchant that settled it before (30 % apart at most), or the same amount (2 %)
+on the expected Account or category. A line that could pay two charges is left to the User, and so is one they unmatched.
+
+On the 15th of these months, with the charges planned, the figure is now within 100 of what the month then left, one
+month excepted (money nobody could foresee); it was 4 200 to 10 400 off. The personal Budget page shows the same figure as
+the home page, the User's part of Shared costs included.
+
+Not covered: what someone who is not a Member pays into the joint Account (a Transfer, 0021), and a Shared charge paid from
+private lines, which cannot settle it.

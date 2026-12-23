@@ -321,6 +321,9 @@ func (s *Service) Record(ctx context.Context, actor string, in TransactionInput)
 		}
 		return err
 	})
+	if err == nil {
+		s.settleQuietly(ctx, actor)
+	}
 	return transactionOf(row), err
 }
 

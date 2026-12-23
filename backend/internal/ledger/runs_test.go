@@ -232,7 +232,7 @@ func TestApplyRulesIsARunWhoseUndoUnmatchesTheDueItemsItSettled(t *testing.T) {
 	f := newFixture(t)
 	h, joint, rent := f.rent()
 	housing := f.newCategory("ann", h.ID, "Housing")
-	l := f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -90000), Date: "2026-11-06", Description: "LANDLORD SARL", Shared: yes})
+	l := f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -93000), Date: "2026-11-06", Description: "LANDLORD SARL", Shared: yes})
 	f.rule("ann", ledger.RuleInput{HouseholdID: h.ID, Name: "Landlord", Contains: "landlord", Sign: ledger.SignOut, CategoryID: housing, ChargeID: rent.ID})
 	defer ledger.SetApplyPage(2)()
 	for i := 0; i < 4; i++ { // more lines than a page

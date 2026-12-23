@@ -13,6 +13,13 @@ func (l Ledger) SetHandsOff(ctx context.Context, id string, on bool) error {
 	return err
 }
 
+// HandsOff reports whether a User took a line back from an automatic path.
+func (l Ledger) HandsOff(ctx context.Context, id string) (bool, error) {
+	var off bool
+	err := l.q.QueryRowContext(ctx, `SELECT hands_off FROM transactions WHERE id = ?`, id).Scan(&off)
+	return off, err
+}
+
 // OpenTransferLines are the live lines of ownerUserID, or Shared on a joint Account, on accountIDs, that the Connector
 // tags as a move between Accounts and that are no Transfer leg yet: not a Personal charge, settling nothing, with no
 // category a User or a rule chose, and not taken back by a User. By date then id.

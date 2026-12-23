@@ -257,7 +257,7 @@ func TestSuggestionsLeaveOutOtherMembersPrivateLinesAndOtherHouseholds(t *testin
 	tripJoint := f.account("ann", trip.ID, "Trip joint", "EUR")
 	f.record("bob", ledger.TransactionInput{AccountID: bobs.ID, Amount: eur(t, -90000), Date: "2026-11-05"})
 	f.record("ann", ledger.TransactionInput{AccountID: tripJoint.ID, Amount: eur(t, -90000), Date: "2026-11-05"})
-	ok := f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -90000), Date: "2026-11-05"})
+	ok := f.record("bob", ledger.TransactionInput{AccountID: joint.ID, Amount: eur(t, -93000), Date: "2026-11-05"})
 	got := must[[]ledger.Suggestion](t)(f.l.DueItemSuggestions(ctx, "ann", c.ID, "2026-11-05"))
 	if len(got) != 1 || got[0].Transaction.ID != ok.ID {
 		t.Fatalf("suggestions = %+v", got)

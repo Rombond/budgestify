@@ -2660,7 +2660,8 @@ paths:
       operationId: getLeftToLive
       summary: Left to live of a month, per currency, smoothed and cash
       description: |
-        Planned incomes (Recurring charges with a positive amount) − Monthly-equivalent charges − real spending
+        Income (Recurring charges with a positive amount, plus what was received outside them: income categories and
+        uncategorised inflows, never Transfers) − Monthly-equivalent charges − real spending
         outside charges (the month's Spending without the Transactions that settle a Due item). The Cash view
         counts the Due items that fall in the month instead. A settled Due item counts for what was really paid, in
         the month of the payment; a skipped one for nothing. Active charges only (not archived). A Household uses

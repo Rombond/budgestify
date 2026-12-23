@@ -42,7 +42,7 @@ func TestRecurringChargeDueItemsAndMatchingOverHTTP(t *testing.T) {
 	e.expect(e.do(ann, "GET", v1+"/due-items?from=2026-01-01&to=2027-12-31", nil), 400, "bad_request")
 	e.expect(e.do(ann, "GET", v1+"/due-items?from=2026-10-01", nil), 400, "bad_request")
 
-	r = e.do(ann, "POST", v1+"/transactions", map[string]any{"accountId": joint, "amount": eurJSON("-90000"), "date": "2026-11-06"})
+	r = e.do(ann, "POST", v1+"/transactions", map[string]any{"accountId": joint, "amount": eurJSON("-93000"), "date": "2026-11-06"})
 	paid := r.body["id"].(string)
 	item := v1 + "/recurring-charges/" + charge + "/due-items/2026-11-05"
 	r = e.do(ann, "GET", item+"/suggestions", nil)

@@ -24,9 +24,11 @@ const (
 type SortResult struct {
 	Transfers   int // lines recognised as Transfer legs
 	Categorised int // lines given a category, or a better one
+	Settled     int // Due items whose payment was found
 }
 
-// Sort is one automatic pass over the lines actor sees: Transfers first, then categories (one undoable run).
+// Sort is one automatic pass over the lines actor sees: Transfers first, then categories (one undoable run), then the
+// payments of the Recurring charges.
 func (s *Service) Sort(ctx context.Context, actor string) (SortResult, error) {
 	var res SortResult
 	err := s.write(ctx, actor, func(sc scope) (err error) {
@@ -34,7 +36,10 @@ func (s *Service) Sort(ctx context.Context, actor string) (SortResult, error) {
 		if res.Transfers, err = s.sortTransfers(ctx, sc); err != nil {
 			return err
 		}
-		res.Categorised, err = s.sortCategories(ctx, sc)
+		if res.Categorised, err = s.sortCategories(ctx, sc); err != nil {
+			return err
+		}
+		res.Settled, err = s.sortDue(ctx, sc)
 		return err
 	})
 	return res, err
@@ -63,7 +68,7 @@ func (s *Service) SortAll(ctx context.Context) error {
 			return err
 		}
 		if res != (SortResult{}) {
-			slog.Info("lines sorted", "transfers", res.Transfers, "categorised", res.Categorised)
+			slog.Info("lines sorted", "transfers", res.Transfers, "categorised", res.Categorised, "settled", res.Settled)
 		}
 	}
 	return nil

@@ -170,15 +170,11 @@ func (sc scope) householdPart(ctx context.Context, householdID string, month Mon
 		}
 		own = append(own, r)
 	}
-	net, err := netByCategory(own)
-	if err != nil {
+	outside := forecast.Plan{}
+	if outside.SpentOutsideCharges, outside.ReceivedOutsideCharges, err = outsideCharges(own); err != nil {
 		return out, err
 	}
-	spent := forecast.Plan{}
-	for _, a := range net {
-		spent.SpentOutsideCharges = append(spent.SpentOutsideCharges, a)
-	}
-	res, err := forecast.Evaluate(spent, y, m)
+	res, err := forecast.Evaluate(outside, y, m)
 	if err != nil {
 		return out, forecastError(err)
 	}

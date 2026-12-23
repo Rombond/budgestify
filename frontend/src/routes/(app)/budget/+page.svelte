@@ -78,7 +78,9 @@
 		ltlError = ltl.ok ? '' : ltl.message;
 		capsError = caps.ok ? '' : caps.message;
 		treeError = cats.ok ? '' : cats.message;
-		totals = ltl.ok ? ltl.data.totals : [];
+		// the User's part of the Shared costs is in it, as on the home page
+		totals = ltl.ok ? (ltl.data.together ?? ltl.data.totals) : [];
+		withParts = ltl.ok && (ltl.data.parts ?? []).length > 0;
 		report = caps.ok ? caps.data : null;
 		tree = cats.ok ? cats.data : [];
 	}
@@ -129,6 +131,7 @@
 		};
 	});
 
+	let withParts = $state(false);
 	const reload = () => load(householdId, month);
 </script>
 
@@ -155,6 +158,7 @@
 		</div>
 		<p class="text-sm text-muted-foreground">
 			{t('budget.ltl.hint')}
+			{#if withParts}{t('budget.ltl.parts')}{/if}
 		</p>
 		<FormError message={ltlError} />
 		{#if totals === null}

@@ -59,9 +59,11 @@ type Adjustment struct{ Smoothed, Cash money.Amount }
 type Plan struct {
 	Lines               []Line
 	SpentOutsideCharges []money.Amount
+	// ReceivedOutsideCharges is the real income so far that no Line planned (each non-negative).
+	ReceivedOutsideCharges []money.Amount
 }
 
-// Totals is the month for one currency. Income, Charges and LeftToLive use
+// Totals is the month for one currency. Income includes what was received outside the Lines. Income, Charges and LeftToLive use
 // Monthly-equivalent amounts (the cash one of a Whole Line), each Line rounded on its own (half-even) before
 // summing; the Cash fields count the Due items that actually fall in the
 // month. Both Left to live subtract SpentOutsideCharges.
@@ -166,6 +168,17 @@ func Evaluate(p Plan, year int, month time.Month, opts ...Option) (Result, error
 			return nil, fmt.Errorf("forecast: spending #%d: %w", i, err)
 		}
 	}
+	for i, r := range p.ReceivedOutsideCharges {
+		if r == (money.Amount{}) || r.Minor() < 0 {
+			return nil, fmt.Errorf("forecast: income #%d has no currency or is negative", i)
+		}
+		t := get(r.Currency().Code())
+		for _, to := range []*money.Amount{&t.Income, &t.CashIncome} {
+			if err := add(to, r); err != nil {
+				return nil, fmt.Errorf("forecast: income #%d: %w", i, err)
+			}
+		}
+	}
 	out := Result{}
 	for code, t := range acc {
 		if err := finish(code, t); err != nil {
@@ -186,7 +199,7 @@ func EvaluateScenario(p Plan, s Scenario, year int, month time.Month, opts ...Op
 	if err != nil {
 		return ScenarioResult{}, fmt.Errorf("forecast: scenario: %w", err)
 	}
-	scen, err := Evaluate(Plan{Lines: lines, SpentOutsideCharges: p.SpentOutsideCharges}, year, month, opts...)
+	scen, err := Evaluate(Plan{Lines: lines, SpentOutsideCharges: p.SpentOutsideCharges, ReceivedOutsideCharges: p.ReceivedOutsideCharges}, year, month, opts...)
 	if err != nil {
 		return ScenarioResult{}, fmt.Errorf("forecast: scenario: %w", err)
 	}
