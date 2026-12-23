@@ -31,12 +31,18 @@ Settings open from the avatar, as a modal with its own navigation. "À catégori
 |---|---|---|
 | Compact width (iPhone portrait) | Tab bar at the bottom | One column, `.large` titles on root screens |
 | Compact height (iPhone landscape) | Tab bar at the bottom, icon beside label | One column inside the safe area, inline titles |
-| iPad, portrait | Tab bar at the top, convertible to a sidebar (`.sidebarAdaptable`) | List and detail |
-| iPad, landscape | Sidebar | List and detail |
+| iPad, sidebar (default) | Sidebar: five tabs, shortcuts, account at the bottom | Landscape: list and detail. Portrait: one column |
+| iPad, top bar | Tab bar at the top, avatar on the right | List and detail |
 | iPhone Duo closed | The system puts status, toolbar and tabs on the trailing side | One column |
 | iPhone Duo open, portrait | Horizontal bars | One column |
 | iPhone Duo open, landscape | Vertical bar on the trailing side; the list keeps its own controls above it | List and detail |
 | iPhone Duo partly folded | Same | Two equal panes, nothing on the hinge |
+
+**iPad has two navigation modes, in both orientations.** The person switches with the sidebar button; rotating never changes the mode. It is one
+system `TabView` with `.tabViewStyle(.sidebarAdaptable)` and `.defaultAdaptableTabBarPlacement(.sidebar)`: never a bar or a sidebar of our own,
+nor a `NavigationSplitView` for the tabs. The shortcuts are a `TabSection` shown only in the sidebar; the account row is `.tabViewSidebarBottomBar`.
+Every screen must work in the four cases: `ipad-landscape/` and `ipad-portrait-sidebar/` show the sidebar, `ipad-portrait/` and
+`ipad-landscape-topbar/` the top bar. Screens before sign-in have no navigation, so they are drawn once per orientation.
 
 **Titles of root screens**: `.toolbarTitleDisplayMode(.large)` on iPhone in portrait, so the title has its own line under the buttons and
 shrinks when scrolling; `.inlineLarge` on iPad and iPhone Duo, where it shares the buttons' line; inline in iPhone landscape. Pushed screens
