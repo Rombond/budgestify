@@ -14,7 +14,7 @@ package categorise
 // the Connector tags as a move between Accounts only takes 2, or a well-established 1: it is probably a Transfer.
 func Automatic(q Query, ev Evidence, seeds map[string]string) *Suggestion {
 	byMerchant, byConnector := ev.Side(q.Sign)
-	transfer := isTransfer(q)
+	transfer := IsTransfer(q)
 	refund := q.Sign == "in" && !transfer && q.Primary != "" && q.Primary != "INCOME"
 
 	if q.MerchantKey != "" {

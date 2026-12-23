@@ -54,7 +54,7 @@ func (l Ledger) learned(ctx context.Context, q string, args []any) ([]LearnedRow
 
 // TransferHintSQL is the SQL condition "the Connector tags the line (alias prefix p, "" or "t.") as a move between
 // the User's own Accounts": any Plaid TRANSFER_* primary category, a TRANSFER_IN_ / TRANSFER_OUT_ detailed one or a
-// credit card payment, whatever the confidence. Mirrors categorise.isTransfer (a test holds both to the same lines).
+// credit card payment, whatever the confidence. Mirrors categorise.IsTransfer (a test holds both to the same lines).
 func TransferHintSQL(p string) string {
 	// substr and = rather than LIKE: LIKE ignores case in SQLite, not in PostgreSQL nor in strings.HasPrefix
 	return `EXISTS (SELECT 1 FROM transaction_details x WHERE x.transaction_id = ` + p + `id AND (

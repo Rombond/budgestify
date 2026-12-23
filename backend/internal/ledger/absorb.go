@@ -2,28 +2,34 @@ package ledger
 
 import (
 	"context"
+	"errors"
+	"slices"
 
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
-// Two lines on two Accounts are the same movement of one bank account when their date and amount are equal; that many
-// of them, and that share of those of the common period, prove the two Accounts are the same one.
+// Two lines on two Accounts are the same movement of one bank account when their amount is equal and their dates are at
+// most absorbDays apart (one of them was read while pending). absorbMinLines of them prove two Accounts are the same.
 const (
-	absorbMinLines   = 3
-	absorbMinPercent = 90
+	absorbMinLines = 3
+	absorbDays     = 3
 )
 
 // AbsorbAccount removes actor's personal Account id when it is the same bank account as the joint Account into, which
 // another Member's connection feeds (ADR 0021): both would count the same money. It answers false, and changes nothing,
-// when the lines do not prove it or when something of actor's holds the Account (Shared lines, a Personal charge, a
-// matched Due item or Settlement, a Recurring charge, a rule). Its lines are deleted with their History kept, a category
-// only they had goes to the joint Account's, and the Transfers they were a leg of are free to find the joint Account's
+// when a single line has no twin there (it would be lost), or when something of actor's holds the Account (Shared lines, a
+// Personal charge, a matched Due item or Settlement, a Recurring charge, a rule, a note or tags). An investment Account is
+// never absorbed. Its lines are deleted with their History kept, a category actor gave them goes to the joint Account's
+// that nobody gave one, and the Transfers they were a leg of are free to find the joint Account's
 // line instead (see Sort). commit runs in the same transaction, with the Account gone.
 func (s *Service) AbsorbAccount(ctx context.Context, actor, id, into string, commit func(store.Ledger) error) (bool, error) {
 	done := false
 	err := s.write(ctx, actor, func(sc scope) error {
 		done = false
 		acc, err := sc.account(ctx, id, false)
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+			return nil // a mapping to an Account that is gone: the import has it chosen again
+		}
 		if err != nil {
 			return err
 		}
@@ -31,7 +37,7 @@ func (s *Service) AbsorbAccount(ctx context.Context, actor, id, into string, com
 		if err != nil {
 			return err
 		}
-		if acc.OwnerUserID != actor || joint.HouseholdID == "" || acc.Currency != joint.Currency || acc.Type != joint.Type {
+		if acc.OwnerUserID != actor || joint.HouseholdID == "" || acc.Currency != joint.Currency || acc.Type != joint.Type || acc.Type == string(Investment) {
 			return nil
 		}
 		facts, err := sc.l.AccountMoveFacts(ctx, id, actor, "")
@@ -62,6 +68,9 @@ func (s *Service) AbsorbAccount(ctx context.Context, actor, id, into string, com
 			return nil
 		}
 		for _, t := range live(mine) {
+			if t.Note != "" || len(t.Tags) > 0 {
+				return nil
+			}
 			if busy, err := sc.l.SettlesSomething(ctx, t.ID); err != nil || busy {
 				return err
 			}
@@ -76,7 +85,11 @@ func (s *Service) AbsorbAccount(ctx context.Context, actor, id, into string, com
 					return err
 				}
 			}
-			if twin, ok := twins[before.ID]; ok && before.CategoryID != "" && twin.CategoryID == "" && twin.TransferID == "" {
+			twin := twins[before.ID]
+			chosen := func(t store.TransactionRow) bool {
+				return t.CategorySource == store.SourceUser || t.CategorySource == store.SourceRule
+			}
+			if before.CategoryID != "" && twin.TransferID == "" && (twin.CategoryID == "" || chosen(before) && !chosen(twin)) {
 				if err := s.lendCategory(ctx, sc, before, twin, now); err != nil {
 					return err
 				}
@@ -131,45 +144,25 @@ func live(rows []store.TransactionRow) []store.TransactionRow {
 	return out
 }
 
-// sameLines pairs the lines of two Accounts by date and amount, and reports whether they prove to be one bank account:
-// over the days both cover, nearly every line of each has its twin on the other.
+// sameLines pairs every line of a with one of b by amount and date, the same day first, and reports whether each has
+// one, enough of them to prove that both Accounts are one bank account.
 func sameLines(a, b []store.TransactionRow) (map[string]store.TransactionRow, bool) {
-	if len(a) == 0 || len(b) == 0 {
-		return nil, false
-	}
-	span := func(rows []store.TransactionRow) (from, to string) {
-		from, to = rows[0].Date, rows[0].Date
-		for _, r := range rows {
-			from, to = min(from, r.Date), max(to, r.Date)
-		}
-		return from, to
-	}
-	af, at := span(a)
-	bf, bt := span(b)
-	from, to := max(af, bf), min(at, bt)
-	type key struct {
-		date  string
-		minor int64
-	}
-	free, inB := map[key][]store.TransactionRow{}, 0
+	free := map[int64][]store.TransactionRow{}
 	for _, r := range b {
-		if r.Date >= from && r.Date <= to {
-			k := key{r.Date, r.AmountMinor}
-			free[k] = append(free[k], r)
-			inB++
+		free[r.AmountMinor] = append(free[r.AmountMinor], r)
+	}
+	twins := map[string]store.TransactionRow{}
+	for days := range absorbDays + 1 {
+		for _, r := range a {
+			if _, done := twins[r.ID]; done {
+				continue
+			}
+			left := free[r.AmountMinor]
+			if i := slices.IndexFunc(left, func(o store.TransactionRow) bool { return daysApart(o.Date, r.Date) == days }); i >= 0 {
+				twins[r.ID] = left[i]
+				free[r.AmountMinor] = slices.Delete(left, i, i+1)
+			}
 		}
 	}
-	twins, inA := map[string]store.TransactionRow{}, 0
-	for _, r := range a {
-		if r.Date < from || r.Date > to {
-			continue
-		}
-		inA++
-		if k := (key{r.Date, r.AmountMinor}); len(free[k]) > 0 {
-			twins[r.ID] = free[k][0]
-			free[k] = free[k][1:]
-		}
-	}
-	n := len(twins)
-	return twins, n >= absorbMinLines && 100*n >= absorbMinPercent*max(inA, inB)
+	return twins, len(twins) == len(a) && len(a) >= absorbMinLines
 }

@@ -78,7 +78,7 @@ const MinExamples = 2
 // category set; a built-in or Connector suggestion is only made for a seed the set has.
 func Suggest(q Query, ev Evidence, seeds map[string]string) Result {
 	var res Result
-	res.PossibleTransfer = isTransfer(q)
+	res.PossibleTransfer = IsTransfer(q)
 	byMerchant, byConnector := ev.Side(q.Sign)
 	var cands []cand
 	add := func(c ...cand) { cands = append(cands, c...) }

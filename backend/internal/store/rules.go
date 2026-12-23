@@ -87,7 +87,11 @@ func (l Ledger) RulesOf(ctx context.Context, ownerUserID, householdID string) ([
 	if householdID != "" {
 		q, arg = `household_id = ?`, householdID
 	}
-	rows, err := l.q.QueryContext(ctx, `SELECT `+ruleCols+` FROM categorisation_rules WHERE `+q+` ORDER BY position, id`, arg)
+	return l.queryRules(ctx, q, arg)
+}
+
+func (l Ledger) queryRules(ctx context.Context, where string, args ...any) ([]RuleRow, error) {
+	rows, err := l.q.QueryContext(ctx, `SELECT `+ruleCols+` FROM categorisation_rules WHERE `+where+` ORDER BY position, id`, args...)
 	if err != nil {
 		return nil, err
 	}

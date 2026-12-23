@@ -231,7 +231,9 @@
 					<Card.Content class="flex flex-col gap-3">
 						{#if ba.sharedAccountId}
 							<p class="text-sm text-muted-foreground">
-								{t('bank.map.shared', { name: sharedNames.get(ba.sharedAccountId) ?? '…' })}
+								{t(ba.ignored ? 'bank.map.shared' : 'bank.map.sharedTwice', {
+									name: sharedNames.get(ba.sharedAccountId) ?? '…'
+								})}
 							</p>
 						{/if}
 						{#if !ba.currency}

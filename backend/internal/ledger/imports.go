@@ -337,6 +337,9 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 		if err := s.audit(ctx, sc, "transaction", row.ID, "create", nil, lineSnap(row)); err != nil {
 			return err
 		}
+		if err := saveDetails(ctx, l, acc.ID, in, now); err != nil { // linkTransfer reads them
+			return err
+		}
 		linked, err := s.linkTransfer(ctx, sc, imp, row, now, res)
 		if err != nil || linked {
 			if linked {
@@ -589,6 +592,8 @@ type importer struct {
 	pool    []string
 	masks   map[string][]string // the last digits of the pool's bank accounts
 	known   bool
+	past    bool              // Sort's: it goes over lines that were there already
+	closed  map[string]string // per Household, the last day someone left it, "" when nobody did (see isClosed)
 	// categorised: new lines a rule categorised in this import, so one later linked as a Transfer leg is uncounted
 	categorised map[string]bool
 }
@@ -656,44 +661,72 @@ func (s *Service) unlinkTransferOf(ctx context.Context, sc scope, t store.Transa
 
 // linkTransfer recognises a line as one leg of a Transfer: another live line, on another Account the connection's User
 // sees, has the opposite amount in the same currency within AdoptWindowDays (see Ledger.TransferCandidates for which
-// lines are candidates). When a bank names the account on the other side (matching.NamedAccount) only a line on that
-// account will do, and twins are no problem: the nearest is taken. Otherwise it must be the only one, and the new line
-// that line's only partner too, in a window centred on its date (ambiguous twins are not linked). Both lines become the
-// legs of one Transfer, or the new line joins a Transfer whose other leg was not followed here until now; a Transfer's
-// legs carry no category, so both are cleared (audited), and a line categorised earlier in this import is no longer
-// counted as such. Reports whether it linked.
+// lines are candidates). A line the Connector says is something else than a move of money is none, nor is, for Sort, one a
+// User or a rule gave a category, nor a Shared line of the time of a Member who left (isClosed).
+// When a bank names the account on the other side (matching.NamedAccount) only a line on that account will do, and twins
+// that are surely moves of money are no problem: the nearest is taken. Otherwise it must be the only one, and the new
+// line that line's only partner too, in a window centred on its date (ambiguous twins are not linked). Both lines become
+// the legs of one Transfer, or the new line joins a Transfer whose other leg was not followed here until now; a
+// Transfer's legs carry no category, so both are cleared (audited), and a line categorised earlier in this import is no
+// longer counted as such. Reports whether it linked.
 func (s *Service) linkTransfer(ctx context.Context, sc scope, im *importer, row store.TransactionRow, now int64, res *ImportResult) (bool, error) {
 	pool, err := im.transferPool(ctx)
 	if err != nil || len(pool) == 0 {
 		return false, err
 	}
-	partners := func(r store.TransactionRow) (named bool, out []store.TransactionRow, err error) {
+	// partners are the lines r may be linked to; sure: any of them will do
+	partners := func(r store.TransactionRow) (sure bool, out []store.TransactionRow, err error) {
 		d, _ := time.Parse(time.DateOnly, r.Date)
 		from, to := d.AddDate(0, 0, -AdoptWindowDays).Format(time.DateOnly), d.AddDate(0, 0, AdoptWindowDays).Format(time.DateOnly)
 		cands, err := sc.l.TransferCandidates(ctx, im.owner.actor, pool, r.AccountID, r.AmountMinor, r.Currency, from, to)
 		if err != nil {
 			return false, nil, err
 		}
-		var sure []store.TransactionRow
+		self, err := moves(ctx, sc.l, r)
+		if err != nil {
+			return false, nil, err
+		}
+		var certain, named, rest []store.TransactionRow
 		for _, c := range cands {
-			switch im.names(r, c) {
-			case namesIt:
-				sure = append(sure, c)
-			case namesNone:
-				out = append(out, c)
+			if im.past && (c.CategorySource == store.SourceUser || c.CategorySource == store.SourceRule) {
+				continue
+			}
+			if late, err := im.isClosed(ctx, c); err != nil {
+				return false, nil, err
+			} else if late {
+				continue
+			}
+			kind, err := moves(ctx, sc.l, c)
+			if err != nil {
+				return false, nil, err
+			}
+			says := im.names(r, c)
+			switch {
+			case kind == movesNot || says == namesAnother:
+			case says == namesIt && kind == movesMoney && self == movesMoney:
+				certain = append(certain, c)
+			case says == namesIt:
+				named = append(named, c)
+			default:
+				rest = append(rest, c)
 			}
 		}
-		if len(sure) > 0 {
-			return true, sure, nil
+		switch {
+		case len(certain) > 0:
+			return true, certain, nil
+		case len(named) > 0 && !im.past:
+			return false, nil, nil // the line the bank means may still be to come in this import: Sort decides after it
+		case len(named) > 0:
+			return false, named, nil
 		}
-		return false, out, nil
+		return false, rest, nil
 	}
-	named, cands, err := partners(row)
+	sure, cands, err := partners(row)
 	if err != nil || len(cands) == 0 {
 		return false, err
 	}
 	other := cands[0]
-	if named {
+	if sure {
 		for _, c := range cands[1:] {
 			if daysApart(c.Date, row.Date) < daysApart(other.Date, row.Date) {
 				other = c
@@ -738,6 +771,55 @@ func (s *Service) makeLeg(ctx context.Context, sc scope, before store.Transactio
 		}
 	}
 	return s.audit(ctx, sc, "transaction", after.ID, "update", lineSnap(before), lineSnap(after))
+}
+
+// What is known of a line being a move of money between two accounts.
+const (
+	movesUnknown = iota
+	movesMoney   // the Connector tags it so, or its description names the account on the other side
+	movesNot     // the Connector gives it another category
+)
+
+func moves(ctx context.Context, l store.Ledger, t store.TransactionRow) (int, error) {
+	d, err := l.TransactionDetails(ctx, t.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return movesUnknown, err
+	}
+	switch {
+	case matching.NamedAccount(t.Description) != "",
+		categorise.IsTransfer(categorise.Query{Primary: d.CategoryPrimary, Detailed: d.CategoryDetailed}):
+		return movesMoney, nil
+	case d.CategoryPrimary != "":
+		return movesNot, nil
+	}
+	return movesUnknown, nil
+}
+
+// isClosed: t is a Shared line of the time of a Member who has left since. The balances were settled with them then, and
+// any later change of the line would leave them out of it (person.presentOn): automatic passes keep off it.
+func (im *importer) isClosed(ctx context.Context, t store.TransactionRow) (bool, error) {
+	if t.OwnerUserID != "" || t.HouseholdID == "" {
+		return false, nil
+	}
+	until, known := im.closed[t.HouseholdID]
+	if !known {
+		people, err := im.owner.people(ctx, t.HouseholdID, true)
+		if err != nil {
+			return false, err
+		}
+		for _, p := range people {
+			for _, pr := range p.periods {
+				if pr.LeftAt != 0 {
+					until = max(until, p.day(pr.LeftAt))
+				}
+			}
+		}
+		if im.closed == nil {
+			im.closed = map[string]string{}
+		}
+		im.closed[t.HouseholdID] = until
+	}
+	return until != "" && t.Date <= until, nil
 }
 
 // What two lines' descriptions say about each other's account.

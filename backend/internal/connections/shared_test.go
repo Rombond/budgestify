@@ -182,3 +182,89 @@ func TestAUserTakesALineBackFromTheAutomaticPasses(t *testing.T) {
 		t.Error("the transfer the User undid came back")
 	}
 }
+
+func (f *fixture) named(user, account, description string) ledger.Transaction {
+	f.t.Helper()
+	for _, l := range f.lines(user, account) {
+		if l.Description == description {
+			return l
+		}
+	}
+	f.t.Fatalf("no line %q", description)
+	return ledger.Transaction{}
+}
+
+func TestATransferNeverTakesAPurchaseOfTheSameAmount(t *testing.T) {
+	f := newFixture(t)
+	h := f.home("ann")
+	own, joint := f.account("ann", "", "Ann"), f.account("ann", h.ID, "Joint")
+	c := f.jointBank("ann", "a", "4928")
+	f.mapAll("ann", c, "a", own.ID, joint.ID)
+	f.bank.Added("a", tx("p1", "a-own", -5000, "2026-11-02", "IGA"),
+		transfer("p2", "a-own", -5000, "2026-11-03", "Transfer - Internet /to 023418 PCA"),
+		transfer("p3", "a-joint", 5000, "2026-11-02", "Transfer - Internet /from 012492 PCA"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	if l := f.named("ann", own.ID, "IGA"); l.TransferID != "" {
+		t.Error("the purchase became a transfer")
+	}
+	in, out := f.named("ann", joint.ID, "Transfer - Internet /from 012492 PCA"), f.named("ann", own.ID, "Transfer - Internet /to 023418 PCA")
+	if in.TransferID == "" || in.TransferID != out.TransferID {
+		t.Errorf("transfer = %q and %q", in.TransferID, out.TransferID)
+	}
+
+	// nor, going over past lines, one the User gave a category
+	f.bank.Added("a", transfer("p4", "a-joint", 7000, "2026-11-05", "Deposit"))
+	ok[connections.SyncResult](t)(f.sync("ann", c.ID))
+	food := ok[ledger.Category](t)(f.led.CreateCategory(ctx, "ann", ledger.CategoryInput{Name: "Food"})).ID
+	mine := ok[ledger.Transaction](t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: own.ID, Amount: cad(-7000),
+		Date: "2026-11-05", Description: "market", CategoryID: food}))
+	ok[ledger.SortResult](t)(f.led.Sort(ctx, "ann"))
+	if l := ok[ledger.Transaction](t)(f.led.Transaction(ctx, "ann", mine.ID)); l.CategoryID != food || l.TransferID != "" {
+		t.Errorf("line = %+v", l)
+	}
+}
+
+func TestACopyOfAJointAccountStaysWhileALineOfItWouldBeLost(t *testing.T) {
+	f := newFixture(t)
+	h := f.home("ann")
+	annOwn, joint := f.account("ann", "", "Ann"), f.account("ann", h.ID, "Joint")
+	a := f.jointBank("ann", "a", "5127")
+	f.jointLines("a")
+	f.mapAll("ann", a, "a", annOwn.ID, joint.ID)
+	bobOwn, copied := f.account("bob", "", "Bob"), f.account("bob", "", "Bob's joint")
+	b := f.jointBank("bob", "b", "4928")
+	f.jointLines("b")
+	f.bank.Added("b", tx("b9", "b-joint", -4200, "2026-03-05", "OLDER"))
+	f.mapAll("bob", b, "b", bobOwn.ID, copied.ID)
+	f.join(h, "ann", "bob")
+	if n := len(f.lines("bob", copied.ID)); n != 5 {
+		t.Errorf("%d lines left on bob's copy, want its 5", n)
+	}
+	// the screen can still say what it is
+	for _, x := range ok[connections.Connection](t)(f.svc.Connection(ctx, "bob", b.ID)).Accounts {
+		if x.ExternalID == "b-joint" && (x.SharedAccountID != joint.ID || x.Ignored) {
+			t.Errorf("bank account = %+v", x)
+		}
+	}
+}
+
+func TestADeletedCopyOfAJointAccountDoesNotStopTheSync(t *testing.T) {
+	f := newFixture(t)
+	h := f.home("ann")
+	annOwn, joint := f.account("ann", "", "Ann"), f.account("ann", h.ID, "Joint")
+	a := f.jointBank("ann", "a", "5127")
+	f.jointLines("a")
+	f.mapAll("ann", a, "a", annOwn.ID, joint.ID)
+	bobOwn, copied := f.account("bob", "", "Bob"), f.account("bob", "", "Bob's joint")
+	b := f.jointBank("bob", "b", "4928")
+	f.mapAll("bob", b, "b", bobOwn.ID, copied.ID)
+	if err := f.led.DeleteAccount(ctx, "bob", copied.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.join(h, "ann", "bob")
+	f.bank.Added("b", tx("n1", "b-own", -100, "2026-11-10", "NEW"))
+	for range 3 { // the first ones may only drop the mapping to what is gone
+		_, _ = f.sync("bob", b.ID)
+	}
+	f.named("bob", bobOwn.ID, "NEW")
+}

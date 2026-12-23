@@ -47,9 +47,9 @@ func (sc scope) linkable(ctx context.Context, t store.TransactionRow) (store.Acc
 // LinkTransfer makes two ordinary lines the legs of one Transfer: on two Accounts the actor sees, one out and one in,
 // of the same amount when the currencies are the same (the rate is the one the two amounts imply otherwise). Their
 // categories are cleared, unlinking gives them back. With otherID "" the other leg is on an Account that is not
-// followed here: the line alone stops counting as income or spending.
+// followed here: the line alone stops counting as income or spending, and actor's own lines of the same description follow.
 func (s *Service) LinkTransfer(ctx context.Context, actor, id, otherID string) error {
-	return s.write(ctx, actor, func(sc scope) error {
+	err := s.write(ctx, actor, func(sc scope) error {
 		t, err := sc.line(ctx, id, false)
 		if err != nil {
 			return err
@@ -107,6 +107,10 @@ func (s *Service) LinkTransfer(ctx context.Context, actor, id, otherID string) e
 		}
 		return nil
 	})
+	if err == nil && otherID == "" {
+		s.sortQuietly(ctx, actor)
+	}
+	return err
 }
 
 // impliedRate is how many units of in's currency one unit of out's became, to 12 decimals.

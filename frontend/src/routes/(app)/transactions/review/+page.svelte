@@ -6,7 +6,6 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import ReviewRow from '#lib/components/app/review-row.svelte';
 	import ReviewRuns from '#lib/components/app/review-runs.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { formatMoney } from '#lib/i18n/format.js';
@@ -300,15 +299,14 @@
 				<p class="text-sm text-muted-foreground">{t('review.transfers.hint')}</p>
 				<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 					{#each split.transfers as g (groupKey(g))}
-						<div class="flex items-center justify-between gap-3 px-5 py-3">
-							<div class="flex min-w-0 flex-col gap-0.5">
+						<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-3">
+							<div class="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">
 								<span class="truncate font-medium">{g.merchant}</span>
 								<span class="text-xs text-muted-foreground">
 									{t('review.group.lines', { count: g.count })}
 								</span>
 							</div>
 							<div class="flex shrink-0 items-center gap-3">
-								<Badge variant="outline">{t('review.transfers.badge')}</Badge>
 								{#each g.totals as total (total.currency)}
 									<span class="tabular-nums">{formatMoney(minorOf(total), total.currency)}</span>
 								{/each}

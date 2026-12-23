@@ -96,8 +96,25 @@ func (s *Service) MoveAccount(ctx context.Context, actor, id, householdID string
 			return householdID == "" || c.OwnerUserID == "" && c.HouseholdID == householdID
 		}
 		for _, c := range charges {
-			if !inPlace(c) && (c.HouseholdID != "" || c.OwnerUserID != actor) {
+			if inPlace(c) {
+				continue
+			}
+			if c.HouseholdID != "" || c.OwnerUserID != actor {
 				return moveBlocked(MoveRecurringCharges)
+			}
+			// the rules that settle it go with it, whether they name the Account or not
+			with, err := sc.l.RulesOnCharge(ctx, c.ID)
+			if err != nil {
+				return err
+			}
+			for _, r := range with {
+				if r.AccountID == id {
+					continue // among rules already
+				}
+				if r.AccountID != "" {
+					return moveBlocked(MoveRules)
+				}
+				rules = append(rules, r)
 			}
 		}
 		switch {

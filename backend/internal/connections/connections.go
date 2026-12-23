@@ -838,8 +838,8 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 	if err := s.st.PutBankAccounts(ctx, r.ID, accountRows(accs.List)); err != nil {
 		return ledger.ImportResult{}, err
 	}
-	if err := s.recogniseShared(ctx, r); err != nil {
-		return ledger.ImportResult{}, err
+	if err := s.recogniseShared(ctx, r); err != nil { // never a reason not to import
+		slog.Warn("recognise shared bank accounts", "connection", r.ID, "err", err)
 	}
 	if r, err = s.st.BankConnection(ctx, r.ID); err != nil {
 		return ledger.ImportResult{}, err

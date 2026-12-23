@@ -75,7 +75,7 @@ func (s *Service) SortAll(ctx context.Context) error {
 // account on the other side (a Member pays in or takes back: neither income nor spending of the Household); on a personal
 // one, when the User already said so of a line with the same description and sign.
 func (s *Service) sortTransfers(ctx context.Context, sc scope) (int, error) {
-	im := &importer{owner: sc}
+	im := &importer{owner: sc, past: true}
 	pool, err := im.transferPool(ctx)
 	if err != nil {
 		return 0, err
@@ -108,6 +108,11 @@ func (s *Service) sortTransfers(ctx context.Context, sc scope) (int, error) {
 			n++
 			continue
 		}
+		if late, err := im.isClosed(ctx, cur); err != nil {
+			return n, err
+		} else if late {
+			continue
+		}
 		linked, err := s.linkTransfer(ctx, bot, im, cur, now, &ignored)
 		if err != nil {
 			return n, err
@@ -135,7 +140,7 @@ func (s *Service) sortCategories(ctx context.Context, sc scope) (int, error) {
 	if err != nil || len(lines) == 0 {
 		return 0, err
 	}
-	auto, book := newAutoApplier(sc), newRuleBook(sc.l)
+	auto, book, im := newAutoApplier(sc), newRuleBook(sc.l), &importer{owner: sc}
 	bot := sc
 	bot.actor = ConnectorActor
 	st := &runState{actor: sc.actor, mode: RunSuggestions, kind: RunKindAuto, now: s.now().Unix()}
@@ -145,6 +150,11 @@ func (s *Service) sortCategories(ctx context.Context, sc scope) (int, error) {
 		}
 		if t.HouseholdID != "" && sc.member(t.HouseholdID) != nil {
 			continue // their own line in a Household they left
+		}
+		if late, err := im.isClosed(ctx, t); err != nil {
+			return 0, err
+		} else if late {
+			continue
 		}
 		h := hints[t.ID]
 		sug, err := auto.suggest(ctx, t.HouseholdID, categorise.Query{MerchantKey: t.MerchantKey, Sign: signOf(t.AmountMinor),

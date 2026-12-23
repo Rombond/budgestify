@@ -189,20 +189,12 @@ func (l Ledger) ChargesOnAccount(ctx context.Context, accountID string) ([]Recur
 
 // RulesOnAccount are the Categorisation rules whose condition names an Account, whoever they belong to.
 func (l Ledger) RulesOnAccount(ctx context.Context, accountID string) ([]RuleRow, error) {
-	rows, err := l.q.QueryContext(ctx, `SELECT `+ruleCols+` FROM categorisation_rules WHERE account_id = ? ORDER BY position, id`, accountID)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var out []RuleRow
-	for rows.Next() {
-		r, err := scanRule(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
+	return l.queryRules(ctx, `account_id = ?`, accountID)
+}
+
+// RulesOnCharge are the Categorisation rules that settle a Recurring charge.
+func (l Ledger) RulesOnCharge(ctx context.Context, chargeID string) ([]RuleRow, error) {
+	return l.queryRules(ctx, `charge_id = ?`, chargeID)
 }
 
 // SetRuleOwner gives a Categorisation rule to a User or a Household, with the category it gives there.

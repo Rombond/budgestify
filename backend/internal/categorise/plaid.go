@@ -80,7 +80,8 @@ func PlaidSeed(primary, detailed, level string) (seed string, confidence int, ok
 	return "", 0, false
 }
 
-func isTransfer(q Query) bool {
+// IsTransfer reports whether the Connector tags the line as a possible move between the User's own Accounts.
+func IsTransfer(q Query) bool {
 	// v1 and v2 name transfers TRANSFER_IN / TRANSFER_OUT (primary) and TRANSFER_IN_* / TRANSFER_OUT_* (detailed:
 	// account transfer, wire, deposit...): any of them is a possible move between the User's own Accounts
 	return strings.HasPrefix(q.Primary, "TRANSFER_") || strings.HasPrefix(q.Detailed, "TRANSFER_IN_") ||

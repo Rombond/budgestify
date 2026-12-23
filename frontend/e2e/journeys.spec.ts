@@ -402,7 +402,7 @@ test('a Cap alert address opens on its category', async ({
 	await expect(ann.page.url()).toContain('category=');
 	// the User then picks another view: the alert's Household does not come back in the address
 	await ann.page.getByRole('combobox', { name: 'Household' }).click();
-	await ann.page.getByRole('option', { name: 'Personal' }).click();
+	await ann.page.getByRole('option', { name: 'Personal', exact: true }).click();
 	await expect(ann.page).not.toHaveURL(/category=/);
 	expect(ann.page.url()).not.toContain('household=');
 });

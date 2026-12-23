@@ -25,11 +25,16 @@ the masks the bank gives, picks the right Account between equals and rules out t
 naming an account nobody follows is a Transfer on its own (one leg); the other leg joins it when that account is
 connected. On a personal Account this happens only for descriptions the User has already marked so.
 
+Going over past lines, a line the Connector gives another category, or a User or a rule categorised, is never taken as
+the other leg. In a Household someone has left, Shared lines up to that day are left alone: any change to them would
+reopen balances already settled.
+
 **One bank account, two logins.** Two bank accounts of the same provider, institution, mask, type, subtype and currency
 are the same one when one of them feeds a joint Account of a Household the other's User belongs to
 (`store.SharedTwins`). The later one is ignored, if nothing was decided for it. If it already fed a personal Account,
-that Account is deleted (`ledger.AbsorbAccount`, History kept) only when the lines prove it, at least 3 pairs and 90 %
-of the common period with the same date and amount, and nothing of the User's holds on to it; else nothing changes.
+that Account is deleted (`ledger.AbsorbAccount`, History kept) only when every line of it has its twin on the joint one
+(same amount, at most 3 days apart, 3 lines or more) and nothing of the User's holds on to it: a line, a note or a tag is
+never lost. Else nothing changes, and the screen tells the User that both are the same bank account.
 It is looked for on connecting, on joining and at each sync.
 
 **Moving an Account.** The User's own bank connection keeps feeding it. The Recurring charges planned on it and the rules
