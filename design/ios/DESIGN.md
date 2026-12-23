@@ -29,7 +29,7 @@ Settings open from the avatar, as a modal with its own navigation. "À catégori
 
 | Room | Navigation | Content |
 |---|---|---|
-| Compact width (iPhone portrait) | Tab bar at the bottom | One column, large titles on root screens |
+| Compact width (iPhone portrait) | Tab bar at the bottom | One column, `.large` titles on root screens |
 | Compact height (iPhone landscape) | Tab bar at the bottom, icon beside label | One column inside the safe area, inline titles |
 | iPad, portrait | Tab bar at the top, convertible to a sidebar (`.sidebarAdaptable`) | List and detail |
 | iPad, landscape | Sidebar | List and detail |
@@ -37,6 +37,10 @@ Settings open from the avatar, as a modal with its own navigation. "À catégori
 | iPhone Duo open, portrait | Horizontal bars | One column |
 | iPhone Duo open, landscape | Vertical bar on the trailing side; the list keeps its own controls above it | List and detail |
 | iPhone Duo partly folded | Same | Two equal panes, nothing on the hinge |
+
+**Titles of root screens**: `.toolbarTitleDisplayMode(.large)` on iPhone in portrait, so the title has its own line under the buttons and
+shrinks when scrolling; `.inlineLarge` on iPad and iPhone Duo, where it shares the buttons' line; inline in iPhone landscape. Pushed screens
+are inline everywhere. Beside buttons a title must never run under them: where "Bonjour, Camille" does not fit, it is "Bonjour".
 
 In a split view the open item stays highlighted in the list. The Duo layouts come from the standard containers: do not hard-code the side or its width.
 
