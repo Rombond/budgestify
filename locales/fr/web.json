@@ -240,6 +240,8 @@
   "rules.share.no": "Garder la ligne privée",
   "rules.share.hint": "Les nouvelles lignes de cette règle sont partagées avec le foyer, dans une de ses catégories : ses membres les voient et les soldes les comptent. Les lignes passées ne sont partagées que si tu appliques les règles toi-même.",
   "tx.filter.uncategorised": "Sans catégorie",
+  "tx.filter.more": "Plus de filtres",
+  "tx.filter.less": "Moins de filtres",
   "tx.filter.apply": "Filtrer",
   "tx.filter.clear": "Effacer",
   "tx.filter.badRange": "La date de début ne doit pas être après la date de fin.",

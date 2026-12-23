@@ -266,6 +266,9 @@
 		void goto(`${page.url.pathname}${q ? `?${q}` : ''}`, { reset: false, replace: true });
 	}
 
+	// on a phone only the search shows: the transactions come first
+	let moreFilters = $state(false);
+
 	function apply(e: SubmitEvent) {
 		e.preventDefault();
 		if (!validRange(draft)) {
@@ -279,7 +282,7 @@
 <div class="flex flex-col gap-4">
 	<Card.Root>
 		<Card.Content>
-			<form class="grid gap-3 sm:grid-cols-[1fr_1fr_1.5fr_auto_auto] sm:items-end" onsubmit={apply}>
+			<form class="grid gap-3 xl:grid-cols-[1fr_1fr_1.5fr_auto_auto] xl:items-end" onsubmit={apply}>
 				<div class="grid w-full gap-1.5">
 					<Label for="f-q">{t('tx.filter.search')}</Label>
 					<Input
@@ -290,56 +293,71 @@
 						bind:value={draft.q}
 					/>
 				</div>
-				{#if !accountId && accounts.length > 1}
-					<div class="grid gap-1.5">
-						<Label for="f-account">{t('tx.field.account')}</Label>
-						<select id="f-account" class={SELECT_CLASS} bind:value={draft.accountId}>
-							<option value="">{t('tx.filter.allAccounts')}</option>
-							{#each accounts as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
-						</select>
+				<Button
+					type="button"
+					variant="ghost"
+					class="justify-self-start xl:hidden"
+					aria-expanded={moreFilters}
+					aria-controls="f-more"
+					onclick={() => (moreFilters = !moreFilters)}
+				>
+					{moreFilters ? t('tx.filter.less') : t('tx.filter.more')}
+				</Button>
+				<div
+					id="f-more"
+					class={[moreFilters ? 'grid gap-3 sm:grid-cols-2' : 'hidden', 'xl:contents']}
+				>
+					{#if !accountId && accounts.length > 1}
+						<div class="grid gap-1.5">
+							<Label for="f-account">{t('tx.field.account')}</Label>
+							<select id="f-account" class={SELECT_CLASS} bind:value={draft.accountId}>
+								<option value="">{t('tx.filter.allAccounts')}</option>
+								{#each accounts as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
+							</select>
+						</div>
+					{/if}
+					<div class="grid grid-cols-2 gap-3 xl:contents">
+						<div class="grid gap-1.5">
+							<Label for="f-from">{t('tx.filter.from')}</Label>
+							<Input id="f-from" type="date" bind:value={draft.from} />
+						</div>
+						<div class="grid gap-1.5">
+							<Label for="f-to">{t('tx.filter.to')}</Label>
+							<Input id="f-to" type="date" bind:value={draft.to} />
+						</div>
 					</div>
-				{/if}
-				<div class="grid grid-cols-2 gap-3 sm:contents">
 					<div class="grid gap-1.5">
-						<Label for="f-from">{t('tx.filter.from')}</Label>
-						<Input id="f-from" type="date" bind:value={draft.from} />
-					</div>
-					<div class="grid gap-1.5">
-						<Label for="f-to">{t('tx.filter.to')}</Label>
-						<Input id="f-to" type="date" bind:value={draft.to} />
-					</div>
-				</div>
-				<div class="grid gap-1.5">
-					<Label for="f-category">{t('tx.field.category')}</Label>
-					<select id="f-category" class={SELECT_CLASS} bind:value={draft.categoryId}>
-						<option value="">{t('tx.filter.allCategories')}</option>
-						{#each categories as g (g.householdId ?? '')}
-							<optgroup label={g.label}>
-								{#each g.options as c (c.id)}
-									<option value={c.id}>{optionTreeLabel(c)}</option>
-								{/each}
-							</optgroup>
-						{/each}
-					</select>
-				</div>
-				{#if knownTags.length > 0}
-					<div class="grid gap-1.5">
-						<Label for="f-tag">{t('tx.filter.tag')}</Label>
-						<select id="f-tag" class={SELECT_CLASS} bind:value={draft.tag}>
-							<option value="">{t('tx.filter.allTags')}</option>
-							{#each knownTags as tag (tag)}
-								<option value={tag}>#{tag}</option>
+						<Label for="f-category">{t('tx.field.category')}</Label>
+						<select id="f-category" class={SELECT_CLASS} bind:value={draft.categoryId}>
+							<option value="">{t('tx.filter.allCategories')}</option>
+							{#each categories as g (g.householdId ?? '')}
+								<optgroup label={g.label}>
+									{#each g.options as c (c.id)}
+										<option value={c.id}>{optionTreeLabel(c)}</option>
+									{/each}
+								</optgroup>
 							{/each}
-							{#if filters.tag && !knownTags.includes(filters.tag)}
-								<option value={filters.tag}>#{filters.tag}</option>
-							{/if}
 						</select>
 					</div>
-				{/if}
-				<label class="flex items-center gap-2 pb-2 text-sm font-medium">
-					<input type="checkbox" bind:checked={draft.uncategorised} />
-					{t('tx.filter.uncategorised')}
-				</label>
+					{#if knownTags.length > 0}
+						<div class="grid gap-1.5">
+							<Label for="f-tag">{t('tx.filter.tag')}</Label>
+							<select id="f-tag" class={SELECT_CLASS} bind:value={draft.tag}>
+								<option value="">{t('tx.filter.allTags')}</option>
+								{#each knownTags as tag (tag)}
+									<option value={tag}>#{tag}</option>
+								{/each}
+								{#if filters.tag && !knownTags.includes(filters.tag)}
+									<option value={filters.tag}>#{filters.tag}</option>
+								{/if}
+							</select>
+						</div>
+					{/if}
+					<label class="flex items-center gap-2 pb-2 text-sm font-medium">
+						<input type="checkbox" bind:checked={draft.uncategorised} />
+						{t('tx.filter.uncategorised')}
+					</label>
+				</div>
 				<div class="flex gap-2">
 					<Button type="submit">{t('tx.filter.apply')}</Button>
 					{#if isFiltered(filters)}
@@ -489,11 +507,19 @@
 							<span class="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
 								<span class="shrink-0">{formatDate(tx.date + 'T00:00:00')}</span>
 								{#if !accountId && accountById.has(tx.accountId)}
-									<span>·</span>
-									<AccountBadge account={accountById.get(tx.accountId)!} />
+									<!-- the icon says it on a phone: the category needs the room -->
+									<span class="hidden sm:inline">·</span>
+									<span class="shrink-0 sm:hidden">
+										<AccountBadge account={accountById.get(tx.accountId)!} iconOnly />
+									</span>
+									<span class="hidden min-w-0 sm:inline-flex">
+										<AccountBadge account={accountById.get(tx.accountId)!} />
+									</span>
 								{/if}
 								{#if tx.categoryId && categoryName.has(tx.categoryId)}
-									<span class="truncate">· {categoryName.get(tx.categoryId)}</span>
+									<span class="truncate">
+										<span class="hidden sm:inline">·&nbsp;</span>{categoryName.get(tx.categoryId)}
+									</span>
 								{/if}
 							</span>
 							<span class="flex flex-wrap gap-1">

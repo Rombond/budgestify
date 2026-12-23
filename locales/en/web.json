@@ -240,6 +240,8 @@
   "rules.share.no": "Keep the line private",
   "rules.share.hint": "New lines of this rule are shared with the Household, in one of its categories: its Members see them and the balances count them. Past lines are shared only when you apply the rules yourself.",
   "tx.filter.uncategorised": "Uncategorised",
+  "tx.filter.more": "More filters",
+  "tx.filter.less": "Fewer filters",
   "tx.filter.apply": "Filter",
   "tx.filter.clear": "Clear",
   "tx.filter.badRange": "The start date must not be after the end date.",
