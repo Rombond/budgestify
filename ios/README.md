@@ -17,10 +17,21 @@ User hosts: the app holds no business rule the API already answers, and never ta
 ## The images
 
 `design/ios/<format>/<screen>.png`, at twice the size in points. Start from `iphone-portrait/`, check the dark one in `iphone-portrait-dark/`,
-then see how the same screen adapts in `iphone-landscape/`, `ipad-portrait/`, `ipad-landscape/` and the `iphone-duo-*` folders.
+then see how the same screen adapts in `iphone-landscape/`, the `ipad-*` and the `iphone-duo-*` folders.
+iPad has two navigation modes, sidebar and top bar, in both orientations: see "Navigation" in `DESIGN.md`.
 
 They show content, order and wording. Bars, lists, sheets and switches are the system's: do not copy them pixel by pixel. Dark mode is drawn
 for iPhone only; the colours in `DESIGN.md` cover the rest. All names and amounts in them are invented: keep it so in previews and tests.
+
+## How close to the images
+
+In this order:
+
+1. **Apple's Human Interface Guidelines** come first: navigation, components, gestures, text sizes, accessibility. An app that breaks them feels wrong, however close to the image.
+2. **The images and Penpot** come next, as closely as the guidelines allow: what each screen holds, its order, its words, its colours, its character.
+
+Aim between the two: an app at home on iPhone and iPad that is still clearly the one designed. Where they disagree, follow the guidelines, change only what
+they require, and note the difference under "Progress".
 
 ## Tools
 
@@ -51,16 +62,20 @@ The Human Interface Guidelines can be read as JSON:
 
 ## A screen is done when
 
-- it matches its image in content and order, in light and dark;
+- it follows the Human Interface Guidelines and matches its image as closely as they allow, in light and dark;
+- on iPad, it works with the sidebar and with the top bar, in both orientations;
 - it works with the largest text size, VoiceOver, and the empty, loading, error and offline states;
 - amounts are integers in minor units with their currency, never `Double`;
 - every text is translated in English and French;
 - it was looked at in the simulator, not only compiled.
 
-## Long sessions with an agent
+## Working with an agent
 
-Watch the context limit, with a threshold at 95 %. Before reaching it: finish or undo the current step, commit what works, and write under
-"Progress" below what is done, what is next and what is blocked. A new session starts by reading this page.
+- The main session runs on Opus with high effort. It may start subagents on Opus with low effort for well-defined pieces of work.
+- The main session reads everything a subagent wrote (the diff, not its summary) before committing it. Building and running the checks does not replace that reading.
+- **Never more than one simulator running**, all agents together. Only the main session starts and drives it; shut it down before booting another device.
+- Watch the context limit, with a threshold at 75 %. Before reaching it: finish or undo the current step, commit what works, and write under
+  "Progress" below what is done, what is next and what is blocked. A new session starts by reading this page.
 
 ## Progress
 

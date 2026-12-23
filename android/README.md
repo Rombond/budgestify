@@ -33,6 +33,16 @@ Its look and gestures must be Android's, with Material 3:
 
 All names and amounts in the images are invented: keep it so in previews and tests.
 
+## How close to the images
+
+In this order:
+
+1. **Android's design guidelines and Material 3** come first: navigation, components, gestures, text sizes, accessibility. An app that breaks them feels wrong, however close to the image.
+2. **The images and Penpot** come next, as closely as the guidelines allow: what each screen holds, its order, its words, its colours, its character.
+
+Aim between the two: an app at home on Android that is still clearly the one designed. Where they disagree, follow the guidelines, change only what
+they require, and note the difference under "Progress". Looking different from iOS because Android is different is expected; looking like another app is not.
+
 ## Tools
 
 | Tool | For | Setup |
@@ -62,17 +72,20 @@ The skills are in `android/.claude/skills/`, copied from [android/skills](https:
 
 ## A screen is done when
 
-- it holds what its image holds, in the same order, in light and dark;
+- it follows Android's guidelines and stays as close to its image as they allow: same content, order and words, in light and dark;
 - it works with the largest font size, TalkBack, and the empty, loading, error and offline states;
 - it draws edge to edge and survives rotation, folding and process death;
 - amounts are `Long` in minor units with their currency, never `Double`;
 - every text is translated in English and French;
 - it was looked at in the emulator, not only compiled.
 
-## Long sessions with an agent
+## Working with an agent
 
-Watch the context limit, with a threshold at 95 %. Before reaching it: finish or undo the current step, commit what works, and write under
-"Progress" below what is done, what is next and what is blocked. A new session starts by reading this page.
+- The main session runs on Opus with high effort. It may start subagents on Opus with low effort for well-defined pieces of work.
+- The main session reads everything a subagent wrote (the diff, not its summary) before committing it. Building and running the checks does not replace that reading.
+- **Never more than one emulator running**, all agents together. Only the main session starts and drives it; stop it before starting another device.
+- Watch the context limit, with a threshold at 75 %. Before reaching it: finish or undo the current step, commit what works, and write under
+  "Progress" below what is done, what is next and what is blocked. A new session starts by reading this page.
 
 ## Progress
 
