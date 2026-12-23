@@ -71,6 +71,9 @@ type RunInput struct {
 // suggestion: it changes no category, its undo only unmatches those Due items.
 const RunKindMatchPast = "match_past"
 
+// RunKindAuto marks the run of an automatic pass (Sort): undoing it also keeps automatic passes off its lines.
+const RunKindAuto = "auto"
+
 // runKindShare marks a RunShare run: the stored mode is lines (its column only takes the modes of migration 020).
 const runKindShare = "share"
 
@@ -505,6 +508,11 @@ func (s *Service) UndoRun(ctx context.Context, actor, id string) (UndoResult, er
 				ok, err := s.revert(ctx, sc, l, now)
 				if err != nil {
 					return err
+				}
+				if ok && run.Kind == RunKindAuto {
+					if err := sc.l.SetHandsOff(ctx, l.TransactionID, true); err != nil {
+						return err
+					}
 				}
 				if ok {
 					res.Reverted++

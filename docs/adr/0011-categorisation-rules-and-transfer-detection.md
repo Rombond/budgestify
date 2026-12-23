@@ -74,3 +74,6 @@ A personal rule may also share its User's line with a Household they belong to (
 category is then one of that Household, the exception to "same owner", and it names no charge. Only its User's own private
 lines on their personal Accounts are shared. Membership is checked each time: the rule does nothing once they left. Sharing
 shows a line to others, so past lines are only shared when the rules are applied by hand, in an undoable run.
+
+## Addendum (2026-12-23)
+See 0021: Transfers are also recognised by the account number in the description, and on past lines.

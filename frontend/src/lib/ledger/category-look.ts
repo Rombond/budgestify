@@ -20,6 +20,7 @@ import HandCoinsIcon from '@lucide/svelte/icons/hand-coins';
 import HeartPulseIcon from '@lucide/svelte/icons/heart-pulse';
 import HouseIcon from '@lucide/svelte/icons/house';
 import KeyRoundIcon from '@lucide/svelte/icons/key-round';
+import LandmarkIcon from '@lucide/svelte/icons/landmark';
 import PawPrintIcon from '@lucide/svelte/icons/paw-print';
 import PiggyBankIcon from '@lucide/svelte/icons/piggy-bank';
 import PlaneIcon from '@lucide/svelte/icons/plane';
@@ -29,6 +30,7 @@ import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 import ShirtIcon from '@lucide/svelte/icons/shirt';
 import ShoppingBagIcon from '@lucide/svelte/icons/shopping-bag';
 import ShoppingBasketIcon from '@lucide/svelte/icons/shopping-basket';
+import SofaIcon from '@lucide/svelte/icons/sofa';
 import TagIcon from '@lucide/svelte/icons/tag';
 import TvIcon from '@lucide/svelte/icons/tv';
 import UtensilsCrossedIcon from '@lucide/svelte/icons/utensils-crossed';
@@ -67,6 +69,12 @@ const SEEDED: Record<string, CategoryLook> = {
 	shopping: look(ShoppingBagIcon, 'yellow'),
 	income: look(CoinsIcon, 'yellow'),
 	salary: look(BanknoteIcon, 'green'),
+	home: look(SofaIcon, 'blue'),
+	personal_care: look(ScissorsIcon, 'pink'),
+	pets: look(PawPrintIcon, 'orange'),
+	gifts: look(GiftIcon, 'pink'),
+	taxes: look(LandmarkIcon, 'slate'),
+	bank_fees: look(ReceiptTextIcon, 'slate'),
 	other: look(EllipsisIcon, 'slate')
 };
 

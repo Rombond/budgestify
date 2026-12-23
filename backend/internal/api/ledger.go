@@ -297,6 +297,9 @@ func (s Server) AcceptHouseholdInvitation(ctx context.Context, req AcceptHouseho
 		code, body, err := ledgerError(err)
 		return AcceptHouseholdInvitationdefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
+	if s.conns != nil { // the joint Account of the Household may be one they connected on their own side
+		s.conns.RecogniseShared(ctx, actor(ctx))
+	}
 	return AcceptHouseholdInvitation200JSONResponse(householdJSON(h)), nil
 }
 

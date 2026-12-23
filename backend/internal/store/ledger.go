@@ -309,18 +309,17 @@ func (l Ledger) AccountLines(ctx context.Context, accountID string) ([]Transacti
 
 // AccountMoveFacts counts what ties an Account to its current owner beyond the visibility of its lines.
 type AccountMoveFacts struct {
-	SharedLines    int // live lines owned by a Household (they move Member balances)
-	PersonalCharge int // live lines marked as a Personal charge, or with a payer, or a Split rule override
-	Matches        int // live lines settling a Due item or a Settlement
-	Charges        int // Recurring charges planned on the Account
-	Connections    int // bank connection accounts mapped to it
-	Rules          int // Categorisation rules whose condition names the Account
-	ForeignLines   int // live lines not recorded by the actor (an imported line counts unless the actor's own connection brought it)
-	ForeignOps     int // live investment Operations not recorded by the actor
+	SharedLines     int // live lines owned by a Household (they move Member balances)
+	PersonalCharge  int // live lines marked as a Personal charge, or with a payer, or a Split rule override
+	SharedElsewhere int // those of another Household than the one it goes to
+	OtherMatches    int // live lines settling a Settlement, or a Due item of a charge that will not be with them
+	Connections     int // accounts of another User's bank connections mapped to it
+	ForeignLines    int // live lines not recorded by the actor (an imported line counts unless the actor's own connection brought it)
+	ForeignOps      int // live investment Operations not recorded by the actor
 }
 
-// AccountMoveFacts reads the AccountMoveFacts of an Account for actor.
-func (l Ledger) AccountMoveFacts(ctx context.Context, id, actor string) (AccountMoveFacts, error) {
+// AccountMoveFacts reads the AccountMoveFacts of an Account for actor, moving it to a Household or ("") to their own.
+func (l Ledger) AccountMoveFacts(ctx context.Context, id, actor, householdID string) (AccountMoveFacts, error) {
 	var f AccountMoveFacts
 	live := `FROM transactions t WHERE t.account_id = ? AND t.deleted_at IS NULL`
 	for _, q := range []struct {
@@ -332,11 +331,15 @@ func (l Ledger) AccountMoveFacts(ctx context.Context, id, actor string) (Account
 		{&f.PersonalCharge, `SELECT count(*) ` + live + ` AND (t.charged_user_id IS NOT NULL
 			OR EXISTS (SELECT 1 FROM transaction_payers p WHERE p.transaction_id = t.id)
 			OR EXISTS (SELECT 1 FROM split_rules r WHERE r.scope = 'transaction' AND r.scope_id = t.id))`, nil},
-		{&f.Matches, `SELECT count(*) ` + live + ` AND (EXISTS (SELECT 1 FROM due_items d WHERE d.transaction_id = t.id)
-			OR EXISTS (SELECT 1 FROM settlements s WHERE t.id IN (s.transaction_id, s.paid_transaction_id)))`, nil},
-		{&f.Charges, `SELECT count(*) FROM recurring_charges c WHERE c.account_id = ? AND c.deleted_at IS NULL`, nil},
-		{&f.Connections, `SELECT count(*) FROM bank_connection_accounts b WHERE b.account_id = ?`, nil},
-		{&f.Rules, `SELECT count(*) FROM categorisation_rules r WHERE r.account_id = ?`, nil},
+		{&f.SharedElsewhere, `SELECT count(*) ` + live + ` AND t.owner_user_id IS NULL AND t.household_id <> ?`, []any{householdID}},
+		{&f.OtherMatches, `SELECT count(*) ` + live + ` AND (EXISTS (SELECT 1 FROM due_items d JOIN recurring_charges c ON c.id = d.charge_id
+				WHERE d.transaction_id = t.id AND NOT (
+					(? <> '' AND ((c.owner_user_id IS NULL AND c.household_id = ?) OR (c.owner_user_id = ? AND c.household_id IS NULL AND c.account_id = t.account_id)))
+					OR (? = '' AND c.owner_user_id = ? AND c.household_id IS NULL)))
+			OR EXISTS (SELECT 1 FROM settlements s WHERE t.id IN (s.transaction_id, s.paid_transaction_id)))`,
+			[]any{householdID, householdID, actor, householdID, actor}},
+		{&f.Connections, `SELECT count(*) FROM bank_connection_accounts b JOIN bank_connections c ON c.id = b.connection_id
+			WHERE b.account_id = ? AND c.user_id <> ?`, []any{actor}},
 		{&f.ForeignLines, `SELECT count(*) ` + live + ` AND (
 			(t.created_by IS NOT NULL AND t.created_by <> ?)
 			OR (t.created_by IS NULL AND NOT EXISTS (SELECT 1 FROM bank_connections c

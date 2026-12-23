@@ -105,8 +105,8 @@ func (l Ledger) RulesOf(ctx context.Context, ownerUserID, householdID string) ([
 
 // TransferCandidates are the live Transactions that could be the other leg of a movement of amountMinor of
 // ownerUserID's: on one of accountIDs but not exceptAccountID, the opposite amount in the same currency, dated in
-// [from, to], not a Transfer leg, settling no Due item, with no Personal charge, and owned by ownerUserID or
-// Shared on a joint Account (a Shared line on a personal Account is never a candidate). Ordered by date then id.
+// [from, to], not a Transfer leg (but one whose other leg is not followed here may find it), settling no Due item, with no Personal charge, and owned by ownerUserID or
+// Shared on a joint Account (a Shared line on a personal Account is never a candidate), and not taken back by a User. Ordered by date then id.
 func (l Ledger) TransferCandidates(ctx context.Context, ownerUserID string, accountIDs []string, exceptAccountID string, amountMinor int64, currency, from, to string) ([]TransactionRow, error) {
 	if len(accountIDs) == 0 {
 		return nil, nil
@@ -116,13 +116,14 @@ func (l Ledger) TransferCandidates(ctx context.Context, ownerUserID string, acco
 		args = append(args, a)
 	}
 	return l.queryTx(ctx, `SELECT `+txCols+` FROM transactions WHERE amount_minor = ? AND currency = ?
-		AND date >= ? AND date <= ? AND deleted_at IS NULL AND transfer_id IS NULL AND account_id <> ?
+		AND date >= ? AND date <= ? AND deleted_at IS NULL AND (transfer_id IS NULL OR `+loneLeg("transactions.")+`) AND account_id <> ?
 		AND charged_user_id IS NULL
 		AND (owner_user_id = ? OR (owner_user_id IS NULL AND household_id IS NOT NULL AND household_id =
 			(SELECT a.household_id FROM accounts a WHERE a.id = transactions.account_id)))
-		AND account_id IN (`+placeholders(len(accountIDs))+`)
+		AND account_id IN (`+placeholders(len(accountIDs))+`) AND hands_off = ?
 		AND NOT EXISTS (SELECT 1 FROM due_items d WHERE d.transaction_id = transactions.id)
-		ORDER BY date, id`, args...)
+		AND NOT `+settlementPayment("transactions.")+`
+		ORDER BY date, id`, append(args, false)...)
 }
 
 // TransferPartners are the live Transactions a User may link to one of theirs as the other leg of a Transfer: like

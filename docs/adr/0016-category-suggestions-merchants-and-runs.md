@@ -99,3 +99,6 @@ Some lines need no category, and nothing took them off the list. A User ignores 
 `review_ignored`, migration 048), for its lines and those to come: no line changes, they stay uncategorised in reports,
 but leave the count, the badge and a suggestions run. It is per User, like a dismissed charge suggestion, works for the
 possible Transfers too, and the review screen lists what is ignored to bring it back.
+
+## Addendum (2026-12-23)
+See 0021: Auto-apply defaults to `all` and also sorts past lines.

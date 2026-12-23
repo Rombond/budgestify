@@ -208,7 +208,7 @@ func netIncomeByCategory(rows []store.SpendingRow) (map[spendKey]money.Amount, e
 
 // UnlinkTransfer turns the two legs of the Transfer that line id belongs to back into ordinary lines (for a pair
 // a Connector import recognised wrongly). Both legs must be visible to the actor (ErrForbidden when one is not);
-// a line that is no Transfer leg is ErrConflict. Each leg gets an audit row.
+// a line that is no Transfer leg is ErrConflict. No automatic pass links them again. Each leg gets an audit row.
 func (s *Service) UnlinkTransfer(ctx context.Context, actor, id string) error {
 	return s.write(ctx, actor, func(sc scope) error {
 		t, err := sc.line(ctx, id, false)
@@ -225,6 +225,11 @@ func (s *Service) UnlinkTransfer(ctx context.Context, actor, id string) error {
 		for _, leg := range legs {
 			if _, err := sc.line(ctx, leg.ID, true); err != nil {
 				return ErrForbidden
+			}
+		}
+		for _, leg := range legs {
+			if err := sc.l.SetHandsOff(ctx, leg.ID, true); err != nil {
+				return err
 			}
 		}
 		return s.unlinkLegs(ctx, sc, legs, s.now().Unix())

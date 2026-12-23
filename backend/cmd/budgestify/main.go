@@ -227,6 +227,9 @@ func serve() error {
 	var loops sync.WaitGroup
 	defer loops.Wait()
 	defer cancelLoops()
+	if err := led.AddSeeds(ctx); err != nil {
+		return err
+	}
 	loops.Go(func() { alertLoop(loopCtx, notifySvc) })
 	loops.Go(func() { rekeyMerchants(loopCtx, led) })
 	if cfg.BackupDir != "" {
@@ -475,6 +478,10 @@ func rekeyMerchants(ctx context.Context, led *ledger.Service) {
 		slog.Error("re-key merchants", "err", err)
 	case n > 0:
 		slog.Info("merchant keys recomputed", "changed", n)
+	}
+	// then sort with those keys and the categories this version added
+	if err := led.SortAll(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("automatic sorting", "err", err)
 	}
 }
 

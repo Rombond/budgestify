@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/Rombond/budgestify/backend/internal/categorise"
+	"github.com/Rombond/budgestify/backend/internal/matching"
 	"github.com/Rombond/budgestify/backend/internal/merchant"
 	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/store"
@@ -585,13 +587,15 @@ type importer struct {
 	auto    *autoApplier
 	owner   scope // the connection's User
 	pool    []string
+	masks   map[string][]string // the last digits of the pool's bank accounts
 	known   bool
 	// categorised: new lines a rule categorised in this import, so one later linked as a Transfer leg is uncounted
 	categorised map[string]bool
 }
 
-// transferPool is the ids of the live, unarchived Accounts the connection's User may manage (their own, and
-// the joint Accounts of Households they administer): where the other leg of a Transfer may be.
+// transferPool is the ids of the live, unarchived Accounts the connection's User sees (their own, and the joint
+// Accounts of their Households): where the other leg of a Transfer may be. Not only those they manage: a Member who
+// pays into the joint Account need not be its admin, as when they link the two lines by hand.
 func (im *importer) transferPool(ctx context.Context) ([]string, error) {
 	if im.known {
 		return im.pool, nil
@@ -601,10 +605,12 @@ func (im *importer) transferPool(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	for _, a := range rows {
-		if a.DeletedAt == 0 && !a.Archived && im.owner.seesAccount(a.OwnerUserID, a.HouseholdID) &&
-			(a.HouseholdID == "" || im.owner.admin(a.HouseholdID) == nil) {
+		if a.DeletedAt == 0 && !a.Archived && im.owner.seesAccount(a.OwnerUserID, a.HouseholdID) {
 			im.pool = append(im.pool, a.ID)
 		}
+	}
+	if im.masks, err = im.owner.l.AccountMasks(ctx, im.pool); err != nil {
+		return nil, err
 	}
 	im.known = true
 	return im.pool, nil
@@ -648,44 +654,67 @@ func (s *Service) unlinkTransferOf(ctx context.Context, sc scope, t store.Transa
 	return s.unlinkLegs(ctx, sc, legs, now)
 }
 
-// linkTransfer recognises a just-imported line as one leg of a Transfer: exactly one other live line, on another
-// Account the connection's User manages, has the opposite amount in the same currency within AdoptWindowDays
-// (see Ledger.TransferCandidates for which lines are candidates), and the new line is that line's only such
-// partner too, in a window centred on the candidate's date (twins make it ambiguous: nothing is linked). Both
-// lines become the legs of one Transfer; a Transfer's legs carry no category, so both are cleared (audited), and
-// a line a rule categorised earlier in this import is no longer counted as categorised. Reports whether it linked.
+// linkTransfer recognises a line as one leg of a Transfer: another live line, on another Account the connection's User
+// sees, has the opposite amount in the same currency within AdoptWindowDays (see Ledger.TransferCandidates for which
+// lines are candidates). When a bank names the account on the other side (matching.NamedAccount) only a line on that
+// account will do, and twins are no problem: the nearest is taken. Otherwise it must be the only one, and the new line
+// that line's only partner too, in a window centred on its date (ambiguous twins are not linked). Both lines become the
+// legs of one Transfer, or the new line joins a Transfer whose other leg was not followed here until now; a Transfer's
+// legs carry no category, so both are cleared (audited), and a line categorised earlier in this import is no longer
+// counted as such. Reports whether it linked.
 func (s *Service) linkTransfer(ctx context.Context, sc scope, im *importer, row store.TransactionRow, now int64, res *ImportResult) (bool, error) {
 	pool, err := im.transferPool(ctx)
 	if err != nil || len(pool) == 0 {
 		return false, err
 	}
-	partners := func(r store.TransactionRow) ([]store.TransactionRow, error) {
+	partners := func(r store.TransactionRow) (named bool, out []store.TransactionRow, err error) {
 		d, _ := time.Parse(time.DateOnly, r.Date)
 		from, to := d.AddDate(0, 0, -AdoptWindowDays).Format(time.DateOnly), d.AddDate(0, 0, AdoptWindowDays).Format(time.DateOnly)
-		return sc.l.TransferCandidates(ctx, im.owner.actor, pool, r.AccountID, r.AmountMinor, r.Currency, from, to)
+		cands, err := sc.l.TransferCandidates(ctx, im.owner.actor, pool, r.AccountID, r.AmountMinor, r.Currency, from, to)
+		if err != nil {
+			return false, nil, err
+		}
+		var sure []store.TransactionRow
+		for _, c := range cands {
+			switch im.names(r, c) {
+			case namesIt:
+				sure = append(sure, c)
+			case namesNone:
+				out = append(out, c)
+			}
+		}
+		if len(sure) > 0 {
+			return true, sure, nil
+		}
+		return false, out, nil
 	}
-	cands, err := partners(row)
-	if err != nil || len(cands) != 1 {
+	named, cands, err := partners(row)
+	if err != nil || len(cands) == 0 {
 		return false, err
 	}
 	other := cands[0]
-	back, err := partners(other)
-	if err != nil || len(back) != 1 || back[0].ID != row.ID {
-		return false, err
-	}
-	id := newID()
-	for _, before := range []store.TransactionRow{other, row} {
-		after := before
-		after.TransferID, after.CategoryID, after.CategorySource, after.UpdatedAt = id, "", "", now
-		if err := sc.l.SetTransferID(ctx, after.ID, id, now); err != nil {
-			return false, err
-		}
-		if before.CategoryID != "" {
-			if err := sc.l.UpdateTransaction(ctx, after); err != nil {
-				return false, err
+	if named {
+		for _, c := range cands[1:] {
+			if daysApart(c.Date, row.Date) < daysApart(other.Date, row.Date) {
+				other = c
 			}
 		}
-		if err := s.audit(ctx, sc, "transaction", after.ID, "update", lineSnap(before), lineSnap(after)); err != nil {
+	} else {
+		if len(cands) != 1 {
+			return false, nil
+		}
+		_, back, err := partners(other)
+		if err != nil || len(back) != 1 || back[0].ID != row.ID {
+			return false, err
+		}
+	}
+	id := other.TransferID
+	legs := []store.TransactionRow{row}
+	if id == "" {
+		id, legs = newID(), []store.TransactionRow{other, row}
+	}
+	for _, before := range legs {
+		if err := s.makeLeg(ctx, sc, before, id, now); err != nil {
 			return false, err
 		}
 		if im.categorised[before.ID] {
@@ -694,4 +723,49 @@ func (s *Service) linkTransfer(ctx context.Context, sc scope, im *importer, row 
 		}
 	}
 	return true, nil
+}
+
+// makeLeg makes an ordinary line a leg of Transfer id, its category cleared (audited).
+func (s *Service) makeLeg(ctx context.Context, sc scope, before store.TransactionRow, id string, now int64) error {
+	after := before
+	after.TransferID, after.CategoryID, after.CategorySource, after.UpdatedAt = id, "", "", now
+	if err := sc.l.SetTransferID(ctx, after.ID, id, now); err != nil {
+		return err
+	}
+	if before.CategoryID != "" {
+		if err := sc.l.UpdateTransaction(ctx, after); err != nil {
+			return err
+		}
+	}
+	return s.audit(ctx, sc, "transaction", after.ID, "update", lineSnap(before), lineSnap(after))
+}
+
+// What two lines' descriptions say about each other's account.
+const (
+	namesNone    = iota // no account is named, or the bank gave no digits to compare it with
+	namesIt             // at least one names the other's account
+	namesAnother        // one names an account that is not the other's
+)
+
+// names compares the account each line names as its other side with the account the other line is on.
+func (im *importer) names(a, b store.TransactionRow) int {
+	out := namesNone
+	for _, p := range [2][2]store.TransactionRow{{a, b}, {b, a}} {
+		number, masks := matching.NamedAccount(p[0].Description), im.masks[p[1].AccountID]
+		if number == "" || len(masks) == 0 {
+			continue
+		}
+		if !slices.ContainsFunc(masks, func(m string) bool { return matching.NumberFits(number, m) }) {
+			return namesAnother
+		}
+		out = namesIt
+	}
+	return out
+}
+
+func daysApart(a, b string) int {
+	da, _ := time.Parse(time.DateOnly, a)
+	db, _ := time.Parse(time.DateOnly, b)
+	n := int(da.Sub(db).Hours() / 24)
+	return max(n, -n)
 }

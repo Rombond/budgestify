@@ -74,7 +74,9 @@
 								<span class="font-medium">
 									{r.kind === 'match_past'
 										? t('review.runs.kind.matchPast')
-										: t(`review.runs.mode.${r.mode}`)}
+										: r.kind === 'auto'
+											? t('review.runs.kind.auto')
+											: t(`review.runs.mode.${r.mode}`)}
 								</span>
 								<span class="text-sm">{t('review.done', { count: r.categorised })}</span>
 								<span class="text-xs text-muted-foreground">

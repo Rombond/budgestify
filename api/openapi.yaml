@@ -1261,7 +1261,7 @@ paths:
         lines and the other Members lose them. Categories are matched to the new owner's by their stable key,
         the others become uncategorised. 409 `account_move_blocked` while the move would change Member balances
         or break a link (Shared lines on a personal Account, Personal charges, payers, Split rule overrides,
-        lines matched to a Due item or Settlement, planned Recurring charges, a mapped bank connection, lines
+        lines matched to a Settlement or to a charge that stays behind, another User's bank connection, lines
         recorded by other Members when moving out, a registered investment Account when moving in); 409
         `conflict` when already there.
       tags: [ledger]
@@ -4132,6 +4132,11 @@ components:
         accountId:
           type: string
           description: The Budgestify Account its transactions go to.
+        sharedAccountId:
+          type: string
+          description: >-
+            The joint Account another Member's connection already feeds from this same bank account: left out here, so
+            that nothing counts twice.
         ignored:
           type: boolean
     MapAccountsRequest:
@@ -5692,7 +5697,10 @@ components:
           description: Absent for the User's personal set.
         autoApply:
           type: string
-          enum: [off, high]
+          enum: [off, high, all]
+          description: >-
+            Whether lines get a category on their own (ADR 0021): all (the default) whenever something is known of
+            them, high only from a confidence of 90, off never. A User's or a rule's category is never replaced.
     CategorisationSettingsInput:
       type: object
       additionalProperties: false
@@ -5700,7 +5708,10 @@ components:
       properties:
         autoApply:
           type: string
-          enum: [off, high]
+          enum: [off, high, all]
+          description: >-
+            Whether lines get a category on their own (ADR 0021): all (the default) whenever something is known of
+            them, high only from a confidence of 90, off never. A User's or a rule's category is never replaced.
     CategorisationRuleOrder:
       type: object
       additionalProperties: false
@@ -5831,8 +5842,11 @@ components:
           enum: [groups, lines, share, suggestions, rules]
         kind:
           type: string
-          enum: [match_past]
-          description: Set for the run that matched past Transactions to the Due items of an accepted Recurring charge suggestion (it changes no category; undoing it unmatches them).
+          enum: [match_past, auto]
+          description: >-
+            match_past: the run that matched past Transactions to the Due items of an accepted Recurring charge
+            suggestion (it changes no category; undoing it unmatches them). auto: an automatic pass; undoing it also
+            keeps automatic passes off its lines.
         householdId:
           type: string
         createdAt:

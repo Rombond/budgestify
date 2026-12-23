@@ -86,3 +86,6 @@ each keeps private finances.
 List queries take their visibility predicate from the scope: `owner_user_id = actor OR (owner_user_id IS NULL
 AND household_id IN scope)`, served by the indexes (owner_user_id, date, id) and (household_id, owner_user_id,
 date, id).
+
+## Addendum (2026-12-23)
+See 0021: moving an Account takes its bank connection, Recurring charges and rules along.

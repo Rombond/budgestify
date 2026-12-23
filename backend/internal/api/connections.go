@@ -77,7 +77,8 @@ func connectionJSON(c connections.Connection) BankConnection {
 	}
 	for _, a := range c.Accounts {
 		out.Accounts = append(out.Accounts, BankConnectionAccount{ExternalId: a.ExternalID, Name: a.Name, Mask: ptr(a.Mask),
-			Type: a.Type, Subtype: ptr(a.Subtype), Currency: ptr(a.Currency), AccountId: ptr(a.AccountID), Ignored: a.Ignored})
+			Type: a.Type, Subtype: ptr(a.Subtype), Currency: ptr(a.Currency), AccountId: ptr(a.AccountID), Ignored: a.Ignored,
+			SharedAccountId: ptr(a.SharedAccountID)})
 	}
 	return out
 }

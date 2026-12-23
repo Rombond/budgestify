@@ -375,6 +375,12 @@ func (s *Service) Update(ctx context.Context, actor, id string, in TransactionIn
 		if err := sc.l.UpdateTransaction(ctx, row); err != nil {
 			return err
 		}
+		// a category the User takes away must not come back on its own; one they choose settles the matter
+		if (row.CategoryID == "") != (before.CategoryID == "") {
+			if err := sc.l.SetHandsOff(ctx, id, row.CategoryID == ""); err != nil {
+				return err
+			}
+		}
 		if err := s.dropStaleSharing(ctx, sc, before, row); err != nil {
 			return err
 		}

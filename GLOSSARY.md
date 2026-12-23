@@ -43,7 +43,7 @@ Domain language for Budgestify. No implementation details here.
 | **Category** | A label classifying Transactions, nested to any depth. Belongs to a Household, or to a User for lines outside any Household. Seeded defaults keep a stable key and are shown in the UI language until a User renames them. | — |
 | **Tag** | A free-form label on a Transaction, several per line. | label |
 | **History** | The audit trail of an Account or Transaction: who changed it, when, before and after. Kept after a delete. | log |
-| **Transfer** | A movement between two Accounts, with two linked legs. Neither income nor spending. | — |
+| **Transfer** | A movement between two Accounts, with two linked legs, or one leg when the other account is not followed. Neither income nor spending. | — |
 | **Member balance** | What the Household owes a Member (positive) or a Member owes the Household's other Members (negative), net, in the Reference currency. Comes from Shared expenses a Member paid from their own Account, from Personal charges, from Reimbursements, and from Settlements; Shared lines on joint Accounts and other Transfers create none. | debt |
 | **Reimbursement** | A Transfer from a joint Account to a Member's personal Account: the Member takes back what they paid for the Household. Lowers what they are owed, like a Shared expense in reverse. Not in a trip. | refund, withdrawal |
 | **Settlement** | A payment that clears a Member balance. Marked paid by the debtor, confirmed by the creditor (or shown by a Transaction on the creditor's Account), or cancelled while only paid. Paid and confirmed ones count; cancelled ones do not. | refund |
@@ -54,6 +54,7 @@ Domain language for Budgestify. No implementation details here.
 | **Category source** | Where a Transaction's category came from: User (typed or accepted by a User), Categorisation rule, learned from past Transactions, the Connector, or built-in knowledge. A User's choice is never replaced by an automatic source. | origin |
 | **Category suggestion** | A proposed category for a Transaction or a group of them, with its source, a confidence from 0 to 100 and a reason. Not applied until a User accepts it (or a later auto-apply setting allows it). | auto-category |
 | **Categorisation run** | One bulk change of categories, recorded so it can be undone as a whole. | batch |
+| **Automatic sorting** | The pass that recognises Transfers and gives a category to lines without one, new or past. It leaves alone what a User chose or undid. | auto-categorisation |
 | **Recurring charge suggestion** | A Recurring charge proposed from past Transactions of the same Merchant that repeat at a regular period; created only when a User accepts it. | detected subscription |
 | **Cap** | An optional monthly limit on a category, covering its whole subtree. No rollover. | envelope, budget |
 | **Coherence alert** | A warning that the Caps of a category's nearest capped subcategories (no capped category in between) add up to more than its own Cap. Uncapped subcategories are looked through, not counted. | — |

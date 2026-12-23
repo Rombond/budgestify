@@ -990,7 +990,7 @@ export interface paths {
          *     lines and the other Members lose them. Categories are matched to the new owner's by their stable key,
          *     the others become uncategorised. 409 `account_move_blocked` while the move would change Member balances
          *     or break a link (Shared lines on a personal Account, Personal charges, payers, Split rule overrides,
-         *     lines matched to a Due item or Settlement, planned Recurring charges, a mapped bank connection, lines
+         *     lines matched to a Settlement or to a charge that stays behind, another User's bank connection, lines
          *     recorded by other Members when moving out, a registered investment Account when moving in); 409
          *     `conflict` when already there.
          */
@@ -3059,6 +3059,8 @@ export interface components {
             currency?: string;
             /** @description The Budgestify Account its transactions go to. */
             accountId?: string;
+            /** @description The joint Account another Member's connection already feeds from this same bank account: left out here, so that nothing counts twice. */
+            sharedAccountId?: string;
             ignored: boolean;
         };
         MapAccountsRequest: {
@@ -3910,12 +3912,18 @@ export interface components {
         CategorisationSettings: {
             /** @description Absent for the User's personal set. */
             householdId?: string;
-            /** @enum {string} */
-            autoApply: "off" | "high";
+            /**
+             * @description Whether lines get a category on their own (ADR 0021): all (the default) whenever something is known of them, high only from a confidence of 90, off never. A User's or a rule's category is never replaced.
+             * @enum {string}
+             */
+            autoApply: "off" | "high" | "all";
         };
         CategorisationSettingsInput: {
-            /** @enum {string} */
-            autoApply: "off" | "high";
+            /**
+             * @description Whether lines get a category on their own (ADR 0021): all (the default) whenever something is known of them, high only from a confidence of 90, off never. A User's or a rule's category is never replaced.
+             * @enum {string}
+             */
+            autoApply: "off" | "high" | "all";
         };
         CategorisationRuleOrder: {
             householdId?: string;
@@ -3984,10 +3992,10 @@ export interface components {
             /** @enum {string} */
             mode: "groups" | "lines" | "share" | "suggestions" | "rules";
             /**
-             * @description Set for the run that matched past Transactions to the Due items of an accepted Recurring charge suggestion (it changes no category; undoing it unmatches them).
+             * @description match_past: the run that matched past Transactions to the Due items of an accepted Recurring charge suggestion (it changes no category; undoing it unmatches them). auto: an automatic pass; undoing it also keeps automatic passes off its lines.
              * @enum {string}
              */
-            kind?: "match_past";
+            kind?: "match_past" | "auto";
             householdId?: string;
             /** Format: date-time */
             createdAt: string;

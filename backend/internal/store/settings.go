@@ -9,9 +9,10 @@ import (
 const (
 	AutoApplyOff  = "off"
 	AutoApplyHigh = "high"
+	AutoApplyAll  = "all"
 )
 
-// AutoApply is the auto-apply mode of one owner (a Household when householdID is set, else the User): off when
+// AutoApply is the auto-apply mode of one owner (a Household when householdID is set, else the User): all when
 // nothing was ever set.
 func (l Ledger) AutoApply(ctx context.Context, ownerUserID, householdID string) (string, error) {
 	q, arg := `owner_user_id = ?`, ownerUserID
@@ -21,7 +22,7 @@ func (l Ledger) AutoApply(ctx context.Context, ownerUserID, householdID string) 
 	var mode string
 	err := l.q.QueryRowContext(ctx, `SELECT auto_apply FROM categorisation_settings WHERE `+q, arg).Scan(&mode)
 	if err = one(err); errors.Is(err, ErrNotFound) {
-		return AutoApplyOff, nil
+		return AutoApplyAll, nil
 	}
 	return mode, err
 }

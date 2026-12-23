@@ -141,6 +141,9 @@ type BankAccount struct {
 	ExternalID, Name, Mask, Type, Subtype, Currency string
 	AccountID                                       string
 	Ignored                                         bool
+	// SharedAccountID is the joint Account that another Member's connection already feeds from this same bank account
+	// ("" when none): this one brings nothing more.
+	SharedAccountID string
 }
 
 // Mapping decides where one provider account's transactions go: exactly one of AccountID (an existing
@@ -434,6 +437,9 @@ func (s *Service) Create(ctx context.Context, actor, publicToken string) (Connec
 		s.removeQuietly(item.AccessToken)
 		return Connection{}, err
 	}
+	if err := s.recogniseShared(ctx, row); err != nil {
+		slog.Warn("recognise shared bank accounts", "connection", id, "err", err)
+	}
 	return s.Connection(ctx, actor, id)
 }
 
@@ -467,7 +473,11 @@ func (s *Service) Connections(ctx context.Context, actor string) ([]Connection, 
 	rows, err := s.st.BankConnectionsOf(ctx, actor)
 	out := make([]Connection, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, s.connectionOf(r))
+		c, terr := s.withTwins(ctx, s.connectionOf(r))
+		if terr != nil {
+			return nil, terr
+		}
+		out = append(out, c)
 	}
 	return out, err
 }
@@ -478,7 +488,7 @@ func (s *Service) Connection(ctx context.Context, actor, id string) (Connection,
 	if err != nil {
 		return Connection{}, err
 	}
-	return s.connectionOf(r), nil
+	return s.withTwins(ctx, s.connectionOf(r))
 }
 
 // accountType derives an Account type from the provider's type and subtype (Plaid's vocabulary).
@@ -688,6 +698,7 @@ func (s *Service) SyncAll(ctx context.Context) error {
 		if r.Provider != s.provider {
 			continue
 		}
+		s.recogniseLocked(ctx, r)
 		unreadableWait := r.ErrorCode == TokenUnreadable && r.LastAttemptAt > s.now().Add(-unreadableRetry).Unix()
 		if r.FullResync && r.Status != StatusLoginRequired && !unreadableWait && !blocked(r) {
 			s.resyncStep(ctx, r)
@@ -765,6 +776,12 @@ func (s *Service) sync(ctx context.Context, r store.BankConnectionRow) (ledger.I
 // run is sync, or with resync one bounded step of the connection's full re-sync.
 func (s *Service) run(ctx context.Context, r store.BankConnectionRow, resync bool) (ledger.ImportResult, error) {
 	res, err := s.syncLocked(ctx, r, resync)
+	if err == nil {
+		// what the new lines, or the details of the old ones, say about the rest: best effort, the next sync tries again
+		if _, serr := s.led.Sort(context.WithoutCancel(ctx), r.UserID); serr != nil {
+			slog.Warn("automatic sorting", "connection", r.ID, "err", serr)
+		}
+	}
 	if resync {
 		// a re-sync is housekeeping: its failure never marks the connection (status, error, attempt time); the next
 		// tick resumes, and the ordinary sync reports a real problem on its own
@@ -819,6 +836,9 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 		return ledger.ImportResult{}, fromProvider{err}
 	}
 	if err := s.st.PutBankAccounts(ctx, r.ID, accountRows(accs.List)); err != nil {
+		return ledger.ImportResult{}, err
+	}
+	if err := s.recogniseShared(ctx, r); err != nil {
 		return ledger.ImportResult{}, err
 	}
 	if r, err = s.st.BankConnection(ctx, r.ID); err != nil {

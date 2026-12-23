@@ -11,7 +11,7 @@
 	import { formatMoney } from '#lib/i18n/format.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
 	import { optionPath, type CategoryOption } from '#lib/ledger/categories.js';
-	import { loadAccounts, loadCategories, type Account } from '#lib/ledger/data.js';
+	import { loadAccounts, loadCategories, SELECT_CLASS, type Account } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
@@ -27,13 +27,15 @@
 	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
 
 	type Charge = components['schemas']['RecurringCharge'];
+	type AutoApply = components['schemas']['CategorisationSettings']['autoApply'];
+	const AUTO_APPLY: AutoApply[] = ['all', 'high', 'off'];
 
 	let rules = $state<Rule[]>([]);
 	let accounts = $state<Account[]>([]);
 	let categories = $state<CategoryOption[]>([]);
 	let charges = $state<Charge[]>([]);
 	let suggested = $state<SuggestedRule[]>([]);
-	let autoApply = $state<'off' | 'high'>('off');
+	let autoApply = $state<AutoApply>('all');
 	let loaded = $state(false);
 	let error = $state('');
 	let actionError = $state('');
@@ -101,7 +103,7 @@
 		suggested = sugg.ok
 			? sugg.data.filter((s) => (s.householdId ?? '') === (householdId ?? ''))
 			: [];
-		autoApply = settings.ok ? settings.data.autoApply : 'off';
+		autoApply = settings.ok ? settings.data.autoApply : 'all';
 		loaded = true;
 	}
 
@@ -192,13 +194,13 @@
 		rules = rules.filter((r) => r.id !== id);
 	}
 
-	async function setAutoApply(on: boolean): Promise<boolean> {
+	async function setAutoApply(mode: AutoApply): Promise<boolean> {
 		busy = true;
 		actionError = '';
 		const res = await request(
 			api.PUT('/categorisation/settings', {
 				params: { query: ownerId ? { householdId: ownerId } : {} },
-				body: { autoApply: on ? 'high' : 'off' }
+				body: { autoApply: mode }
 			})
 		);
 		busy = false;
@@ -299,19 +301,22 @@
 		{#if !editing}
 			<Card.Root>
 				<Card.Content class="flex flex-col gap-1">
-					<label class="flex items-center gap-2 font-medium">
-						<input
-							type="checkbox"
-							checked={autoApply === 'high'}
-							disabled={busy}
-							onchange={async (e) => {
-								const box = e.currentTarget;
-								// a refused change puts the box back as the server has it
-								if (!(await setAutoApply(box.checked))) box.checked = autoApply === 'high';
-							}}
-						/>
-						{t('rules.auto.label')}
-					</label>
+					<label class="font-medium" for="auto-apply">{t('rules.auto.label')}</label>
+					<select
+						id="auto-apply"
+						class={SELECT_CLASS}
+						value={autoApply}
+						disabled={busy}
+						onchange={async (e) => {
+							const box = e.currentTarget;
+							// a refused change puts the choice back as the server has it
+							if (!(await setAutoApply(box.value as AutoApply))) box.value = autoApply;
+						}}
+					>
+						{#each AUTO_APPLY as mode (mode)}
+							<option value={mode}>{t(`rules.auto.mode.${mode}`)}</option>
+						{/each}
+					</select>
 					<p class="text-sm text-muted-foreground">
 						{household ? t('rules.auto.hintHousehold') : t('rules.auto.hint')}
 					</p>

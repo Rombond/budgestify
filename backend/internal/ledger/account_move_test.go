@@ -7,6 +7,7 @@ import (
 
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/portfolio"
+	"github.com/Rombond/budgestify/backend/internal/schedule"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
@@ -132,12 +133,17 @@ func TestMovingBackIsRefusedWhenOtherMembersRecordedLines(t *testing.T) {
 	movedBecause(t, err, ledger.MoveForeignLines)
 }
 
-func TestMovingInIsRefusedWhenLinesAreAlreadyShared(t *testing.T) {
+func TestMovingInIsRefusedWhileAnotherMemberOwesForItsSharedLines(t *testing.T) {
 	f := newFixture(t)
 	h := f.household()
-	acc := f.account("ann", "", "Ann checking", "EUR")
 	yes := true
-	f.record("ann", ledger.TransactionInput{AccountID: acc.ID, Amount: eur(t, -900), Date: "2026-11-01", Description: "paid for all", HouseholdID: h.ID, Shared: &yes})
+	// before bob joined nobody owes ann anything for it: the line may become the joint Account's
+	early := f.account("ann", "", "Ann early", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: early.ID, Amount: eur(t, -900), Date: "2026-01-01", Description: "alone", HouseholdID: h.ID, Shared: &yes})
+	must[ledger.Account](t)(f.l.MoveAccount(ctx, "ann", early.ID, h.ID))
+
+	acc := f.account("ann", "", "Ann checking", "EUR")
+	f.record("ann", ledger.TransactionInput{AccountID: acc.ID, Amount: eur(t, -900), Date: ledger.Date(f.now.Format(time.DateOnly)), Description: "paid for all", HouseholdID: h.ID, Shared: &yes})
 	_, err := f.l.MoveAccount(ctx, "ann", acc.ID, h.ID)
 	movedBecause(t, err, ledger.MoveSharedLines)
 	got := must[ledger.Account](t)(f.l.Account(ctx, "ann", acc.ID))
@@ -240,20 +246,40 @@ func TestMovingOutBlocksOnInvestmentOperationsOfOthers(t *testing.T) {
 	movedBecause(t, err, ledger.MoveInvestmentOperations)
 }
 
-func TestMovingIsBlockedByARuleNamingTheAccount(t *testing.T) {
+func TestMovingTakesTheChargesAndRulesOfTheAccountAlong(t *testing.T) {
 	f := newFixture(t)
 	h := f.household()
-	acc := f.account("ann", "", "Ann checking", "EUR")
+	acc := f.account("ann", "", "Joint checking", "EUR")
+	yes := true
+	charge := func(name string, in ledger.RecurringChargeInput) ledger.RecurringCharge {
+		in.Name, in.AccountID, in.Amount = name, acc.ID, eur(t, -10000)
+		in.Rule = schedule.Rule{Every: 1, Unit: schedule.Months, Anchor: schedule.NewDate(2026, 11, 1)}
+		return must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", in))
+	}
+	rent := charge("Rent", ledger.RecurringChargeInput{HouseholdID: h.ID, Shared: &yes, CategoryID: categoryByKey(t, f, "ann", h.ID, "rent")})
+	power := charge("Power", ledger.RecurringChargeInput{CategoryID: categoryByKey(t, f, "ann", "", "utilities")})
+	paid := f.record("ann", ledger.TransactionInput{AccountID: acc.ID, Amount: eur(t, -10000), Date: "2026-11-01", Description: "power"})
+	if _, err := f.l.MatchDueItem(ctx, "ann", power.ID, "2026-11-01", paid.ID); err != nil {
+		t.Fatal(err)
+	}
 	must[ledger.Rule](t)(f.l.CreateRule(ctx, "ann", ledger.RuleInput{Name: "r", Contains: "coffee", AccountID: acc.ID, Sign: "any",
 		CategoryID: categoryByKey(t, f, "ann", "", "groceries")}))
-	_, err := f.l.MoveAccount(ctx, "ann", acc.ID, h.ID)
-	movedBecause(t, err, ledger.MoveRules)
 
-	joint := f.account("ann", h.ID, "Joint", "EUR")
-	must[ledger.Rule](t)(f.l.CreateRule(ctx, "ann", ledger.RuleInput{HouseholdID: h.ID, Name: "hr", Contains: "gas", AccountID: joint.ID, Sign: "any",
-		CategoryID: categoryByKey(t, f, "ann", h.ID, "groceries")}))
-	_, err = f.l.MoveAccount(ctx, "ann", joint.ID, "")
-	movedBecause(t, err, ledger.MoveRules)
+	must[ledger.Account](t)(f.l.MoveAccount(ctx, "ann", acc.ID, h.ID))
+	for id, key := range map[string]string{rent.ID: "rent", power.ID: "utilities"} {
+		c := must[ledger.RecurringCharge](t)(f.l.RecurringCharge(ctx, "bob", id))
+		if c.HouseholdID != h.ID || c.OwnerUserID != "" || c.AccountID != acc.ID || c.CategoryID != categoryByKey(t, f, "bob", h.ID, key) {
+			t.Errorf("%s = %+v", c.Name, c)
+		}
+	}
+	rules := must[[]ledger.Rule](t)(f.l.Rules(ctx, "bob", h.ID))
+	if len(rules) != 1 || rules[0].CategoryID != categoryByKey(t, f, "bob", h.ID, "groceries") {
+		t.Errorf("rules = %+v", rules)
+	}
+
+	// back out: a line that settles a charge of the Household holds it there
+	_, err := f.l.MoveAccount(ctx, "ann", acc.ID, "")
+	movedBecause(t, err, ledger.MoveMatches)
 }
 
 func TestMovingDropsLinksOfDeletedLinesAndAuditsThem(t *testing.T) {

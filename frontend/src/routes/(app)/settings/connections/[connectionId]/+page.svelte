@@ -27,6 +27,8 @@
 	const id = $derived(page.params.connectionId ?? '');
 	const fresh = $derived(page.url.searchParams.has('new'));
 
+	/** The names of the Accounts the User sees, for a bank account another Member already feeds. */
+	let sharedNames = $state.raw(new Map<string, string>());
 	let connection = $state<BankConnection | null>(null);
 	/** Accounts the User may map to, already filtered (own or admin-joint, not archived, not linked elsewhere). */
 	let accounts = $state<Account[]>([]);
@@ -46,6 +48,7 @@
 			request(api.GET('/households'))
 		]);
 		if (!a.ok) return a;
+		sharedNames = new Map(a.data.map((x) => [x.id, x.name]));
 		if (!list.ok) return list;
 		if (!hs.ok) return hs;
 		const members = await Promise.all(hs.data.map((h) => loadMembers(h.id)));
@@ -226,6 +229,11 @@
 						</Card.Description>
 					</Card.Header>
 					<Card.Content class="flex flex-col gap-3">
+						{#if ba.sharedAccountId}
+							<p class="text-sm text-muted-foreground">
+								{t('bank.map.shared', { name: sharedNames.get(ba.sharedAccountId) ?? '…' })}
+							</p>
+						{/if}
 						{#if !ba.currency}
 							<p class="text-sm text-muted-foreground">{t('bank.map.noCurrency')}</p>
 						{/if}

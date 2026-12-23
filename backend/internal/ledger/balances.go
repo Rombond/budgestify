@@ -303,7 +303,9 @@ func (sc scope) balances(ctx context.Context, householdID string) (Balances, err
 		var payer, charged string
 		switch {
 		case l.Reimbursed != "":
-			if _, ok := byID[l.Reimbursed]; !ok || h.Kind != "home" {
+			// money that went to someone before they joined is not theirs to account for: the expense they had
+			// paid with their own card then is not in the Household either
+			if p, ok := byID[l.Reimbursed]; !ok || h.Kind != "home" || !p.presentOn(l.Date, l.ChangedAt) {
 				continue
 			}
 			payer = l.Reimbursed

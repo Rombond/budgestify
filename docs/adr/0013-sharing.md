@@ -133,3 +133,6 @@ which would make them owe the whole amount, their own part included. It stays a 
 - A line with its own override, taken back under the default, leaves the difference as a balance.
 - Not in a trip, whose joint Accounts have payers. Only a linked Transfer counts: an unlinked line is spending.
 - An Account does not change owner (`reimbursements`) when that would change the balances.
+
+## Addendum (2026-12-23)
+See 0021: a Transfer dated before a Member joined reimburses nothing.

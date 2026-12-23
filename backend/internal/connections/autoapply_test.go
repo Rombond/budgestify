@@ -17,6 +17,9 @@ func TestAutoApplyFillsConfidentNewLinesAfterRulesAndNeverWhenOff(t *testing.T) 
 		ok[ledger.Transaction](t)(f.led.Record(ctx, "ann", ledger.TransactionInput{AccountID: chq.ID, Amount: cad(-500),
 			Date: "2026-10-01", Description: "NEWSHOP", CategoryID: food}))
 	}
+	if _, err := f.led.SetCategorisationSettings(ctx, "ann", ledger.CategorisationSettings{AutoApply: ledger.AutoApplyOff}); err != nil {
+		t.Fatal(err)
+	}
 	c := f.connect("ann", "item-aa", chq.ID)
 	f.bank.Added("item-aa", tx("o1", "chq", -700, "2026-11-01", "NEWSHOP"))
 	r := ok[connections.SyncResult](t)(f.sync("ann", c.ID))
@@ -27,7 +30,7 @@ func TestAutoApplyFillsConfidentNewLinesAfterRulesAndNeverWhenOff(t *testing.T) 
 	if _, err := f.led.SetCategorisationSettings(ctx, "ann", ledger.CategorisationSettings{AutoApply: ledger.AutoApplyHigh}); err != nil {
 		t.Fatal(err)
 	}
-	if s := ok[ledger.CategorisationSettings](t)(f.led.CategorisationSettings(ctx, "bob", "")); s.AutoApply != ledger.AutoApplyOff {
+	if s := ok[ledger.CategorisationSettings](t)(f.led.CategorisationSettings(ctx, "bob", "")); s.AutoApply != ledger.AutoApplyAll {
 		t.Fatalf("bob's setting = %+v", s)
 	}
 	f.bank.Added("item-aa", tx("o2", "chq", -700, "2026-11-02", "NEWSHOP"),
@@ -39,7 +42,7 @@ func TestAutoApplyFillsConfidentNewLinesAfterRulesAndNeverWhenOff(t *testing.T) 
 	}
 	for _, l := range f.lines("ann", chq.ID) {
 		switch {
-		case l.Description == "NEWSHOP" && l.Date == "2026-11-02" && l.Amount.Minor() < 0:
+		case l.Description == "NEWSHOP" && l.Date >= "2026-11-01" && l.Amount.Minor() < 0: // turning it on sorts the older one too
 			if l.CategoryID != food || l.CategorySource != "learned" {
 				t.Fatalf("learned line = %+v", l)
 			}

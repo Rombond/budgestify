@@ -197,7 +197,7 @@ func TestCategorisationSettingsOverHTTP(t *testing.T) {
 	v1 := "/api/v1"
 	r := e.do(ann, "GET", v1+"/categorisation/settings", nil)
 	e.expect(r, 200, "")
-	if r.body["autoApply"] != "off" {
+	if r.body["autoApply"] != "all" {
 		t.Fatalf("default = %v", r.body)
 	}
 	r = e.do(ann, "POST", v1+"/households", map[string]any{"name": "Home", "referenceCurrency": "EUR"})
@@ -210,7 +210,7 @@ func TestCategorisationSettingsOverHTTP(t *testing.T) {
 		t.Fatalf("household = %v", r.body)
 	}
 	// bob's own setting is untouched, and he cannot read or change ann's household's
-	if r = e.do(bob, "GET", v1+"/categorisation/settings", nil); r.body["autoApply"] != "off" {
+	if r = e.do(bob, "GET", v1+"/categorisation/settings", nil); r.body["autoApply"] != "all" {
 		t.Fatalf("bob = %v", r.body)
 	}
 	e.expect(e.do(bob, "GET", v1+"/categorisation/settings?householdId="+hh, nil), 404, "not_found")
