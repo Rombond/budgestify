@@ -80,7 +80,8 @@ func TestPlaidSeedTable(t *testing.T) {
 		{"INCOME", "INCOME_WAGES", "VERY_HIGH", "salary", 80, true},
 		{"INCOME", "INCOME_SALARY", "VERY_HIGH", "salary", 80, true}, // taxonomy v2
 		{"INCOME", "INCOME_DIVIDENDS", "VERY_HIGH", "income", 70, true},
-		{"BANK_FEES", "BANK_FEES_ATM_FEES", "VERY_HIGH", "", 0, false},
+		{"BANK_FEES", "BANK_FEES_ATM_FEES", "VERY_HIGH", "bank_fees", 70, true},
+		{"NEW_PRIMARY", "NEW_PRIMARY_THING", "VERY_HIGH", "", 0, false},
 		{"FOOD_AND_DRINK", "FOOD_AND_DRINK_GROCERIES", "UNKNOWN", "", 0, false},
 		{"FOOD_AND_DRINK", "FOOD_AND_DRINK_GROCERIES", "", "", 0, false},
 	} {

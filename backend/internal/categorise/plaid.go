@@ -27,6 +27,13 @@ var plaidDetailed = map[string]string{
 	"RENT_AND_UTILITIES_TELEPHONE":                   "internet_phone",
 	"GENERAL_SERVICES_INSURANCE":                     "insurance",
 	"ENTERTAINMENT_TV_AND_MOVIES":                    "subscriptions",
+	"MEDICAL_VETERINARY_SERVICES":                    "pets",
+	"GENERAL_MERCHANDISE_PET_SUPPLIES":               "pets",
+	"GENERAL_MERCHANDISE_GIFTS_AND_NOVELTIES":        "gifts",
+	"GOVERNMENT_AND_NON_PROFIT_DONATIONS":            "gifts",
+	"GENERAL_SERVICES_AUTOMOTIVE":                    "transport",
+	"LOAN_PAYMENTS_CAR_PAYMENT":                      "transport",
+	"LOAN_PAYMENTS_MORTGAGE_PAYMENT":                 "housing",
 	"ENTERTAINMENT_MUSIC_AND_AUDIO":                  "subscriptions",
 	"TRAVEL_FLIGHTS":                                 "travel",
 	"TRAVEL_LODGING":                                 "travel",
@@ -45,7 +52,13 @@ var plaidPrimary = map[string]string{
 	"ENTERTAINMENT":       "leisure",
 	"TRAVEL":              "travel",
 	"INCOME":              "income",
-	"HOME_IMPROVEMENT":    "housing",
+	"HOME_IMPROVEMENT":    "home",
+	"PERSONAL_CARE":       "personal_care",
+	"BANK_FEES":           "bank_fees",
+	"LOAN_PAYMENTS":       "other",
+	"GENERAL_SERVICES":    "other",
+
+	"GOVERNMENT_AND_NON_PROFIT": "taxes",
 }
 
 // confidence of Plaid's confidence_level, in points.
