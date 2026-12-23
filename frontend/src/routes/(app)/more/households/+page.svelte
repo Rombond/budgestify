@@ -358,7 +358,7 @@
 		{:else if invitations.length === 0}
 			<p class="px-1 text-sm text-muted-foreground">{t('households.invitations.empty')}</p>
 		{:else}
-			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 				{#each invitations as inv (inv.id)}
 					<div class="flex flex-wrap items-center gap-3 px-5 py-4">
 						<div class="flex min-w-0 flex-1 flex-col gap-1">
@@ -420,7 +420,7 @@
 				</a>
 			</p>
 			<FormError message={leaveError} />
-			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 				{#each members as m (m.userId)}
 					{@const self = m.userId === session.user?.id}
 					<div class="flex flex-wrap items-center gap-3 px-5 py-3">
@@ -507,7 +507,7 @@
 					<h3 class="mt-4 px-1 text-base font-semibold">
 						{t('households.sent.title')}
 					</h3>
-					<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+					<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 						{#each sent as s (s.id)}
 							<div class="flex flex-wrap items-center gap-3 px-5 py-3">
 								<div class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -537,7 +537,7 @@
 						{/each}
 					</Card.Root>
 				{/if}
-				<Card.Root class="mt-4 rounded-2xl border-none shadow-sm">
+				<Card.Root class="mt-4">
 					<Card.Header>
 						<Card.Title>{t('households.invite.title')}</Card.Title>
 						<Card.Description>{t('households.invite.description')}</Card.Description>
@@ -574,7 +574,7 @@
 			{/if}
 		</section>
 
-		<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Root>
 			<Card.Header>
 				<Card.Title>{t('households.settings.title')}</Card.Title>
 			</Card.Header>
@@ -657,7 +657,7 @@
 		<section class="space-y-2">
 			<h2 class="px-1 text-lg font-semibold">{t('households.archived.title')}</h2>
 			{#if !household}<FormError message={settingsError} />{/if}
-			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 				{#each households.archived as h (h.id)}
 					<div class="flex items-center gap-3 px-5 py-3">
 						<span class="flex-1 font-medium">{h.name}</span>
@@ -675,7 +675,7 @@
 		</section>
 	{/if}
 
-	<Card.Root class="rounded-2xl border-none shadow-sm">
+	<Card.Root>
 		<Card.Header>
 			<Card.Title>{t('households.create.title')}</Card.Title>
 		</Card.Header>

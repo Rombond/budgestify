@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.js';
+	import CategoryIcon from '#lib/components/app/category-icon.svelte';
+	import { looks } from '#lib/ledger/looks.svelte.js';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import HistoryList from '#lib/components/app/history-list.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -115,12 +117,16 @@
 		{@const p = n.status ? statusProgress(n.status) : null}
 		<li class="flex flex-col gap-2 py-3" style:padding-left="{n.depth * 1.25}rem">
 			<div class="flex flex-wrap items-center gap-2">
-				<span class={['min-w-0 flex-1 truncate', n.depth === 0 && 'font-medium']}>
-					{categoryLabel(n.cat)}
+				<!-- with a Cap, the figures and buttons go under the name on a phone -->
+				<span
+					class={['flex min-w-0 flex-1 items-center gap-2.5', n.status && 'basis-full sm:basis-0']}
+				>
+					<CategoryIcon categoryId={n.id} size="sm" />
+					<span class={['truncate', n.depth === 0 && 'font-medium']}>{categoryLabel(n.cat)}</span>
 				</span>
 				{#if n.status}
 					{#if p?.over}<Badge variant="destructive">{t('budget.caps.over')}</Badge>{/if}
-					<span class="text-sm tabular-nums">
+					<span class="mr-auto text-sm tabular-nums sm:mr-0">
 						{t('budget.caps.spentOf', {
 							spent: money(n.status.spent),
 							cap: money(n.status.cap)
@@ -163,7 +169,8 @@
 					aria-valuenow={p.percent}
 				>
 					<div
-						class={['h-full rounded-full', p.over ? 'bg-destructive' : 'bg-primary']}
+						class="h-full rounded-full"
+						style:background-color="var(--hue-{p.over ? 'red' : looks.of(n.id).hue}-solid)"
 						style:width="{p.percent}%"
 					></div>
 				</div>

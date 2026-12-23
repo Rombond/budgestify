@@ -71,7 +71,7 @@
 	}
 </script>
 
-<Card.Root class="gap-4 rounded-2xl border-none p-5 shadow-sm">
+<Card.Root class="gap-4 p-5">
 	<div class="flex flex-wrap items-center gap-2">
 		<h2 class="text-lg font-semibold">{t(`room.subtype.${status.subtype}` as Key)}</h2>
 		<Badge variant={status.status === 'over' ? 'destructive' : 'secondary'}>

@@ -196,7 +196,7 @@
 	{#if !error}<p class="text-sm text-muted-foreground">{t('common.loading')}</p>{/if}
 {:else}
 	<div class="flex flex-col gap-4">
-		<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Root>
 			<Card.Content class="flex flex-col gap-3">
 				<p class="text-lg font-semibold" aria-live="polite">
 					{t('review.counts', { count: suggestions.uncategorised })}
@@ -253,7 +253,7 @@
 		</Card.Root>
 
 		{#if shown.length > 0}
-			<Card.Root class="gap-0 overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			<Card.Root class="gap-0 overflow-hidden py-0">
 				<div class="flex items-center gap-3 border-b bg-muted/40 px-3 py-2 text-sm">
 					<input
 						type="checkbox"
@@ -298,7 +298,7 @@
 			<section class="space-y-3" aria-labelledby="review-transfers">
 				<h2 id="review-transfers" class="text-lg font-semibold">{t('review.transfers.title')}</h2>
 				<p class="text-sm text-muted-foreground">{t('review.transfers.hint')}</p>
-				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+				<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 					{#each split.transfers as g (groupKey(g))}
 						<div class="flex items-center justify-between gap-3 px-5 py-3">
 							<div class="flex min-w-0 flex-col gap-0.5">
@@ -345,7 +345,7 @@
 					{t('review.ignored.title', { count: split.ignored.length })}
 				</summary>
 				<p class="text-sm text-muted-foreground">{t('review.ignored.hint')}</p>
-				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+				<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 					{#each split.ignored as g (`${groupKey(g)}|${g.possibleTransfer}`)}
 						<div class="flex items-center justify-between gap-3 px-5 py-3">
 							<div class="flex min-w-0 flex-col gap-0.5">

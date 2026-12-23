@@ -117,7 +117,7 @@
 		<FormError message={error} />
 		{#each suggestions as s (suggestionKey(s))}
 			{@const key = suggestionKey(s)}
-			<Card.Root class="gap-3 rounded-2xl border-none shadow-sm">
+			<Card.Root class="gap-3">
 				<Card.Content class="flex flex-col gap-3">
 					<div class="flex flex-wrap items-start justify-between gap-3">
 						<div class="min-w-0">

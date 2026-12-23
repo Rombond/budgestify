@@ -94,7 +94,7 @@
 	<div class="flex flex-col gap-6">
 		{#if data.flow.income && data.flow.expenses && net}
 			<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-				<Card.Root class="gap-1 rounded-2xl border-none py-4 shadow-sm">
+				<Card.Root class="gap-1 py-4">
 					<Card.Content>
 						<dl>
 							<dt class="text-sm text-muted-foreground">{t('cashflow.income')}</dt>
@@ -102,7 +102,7 @@
 						</dl>
 					</Card.Content>
 				</Card.Root>
-				<Card.Root class="gap-1 rounded-2xl border-none py-4 shadow-sm">
+				<Card.Root class="gap-1 py-4">
 					<Card.Content>
 						<dl>
 							<dt class="text-sm text-muted-foreground">{t('cashflow.expenses')}</dt>
@@ -110,7 +110,7 @@
 						</dl>
 					</Card.Content>
 				</Card.Root>
-				<Card.Root class="gap-1 rounded-2xl border-none py-4 shadow-sm">
+				<Card.Root class="gap-1 py-4">
 					<Card.Content>
 						<dl>
 							<dt class="text-sm text-muted-foreground">
@@ -135,9 +135,9 @@
 			</p>
 		{/if}
 
-		<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Root>
 			<Card.Content class="flex flex-col gap-3">
-				<CashflowChart flow={data.flow} names={data.names} {month} {householdId} />
+				<CashflowChart flow={data.flow} names={data.names} {month} {householdId} detailed />
 			</Card.Content>
 		</Card.Root>
 	</div>

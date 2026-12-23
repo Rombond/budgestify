@@ -124,7 +124,7 @@
 	{:else if valuation.positions.length === 0 && !fed}
 		<p class="text-sm text-muted-foreground">{t('invest.noPositions')}</p>
 	{:else}
-		<dl class="grid grid-cols-1 gap-3 rounded-2xl bg-card p-4 shadow-sm sm:grid-cols-3">
+		<dl class="grid grid-cols-1 gap-3 rounded-xl bg-card p-4 ring-1 ring-border sm:grid-cols-3">
 			<div>
 				<dt class="text-xs text-muted-foreground">{t('invest.col.value')}</dt>
 				<dd class="font-semibold tabular-nums">
@@ -136,7 +136,7 @@
 				<dd
 					class="font-semibold tabular-nums {minorOf(valuation.gain) < 0n
 						? 'text-destructive'
-						: 'text-emerald-600 dark:text-emerald-400'}"
+						: 'text-positive'}"
 				>
 					{formatMoney(minorOf(valuation.gain), valuation.currency)}
 				</dd>
@@ -183,7 +183,7 @@
 	{:else if operations.length === 0}
 		<p class="text-sm text-muted-foreground">{t('invest.noOperations')}</p>
 	{:else}
-		<ul class="divide-y rounded-2xl bg-card shadow-sm">
+		<ul class="divide-y rounded-xl bg-card ring-1 ring-border">
 			{#each operations as op (op.id)}
 				<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-sm">
 					<span class="w-24 text-muted-foreground">{formatDate(`${op.date}T00:00:00`)}</span>

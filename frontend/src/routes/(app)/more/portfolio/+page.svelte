@@ -55,7 +55,7 @@
 	<div
 		class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2 xl:[&>:first-child]:col-span-full"
 	>
-		<Card.Root class="gap-4 rounded-2xl border-none p-5 shadow-sm">
+		<Card.Root class="gap-4 p-5">
 			<dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
 				<div>
 					<dt class="text-muted-foreground">{t('portfolio.value')}</dt>
@@ -70,7 +70,7 @@
 					<dd
 						class="text-xl tabular-nums {minorOf(portfolio.gain) < 0n
 							? 'text-destructive'
-							: 'text-emerald-600 dark:text-emerald-400'}"
+							: 'text-positive'}"
 					>
 						{money(portfolio.gain)}
 					</dd>
@@ -107,7 +107,7 @@
 						{account.accountName}
 					</a>
 				</h2>
-				<Card.Root class="rounded-2xl border-none p-5 shadow-sm">
+				<Card.Root class="p-5">
 					{#if account.positions.length === 0}
 						<p class="text-sm text-muted-foreground">{t('invest.noPositions')}</p>
 					{:else}

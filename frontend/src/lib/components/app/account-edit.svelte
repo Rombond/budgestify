@@ -88,7 +88,7 @@
 	}
 </script>
 
-<Card.Root class="mb-6 rounded-2xl border-none shadow-sm">
+<Card.Root class="mb-6">
 	<Card.Header>
 		<Card.Title>{t('accounts.edit.title')}</Card.Title>
 	</Card.Header>

@@ -66,7 +66,7 @@
 </svelte:head>
 
 <h1 class="mb-6 text-3xl font-semibold tracking-tight">{t('shell.profile')}</h1>
-<Card.Root class="rounded-2xl border-none shadow-sm">
+<Card.Root>
 	<Card.Content class="flex flex-col gap-1">
 		<p class="text-xl font-semibold">{user.displayName}</p>
 		<p class="text-muted-foreground">{user.login}</p>

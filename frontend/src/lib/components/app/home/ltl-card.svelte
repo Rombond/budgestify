@@ -10,7 +10,12 @@
 	import { loadPending, pendingSpending, type PendingLine } from '#lib/ledger/pending.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import type { components } from '#lib/api/schema.js';
-	import HomeCard from './home-card.svelte';
+	import FormError from '#lib/components/app/form-error.svelte';
+	import HouseScene from './house-scene.svelte';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import HourglassIcon from '@lucide/svelte/icons/hourglass';
+	import HouseIcon from '@lucide/svelte/icons/house';
+	import UserIcon from '@lucide/svelte/icons/user';
 
 	/** The month's Left to live of a scope, one hero figure per currency (a charge is spread only when set aside). */
 	let { householdId, month }: { householdId?: string; month: string } = $props();
@@ -21,6 +26,9 @@
 	let parts = $state<components['schemas']['HouseholdPart'][]>([]);
 	let error = $state('');
 	let pending = $state<PendingLine[]>([]);
+
+	const householdName = (id: string) =>
+		[...households.list, ...households.archived].find((h) => h.id === id)?.name ?? '';
 
 	$effect(() => {
 		const query = { month, ...(householdId ? { householdId } : {}) };
@@ -45,76 +53,116 @@
 	});
 </script>
 
-<HomeCard
-	id="home-ltl"
-	title={t('home.ltl.heading')}
-	href={`${resolve('/(app)/budget')}?month=${month}`}
-	loading={totals === null}
-	{error}
+{#snippet figure(Icon: typeof UserIcon, name: string, amount: string)}
+	<div class="flex items-center gap-2">
+		<Icon class="size-4.5 shrink-0 text-(--quiet)" aria-hidden="true" />
+		<dt class="text-(--quiet)">{name}</dt>
+		<dd class="font-semibold">{amount}</dd>
+	</div>
+{/snippet}
+
+<section
+	class="hero @container relative isolate overflow-hidden rounded-xl"
+	aria-labelledby="home-ltl"
 >
-	{#if totals && totals.length === 0}
-		<p class="text-sm text-muted-foreground">{t('home.ltl.empty')}</p>
-		<Button class="self-start" variant="outline" href={resolve('/(app)/recurring/new')}>
-			{t('home.ltl.addPlan')}
-		</Button>
-	{:else if totals}
-		<div class="grid gap-4 sm:grid-cols-2">
-			{#each totals as tot (tot.currency)}
-				{@const left = minorOf(tot.leftToLive)}
-				<div class="flex flex-col gap-1">
-					<p class="text-sm text-muted-foreground">
-						{t('home.ltl.label', { currency: tot.currency })}
-					</p>
-					<p
-						class={[
-							'text-4xl font-semibold tracking-tight tabular-nums',
-							left < 0n && 'text-destructive'
-						]}
-					>
-						{formatMoney(left, tot.currency)}
-					</p>
-					{#if parts.length > 0}
-						{@const mine = own.find((o) => o.currency === tot.currency)}
-						<dl class="my-1 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-sm tabular-nums">
-							<dt class="text-muted-foreground">{t('home.ltl.own')}</dt>
-							<dd class="text-right">
-								{formatMoney(mine ? minorOf(mine.leftToLive) : 0n, tot.currency)}
-							</dd>
-							{#each parts as p (p.householdId)}
-								{@const part = p.totals.find((x) => x.currency === tot.currency)}
-								{#if part}
-									<dt class="text-muted-foreground">
-										{t('home.ltl.part', {
-											household:
-												households.list.find((h) => h.id === p.householdId)?.name ??
-												households.archived.find((h) => h.id === p.householdId)?.name ??
-												''
-										})}
-									</dt>
-									<dd class="text-right">
-										{formatMoney(minorOf(part.leftToLive), tot.currency)}
-									</dd>
-								{/if}
-							{/each}
-						</dl>
-					{/if}
-					{#if minorOf(pendingSpending(pending, tot.currency)) > 0n}
-						<p class="text-sm tabular-nums">
-							{t('home.ltl.pending', {
-								amount: formatMoney(minorOf(pendingSpending(pending, tot.currency)), tot.currency)
-							})}
-						</p>
-					{/if}
-				</div>
-			{/each}
+	<!-- beside the figures when there is room, under them otherwise -->
+	<div class="absolute inset-0 -z-10 hidden @3xl:block"><HouseScene /></div>
+	<div class="absolute inset-x-0 bottom-0 -z-10 h-54 @3xl:hidden"><HouseScene compact /></div>
+	<div class="flex min-h-66 flex-col gap-3 p-5 pb-50 @3xl:p-7 @3xl:pb-7">
+		<div class="flex items-center justify-between gap-2">
+			<h2 id="home-ltl" class="text-lg font-semibold">{t('home.ltl.heading')}</h2>
+			<Button
+				variant="ghost"
+				size="sm"
+				class="shrink-0 text-(--quiet) hover:bg-transparent hover:text-inherit hover:underline dark:hover:bg-transparent"
+				href={`${resolve('/(app)/budget')}?month=${month}`}
+				aria-describedby="home-ltl"
+			>
+				{t('home.seeAll')}<ChevronRightIcon aria-hidden="true" />
+			</Button>
 		</div>
-		{#if parts.length > 0}
-			<p class="text-xs text-muted-foreground">
-				{t('home.ltl.partHint')}
-				{#if parts.some((p) => p.unresolved > 0)}
+		{#if error}
+			<div class="max-w-md rounded-lg bg-card text-card-foreground">
+				<FormError message={error} />
+			</div>
+		{:else if totals === null}
+			<p class="text-sm text-(--quiet)">{t('common.loading')}</p>
+		{:else if totals.length === 0}
+			<p class="max-w-md text-sm">{t('home.ltl.empty')}</p>
+			<Button class="self-start" href={resolve('/(app)/recurring/new')}>
+				{t('home.ltl.addPlan')}
+			</Button>
+		{:else}
+			<div class="flex max-w-3xl flex-wrap gap-x-12 gap-y-5">
+				{#each totals as tot (tot.currency)}
+					{@const left = minorOf(tot.leftToLive)}
+					{@const waiting = minorOf(pendingSpending(pending, tot.currency))}
+					{@const mine = own.find((o) => o.currency === tot.currency)}
+					<div class="flex flex-col gap-2">
+						<p class="text-sm text-(--quiet)">{t('home.ltl.label', { currency: tot.currency })}</p>
+						<p
+							class={[
+								'text-5xl font-bold tracking-tight tabular-nums @3xl:text-6xl',
+								left < 0n && 'negative'
+							]}
+						>
+							{formatMoney(left, tot.currency)}
+						</p>
+						<dl
+							class="flex flex-col gap-x-7 gap-y-2 text-sm tabular-nums @3xl:flex-row @3xl:flex-wrap"
+						>
+							{#if parts.length > 0}
+								{@render figure(
+									UserIcon,
+									t('home.ltl.own'),
+									formatMoney(mine ? minorOf(mine.leftToLive) : 0n, tot.currency)
+								)}
+								{#each parts as p (p.householdId)}
+									{@const part = p.totals.find((x) => x.currency === tot.currency)}
+									{#if part}
+										{@render figure(
+											HouseIcon,
+											t('home.ltl.part', { household: householdName(p.householdId) }),
+											formatMoney(minorOf(part.leftToLive), tot.currency)
+										)}
+									{/if}
+								{/each}
+							{/if}
+							{#if waiting > 0n}
+								{@render figure(
+									HourglassIcon,
+									t('home.ltl.pendingShort'),
+									formatMoney(waiting, tot.currency)
+								)}
+							{/if}
+						</dl>
+					</div>
+				{/each}
+			</div>
+			{#if parts.some((p) => p.unresolved > 0)}
+				<p class="max-w-xl text-xs text-(--quiet)">
 					{t('home.ltl.unresolved', { count: parts.reduce((n, p) => n + p.unresolved, 0) })}
-				{/if}
-			</p>
+				</p>
+			{/if}
 		{/if}
-	{/if}
-</HomeCard>
+	</div>
+</section>
+
+<style>
+	.hero {
+		--quiet: #3b5040;
+		background: #f6cf9c;
+		color: #17301f;
+	}
+	:global(.dark) .hero {
+		--quiet: #b9d6c6;
+		background: #0d2a1f;
+		color: #fff;
+	}
+	.negative {
+		color: #8f2415;
+	}
+	:global(.dark) .negative {
+		color: #ffb29e;
+	}
+</style>

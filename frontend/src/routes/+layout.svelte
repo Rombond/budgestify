@@ -14,7 +14,11 @@
 </script>
 
 <!-- the CSP allows no inline script: the theme is applied once the app runs -->
-<ModeWatcher disableHeadScriptInjection />
+<ModeWatcher
+	disableHeadScriptInjection
+	defaultMode="dark"
+	themeColors={{ dark: '#0d1210', light: '#f2f5f3' }}
+/>
 <Toaster
 	position="top-center"
 	containerAriaLabel={t('toast.notifications')}

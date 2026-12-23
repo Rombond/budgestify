@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/client.js';
+	import CategoryIcon from '#lib/components/app/category-icon.svelte';
 	import ChargeSuggestions from '#lib/components/app/charge-suggestions.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { ruleText } from '#lib/components/app/rule-text.js';
@@ -74,7 +75,7 @@
 		<p class="text-sm text-muted-foreground">{t('recurring.empty')}</p>
 	{:else}
 		<Card.Root
-			class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm xl:block xl:columns-2 xl:gap-0 xl:[&>*]:break-inside-avoid"
+			class="gap-0 divide-y overflow-hidden py-0 xl:block xl:columns-2 xl:gap-0 xl:[&>*]:break-inside-avoid"
 		>
 			{#each charges as c (c.id)}
 				{@const next = nextAmount(c, today())}
@@ -82,6 +83,7 @@
 					href={resolve('/(app)/recurring/[chargeId]', { chargeId: c.id })}
 					class="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-muted/60"
 				>
+					<CategoryIcon categoryId={c.categoryId} />
 					<div class="min-w-0 flex-1">
 						<div class="flex flex-wrap items-center gap-2 font-medium">
 							<span class="truncate">{c.name}</span>

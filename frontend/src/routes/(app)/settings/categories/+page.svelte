@@ -2,6 +2,7 @@
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.js';
 	import type { operations } from '#lib/api/schema.js';
+	import CategoryIcon from '#lib/components/app/category-icon.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -17,6 +18,7 @@
 		type CategoryOption
 	} from '#lib/ledger/categories.js';
 	import { SELECT_CLASS } from '#lib/ledger/data.js';
+	import { looks } from '#lib/ledger/looks.svelte.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import { request } from '#lib/ledger/request.js';
 
@@ -91,6 +93,7 @@
 		toast.success(message);
 		action = null;
 		version++;
+		void looks.load();
 	}
 
 	async function save(e: SubmitEvent) {
@@ -191,7 +194,7 @@
 
 {#if options}
 	<Card.Root
-		class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm xl:block xl:columns-2 xl:gap-0 xl:[&>*]:break-inside-avoid"
+		class="gap-0 divide-y overflow-hidden py-0 xl:block xl:columns-2 xl:gap-0 xl:[&>*]:break-inside-avoid"
 	>
 		{#if action?.kind === 'add' && action.id === ''}{@render editor(null)}{/if}
 		{#each options as o (o.id)}
@@ -201,6 +204,7 @@
 					class="flex flex-wrap items-center gap-2 py-2 pr-3"
 					style:padding-left="{1.25 + o.depth * 1.5}rem"
 				>
+					<CategoryIcon categoryId={o.id} size="sm" />
 					<span class={['min-w-0 flex-1 truncate', o.depth === 0 && 'font-medium']}>
 						{name}
 						{#if o.depth === 0 && o.kind === 'income'}

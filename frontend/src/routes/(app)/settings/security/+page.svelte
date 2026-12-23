@@ -112,7 +112,7 @@
 
 <h1 class="mb-6 text-3xl font-semibold tracking-tight">{t('security.title')}</h1>
 <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2 2xl:grid-cols-3">
-	<Card.Root class="rounded-2xl border-none shadow-sm">
+	<Card.Root>
 		<Card.Header>
 			<Card.Title>{t('security.password.title')}</Card.Title>
 			<Card.Description>{t('security.password.description')}</Card.Description>
@@ -154,7 +154,7 @@
 		</Card.Content>
 	</Card.Root>
 
-	<Card.Root class="rounded-2xl border-none shadow-sm">
+	<Card.Root>
 		<Card.Header>
 			<Card.Title>{t('security.sessions.title')}</Card.Title>
 			<Card.Description>{t('security.sessions.description')}</Card.Description>
@@ -197,7 +197,7 @@
 		</Card.Content>
 	</Card.Root>
 
-	<Card.Root class="rounded-2xl border-none shadow-sm">
+	<Card.Root>
 		<Card.Header>
 			<Card.Title>{t('security.oidc.title')}</Card.Title>
 			<Card.Description>{t('security.oidc.description')}</Card.Description>

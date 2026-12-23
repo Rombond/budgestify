@@ -67,7 +67,7 @@
 {:else if scenarios.length === 0}
 	<p class="text-sm text-muted-foreground">{t('budget.scenarios.empty')}</p>
 {:else}
-	<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+	<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 		{#each scenarios as s (s.id)}
 			<a
 				href={`${resolve('/(app)/budget/scenarios/[scenarioId]', { scenarioId: s.id })}?month=${month}`}

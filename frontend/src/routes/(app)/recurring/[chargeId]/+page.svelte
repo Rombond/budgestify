@@ -177,7 +177,7 @@
 	>
 		<div class="flex flex-col gap-6">
 			<PriceChange {charge} onchanged={() => version++} />
-			<Card.Root class="rounded-2xl border-none shadow-sm">
+			<Card.Root>
 				<Card.Content class="flex flex-col gap-4">
 					{#key `${charge.id}:${charge.updatedAt}`}
 						<ChargeForm accounts={editable} {charge} {mayRestructure} onsaved={saved} />

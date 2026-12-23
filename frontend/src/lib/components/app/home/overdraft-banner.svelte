@@ -7,6 +7,9 @@
 	import { minorOf, type Money } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
 
+	import HueIcon from '#lib/components/app/hue-icon.svelte';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+
 	/** The Accounts of the view that what is planned would take below zero, and when. Nothing when all hold. */
 	let { householdId }: { householdId?: string } = $props();
 
@@ -48,7 +51,11 @@
 </script>
 
 {#each short as s (s.account.id)}
-	<p class="rounded-2xl bg-destructive/10 px-5 py-4 text-sm" role="status">
+	<div
+		class="flex items-center gap-3 rounded-xl bg-card p-3 text-sm ring-1 ring-border"
+		role="status"
+	>
+		<HueIcon icon={TriangleAlertIcon} hue="red" />
 		<a
 			class="font-medium underline-offset-4 hover:underline"
 			href={resolve('/(app)/accounts/[accountId]', { accountId: s.account.id })}
@@ -59,5 +66,5 @@
 				date: formatDate(`${s.date}T00:00:00`)
 			})}
 		</a>
-	</p>
+	</div>
 {/each}

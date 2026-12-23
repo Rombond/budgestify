@@ -216,7 +216,7 @@
 			{@const choice = choices[ba.externalId] ?? { kind: 'unset' }}
 			{@const candidates = candidateAccounts(ba, accounts)}
 			<li>
-				<Card.Root class="rounded-2xl border-none shadow-sm">
+				<Card.Root>
 					<Card.Header>
 						<Card.Title>
 							{ba.name}{ba.mask ? ` ··${ba.mask}` : ''}
@@ -268,7 +268,7 @@
 		<p class="mt-3 text-sm text-muted-foreground">{t('bank.map.incomplete')}</p>
 	{/if}
 	{#if connection.status !== 'login_required' && connection.errorCode !== 'TOKEN_UNREADABLE'}
-		<details class="mt-8 rounded-2xl bg-card p-4 shadow-sm" open={connection.resyncing}>
+		<details class="mt-8 rounded-xl bg-card p-4 ring-1 ring-border" open={connection.resyncing}>
 			<summary class="cursor-pointer text-sm font-medium">{t('bank.advanced')}</summary>
 			<div class="mt-3 flex flex-col gap-3">
 				<p class="text-sm text-muted-foreground">{t('bank.refresh.explain')}</p>

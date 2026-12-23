@@ -41,7 +41,7 @@
 		{#if missing}
 			<p class="mb-4 text-sm text-muted-foreground">{t('tx.preselectedMissing')}</p>
 		{/if}
-		<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Root>
 			<Card.Content>
 				<!-- a new ?account starts a new form -->
 				{#key accountId}

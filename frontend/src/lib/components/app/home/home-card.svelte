@@ -29,7 +29,7 @@
 	} = $props();
 </script>
 
-<Card.Root class="gap-4 rounded-2xl border-none shadow-sm" aria-labelledby={id} role="region">
+<Card.Root class="gap-4" aria-labelledby={id} role="region">
 	<Card.Header class="flex flex-row items-center justify-between gap-2">
 		<div class="flex min-w-0 flex-wrap items-center gap-x-2">
 			<h2 {id} class="text-lg font-semibold">{title}</h2>

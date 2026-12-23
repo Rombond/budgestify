@@ -50,7 +50,7 @@
 			class={[
 				'text-xs tabular-nums',
 				tone === 'negative' && 'text-destructive',
-				tone === 'positive' && 'text-emerald-600 dark:text-emerald-400',
+				tone === 'positive' && 'text-positive',
 				tone === 'zero' && 'text-muted-foreground'
 			]}
 		>
@@ -59,7 +59,7 @@
 	{/if}
 {/snippet}
 
-<Card.Root class="gap-4 rounded-2xl border-none shadow-sm">
+<Card.Root class="gap-4">
 	<Card.Header>
 		<Card.Description>
 			{t('budget.ltl.title')} · {currency}

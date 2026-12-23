@@ -5,6 +5,7 @@
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.js';
+	import CategoryIcon from '#lib/components/app/category-icon.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Badge, type BadgeVariant } from '#lib/components/ui/badge/index.js';
@@ -68,6 +69,8 @@
 	let recent = $state<Transaction[] | null>(null);
 	let manualId = $state('');
 
+	// a Due item does not say its category: its charge does
+	const categoryOf = $derived(new Map(charges?.map((c) => [c.id, c.categoryId])));
 	const groups = $derived(groupByDate(items ?? []));
 	// an item of the month before still in its grace period is in the month's list already
 	const olderOverdue = $derived(overdue.filter((o) => !items?.some((i) => key(i) === key(o))));
@@ -288,6 +291,7 @@
 {#snippet itemRow(it: DueItem)}
 	<div class="flex flex-col gap-3 px-5 py-4">
 		<div class="flex flex-wrap items-center gap-3">
+			<CategoryIcon categoryId={categoryOf.get(it.chargeId)} />
 			<div class="min-w-0 flex-1">
 				<a
 					class="font-medium hover:underline"
@@ -441,7 +445,7 @@
 	{#if olderOverdue.length}
 		<section class="mb-6 space-y-2">
 			<h2 class="px-1 text-sm font-medium text-destructive">{t('due.overdue')}</h2>
-			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 				{#each olderOverdue as it (key(it))}
 					{@render itemRow(it)}
 				{/each}
@@ -455,7 +459,7 @@
 		{#each groups as g (g.date)}
 			<section class="space-y-2">
 				<h2 class="px-1 text-sm font-medium text-muted-foreground">{day(g.date)}</h2>
-				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+				<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 					{#each g.items as it (key(it))}
 						{@render itemRow(it)}
 					{/each}

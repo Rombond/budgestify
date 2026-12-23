@@ -90,7 +90,7 @@
 	<p class="text-sm text-muted-foreground">{t('common.loading')}</p>
 {:else if charges}
 	{#key household?.id}
-		<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Root>
 			<Card.Content>
 				<ScenarioForm
 					initial={{ name: '', removeChargeIds: [], lines: [], categories: [] }}

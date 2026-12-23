@@ -142,7 +142,7 @@
 	{:else if rates.length === 0}
 		<p class="px-1 text-sm text-muted-foreground">{t('fx.empty')}</p>
 	{:else}
-		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+		<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 			{#each rates as r (r.currency)}
 				<div class="flex flex-col gap-3 px-5 py-4">
 					<div class="flex flex-wrap items-center gap-3">
@@ -196,7 +196,7 @@
 		</Card.Root>
 	{/if}
 	{#if isAdmin}
-		<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Root>
 			<Card.Header><Card.Title>{t('fx.other.title')}</Card.Title></Card.Header>
 			<Card.Content>
 				<form class="flex flex-wrap items-end gap-2" onsubmit={forceOther}>

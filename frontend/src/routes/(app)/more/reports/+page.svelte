@@ -3,6 +3,7 @@
 	import { api } from '#lib/api/client.js';
 	import { categoryNames } from '#lib/budget/caps.js';
 	import { monthOf, validMonth } from '#lib/budget/month.js';
+	import CategoryIcon from '#lib/components/app/category-icon.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -229,7 +230,11 @@
 								<tbody>
 									{#each rows as r (r.categoryId ?? 'none')}
 										<tr class="border-t tabular-nums">
-											<td class="py-2 pr-3">{label(r.categoryId)}</td>
+											<td class="py-2 pr-3">
+												<span class="flex items-center gap-2.5">
+													<CategoryIcon categoryId={r.categoryId} size="xs" />{label(r.categoryId)}
+												</span>
+											</td>
 											<td class="py-2 pr-3 text-right">{money(r.own)}</td>
 											<td class="py-2 pr-3 text-right font-medium">{money(r.total)}</td>
 										</tr>
@@ -289,7 +294,11 @@
 									{#each rows as r (r.categoryId ?? 'none')}
 										{@const diff = kind === 'expense' ? r.planned - r.actual : r.actual - r.planned}
 										<tr class="border-t tabular-nums">
-											<td class="py-2 pr-3">{label(r.categoryId)}</td>
+											<td class="py-2 pr-3">
+												<span class="flex items-center gap-2.5">
+													<CategoryIcon categoryId={r.categoryId} size="xs" />{label(r.categoryId)}
+												</span>
+											</td>
 											<td class="py-2 pr-3 text-right">{money(r.planned)}</td>
 											<td class="py-2 pr-3 text-right">{money(r.actual)}</td>
 											<td class="py-2 pr-3 text-right {sign(diff)}">{money(diff)}</td>

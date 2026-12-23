@@ -14,6 +14,8 @@
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
 	import { today as todayNow } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
+	import ArrowLeftRightIcon from '@lucide/svelte/icons/arrow-left-right';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -60,9 +62,11 @@
 	</div>
 	<nav class="flex gap-2" aria-label={t('home.actions')}>
 		<Button variant="outline" href={resolve('/(app)/transactions/transfer')}>
-			{t('transfer.title')}
+			<ArrowLeftRightIcon aria-hidden="true" />{t('transfer.title')}
 		</Button>
-		<Button href={resolve('/(app)/transactions/new')}>{t('tx.new')}</Button>
+		<Button href={resolve('/(app)/transactions/new')}>
+			<PlusIcon aria-hidden="true" />{t('tx.new')}
+		</Button>
 	</nav>
 </header>
 
@@ -71,26 +75,21 @@
 	<div class="mb-4 flex flex-col gap-2 empty:hidden">
 		<BankBanner /><OverdraftBanner {householdId} />
 	</div>
-	<!-- the lists go beside the diagram when there is room: in one column, then in two -->
-	<div
-		class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-3 min-[106rem]:grid-cols-4"
-	>
-		<div class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 xl:col-span-2">
-			<LtlCard {householdId} {month} />
+	<div class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:gap-5">
+		<LtlCard {householdId} {month} />
+		<CashflowCard {householdId} {month} />
+		<div
+			class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)] lg:gap-5"
+		>
 			<NetworthCard {householdId} />
-			<div class="lg:col-span-2"><CashflowCard {householdId} {month} /></div>
+			<ReviewCard {householdId} />
 		</div>
 		<div
-			class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2 xl:grid-cols-1 min-[106rem]:col-span-2 min-[106rem]:grid-cols-2"
+			class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2 lg:gap-5 xl:grid-cols-3"
 		>
-			<div class="flex flex-col gap-4">
-				<DueCard {householdId} {today} userId={data.user.id} />
-				<CapsCard {householdId} {month} userId={data.user.id} />
-			</div>
-			<div class="flex flex-col gap-4">
-				<ReviewCard {householdId} />
-				<RecentCard {householdId} />
-			</div>
+			<CapsCard {householdId} {month} userId={data.user.id} />
+			<DueCard {householdId} {today} userId={data.user.id} />
+			<RecentCard {householdId} />
 		</div>
 	</div>
 {:else}

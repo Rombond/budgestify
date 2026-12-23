@@ -249,11 +249,7 @@
 	>
 		<div class="flex flex-col gap-6">
 			{#if similar}
-				<Card.Root
-					class="rounded-2xl border-none shadow-sm"
-					role="region"
-					aria-labelledby="similar-q"
-				>
+				<Card.Root class="" role="region" aria-labelledby="similar-q">
 					<Card.Content class="flex flex-col gap-3">
 						<p id="similar-q" class="font-medium">
 							{similar.more
@@ -274,7 +270,7 @@
 					</Card.Content>
 				</Card.Root>
 			{/if}
-			<Card.Root class="rounded-2xl border-none shadow-sm">
+			<Card.Root>
 				<Card.Content class="flex flex-col gap-4">
 					{#if tx.transferId}
 						<p class="text-sm text-muted-foreground">

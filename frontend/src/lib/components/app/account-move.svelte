@@ -83,7 +83,7 @@
 </script>
 
 {#if canMove}
-	<Card.Root class="mt-8 rounded-2xl border-none shadow-sm">
+	<Card.Root class="mt-8">
 		<Card.Header>
 			<Card.Title>{t('accounts.move.title')}</Card.Title>
 			<Card.Description>

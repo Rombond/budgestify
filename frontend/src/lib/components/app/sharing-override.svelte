@@ -162,7 +162,7 @@
 	}
 </script>
 
-<Card.Root class="rounded-2xl border-none shadow-sm">
+<Card.Root>
 	<Card.Header>
 		<Card.Title>{t('split.title')}</Card.Title>
 		<Card.Description>

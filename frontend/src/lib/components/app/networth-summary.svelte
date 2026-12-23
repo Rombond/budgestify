@@ -9,24 +9,32 @@
 	/** The Net worth figure and its three parts. */
 	let { netWorth }: { netWorth: NetWorth } = $props();
 
+	const PARTS = [
+		{ key: 'assets', hue: 'teal' },
+		{ key: 'investments', hue: 'violet' },
+		{ key: 'liabilities', hue: 'red' }
+	] as const;
 	const money = (m: NetWorth['total']) => formatMoney(minorOf(m), m.currency);
 </script>
 
-<p class="text-3xl font-semibold tracking-tight tabular-nums">{money(netWorth.total)}</p>
-<dl class="grid grid-cols-3 gap-3 text-sm">
-	<div>
-		<dt class="text-muted-foreground">{t('networth.assets')}</dt>
-		<dd class="tabular-nums">{money(netWorth.assets)}</dd>
-	</div>
-	<div>
-		<dt class="text-muted-foreground">{t('networth.investments')}</dt>
-		<dd class="tabular-nums">{money(netWorth.investments)}</dd>
-	</div>
-	<div>
-		<dt class="text-muted-foreground">{t('networth.liabilities')}</dt>
-		<dd class="tabular-nums">{money(netWorth.liabilities)}</dd>
-	</div>
-</dl>
+<div class="flex flex-wrap items-center gap-x-8 gap-y-3">
+	<p class="text-3xl font-bold tracking-tight tabular-nums">{money(netWorth.total)}</p>
+	<dl class="grid min-w-64 flex-1 grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-3 text-sm">
+		{#each PARTS as p (p.key)}
+			<div>
+				<dt class="flex items-center gap-1.5 text-muted-foreground">
+					<span
+						class="size-2.5 rounded-full"
+						style:background-color="var(--hue-{p.hue}-solid)"
+						aria-hidden="true"
+					></span>
+					{t(`networth.${p.key}`)}
+				</dt>
+				<dd class="font-semibold tabular-nums">{money(netWorth[p.key])}</dd>
+			</div>
+		{/each}
+	</dl>
+</div>
 {#if netWorth.incompleteAccountIds.length > 0}
 	<p class="text-sm text-muted-foreground">
 		{t('networth.incomplete', { count: netWorth.incompleteAccountIds.length })}

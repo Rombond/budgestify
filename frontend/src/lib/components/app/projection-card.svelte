@@ -57,7 +57,7 @@
 </script>
 
 {#if projection && (projection.items.length > 0 || projection.points.length > 1 || projection.overdue > 0)}
-	<Card.Root class="mb-6 rounded-2xl border-none shadow-sm">
+	<Card.Root class="mb-6">
 		<Card.Header>
 			<Card.Title>{t('projection.title')}</Card.Title>
 			<Card.Description>{t('projection.hint')}</Card.Description>

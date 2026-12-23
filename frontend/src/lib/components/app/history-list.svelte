@@ -115,7 +115,7 @@
 {#if entries.length === 0}
 	<p class="text-sm text-muted-foreground" aria-live="polite">{t('history.empty')}</p>
 {:else}
-	<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+	<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 		{#each entries as e (e.id)}
 			<div class="flex flex-col gap-2 px-5 py-3 text-sm">
 				<div class="flex flex-wrap items-center gap-2">

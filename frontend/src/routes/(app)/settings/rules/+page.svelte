@@ -265,7 +265,7 @@
 {#if loaded}
 	<div class="flex flex-col gap-6">
 		{#if editing}
-			<Card.Root class="rounded-2xl border-none shadow-sm">
+			<Card.Root>
 				<Card.Header>
 					<Card.Title>{editing === 'new' ? t('rules.new') : t('rules.edit')}</Card.Title>
 				</Card.Header>
@@ -297,7 +297,7 @@
 		{/if}
 
 		{#if !editing}
-			<Card.Root class="rounded-2xl border-none shadow-sm">
+			<Card.Root>
 				<Card.Content class="flex flex-col gap-1">
 					<label class="flex items-center gap-2 font-medium">
 						<input
@@ -323,7 +323,7 @@
 			<section class="space-y-3" aria-labelledby="rules-suggested">
 				<h2 id="rules-suggested" class="text-lg font-semibold">{t('rules.suggested.title')}</h2>
 				<p class="text-sm text-muted-foreground">{t('rules.suggested.hint')}</p>
-				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+				<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 					{#each suggested as s (`${s.householdId ?? ''}|${s.merchantKey}|${s.sign}`)}
 						<div class="flex items-center justify-between gap-3 px-4 py-3">
 							<div class="min-w-0">
@@ -351,7 +351,7 @@
 		{#if rules.length === 0}
 			<p class="text-sm text-muted-foreground">{t('rules.empty')}</p>
 		{:else}
-			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 				{#each rules as r, i (r.id)}
 					<div class="flex items-start gap-3 px-4 py-3">
 						<div class="flex flex-col">

@@ -115,7 +115,7 @@
 	<div
 		class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
 	>
-		<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Root>
 			<Card.Header>
 				<Card.Title>{t('users.invite.title')}</Card.Title>
 				<Card.Description>{t('users.invite.help')}</Card.Description>
@@ -165,7 +165,7 @@
 		{#if users === null}
 			{#if !error}<p class="text-sm text-muted-foreground">{t('common.loading')}</p>{/if}
 		{:else}
-			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 				{#each users as u (u.id)}
 					<div class="flex flex-wrap items-center gap-3 px-5 py-4">
 						<div class="flex min-w-0 flex-1 flex-col">

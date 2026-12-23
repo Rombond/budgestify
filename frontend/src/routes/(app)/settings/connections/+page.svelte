@@ -208,7 +208,7 @@
 <FormError message={error} />
 
 {#if devLink}
-	<Card.Root class="mb-6 rounded-2xl border-none shadow-sm">
+	<Card.Root class="mb-6">
 		<Card.Header>
 			<Card.Title>{t('bank.dev.title')}</Card.Title>
 			<Card.Description>{t('bank.dev.description')}</Card.Description>
@@ -238,7 +238,7 @@
 {:else if connections === null}
 	<p class="text-sm text-muted-foreground">{t('common.loading')}</p>
 {:else if connections.length === 0}
-	<Card.Root class="rounded-2xl border-none shadow-sm">
+	<Card.Root>
 		<Card.Content class="flex flex-col items-center gap-3 py-10 text-center">
 			<LandmarkIcon class="size-8 text-muted-foreground" />
 			<p class="font-medium">{t('bank.empty.title')}</p>
@@ -250,7 +250,7 @@
 		{#each connections as c (c.id)}
 			{@const undecided = undecidedCount(c)}
 			<li>
-				<Card.Root class="rounded-2xl border-none shadow-sm">
+				<Card.Root>
 					<Card.Header>
 						<Card.Title class="flex flex-wrap items-center gap-2">
 							{c.institutionName}

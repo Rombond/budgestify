@@ -112,7 +112,7 @@
 	<div class="flex flex-col gap-6">
 		<FormError message={error} />
 
-		<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Root>
 			<Card.Content>
 				<form class="flex flex-col gap-4 sm:flex-row sm:items-end" onsubmit={create}>
 					<div class="grid flex-1 gap-2">
@@ -162,7 +162,7 @@
 		{:else if invitations.length === 0}
 			<p class="text-sm text-muted-foreground">{t('invitations.empty')}</p>
 		{:else}
-			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+			<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 				{#each invitations as inv (inv.id)}
 					<div class="flex items-center gap-3 px-5 py-4">
 						<div class="flex min-w-0 flex-1 flex-col gap-1">

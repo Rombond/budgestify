@@ -47,9 +47,9 @@
 
 	const money = (m: Money) => formatMoney(minorOf(m), m.currency);
 	const tone = (m: Money | undefined) =>
-		!m ? '' : minorOf(m) < 0n ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400';
+		!m ? '' : minorOf(m) < 0n ? 'text-destructive' : 'text-positive';
 	const ratioTone = (r: string | undefined | number) =>
-		Number(r ?? 0) < 0 ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400';
+		Number(r ?? 0) < 0 ? 'text-destructive' : 'text-positive';
 	const unit = (value: string, currency: string) => {
 		const digits = minorDigits(currency) ?? 2;
 		return new Intl.NumberFormat(i18n.tag, {
@@ -198,7 +198,7 @@
 	<div
 		class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2 xl:[&>:first-child]:col-span-full xl:[&>:last-child]:col-span-full"
 	>
-		<Card.Root class="gap-4 rounded-2xl border-none p-5 shadow-sm">
+		<Card.Root class="gap-4 p-5">
 			<dl class="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
 				<div>
 					<dt class="text-muted-foreground">{t('holding.lastPrice')}</dt>
@@ -319,7 +319,7 @@
 
 		<section class="space-y-2">
 			<h2 class="px-1 text-lg font-semibold">{t('holding.history')}</h2>
-			<Card.Root class="gap-3 rounded-2xl border-none p-5 shadow-sm">
+			<Card.Root class="gap-3 p-5">
 				<div class="flex flex-wrap items-center gap-2">
 					<div class="flex flex-wrap gap-1" role="group" aria-label={t('holding.range')}>
 						{#each RANGES as key (key)}
@@ -370,7 +370,7 @@
 
 		<section class="space-y-2">
 			<h2 class="px-1 text-lg font-semibold">{t('holding.accounts')}</h2>
-			<Card.Root class="rounded-2xl border-none p-5 shadow-sm">
+			<Card.Root class="p-5">
 				<div class="overflow-x-auto">
 					<table class="w-full text-sm sm:min-w-[32rem]">
 						<thead>
@@ -418,7 +418,7 @@
 
 		<section class="space-y-2">
 			<h2 class="px-1 text-lg font-semibold">{t('invest.operations')}</h2>
-			<Card.Root class="rounded-2xl border-none p-5 shadow-sm">
+			<Card.Root class="p-5">
 				{#if holding.operations.length === 0}
 					<p class="text-sm text-muted-foreground">{t('holding.noOperations')}</p>
 				{:else}

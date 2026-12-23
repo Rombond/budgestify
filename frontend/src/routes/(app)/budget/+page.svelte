@@ -244,7 +244,7 @@
 			{#if nodes.length === 0}
 				<p class="text-sm text-muted-foreground">{t('budget.caps.empty')}</p>
 			{:else}
-				<Card.Root class="rounded-2xl border-none px-5 py-2 shadow-sm">
+				<Card.Root class="px-5 py-2">
 					<CapTree {nodes} {currency} {canEdit} {names} onchange={reload} />
 				</Card.Root>
 			{/if}

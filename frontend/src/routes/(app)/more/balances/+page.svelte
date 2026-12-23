@@ -361,7 +361,7 @@
 
 			<section class="space-y-2">
 				<h2 class="px-1 text-lg font-semibold">{t('balances.members')}</h2>
-				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+				<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 					{#each balances.members as m (m.memberId)}
 						{@const minor = minorOf(m.net)}
 						<div class="flex flex-wrap items-center gap-2 px-5 py-3">
@@ -372,7 +372,7 @@
 							<span class="flex-1"></span>
 							<span
 								class="tabular-nums {minor > 0n
-									? 'text-emerald-600 dark:text-emerald-400'
+									? 'text-positive'
 									: minor < 0n
 										? 'text-destructive'
 										: 'text-muted-foreground'}"
@@ -400,7 +400,7 @@
 				{#if balances.suggestions.length === 0}
 					<p class="px-1 text-sm text-muted-foreground">{t('balances.noSuggestions')}</p>
 				{:else}
-					<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+					<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 						{#each balances.suggestions as s (`${s.fromMemberId}>${s.toMemberId}`)}
 							{@const action = suggestionAction(s.fromMemberId, s.toMemberId, actor)}
 							{@const key = `${s.fromMemberId}>${s.toMemberId}>${s.amount.minor}`}
@@ -455,7 +455,7 @@
 				{#if settlements.length === 0}
 					<p class="px-1 text-sm text-muted-foreground">{t('settlements.empty')}</p>
 				{:else}
-					<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+					<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 						{#each settlements as s (s.id)}
 							{@const can = settlementActions(s, actor)}
 							{@const own = s.fromMemberId === me ? s.paidTransactionId : s.transactionId}
@@ -561,7 +561,7 @@
 					</Card.Root>
 				{/if}
 
-				<Card.Root class="mt-4 rounded-2xl border-none shadow-sm">
+				<Card.Root class="mt-4">
 					<Card.Header>
 						<Card.Title>{t('settlements.new.title')}</Card.Title>
 						<Card.Description>{t('settlements.new.description')}</Card.Description>

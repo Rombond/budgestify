@@ -33,8 +33,8 @@ export const NODE_WIDTH = 12;
 export const NODE_GAP = 28;
 /** Room above and under the nodes: the two lines of a thin node's label, and the budget's label, stand out of it. */
 export const LABEL_ROOM = 24;
-/** The least room between two columns: a label fits over the ribbons. */
-export const COLUMN_GAP = 130;
+/** The least room between two columns: an icon and its label fit over the ribbons. */
+export const COLUMN_GAP = 132;
 
 /** How far each node is from the budget: -1 for what flows into it, 1 for what it flows to, and so on outwards. */
 export function levels(flow: Flow): Map<string, number> {
@@ -153,4 +153,75 @@ export function layoutCashflow(
 		});
 	}
 	return { width: fullWidth, height: fullHeight, nodes: columns.flat(), links };
+}
+
+export type StackedBar = {
+	id: string;
+	node: CashflowNode;
+	amount: Money;
+	/** 0 for income, 1 for what the budget goes to. */
+	row: 0 | 1;
+	x: number;
+	width: number;
+	/** The ribbon between the bar and the budget, as a filled outline. */
+	path: string;
+};
+export type StackedLayout = { budget: { x: number; width: number }; bars: StackedBar[] };
+
+/** The rows of the stacked diagram, from top to bottom, in pixels. */
+export const STACK = { top: 0, bar: 8, budgetTop: 62, budgetHeight: 28, bottom: 178 };
+const STACK_GAP = 4;
+const STACK_INSET = 10;
+
+/**
+ * The same flow from top to bottom, for a screen too narrow for columns: income, the budget, and the first level
+ * of what it goes to. A bar is never narrower than `least` (room for its icon), so only the budget's side of a
+ * ribbon is to scale.
+ */
+export function stackCashflow(flow: Flow, width: number, least: number): StackedLayout {
+	const level = levels(flow);
+	const budget = flow.nodes.find((n) => n.kind === 'budget');
+	const inner = Math.max(0, width - 2 * STACK_INSET);
+	const bars: StackedBar[] = [];
+	for (const row of [0, 1] as const) {
+		const nodes = flow.nodes.filter((n) => level.get(n.id) === (row === 0 ? -1 : 1));
+		const amounts = nodes.map((n) => {
+			const l = flow.links.find((k) =>
+				row === 0
+					? k.source === n.id && k.target === budget?.id
+					: k.target === n.id && k.source === budget?.id
+			);
+			return l?.amount ?? { minor: '0', currency: '' };
+		});
+		const total = amounts.reduce((s, m) => s + Number(minorOf(m)), 0);
+		const share = (m: Money) => (total > 0 ? Number(minorOf(m)) / total : 0);
+		const room = width - STACK_GAP * (nodes.length - 1);
+		const floor = Math.min(least, room / Math.max(1, nodes.length));
+		const spare = Math.max(0, room - floor * nodes.length);
+		let x = 0;
+		let at = STACK_INSET;
+		for (const [i, node] of nodes.entries()) {
+			const w = floor + spare * share(amounts[i]);
+			const b = inner * share(amounts[i]);
+			const [y0, y1] =
+				row === 0
+					? [STACK.top + STACK.bar, STACK.budgetTop]
+					: [STACK.bottom, STACK.budgetTop + STACK.budgetHeight];
+			const mid = (y0 + y1) / 2;
+			bars.push({
+				id: node.id,
+				node,
+				amount: amounts[i],
+				row,
+				x,
+				width: w,
+				path:
+					`M${x},${y0} C${x},${mid} ${at},${mid} ${at},${y1} H${at + b} ` +
+					`C${at + b},${mid} ${x + w},${mid} ${x + w},${y0} Z`
+			});
+			x += w + STACK_GAP;
+			at += b;
+		}
+	}
+	return { budget: { x: STACK_INSET, width: inner }, bars };
 }

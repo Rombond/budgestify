@@ -224,7 +224,7 @@
 	<FormError message={error} />
 
 	{#if form}
-		<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Root>
 			<Card.Header>
 				<Card.Title>
 					{t(
@@ -325,7 +325,7 @@
 	{/if}
 
 	{#each channels as c (c.id)}
-		<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Root>
 			<Card.Header>
 				<Card.Title class="flex flex-wrap items-center gap-2">
 					{c.name}
@@ -373,7 +373,7 @@
 	{/each}
 
 	{#if devices.available}
-		<Card.Root class="rounded-2xl border-none shadow-sm">
+		<Card.Root>
 			<Card.Header>
 				<Card.Title>{t('notifications.relay.title')}</Card.Title>
 				<Card.Description>{t('notifications.relay.description')}</Card.Description>

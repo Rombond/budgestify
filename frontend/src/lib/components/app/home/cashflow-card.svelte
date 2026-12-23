@@ -18,7 +18,7 @@
 		let stale = false;
 		data = null;
 		error = '';
-		void loadCashflow(month, householdId).then((res) => {
+		void loadCashflow(month, householdId, true).then((res) => {
 			if (stale) return;
 			if (res.ok) data = res.data;
 			else error = res.message;

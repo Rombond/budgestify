@@ -142,7 +142,7 @@
 
 <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2">
 	{#if showForm}
-		<Card.Root class="col-span-full rounded-2xl border-none shadow-sm">
+		<Card.Root class="col-span-full">
 			<Card.Header>
 				<Card.Title>{t('accounts.new')}</Card.Title>
 			</Card.Header>
@@ -217,7 +217,7 @@
 							.join(' · ')}
 					</p>
 				</div>
-				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+				<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 					{#each g.accounts as a (a.id)}
 						<a
 							href={resolve('/(app)/accounts/[accountId]', { accountId: a.id })}

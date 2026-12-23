@@ -11,6 +11,8 @@
 	import { minorOf } from '#lib/ledger/money.js';
 	import { request } from '#lib/ledger/request.js';
 
+	import CategoryIcon from '#lib/components/app/category-icon.svelte';
+	import { looks } from '#lib/ledger/looks.svelte.js';
 	import HomeCard from './home-card.svelte';
 
 	/** The month's Caps over or near their limit, and how many coherence alerts the tree has. */
@@ -82,33 +84,46 @@
 	{:else if atRisk.length === 0}
 		<p class="text-sm text-muted-foreground">{t('home.caps.none')}</p>
 	{:else}
-		<ul class="flex flex-col gap-3">
+		<ul class="flex flex-col gap-4">
 			{#each atRisk as c (c.status.categoryId)}
 				{@const name = names.get(c.status.categoryId) ?? t('history.unknown')}
 				{@const percent = c.percent}
-				<li class="flex flex-col gap-1">
-					<div class="flex items-center justify-between gap-3 text-sm">
-						<span class="truncate font-medium">{name}</span>
-						<span class={['tabular-nums', c.over && 'text-destructive']}>
+				{@const left = minorOf(c.status.remaining)}
+				{@const unit = c.status.remaining.currency}
+				<li class="flex items-center gap-3">
+					<CategoryIcon categoryId={c.status.categoryId} />
+					<div class="flex min-w-0 flex-1 flex-col gap-1.5">
+						<div class="flex items-center justify-between gap-3">
+							<span class="truncate font-medium">{name}</span>
+							<span class={['shrink-0 font-medium tabular-nums', c.over && 'text-destructive']}>
+								{c.over
+									? t('budget.caps.overBy', { amount: formatMoney(-left, unit) })
+									: t('budget.caps.remaining', { amount: formatMoney(left, unit) })}
+							</span>
+						</div>
+						<div
+							class="h-1.5 overflow-hidden rounded-full bg-muted"
+							role="progressbar"
+							aria-label={t('budget.caps.progress', { name })}
+							aria-valuemin={0}
+							aria-valuemax={100}
+							aria-valuenow={Math.min(percent, 100)}
+							aria-valuetext={c.over ? t('budget.caps.over') : t('home.caps.used', { percent })}
+						>
+							<div
+								class="h-full rounded-full"
+								style:width={`${Math.min(percent, 100)}%`}
+								style:background-color="var(--hue-{c.over
+									? 'red'
+									: looks.of(c.status.categoryId).hue}-solid)"
+							></div>
+						</div>
+						<span class="text-sm text-muted-foreground tabular-nums">
 							{t('budget.caps.spentOf', {
 								spent: formatMoney(minorOf(c.status.spent), c.status.spent.currency),
 								cap: formatMoney(minorOf(c.status.cap), c.status.cap.currency)
 							})}
 						</span>
-					</div>
-					<div
-						class="h-2 overflow-hidden rounded-full bg-muted"
-						role="progressbar"
-						aria-label={t('budget.caps.progress', { name })}
-						aria-valuemin={0}
-						aria-valuemax={100}
-						aria-valuenow={Math.min(percent, 100)}
-						aria-valuetext={c.over ? t('budget.caps.over') : t('home.caps.used', { percent })}
-					>
-						<div
-							class={['h-full rounded-full', c.over ? 'bg-destructive' : 'bg-amber-500']}
-							style:width={`${Math.min(percent, 100)}%`}
-						></div>
 					</div>
 				</li>
 			{/each}

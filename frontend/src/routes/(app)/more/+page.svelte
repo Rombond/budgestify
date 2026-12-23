@@ -2,6 +2,8 @@
 	import { resolve } from '$app/paths';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import HueIcon from '#lib/components/app/hue-icon.svelte';
+	import type { Hue } from '#lib/ledger/category-look.js';
 	import { session } from '#lib/session.svelte.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import UserIcon from '@lucide/svelte/icons/user';
@@ -27,10 +29,10 @@
 	<title>{pageTitle(t('nav.more'))}</title>
 </svelte:head>
 
-{#snippet row(href: string, Icon: typeof UserIcon, label: string)}
+{#snippet row(href: string, icon: typeof UserIcon, label: string, hue: Hue)}
 	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- href is already resolved -->
-	<a {href} class="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-muted/60">
-		<Icon class="size-5 text-muted-foreground" />
+	<a {href} class="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/60">
+		<HueIcon {icon} {hue} size="sm" />
 		<span class="flex-1 font-medium">{label}</span>
 		<ChevronRightIcon class="size-4 text-muted-foreground" />
 	</a>
@@ -40,37 +42,57 @@
 
 <div class="grid items-start gap-8 lg:grid-cols-2 xl:grid-cols-3">
 	<section class="space-y-2">
-		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
-			{@render row(resolve('/(app)/recurring/upcoming'), CalendarClockIcon, t('due.title'))}
-			{@render row(resolve('/(app)/budget'), PiggyBankIcon, t('page.more.budget'))}
-			{@render row(resolve('/(app)/more/balances'), ScaleIcon, t('balances.title'))}
-			{@render row(resolve('/(app)/more/sharing'), SplitIcon, t('sharing.title'))}
-			{@render row(resolve('/(app)/more/portfolio'), TrendingUpIcon, t('portfolio.title'))}
-			{@render row(resolve('/(app)/more/net-worth'), WalletIcon, t('networth.title'))}
-			{@render row(resolve('/(app)/more/contribution-room'), GaugeIcon, t('room.title'))}
-			{@render row(resolve('/(app)/more/reports'), ChartColumnIcon, t('reports.title'))}
+		<Card.Root class="gap-0 divide-y overflow-hidden py-0">
+			{@render row(
+				resolve('/(app)/recurring/upcoming'),
+				CalendarClockIcon,
+				t('due.title'),
+				'orange'
+			)}
+			{@render row(resolve('/(app)/budget'), PiggyBankIcon, t('page.more.budget'), 'green')}
+			{@render row(resolve('/(app)/more/balances'), ScaleIcon, t('balances.title'), 'violet')}
+			{@render row(resolve('/(app)/more/sharing'), SplitIcon, t('sharing.title'), 'pink')}
+			{@render row(resolve('/(app)/more/portfolio'), TrendingUpIcon, t('portfolio.title'), 'blue')}
+			{@render row(resolve('/(app)/more/net-worth'), WalletIcon, t('networth.title'), 'teal')}
+			{@render row(resolve('/(app)/more/contribution-room'), GaugeIcon, t('room.title'), 'yellow')}
+			{@render row(resolve('/(app)/more/reports'), ChartColumnIcon, t('reports.title'), 'red')}
 		</Card.Root>
 	</section>
 
 	<section class="space-y-2">
 		<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('page.more.settings')}</h2>
-		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
-			{@render row(resolve('/(app)/profile'), UserIcon, t('shell.profile'))}
-			{@render row(resolve('/(app)/settings/security'), ShieldIcon, t('shell.security'))}
-			{@render row(resolve('/(app)/settings/notifications'), BellIcon, t('shell.notifications'))}
-			{@render row(resolve('/(app)/settings/categories'), FolderTreeIcon, t('categories.title'))}
-			{@render row(resolve('/(app)/settings/rules'), TagsIcon, t('nav.rules'))}
-			{@render row(resolve('/(app)/settings/connections'), LandmarkIcon, t('bank.title'))}
-			{@render row(resolve('/(app)/more/households'), UsersIcon, t('households.title'))}
+		<Card.Root class="gap-0 divide-y overflow-hidden py-0">
+			{@render row(resolve('/(app)/profile'), UserIcon, t('shell.profile'), 'slate')}
+			{@render row(resolve('/(app)/settings/security'), ShieldIcon, t('shell.security'), 'slate')}
+			{@render row(
+				resolve('/(app)/settings/notifications'),
+				BellIcon,
+				t('shell.notifications'),
+				'slate'
+			)}
+			{@render row(
+				resolve('/(app)/settings/categories'),
+				FolderTreeIcon,
+				t('categories.title'),
+				'slate'
+			)}
+			{@render row(resolve('/(app)/settings/rules'), TagsIcon, t('nav.rules'), 'slate')}
+			{@render row(resolve('/(app)/settings/connections'), LandmarkIcon, t('bank.title'), 'slate')}
+			{@render row(resolve('/(app)/more/households'), UsersIcon, t('households.title'), 'slate')}
 		</Card.Root>
 	</section>
 
 	{#if session.user?.isAdmin}
 		<section class="space-y-2">
 			<h2 class="px-1 text-sm font-medium text-muted-foreground">{t('page.more.admin')}</h2>
-			<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
-				{@render row(resolve('/(app)/settings/users'), UserCogIcon, t('users.title'))}
-				{@render row(resolve('/(app)/more/invitations'), TicketIcon, t('invitations.title'))}
+			<Card.Root class="gap-0 divide-y overflow-hidden py-0">
+				{@render row(resolve('/(app)/settings/users'), UserCogIcon, t('users.title'), 'slate')}
+				{@render row(
+					resolve('/(app)/more/invitations'),
+					TicketIcon,
+					t('invitations.title'),
+					'slate'
+				)}
 			</Card.Root>
 		</section>
 	{/if}

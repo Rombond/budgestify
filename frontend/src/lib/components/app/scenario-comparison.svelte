@@ -139,7 +139,7 @@
 	const delta = (m: Money) => formatDelta(minorOf(m), (abs) => formatMoney(abs, m.currency));
 	const toneClass = (kind: ScenarioLineKind | 'leftOver', m: Money) =>
 		({
-			good: 'text-emerald-600 dark:text-emerald-400',
+			good: 'text-positive',
 			bad: 'text-destructive',
 			none: 'text-muted-foreground'
 		})[tone(kind, minorOf(m))];
@@ -159,7 +159,7 @@
 
 {#snippet rowList(rows: ComparisonRow[], kind: ScenarioLineKind, heading: string)}
 	{#if rows.length > 0}
-		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+		<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 			<h4 class="bg-muted/50 px-5 py-2 text-sm font-medium">{heading}</h4>
 			{#each rows as r (r.categoryId ?? '')}
 				<div class="flex flex-col gap-1 px-5 py-3">
@@ -277,7 +277,7 @@
 					<h3 class="font-medium">{g.currency}</h3>
 				{/if}
 				{#if g.totals}
-					<Card.Root class="rounded-2xl border-none shadow-sm">
+					<Card.Root>
 						<Card.Content class="flex flex-col gap-2">
 							<table class="w-full text-sm">
 								<caption class="sr-only">{t('budget.whatif.total')}</caption>

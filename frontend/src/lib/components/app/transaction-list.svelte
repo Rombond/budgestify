@@ -6,7 +6,9 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { api } from '#lib/api/client.js';
 	import AccountBadge from '#lib/components/app/account-badge.svelte';
+	import CategoryIcon from '#lib/components/app/category-icon.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import HueIcon from '#lib/components/app/hue-icon.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -37,6 +39,8 @@
 	import { request } from '#lib/ledger/request.js';
 	import { MAX_RUN_LINES } from '#lib/ledger/review.js';
 	import { announceRun, createRun } from '#lib/ledger/runs.js';
+
+	import ArrowLeftRightIcon from '@lucide/svelte/icons/arrow-left-right';
 
 	let {
 		accountId,
@@ -273,7 +277,7 @@
 </script>
 
 <div class="flex flex-col gap-4">
-	<Card.Root class="rounded-2xl border-none shadow-sm">
+	<Card.Root>
 		<Card.Content>
 			<form class="grid gap-3 sm:grid-cols-[1fr_1fr_1.5fr_auto_auto] sm:items-end" onsubmit={apply}>
 				<div class="grid w-full gap-1.5">
@@ -367,13 +371,14 @@
 
 	{#if pending.length > 0 && !isFiltered(filters)}
 		<Card.Root
-			class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 text-muted-foreground shadow-sm"
+			class="gap-0 divide-y overflow-hidden py-0 text-muted-foreground"
 			role="region"
 			aria-label={t('tx.pending.title')}
 		>
 			<p class="px-5 py-2 text-xs">{t('tx.pending.hint')}</p>
 			{#each pending as p (p.id)}
 				<div class="flex items-center gap-3 px-5 py-2 text-sm">
+					<CategoryIcon categoryId={p.categoryId} size="sm" />
 					<span class="min-w-0 flex-1 truncate">
 						{formatDate(p.date + 'T00:00:00')} · {p.description || t('tx.noDescription')}
 						{#if p.categoryId && categoryName.has(p.categoryId)}· {categoryName.get(
@@ -449,7 +454,7 @@
 				<Button variant="outline" onclick={() => (selecting = true)}>{t('tx.select.start')}</Button>
 			{/if}
 		</div>
-		<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+		<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 			{#each rows as tx (tx.id)}
 				{@const amount = minorOf(tx.amount)}
 				<div class="flex flex-wrap items-center transition-colors hover:bg-muted/60">
@@ -472,6 +477,11 @@
 						href={resolve('/(app)/transactions/[transactionId]', { transactionId: tx.id })}
 						class="flex min-w-0 flex-1 items-center gap-3 px-5 py-3"
 					>
+						{#if tx.transferId && !tx.categoryId}
+							<HueIcon icon={ArrowLeftRightIcon} hue="slate" />
+						{:else}
+							<CategoryIcon categoryId={tx.categoryId} />
+						{/if}
 						<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<span class="truncate font-medium">
 								{tx.description || t('tx.noDescription')}
@@ -501,12 +511,7 @@
 								{/if}
 							</span>
 						</div>
-						<span
-							class={[
-								'font-medium tabular-nums',
-								amount > 0n && 'text-emerald-600 dark:text-emerald-400'
-							]}
-						>
+						<span class={['font-medium tabular-nums', amount > 0n && 'text-positive']}>
 							{formatMoney(amount, tx.amount.currency)}
 						</span>
 					</a>

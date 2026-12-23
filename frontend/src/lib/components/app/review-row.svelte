@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api } from '#lib/api/client.js';
+	import CategoryIcon from '#lib/components/app/category-icon.svelte';
 	import CategorySelect from '#lib/components/app/category-select.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -102,7 +103,8 @@
 					class="size-4 shrink-0"
 					aria-hidden="true"
 				/>{:else}<ChevronRightIcon class="size-4 shrink-0" aria-hidden="true" />{/if}
-			<span class="flex min-w-0 flex-col">
+			<CategoryIcon categoryId={category} size="sm" />
+			<span class="ml-1.5 flex min-w-0 flex-col">
 				<span class="truncate font-medium">{group.merchant}</span>
 				<span class="truncate text-xs text-muted-foreground">
 					{t('review.group.lines', { count: group.count })} · {dates}
@@ -113,7 +115,7 @@
 			class="flex shrink-0 flex-col items-end text-right text-sm tabular-nums sm:order-last sm:w-28"
 		>
 			{#each group.totals as total (total.currency)}
-				<span class={['font-medium', income && 'text-emerald-600 dark:text-emerald-400']}>
+				<span class={['font-medium', income && 'text-positive']}>
 					{formatMoney(minorOf(total), total.currency)}
 				</span>
 			{/each}

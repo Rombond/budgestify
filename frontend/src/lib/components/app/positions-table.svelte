@@ -15,7 +15,7 @@
 
 	const money = (m: Money) => formatMoney(minorOf(m), m.currency);
 	const tone = (m: Money | undefined) =>
-		!m ? '' : minorOf(m) < 0n ? 'text-destructive' : 'text-emerald-600 dark:text-emerald-400';
+		!m ? '' : minorOf(m) < 0n ? 'text-destructive' : 'text-positive';
 	/** A Connector's snapshot older than a week is flagged: its values may be out of date. */
 	const STALE_MS = 7 * 24 * 3600 * 1000;
 	const stale = $derived(

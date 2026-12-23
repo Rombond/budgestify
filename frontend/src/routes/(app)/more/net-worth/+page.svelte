@@ -82,12 +82,12 @@
 
 <div class="flex flex-col gap-6">
 	{#if current}
-		<Card.Root class="gap-4 rounded-2xl border-none p-5 shadow-sm">
+		<Card.Root class="gap-4 p-5">
 			<NetworthSummary netWorth={current} />
 		</Card.Root>
 	{/if}
 	{#if households.loaded}
-		<Card.Root class="gap-4 rounded-2xl border-none p-5 shadow-sm">
+		<Card.Root class="gap-4 p-5">
 			<div class="flex flex-wrap items-end justify-between gap-3">
 				<h2 class="text-lg font-semibold">{t('networth.history')}</h2>
 				<div class="flex gap-1" role="group" aria-label={t('networth.range')}>

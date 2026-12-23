@@ -208,7 +208,7 @@
 		<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-2">
 			<section class="space-y-3">
 				<h2 class="px-1 text-lg font-semibold">{t('split.default.title')}</h2>
-				<Card.Root class="rounded-2xl border-none shadow-sm">
+				<Card.Root>
 					<Card.Content class="flex flex-col gap-4">
 						<p class="text-sm">
 							{rule ? splitRuleText(rule, nameOf, decimal) : t('split.followsDefault')}
@@ -247,7 +247,7 @@
 				<h3 class="mt-2 px-1 text-base font-semibold">
 					{t('split.versions.title')}
 				</h3>
-				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+				<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 					{#each versions as v (v.id)}
 						<div class="flex flex-wrap items-center gap-2 px-5 py-3 text-sm">
 							<span class="font-medium">
@@ -273,9 +273,7 @@
 					{#if guests.length === 0}
 						<p class="px-1 text-sm text-muted-foreground">{t('guests.empty')}</p>
 					{:else}
-						<Card.Root
-							class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm"
-						>
+						<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 							{#each guests as g (g.id)}
 								<div class="flex flex-wrap items-center gap-3 px-5 py-3">
 									<span class="flex-1 font-medium">{g.name}</span>
@@ -309,7 +307,7 @@
 						</Card.Root>
 					{/if}
 					{#if isAdmin}
-						<Card.Root class="rounded-2xl border-none shadow-sm">
+						<Card.Root>
 							<Card.Content>
 								<form class="flex flex-col gap-4" onsubmit={addGuest}>
 									<div class="grid gap-2">

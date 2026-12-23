@@ -12,6 +12,7 @@
 		type CategoryOption
 	} from '#lib/ledger/categories.js';
 	import { SELECT_CLASS } from '#lib/ledger/data.js';
+	import { looks } from '#lib/ledger/looks.svelte.js';
 	import { request } from '#lib/ledger/request.js';
 
 	/**
@@ -105,6 +106,7 @@
 			return;
 		}
 		made = [...made, { householdId, category: res.data, parentId }];
+		void looks.load();
 		oncreated?.(insertOption(options, res.data, parentId));
 		creating = false;
 		await tick();

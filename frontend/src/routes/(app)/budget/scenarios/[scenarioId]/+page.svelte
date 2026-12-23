@@ -221,7 +221,7 @@
 				{/if}
 			</div>
 			{#if confirming}
-				<Card.Root class="rounded-2xl border-none shadow-sm">
+				<Card.Root>
 					<Card.Content class="flex flex-wrap items-center gap-3">
 						<p class="flex-1 text-sm">{t('budget.scenario.confirmDelete')}</p>
 						<Button variant="destructive" disabled={busy} onclick={remove}>
@@ -234,7 +234,7 @@
 				</Card.Root>
 			{/if}
 			{#if editing}
-				<Card.Root class="rounded-2xl border-none shadow-sm">
+				<Card.Root>
 					<Card.Content class="flex flex-col gap-4">
 						<ScenarioForm
 							initial={draftFromScenario(scenario, decimalSeparator())}
@@ -251,7 +251,7 @@
 					</Card.Content>
 				</Card.Root>
 			{:else}
-				<Card.Root class="gap-0 divide-y overflow-hidden rounded-2xl border-none py-0 shadow-sm">
+				<Card.Root class="gap-0 divide-y overflow-hidden py-0">
 					{#if scenario.removeChargeIds.length === 0 && scenario.lines.length === 0 && scenario.categories.length === 0}
 						<p class="px-5 py-4 text-sm text-muted-foreground">{t('budget.scenario.noChanges')}</p>
 					{/if}
@@ -280,12 +280,7 @@
 									})}
 								</span>
 							</span>
-							<span
-								class={[
-									'tabular-nums',
-									l.kind === 'income' ? 'text-emerald-600 dark:text-emerald-400' : ''
-								]}
-							>
+							<span class={['tabular-nums', l.kind === 'income' ? 'text-positive' : '']}>
 								{l.kind === 'income' ? '+' : '−'}{formatMoney(minorOf(l.amount), l.amount.currency)}
 							</span>
 						</div>

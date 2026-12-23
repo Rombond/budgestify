@@ -30,7 +30,7 @@
 <h1 class="mb-6 text-3xl font-semibold tracking-tight">{t('recurring.new')}</h1>
 <FormError message={error} />
 {#if accounts}
-	<Card.Root class="rounded-2xl border-none shadow-sm">
+	<Card.Root>
 		<Card.Content>
 			<ChargeForm {accounts} onsaved={saved} />
 		</Card.Content>

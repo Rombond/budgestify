@@ -7,7 +7,7 @@
 </script>
 
 <h1 class="mb-6 text-3xl font-semibold tracking-tight">{title}</h1>
-<Card.Root class="rounded-2xl border-none shadow-sm">
+<Card.Root>
 	<Card.Content class="flex flex-col items-start gap-3 py-10">
 		<Badge variant="secondary">{t('page.soon')}</Badge>
 		<p class="text-muted-foreground">{text}</p>
