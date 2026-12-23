@@ -80,6 +80,7 @@
 		treeError = cats.ok ? '' : cats.message;
 		// the User's part of the Shared costs is in it, as on the home page
 		totals = ltl.ok ? (ltl.data.together ?? ltl.data.totals) : [];
+		unresolved = ltl.ok ? (ltl.data.parts ?? []).reduce((n, p) => n + p.unresolved, 0) : 0;
 		withParts = ltl.ok && (ltl.data.parts ?? []).length > 0;
 		report = caps.ok ? caps.data : null;
 		tree = cats.ok ? cats.data : [];
@@ -132,6 +133,7 @@
 	});
 
 	let withParts = $state(false);
+	let unresolved = $state(0);
 	const reload = () => load(householdId, month);
 </script>
 
@@ -159,6 +161,7 @@
 		<p class="text-sm text-muted-foreground">
 			{t('budget.ltl.hint')}
 			{#if withParts}{t('budget.ltl.parts')}{/if}
+			{#if unresolved > 0}{t('home.ltl.unresolved', { count: unresolved })}{/if}
 		</p>
 		<FormError message={ltlError} />
 		{#if totals === null}

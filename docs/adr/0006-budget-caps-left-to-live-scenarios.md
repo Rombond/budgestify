@@ -90,7 +90,7 @@ spending with a minus sign, and a bonus never showed. Now what came in outside t
 rule, without the lines that settle a Due item). A planned charge also counted twice, as planned and as spent, until someone
 matched its payment by hand. An automatic pass (`ledger/settle_due.go`, after each sync, a new line or a changed charge, 400
 days back) now settles a Due item when its payment is unmistakable (`matching.Settles`): within the grace period, and
-either named after the charge or from a Merchant that settled it before (30 % apart at most), or the same amount (2 %)
+either on a line that carries its whole name or comes from a Merchant that settled it before (30 % apart at most), or the same amount (2 %)
 on the expected Account or category. A line that could pay two charges is left to the User, and so is one they unmatched.
 
 A spending category that took in more than it spent in the month (cash paid in, a late refund) used to vanish, floored at zero.

@@ -18,7 +18,7 @@ func Automatic(q Query, ev Evidence, seeds map[string]string) *Suggestion {
 	transfer := IsTransfer(q)
 	g := q.Guess
 	refund := q.Sign == "in" && !transfer && q.Primary != "" && q.Primary != "INCOME" ||
-		q.Sign == "in" && q.Primary == "" && g.P >= refundGuess
+		q.Sign == "in" && q.Primary == "" && g.P >= refundGuess && g.Label != LabelTransfer && !incomeSeeds[g.Label]
 	guessed := func() *Suggestion {
 		if g.Label != LabelTransfer && (allowed(g.Label, q.Sign) || refund) {
 			if id := seedID(seeds, g.Label, g); id != "" {

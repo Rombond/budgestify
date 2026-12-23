@@ -13,11 +13,17 @@ func (l Ledger) SetHandsOff(ctx context.Context, id string, on bool) error {
 	return err
 }
 
-// HandsOff reports whether a User took a line back from an automatic path.
-func (l Ledger) HandsOff(ctx context.Context, id string) (bool, error) {
-	var off bool
-	err := l.q.QueryRowContext(ctx, `SELECT hands_off FROM transactions WHERE id = ?`, id).Scan(&off)
-	return off, err
+// SetNoMatch keeps a line a User took off a Due item out of every later automatic match.
+func (l Ledger) SetNoMatch(ctx context.Context, id string) error {
+	_, err := l.q.ExecContext(ctx, `UPDATE transactions SET no_match = ? WHERE id = ?`, true, id)
+	return err
+}
+
+// NoMatch reports whether no automatic pass may settle a Due item with a line.
+func (l Ledger) NoMatch(ctx context.Context, id string) (bool, error) {
+	var hands, match bool
+	err := l.q.QueryRowContext(ctx, `SELECT hands_off, no_match FROM transactions WHERE id = ?`, id).Scan(&hands, &match)
+	return hands || match, one(err)
 }
 
 // OpenTransferLines are the live lines of ownerUserID, or Shared on a joint Account, on accountIDs, that the Connector

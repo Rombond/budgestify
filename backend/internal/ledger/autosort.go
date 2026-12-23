@@ -39,7 +39,7 @@ func (s *Service) Sort(ctx context.Context, actor string) (SortResult, error) {
 		if res.Categorised, err = s.sortCategories(ctx, sc); err != nil {
 			return err
 		}
-		res.Settled, err = s.sortDue(ctx, sc)
+		res.Settled, err = s.sortDue(ctx, sc, nil)
 		return err
 	})
 	return res, err

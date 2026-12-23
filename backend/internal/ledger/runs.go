@@ -586,6 +586,9 @@ func (s *Service) revert(ctx context.Context, sc scope, l store.RunLineRow, now 
 				if err := s.dropDue(ctx, sc, c, d); err != nil {
 					return false, err
 				}
+				if err := sc.l.SetNoMatch(ctx, t.ID); err != nil { // or the next automatic pass matches it again
+					return false, err
+				}
 			}
 		}
 	}

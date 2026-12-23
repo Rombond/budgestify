@@ -1,4 +1,7 @@
 <script lang="ts">
+	import PencilIcon from '@lucide/svelte/icons/pencil';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.js';
 	import type { operations } from '#lib/api/schema.js';
@@ -201,7 +204,7 @@
 			{@const name = optionLabel(o)}
 			<div>
 				<div
-					class="flex flex-wrap items-center gap-2 py-2 pr-3"
+					class="flex flex-wrap items-center gap-1 py-2 pr-3 sm:gap-2"
 					style:padding-left="{1.25 + o.depth * 1.5}rem"
 				>
 					<CategoryIcon categoryId={o.id} size="sm" />
@@ -217,7 +220,8 @@
 						aria-label={t('categories.addUnder', { name })}
 						onclick={() => add(o.id)}
 					>
-						{t('categories.addShort')}
+						<PlusIcon class="sm:hidden" aria-hidden="true" />
+						<span class="hidden sm:inline">{t('categories.addShort')}</span>
 					</Button>
 					<Button
 						size="sm"
@@ -225,7 +229,8 @@
 						aria-label={t('categories.editLabel', { name })}
 						onclick={() => edit(o)}
 					>
-						{t('categories.edit')}
+						<PencilIcon class="sm:hidden" aria-hidden="true" />
+						<span class="hidden sm:inline">{t('categories.edit')}</span>
 					</Button>
 					<Button
 						size="sm"
@@ -235,7 +240,8 @@
 						aria-label={t('categories.deleteLabel', { name })}
 						onclick={() => askDelete(o)}
 					>
-						{t('categories.delete')}
+						<Trash2Icon class="sm:hidden" aria-hidden="true" />
+						<span class="hidden sm:inline">{t('categories.delete')}</span>
 					</Button>
 				</div>
 				{#if action?.id === o.id}

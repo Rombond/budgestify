@@ -394,7 +394,7 @@ func (s *Service) CreateRecurringCharge(ctx context.Context, actor string, in Re
 		return err
 	})
 	if err == nil {
-		s.settleQuietly(ctx, actor) // it may be paid already
+		s.settleQuietly(ctx, actor, nil) // it may be paid already
 	}
 	return out, err
 }
@@ -534,7 +534,7 @@ func (s *Service) UpdateRecurringCharge(ctx context.Context, actor, id string, i
 		return nil
 	})
 	if err == nil {
-		s.settleQuietly(ctx, actor)
+		s.settleQuietly(ctx, actor, nil)
 	}
 	return out, err
 }
@@ -858,7 +858,7 @@ func (s *Service) UnmatchDueItem(ctx context.Context, actor, chargeID string, da
 		if !matched(stored, c) {
 			return conflict("the due item is not matched")
 		}
-		if err := sc.l.SetHandsOff(ctx, stored.TransactionID, true); err != nil { // or the next automatic pass matches it again
+		if err := sc.l.SetNoMatch(ctx, stored.TransactionID); err != nil { // or the next automatic pass matches it again
 			return err
 		}
 		return s.dropDue(ctx, sc, c, *stored)
