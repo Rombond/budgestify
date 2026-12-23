@@ -41,7 +41,7 @@ All names and amounts in the images are invented: keep it so in previews and tes
 | Penpot MCP | An exact size or colour, or drawing the Android mockups | Optional. `claude mcp add --transport http penpot "<your Penpot MCP URL>"`; that URL holds a personal key, never commit it. The file **Budgestify** must be open in a visible browser tab with the plugin connected |
 | Skills | How to write it | `adaptive`, `edge-to-edge`, `navigation-3`, `jetpack-compose-performance`, `testing-setup`, and `ios-to-android` if the iOS app exists by then |
 
-The skills are expected in `android/.claude/skills/`. They are not part of the repository: install them on your machine.
+The skills are in `android/.claude/skills/`, copied from [android/skills](https://github.com/android/skills) (Google, Apache-2.0).
 
 ## Decide with the owner before coding
 
