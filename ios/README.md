@@ -56,3 +56,12 @@ The Human Interface Guidelines can be read as JSON:
 - amounts are integers in minor units with their currency, never `Double`;
 - every text is translated in English and French;
 - it was looked at in the simulator, not only compiled.
+
+## Long sessions with an agent
+
+Watch the context limit, with a threshold at 95 %. Before reaching it: finish or undo the current step, commit what works, and write under
+"Progress" below what is done, what is next and what is blocked. A new session starts by reading this page.
+
+## Progress
+
+Nothing started.
