@@ -91,7 +91,7 @@ func TestCashflowFollowsTheSpendingRule(t *testing.T) {
 	rows := []store.SpendingRow{
 		line("food", "expense", -1000, "EUR"),
 		line("food", "expense", 400, "EUR"),   // a refund nets inside its category
-		line("fun", "expense", 700, "EUR"),    // a category netting to a refund counts for nothing
+		line("fun", "expense", 700, "EUR"),    // more refunded than spent: money in
 		line("", "", -250, "EUR"),             // uncategorised outflow
 		line("", "", 600, "EUR"),              // uncategorised inflow is income
 		line("job", "income", -100, "EUR"),    // an income category netting negative counts for nothing
@@ -103,10 +103,11 @@ func TestCashflowFollowsTheSpendingRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	sameFlows(t, flows(c),
+		flow{"income:fun", "budget", 700},
 		flow{"income:uncategorised", "budget", 600},
-		flow{"deficit", "budget", 250},
 		flow{"budget", "expense:food", 600},
-		flow{"budget", "expense:uncategorised", 250})
+		flow{"budget", "expense:uncategorised", 250},
+		flow{"budget", "savings", 450})
 	if len(c.Unconverted) != 2 || c.Unconverted[0].Kind != ledger.NodeExpense || c.Unconverted[0].Amount.Minor() != 5000 ||
 		c.Unconverted[1].Kind != ledger.NodeIncome || c.Unconverted[1].CategoryID != "bonus" {
 		t.Fatalf("unconverted = %+v", c.Unconverted)

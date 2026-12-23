@@ -23,7 +23,7 @@ conversion (ADR 0012), sharing (ADR 0013) and plan (ADR 0005, 0006). Net worth i
   as totals: the other Members' rows hold their share of Shared lines only. The caller's own private lines of that
   Household appear in the caller's own `personal` flow and `total`, nowhere else.
 - **Spending rule.** An expense category nets its lines and counts a positive net only (refunds lower it, never
-  below zero); an income category counts a positive net; uncategorised outflows are spending and uncategorised
+  below zero: since 2026-12-23 what is refunded beyond the spending is income, so no money is lost); an income category counts a positive net; uncategorised outflows are spending and uncategorised
   inflows income, gross (ADR 0004, same as Cashflow). Each category amount is also given rolled up with its
   subtree. A line with no rate is listed in `unconverted` (per month, category and currency) and counted nowhere.
 - **Plan details.** A Recurring charge is planned as income or expense by its category's kind (by its sign when uncategorised). A Cap in another currency than the Reference currency is converted at the month's last day, or listed in `unconverted` with no rate.

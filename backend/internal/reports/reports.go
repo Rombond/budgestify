@@ -308,7 +308,7 @@ func (p *prepared) both(cat string, c *cell) (income, expense int64) {
 	if k == Income {
 		return a, 0
 	}
-	return 0, a
+	return max(0, c.sum), a // more refunded than spent: money in, as in the Cashflow
 }
 
 // skippedList is the skipped amounts, ordered by month, planned, category then currency.

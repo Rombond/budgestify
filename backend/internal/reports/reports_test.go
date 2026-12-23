@@ -104,16 +104,16 @@ func TestSpendingByCategoryRollsUpConvertsAndExcludesTransfers(t *testing.T) {
 	}
 }
 
-func TestSpendingRuleFloorsRefundsAndIncomeAtZero(t *testing.T) {
+func TestMoreRefundedThanSpentIsIncomeAndNegativeIncomeCountsForNothing(t *testing.T) {
 	in := reports.Input{Currency: "EUR", From: "2026-11", To: "2026-11", Categories: tree, Lines: []reports.Line{
-		line(t, "a", "2026-11-01", "dining", 700, "EUR"),  // a category netting to a refund counts for nothing
-		line(t, "b", "2026-11-01", "salary", -100, "EUR"), // an income category netting negative too
+		line(t, "a", "2026-11-01", "dining", 700, "EUR"),  // more refunded than spent
+		line(t, "b", "2026-11-01", "salary", -100, "EUR"), // an income category netting negative
 	}}
 	got, err := reports.SpendingByCategory(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m := got.Months[0]; m.Income.Minor() != 0 || m.Expenses.Minor() != 0 || len(m.Categories) != 0 {
+	if m := got.Months[0]; m.Income.Minor() != 700 || m.Expenses.Minor() != 0 {
 		t.Fatalf("month = %+v", m)
 	}
 }

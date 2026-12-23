@@ -93,6 +93,10 @@ days back) now settles a Due item when its payment is unmistakable (`matching.Se
 either named after the charge or from a Merchant that settled it before (30 % apart at most), or the same amount (2 %)
 on the expected Account or category. A line that could pay two charges is left to the User, and so is one they unmatched.
 
+A spending category that took in more than it spent in the month (cash paid in, a late refund) used to vanish, floored at zero.
+The surplus is now income, here, in the Cashflow, in the what-if comparison and in the savings report: income minus
+spending is always the sum of the lines.
+
 On the 15th of these months, with the charges planned, the figure is now within 100 of what the month then left, one
 month excepted (money nobody could foresee); it was 4 200 to 10 400 off. The personal Budget page shows the same figure as
 the home page, the User's part of Shared costs included.
