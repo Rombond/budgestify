@@ -8,7 +8,9 @@
     /// `simctl launch booted com.brebond.budgestify -demoServer 127.0.0.1:8090 -demoScreen budget`
     enum DemoLaunch {
         static func signIn(_ session: Session) async {
-            guard let typed = UserDefaults.standard.string(forKey: "demoServer"), let server = ServerAddress(typed: typed) else { return }
+            guard let typed = UserDefaults.standard.string(forKey: "demoServer") else { return }
+            // the demo server has no certificate
+            guard let server = ServerAddress(typed: typed.contains("://") ? typed : "http://" + typed) else { return }
             await session.signOut()
             try? await session.signIn(
                 to: server, login: UserDefaults.standard.string(forKey: "demoLogin") ?? "camille", password: "demo-password")

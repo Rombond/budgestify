@@ -28,6 +28,8 @@ final class Preferences {
     /// Seconds in the background before the lock comes back.
     var lockDelay: Int { didSet { defaults.set(lockDelay, forKey: "lockDelay") } }
     var hidesAmounts: Bool { didSet { defaults.set(hidesAmounts, forKey: "hidesAmounts") } }
+    /// For the widgets and Siri: they cannot know who is looking, so the lock hides the amounts there too.
+    var hidesAmountsOutside: Bool { hidesAmounts || isLockOn }
 
     @ObservationIgnored private let defaults: UserDefaults
 

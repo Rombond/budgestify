@@ -1,7 +1,6 @@
 package com.brebond.budgestify.ui.start
 
 import android.app.Activity
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
@@ -74,6 +73,7 @@ import com.brebond.budgestify.MainActivity
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.AuthProviders
 import com.brebond.budgestify.app.graph
+import com.brebond.budgestify.session.Invitation
 import com.brebond.budgestify.session.ServerInfo
 import com.brebond.budgestify.session.Session
 import com.brebond.budgestify.session.UnreachableException
@@ -334,16 +334,6 @@ private fun LoginScreen(session: Session.SignedOut, answer: MainActivity.LoginAn
     }
 }
 
-/** An invitation as it was given: a [link], which says its server too, or its [code] alone. */
-private class Invited(val code: String, val link: Uri?)
-
-private fun invitation(typed: String): Invited? {
-    val text = typed.trim()
-    if ("://" !in text && '?' !in text) return Invited(text, null)
-    val link = (if ("://" in text) text else "https://$text").toUri()
-    return link.getQueryParameter("invite")?.takeIf { it.isNotEmpty() }?.let { Invited(it, link) }
-}
-
 @Composable
 private fun RegisterScreen(session: Session, onBack: () -> Unit) {
     val server = (session as? Session.SignedOut)?.serverUrl
@@ -356,7 +346,7 @@ private fun RegisterScreen(session: Session, onBack: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val ready = login.isNotBlank() && name.isNotBlank() && password.length >= 8 && (first || invitation.isNotBlank())
-    val invited = invitation(invitation)
+    val invited = Invitation.of(invitation)
     val submit = {
         if (ready && !first && (invited == null || invited.link == null && server == null)) attempt.problem = R.string.m_register_notLink
         else if (ready) attempt {

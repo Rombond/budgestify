@@ -27,4 +27,6 @@ happens in the system's browser, from which it must get something back. iOS and 
 
 ## Consequences
 Linking an OIDC identity stays in the web app: it needs the browser's own session (403 with an App session). A stolen token works
-until it is ended or expires, as a stolen cookie does.
+until it is ended or expires, as a stolen cookie does. When the server refuses its token, the app
+deletes the answers it kept to be read offline, so ending the session of a lost phone also empties it, once that phone is online
+again. Entries not sent yet stay (0024).

@@ -2,6 +2,8 @@ package com.brebond.budgestify.session
 
 import com.brebond.budgestify.api.models.TransactionInput
 import com.brebond.budgestify.money.Money
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -19,6 +21,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.IOException
 import java.time.Clock
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 class MemorySecrets : SecretStore {
     val values = mutableMapOf<String, String>()
@@ -70,6 +73,18 @@ class SessionManagerTest {
         assertEquals("https://exemple.org", SessionManager.normalise("https://me:secret@exemple.org/?a=b#c"))
         assertNull(SessionManager.normalise("  "))
         assertNull(SessionManager.normalise("a b"))
+    }
+
+    @Test fun `reads an invitation, its code after a # or, in an older link, after a question mark`() {
+        for (mark in listOf("#", "?")) {
+            val invitation = Invitation.of(" exemple.org/budget/register${mark}invite=a%2Bb ")!!
+            assertEquals("a+b", invitation.code)
+            assertEquals("https://exemple.org/budget", SessionManager.normalise(invitation.link.toString()))
+            assertNull(Invitation.of("https://exemple.org/register${mark}invite="))
+        }
+        assertEquals("the-code", Invitation.of("the-code")!!.code)
+        assertNull(Invitation.of("the-code")!!.link)
+        assertNull(Invitation.of("https://exemple.org/register"))
     }
 
     @Test fun `logs in, sends the token, and finds the session again`() = runTest {
@@ -176,7 +191,7 @@ class SessionManagerTest {
         assertTrue(failure { manager.api!!.ledger.listHouseholds() } is UnreachableException)
     }
 
-    @Test fun `a new login forgets the answers kept for the one before`() = runTest {
+    @Test fun `a session the server ended leaves nothing it read`() = runTest {
         val manager = signedIn()
         val answers = folder.root.resolve("answers")
         server.enqueue(json("[]"))
@@ -184,10 +199,24 @@ class SessionManagerTest {
         assertEquals(1, answers.list()!!.size)
         server.enqueue(refusal(401, "unauthorized"))
         assertNotNull(failure { manager.api!!.ledger.listAccounts() })
-        assertEquals("still there while the session may come back", 1, answers.list()!!.size)
+        assertFalse(answers.exists())
+        assertEquals(setOf("server"), secrets.values.keys)
+    }
+
+    @Test fun `a late refusal of an older token leaves the new session and its answers alone`() = runTest {
+        val manager = signedIn()
+        val answers = folder.root.resolve("answers")
+        server.enqueue(refusal(401, "unauthorized").newBuilder().headersDelay(1, TimeUnit.SECONDS).build())
+        val late = async(Dispatchers.IO) { failure { manager.api!!.ledger.listHouseholds() } }
+        assertEquals("Bearer secret-1", server.takeRequest().headers["Authorization"])
         server.enqueue(json(SESSION.replace("secret-1", "secret-2")))
         manager.login("camille", "a password")
-        assertEquals(0, answers.list().orEmpty().size)
+        server.enqueue(json("[]"))
+        manager.api!!.ledger.listAccounts()
+        assertTrue((late.await() as ApiException).isSignedOut)
+        assertTrue(manager.session.value is Session.SignedIn)
+        assertEquals("secret-2", secrets.values["token"])
+        assertEquals(1, answers.list()!!.size)
     }
 
     @Test fun `keeps no answer to what is being typed, and drops the old ones`() = runTest {

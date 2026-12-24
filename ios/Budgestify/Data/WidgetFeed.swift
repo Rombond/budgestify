@@ -24,7 +24,7 @@ enum WidgetFeed {
             due: items.toSettle.prefix(8).map { item in
                 .init(name: item.chargeName, look: directory.category(directory.charge(item.chargeId)?.categoryId)?.look ?? .noCategory, date: item.date, amount: item.amount)
                 // as it is now: it may have changed while the server answered
-            }, hidesAmounts: preferences.hidesAmounts, timeZone: directory.timeZoneName)
+            }, hidesAmounts: preferences.hidesAmountsOutside, timeZone: directory.timeZoneName)
         show(snapshot)
     }
 

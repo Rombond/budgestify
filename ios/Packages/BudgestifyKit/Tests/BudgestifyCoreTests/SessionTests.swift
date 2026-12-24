@@ -1,5 +1,6 @@
 import BudgestifyAPI
 import BudgestifyCore
+import BudgestifyValues
 import Foundation
 import Testing
 
@@ -7,16 +8,26 @@ struct ServerAddressTests {
     @Test(arguments: [
         ("budget.exemple.org", "https://budget.exemple.org"), (" Budget.Exemple.org/ ", "https://budget.exemple.org"),
         ("https://budget.exemple.org:8443", "https://budget.exemple.org:8443"), ("exemple.org/budget/", "https://exemple.org/budget"),
-        ("https://budget.exemple.org/login?next=/", "https://budget.exemple.org"), ("192.168.1.20:8080", "http://192.168.1.20:8080"),
-        ("localhost:8080", "http://localhost:8080"), ("nas.local", "http://nas.local"), ("http://nas:8080", "http://nas:8080"),
+        ("https://budget.exemple.org/login?next=/", "https://budget.exemple.org"), ("192.168.1.20:8080", "https://192.168.1.20:8080"),
+        ("localhost:8080", "https://localhost:8080"), ("nas", "https://nas"), ("http://127.0.0.1:8080", "http://127.0.0.1:8080"), ("http://nas:8080", "http://nas:8080"),
         ("https://nas.local", "https://nas.local"),
     ])
     func completesWhatIsTyped(typed: String, url: String) { #expect(ServerAddress(typed: typed)?.url.absoluteString == url) }
 
-    @Test func readsAnInvitationLink() {
-        let link = InvitationLink(typed: " https://exemple.org/budget/register?invite=a%2Bb ")
+    /// What the sign-in screens warn with.
+    @Test func knowsWhenThePasswordWouldGoInClear() {
+        #expect(ServerAddress(typed: "http://192.168.1.20:8080")?.isEncrypted == false)
+        #expect(ServerAddress(typed: "192.168.1.20:8080")?.isEncrypted == true)
+        #expect(ServerAddress(typed: "192.168.1.20:8080")?.isLocal == true && ServerAddress(typed: "exemple.org")?.isLocal == false)
+    }
+
+    /// The token is after a "#", or after a "?" in the older links.
+    @Test(arguments: ["#", "?"])
+    func readsAnInvitationLink(mark: String) {
+        let link = InvitationLink(typed: " https://exemple.org/budget/register\(mark)invite=a%2Bb ")
         #expect(link?.address.url.absoluteString == "https://exemple.org/budget" && link?.token == "a+b")
         #expect(InvitationLink(typed: "https://exemple.org/register") == nil)
+        #expect(InvitationLink(typed: "https://exemple.org/register\(mark)invite=") == nil)
     }
 
     @Test(arguments: ["", "   ", "ftp://exemple.org", "http://exemple.org", "http://8.8.8.8", "https://", "a b", "https://user:pw@exemple.org"])
@@ -89,12 +100,15 @@ struct SessionTests {
     @Test func aLateAnswerToTheOldTokenDoesNotEndTheNewSession() async throws {
         vault.save(Credentials(server: address, token: "old", userID: "u1"))
         server.answer("appLogin", .json(200, Sample.session("new")))
-        server.answer("getMe", .json(401, Sample.error("unauthorized")))
+        server.answer("getMe", .json(200, Sample.user()), .json(401, Sample.error("unauthorized")))
         let session = session()
         let old = try #require(session.connection)
         try await session.signIn(to: address, login: "camille", password: "pw")
+        _ = try await session.connection?.client.getMe()
         _ = try? await old.client.getMe()
         #expect(session.connection != nil && vault.read()?.token == "new")
+        let answers = try FileManager.default.subpathsOfDirectory(atPath: folder.appending(path: "Answers").path)
+        #expect(answers.count == 2, "the folder of the User and the answer of the new session")
     }
 
     @Test func signingOutForgetsTheTokenEvenWithoutNetwork() async throws {
@@ -117,16 +131,21 @@ struct SessionTests {
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "Answers").path))
     }
 
-    @Test func changingServerAfterTheSessionEndedForgetsTheAnswers() async throws {
+    /// Ended from the web because the device is lost, for one.
+    @Test func aSessionTheServerEndedLeavesNoAnswerButKeepsTheEntries() async throws {
         vault.save(Credentials(server: address, token: "t", userID: "u1"))
         server.answer("getMe", .json(200, Sample.user()), .json(401, Sample.error("unauthorized")))
         let session = session()
         let connection = try #require(session.connection)
-        for _ in 1...2 { _ = try? await connection.client.getMe() }
+        let answers = folder.appending(path: "Answers")
+        let input = Components.Schemas.TransactionInput(accountId: "a1", amount: .init(minor: -5800, currency: "CAD"), date: Day("2026-12-22")!)
+        #expect(try await session.outbox.submit(.transaction(input), on: connection) == .waiting)
+        _ = try await connection.client.getMe()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: answers.path).count == 1)
+        _ = try? await connection.client.getMe()
         #expect(session.connection == nil && session.hasExpired)
-        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "Answers").path))
-        session.forgetServer()
-        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "Answers").path))
+        #expect(!FileManager.default.fileExists(atPath: answers.path))
+        #expect(session.outbox.entries.count == 1)
     }
 
     @Test func showsTheLastKnownAnswerOffline() async throws {
@@ -138,6 +157,26 @@ struct SessionTests {
             #expect((connection.offlineSince != nil) == offline)
         }
         await #expect(throws: Failure.unreachable) { try await Failure.unwrapping { try await connection.client.listHouseholds() } }
+    }
+
+    @Test func theKeptAnswersStayOutOfBackupsAndOldOnesAreDropped() async throws {
+        vault.save(Credentials(server: address, token: "t", userID: "u1"))
+        server.answer("getMe", .json(200, Sample.user()))
+        server.answer("listHouseholds", .json(200, "[]"))
+        let client = try #require(session().connection?.client)
+        _ = try await client.getMe().ok.body.json
+        let root = folder.appending(path: "Answers")
+        #expect(try root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        let kept = try #require(FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).first)
+        let old = try #require(FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil).first)
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-61 * 24 * 3600)], ofItemAtPath: old.path)
+        _ = try await client.listHouseholds().ok.body.json
+        #expect(try FileManager.default.contentsOfDirectory(atPath: kept.path).count == 2)
+        // the next launch drops them, beside the rest
+        let next = session()
+        for _ in 1...200 where FileManager.default.fileExists(atPath: old.path) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: kept.path).count == 1 && next.connection != nil)
+        #expect(!FileManager.default.fileExists(atPath: old.path))
     }
 
     /// Away from home a server often does not refuse, it never answers.

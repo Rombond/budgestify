@@ -12,7 +12,8 @@ struct StartView: View {
     @FocusState private var isTyping: Bool
 
     private enum Search: Equatable {
-        case idle, searching, notAnAddress, notFound
+        case idle, searching, notAnAddress
+        case notFound(ServerAddress)
         case found(ServerAddress, version: String, isNew: Bool)
     }
 
@@ -73,8 +74,14 @@ struct StartView: View {
         case .idle: EmptyView()
         case .searching: Text(.startSearching).foregroundStyle(.secondaryInk)
         case .notAnAddress: Text(.startNotAnAddress).foregroundStyle(.danger).announces(.startNotAnAddress)
-        case .notFound: Text(.startNotFound).foregroundStyle(.danger).announces(.startNotFound)
-        case .found(_, let version, _): Text(.startFound(version: version)).foregroundStyle(.accent).announces(.startFound(version: version))
+        case .notFound(let address):
+            let message: LocalizedStringResource = address.isLocal && address.isEncrypted ? .startNotFoundSecure : .startNotFound
+            Text(message).foregroundStyle(.danger).announces(message)
+        case .found(let address, let version, _):
+            VStack(alignment: .leading, spacing: 8) {
+                Text(.startFound(version: version)).foregroundStyle(.accent).announces(.startFound(version: version))
+                EncryptionWarning(address: address)
+            }
         }
     }
 
@@ -96,7 +103,7 @@ struct StartView: View {
             let found = try await session.find(address)
             search = .found(address, version: found.version, isNew: found.providers.setupRequired)
         } catch {
-            if !Task.isCancelled { search = .notFound }
+            if !Task.isCancelled { search = .notFound(address) }
         }
     }
 

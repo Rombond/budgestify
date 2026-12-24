@@ -4,18 +4,16 @@ import Foundation
 public struct ServerAddress: Hashable, Sendable, Codable {
     public let url: URL
 
-    /// Completes what a person types ("budget.exemple.org"). Nil when it is not an address, or when it would send the token in
-    /// clear over the internet: plain http is for a server on one's own network only.
+    /// Completes what a person types ("budget.exemple.org"), always with https. Nil when it is not an address, or when it would send
+    /// the token in clear over the internet: plain http is for a server on one's own network, and only when it is typed. The phone
+    /// leaves that network, and another one may have something else at the same address.
     public init?(typed: String) {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasScheme = text.contains("://")
-        guard !text.isEmpty, var parts = URLComponents(string: hasScheme ? text : "https://" + text),
+        guard !text.isEmpty, var parts = URLComponents(string: text.contains("://") ? text : "https://" + text),
             let host = parts.host?.lowercased(), !host.isEmpty, parts.user == nil, parts.password == nil
         else { return nil }
-        let isLocal = Self.isLocal(host)
-        if !hasScheme && isLocal { parts.scheme = "http" }
         parts.scheme = parts.scheme?.lowercased()
-        guard parts.scheme == "https" || (parts.scheme == "http" && isLocal) else { return nil }
+        guard parts.scheme == "https" || (parts.scheme == "http" && Self.isLocal(host)) else { return nil }
         parts.host = host
         parts.query = nil
         parts.fragment = nil
@@ -31,8 +29,14 @@ public struct ServerAddress: Hashable, Sendable, Codable {
     /// What people recognise: "budget.exemple.org".
     public var name: String { url.absoluteString.replacing(/^https?:\/\//, with: "") }
 
+    /// False with plain http: the password and the token can be read on the way.
+    public var isEncrypted: Bool { url.scheme == "https" }
+
+    /// On one's own network, where a server may have no certificate.
+    public var isLocal: Bool { url.host(percentEncoded: false).map(Self.isLocal) ?? false }
+
     private static func isLocal(_ host: String) -> Bool {
-        if host == "localhost" || host.hasSuffix(".local") || host == "[::1]" { return true }
+        if host == "localhost" || host.hasSuffix(".local") || host == "[::1]" || host == "::1" { return true }
         let numbers = host.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
         if numbers.count == 4, !numbers.contains(nil) {
             return switch (numbers[0]!, numbers[1]!) {
@@ -44,16 +48,19 @@ public struct ServerAddress: Hashable, Sendable, Codable {
     }
 }
 
-/// The link an Admin gives so that someone can register: "https://budget.exemple.org/register?invite=…".
+/// The link an Admin gives so that someone can register: "https://budget.exemple.org/register#invite=…".
+/// After the "#", the token is never sent to a server or written in its logs. Older links have it after a "?".
 public struct InvitationLink: Hashable, Sendable {
     public let address: ServerAddress
     public let token: String
 
     public init?(typed: String) {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let address = ServerAddress(typed: text),
-            let token = URLComponents(string: text)?.queryItems?.first(where: { $0.name == "invite" })?.value, !token.isEmpty
-        else { return nil }
+        guard let address = ServerAddress(typed: text), let link = URLComponents(string: text) else { return nil }
+        // read like a query
+        let fragment = link.percentEncodedFragment.flatMap { URLComponents(string: "?" + $0) }
+        let items = (fragment?.queryItems ?? []) + (link.queryItems ?? [])
+        guard let token = items.first(where: { $0.name == "invite" })?.value, !token.isEmpty else { return nil }
         self.address = address
         self.token = token
     }

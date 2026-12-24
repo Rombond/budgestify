@@ -38,9 +38,13 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     static func read() -> WidgetSnapshot? { file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(WidgetSnapshot.self, from: $0) } }
 
     func write() throws {
-        guard let file = Self.file else { return }
+        guard var file = Self.file else { return }
         // readable by the widgets once the device was unlocked after it started
         try JSONEncoder().encode(self).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        // amounts stay out of backups; said each time, since each writing makes a new file
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try file.setResourceValues(values)
     }
 
     static func delete() { if let file { try? FileManager.default.removeItem(at: file) } }
