@@ -68,10 +68,8 @@ fun SecurityScreen() {
         block("lock") {
             GroupCard {
                 LockRows()
-                if (book.me.hasPassword) {
-                    RowDivider(64.dp)
-                    MenuRow(R.drawable.ic_lock, Hue.SLATE, text(R.string.security_password_submit)) { changing = true }
-                }
+                RowDivider(64.dp)
+                MenuRow(R.drawable.ic_lock, Hue.SLATE, text(passwordTitle(book.me.hasPassword))) { changing = true }
             }
         }
         block("sessions") {
@@ -88,7 +86,7 @@ fun SecurityScreen() {
         }
         if (sessions.size > 1) block("others") { DangerButton(text(R.string.m_security_endOthers)) { endingAll = true } }
     }
-    if (changing) PasswordSheet { changing = false }
+    if (changing) PasswordSheet(book.me.hasPassword) { changing = false }
     ending?.let { session -> Confirm(text(R.string.m_security_endAsk), text(R.string.m_security_endBody), text(R.string.m_remove), { ending = null }) { act(R.string.security_sessions_ended) { it.auth.endSession(session.id) } } }
     if (endingAll) Confirm(text(R.string.m_security_endOthers), text(R.string.m_security_endBody), text(R.string.m_security_endOthers), { endingAll = false }) { act(R.string.m_security_othersEnded) { it.auth.endOtherSessions() } }
 }
@@ -101,18 +99,21 @@ private fun browser(agent: String): String {
     return listOfNotNull(name, system).joinToString(" · ").ifEmpty { text(R.string.security_sessions_unknown) }
 }
 
+private fun passwordTitle(has: Boolean) = if (has) R.string.security_password_submit else R.string.security_password_title
+
+/** Someone who only signs in with SSO [has] none yet: the server then wants a recent login instead. */
 @Composable
-private fun PasswordSheet(onClose: () -> Unit) {
+private fun PasswordSheet(has: Boolean, onClose: () -> Unit) {
     val act = rememberAct()
     // Never kept across a restart of the app.
     var now by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
-    ChoiceSheet(text(R.string.security_password_submit), onClose) {
-        for ((value, label, change) in listOf(Triple(now, R.string.security_password_current) { it: String -> now = it }, Triple(next, R.string.security_password_new) { it: String -> next = it })) {
+    ChoiceSheet(text(passwordTitle(has)), onClose) {
+        for ((value, label, change) in listOfNotNull(if (has) Triple(now, R.string.security_password_current) { it: String -> now = it } else null, Triple(next, R.string.security_password_new) { it: String -> next = it })) {
             OutlinedTextField(value, change, Modifier.fillMaxWidth(), label = { Text(text(label)) }, singleLine = true, shape = RoundedCornerShape(16.dp), visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         }
         Footnote(text(R.string.security_password_description))
-        MainButton(text(R.string.security_password_submit), { act(R.string.security_password_changed, then = onClose) { it.auth.changePassword(ChangePasswordRequest(next, now)) } }, enabled = now.isNotEmpty() && next.length >= 8 && !act.busy)
+        MainButton(text(if (has) R.string.security_password_submit else R.string.common_save), { act(R.string.security_password_changed, then = onClose) { it.auth.changePassword(ChangePasswordRequest(next, now.takeIf { has })) } }, enabled = (!has || now.isNotEmpty()) && next.length >= 8 && !act.busy)
     }
 }
 
@@ -124,13 +125,14 @@ fun UsersScreen() {
     val context = LocalContext.current
     val server = graph().signedIn?.serverUrl.orEmpty()
     var opened by remember { mutableStateOf<ManagedUser?>(null) }
+    var disabling by remember { mutableStateOf<ManagedUser?>(null) }
     val invite = rememberInvitationLink(act)
     val data = load("users") { People(it.auth.listUsers(), it.auth.listInvitations().filter { invitation -> invitation.status == Invitation.Status.PENDING }) }
     LoadedPage(text(R.string.users_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.users_invite_action), invite) }) { people ->
         block("users") {
             Rows(people.users) { user ->
                 val you = user.id == book.me.id
-                val about = listOfNotNull(text(R.string.users_admin).takeIf { user.isAdmin }, text(R.string.balances_you).takeIf { you }, text(R.string.users_disabledBadge).takeIf { user.disabled }).ifEmpty { listOf(text(R.string.users_since, "date" to shortDate(user.createdAt.day()))) }
+                val about = listOfNotNull(user.login, text(R.string.users_admin).takeIf { user.isAdmin }, text(R.string.balances_you).takeIf { you }, text(R.string.users_disabledBadge).takeIf { user.disabled })
                 ListRow(user.displayName, subtitle = about.joinToString(" · "), leading = { Avatar(user.displayName, people.users.indexOf(user)) }, chevron = !you, onClick = if (you) null else ({ opened = user }))
             }
         }
@@ -149,15 +151,20 @@ fun UsersScreen() {
     opened?.let { user ->
         ChoiceSheet(user.displayName, { opened = null }) {
             GroupCard {
-                ListRow(text(R.string.users_resetPassword), subtitle = text(R.string.m_users_resetHow), onClick = {
+                // Who cannot sign in has no use for a new password.
+                if (!user.disabled) ListRow(text(R.string.users_resetPassword), subtitle = text(R.string.m_users_resetHow), onClick = {
                     var link = ""
                     act(then = { opened = null; context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)) }) { link = "$server/reset-password?token=${it.auth.createPasswordReset(user.id).token}" }
                 })
-                RowDivider()
+                if (!user.disabled) RowDivider()
                 ListRow(text(if (user.disabled) R.string.users_enable else R.string.users_disable), titleColor = if (user.disabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error, onClick = {
-                    act(R.string.m_settings_saved, then = { opened = null }) { it.auth.updateUser(user.id, UpdateUserRequest(!user.disabled)) }
+                    if (user.disabled) act(R.string.m_settings_saved, then = { opened = null }) { it.auth.updateUser(user.id, UpdateUserRequest(false)) }
+                    else { opened = null; disabling = user }
                 })
             }
         }
+    }
+    disabling?.let { user ->
+        Confirm(text(R.string.users_disable), text(R.string.users_confirmDisable, "name" to user.displayName), text(R.string.users_disable), { disabling = null }) { act(R.string.m_settings_saved) { it.auth.updateUser(user.id, UpdateUserRequest(true)) } }
     }
 }

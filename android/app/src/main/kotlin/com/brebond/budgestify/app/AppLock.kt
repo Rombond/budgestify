@@ -23,11 +23,11 @@ class AppLock(private val settings: AppSettings) {
     /** The app is no longer on screen; not called when it is only drawn again, turned or folded. */
     fun left() { leftAt = SystemClock.elapsedRealtime() }
 
-    /** Back on screen: locked again after the time the User chose. */
-    fun returned() {
+    /** Back on screen: locked again after the time the User chose. Signed out there is nothing to hide, and the password will have been typed. */
+    fun returned(signedIn: Boolean) {
         val away = leftAt?.let { SystemClock.elapsedRealtime() - it } ?: return
         leftAt = null
-        if (settings.values.value.lock && away >= settings.values.value.lockAfter * 1000L) state.value = true
+        if (signedIn && settings.values.value.lock && away >= settings.values.value.lockAfter * 1000L) state.value = true
     }
 
     fun available(context: Context) =
@@ -44,13 +44,15 @@ class AppLock(private val settings: AppSettings) {
             })
     }
 
+    fun open() { state.value = false }
+
     /** Once signed out there is nothing left to hide. */
     fun off() {
         settings.update { it.copy(lock = false) }
-        state.value = false
+        open()
     }
 
-    fun unlock(activity: Activity) = ask(activity) { state.value = false }
+    fun unlock(activity: Activity) = ask(activity, ::open)
 
     private companion object {
         const val ALLOWED = BIOMETRIC_WEAK or DEVICE_CREDENTIAL

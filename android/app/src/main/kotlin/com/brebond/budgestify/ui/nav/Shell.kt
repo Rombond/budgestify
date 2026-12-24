@@ -89,10 +89,10 @@ import com.brebond.budgestify.ui.settings.BanksScreen
 import com.brebond.budgestify.ui.settings.CategoriesScreen
 import com.brebond.budgestify.ui.settings.EditRuleScreen
 import com.brebond.budgestify.ui.settings.NotificationsScreen
+import com.brebond.budgestify.ui.settings.ProfileScreen
 import com.brebond.budgestify.ui.settings.RulesScreen
 import com.brebond.budgestify.ui.settings.SecurityScreen
 import com.brebond.budgestify.ui.settings.SettingsScreen
-import com.brebond.budgestify.ui.settings.TagLinesScreen
 import com.brebond.budgestify.ui.settings.TagsScreen
 import com.brebond.budgestify.ui.settings.UsersScreen
 import com.brebond.budgestify.ui.text
@@ -279,12 +279,12 @@ private val screens = entryProvider<NavKey> {
     entry<Route.Trip> { TripScreen(it.householdId) }
     entry<Route.Split> { SplitScreen(it) }
     entry<Route.Settings> { SettingsScreen() }
+    entry<Route.Profile> { ProfileScreen() }
     entry<Route.Banks> { BanksScreen() }
     entry<Route.CategorySettings> { CategoriesScreen() }
     entry<Route.Rules> { RulesScreen() }
     entry<Route.EditRule> { EditRuleScreen(it) }
     entry<Route.Tags> { TagsScreen() }
-    entry<Route.TagLines> { TagLinesScreen(it.tag) }
     entry<Route.NotificationSettings> { NotificationsScreen() }
     entry<Route.Appearance> { AppearanceScreen() }
     entry<Route.Security> { SecurityScreen() }

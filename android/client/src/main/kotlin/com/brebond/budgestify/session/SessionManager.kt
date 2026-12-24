@@ -115,16 +115,18 @@ class SessionManager(
 
     private fun keep(user: User) = secrets.write(USER, Api.json.encodeToString(user))
 
-    /** Ends the session here even when the server cannot be told. */
-    suspend fun logout() {
-        val api = api ?: return
+    /** Ends the session here at once, [then] tells the server: it may take long not to answer. */
+    suspend fun logout(then: () -> Unit = {}) {
+        val server = api?.serverUrl ?: return
+        val ended = token
+        forget()
+        current.value = Session.SignedOut(server)
+        then()
         try {
-            api.auth.logout()
+            if (ended != null) Api(server, http, { ended }).auth.logout()
         } catch (_: IOException) {
             // It stays in the User's list of sessions, where it can be ended, and expires by itself.
         }
-        forget()
-        current.value = Session.SignedOut(api.serverUrl)
     }
 
     /** A 401: only the token refused is dropped, a newer one is left alone. Entries waiting to be sent stay. */
@@ -150,11 +152,11 @@ class SessionManager(
         private const val USER = "user"
         private const val VERIFIER = "oidcVerifier"
 
-        /** "budget.example.org" is https; a path (/budget) is kept, a trailing slash or /api/v1 is not. */
+        /** "budget.example.org" is https; a path (/budget) is kept, a trailing slash, /api/v1 or a page copied from the browser is not. */
         internal fun normalise(address: String): String? {
             val text = address.trim().ifEmpty { return null }
             val url = (if ("://" in text) text else "https://$text").toHttpUrlOrNull() ?: return null
-            val path = url.encodedPath.trimEnd('/').removeSuffix("/api/v1").trimEnd('/')
+            val path = url.encodedPath.trimEnd('/').removeSuffix("/api/v1").removeSuffix("/login").removeSuffix("/register").trimEnd('/')
             return url.newBuilder().username("").password("").query(null).fragment(null).encodedPath("/").build().toString().trimEnd('/') + path
         }
     }

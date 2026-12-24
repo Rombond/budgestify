@@ -143,12 +143,12 @@ fun BottomSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit
     }
 }
 
-/** Asks before something that cannot be taken back; [action] says what it does. */
+/** Asks before something that cannot be taken back; [action] says what it does, once [enabled]. */
 @Composable
-fun Confirm(title: String, body: String?, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun Confirm(title: String, body: String?, action: String, onDismiss: () -> Unit, enabled: Boolean = true, onConfirm: () -> Unit) {
     AlertDialog(
         onDismiss, title = { Text(title) }, text = body?.let { { Text(it) } },
-        confirmButton = { TextButton({ onDismiss(); onConfirm() }) { Text(action, color = MaterialTheme.colorScheme.error) } },
+        confirmButton = { TextButton({ onDismiss(); onConfirm() }, enabled = enabled) { Text(action, color = if (enabled) MaterialTheme.colorScheme.error else Color.Unspecified) } },
         dismissButton = { TextButton(onDismiss) { Text(text(R.string.common_cancel)) } },
     )
 }

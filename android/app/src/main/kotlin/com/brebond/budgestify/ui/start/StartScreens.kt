@@ -1,6 +1,7 @@
 package com.brebond.budgestify.ui.start
 
 import android.app.Activity
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
@@ -199,7 +200,7 @@ private fun ServerScreen(onInvitation: () -> Unit) {
     }
     StartPage(actions = {
         MainButton(text(R.string.m_start_continue), { found?.let(sessions::choose) }, enabled = found != null)
-        TextButton({ found?.let(sessions::choose); onInvitation() }, Modifier.heightIn(min = 48.dp), enabled = found != null) { Text(text(R.string.m_start_invitation)) }
+        TextButton({ found?.let(sessions::choose); onInvitation() }, Modifier.heightIn(min = 48.dp)) { Text(text(R.string.m_start_invitation)) }
     }) {
         Spacer(Modifier.height(8.dp))
         HouseScene(Modifier.fillMaxWidth().height(248.dp).clip(RoundedCornerShape(30.dp)))
@@ -263,18 +264,20 @@ private fun Field(
     )
 }
 
-/** How people sign in on this server. Both ways are offered until it says. */
+/** How people sign in on this server. Asked until it says: SSO may be the only way in. */
 @Composable
 private fun providers(serverUrl: String): AuthProviders? {
     val api = graph().api
     var providers by remember(serverUrl) { mutableStateOf<AuthProviders?>(null) }
     LaunchedEffect(serverUrl) {
-        providers = try {
-            api.auth.getAuthProviders()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
+        while (providers == null) {
+            try {
+                providers = api.auth.getAuthProviders()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                delay(5_000)
+            }
         }
     }
     return providers
@@ -331,28 +334,44 @@ private fun LoginScreen(session: Session.SignedOut, answer: MainActivity.LoginAn
     }
 }
 
-/** Takes an invitation link of this server, or its code alone. */
-private fun invitationCode(typed: String): String = typed.trim().let { text ->
-    if ("://" in text) text.toUri().run { getQueryParameter("invite").orEmpty() } else text
+/** An invitation as it was given: a [link], which says its server too, or its [code] alone. */
+private class Invited(val code: String, val link: Uri?)
+
+private fun invitation(typed: String): Invited? {
+    val text = typed.trim()
+    if ("://" !in text && '?' !in text) return Invited(text, null)
+    val link = (if ("://" in text) text else "https://$text").toUri()
+    return link.getQueryParameter("invite")?.takeIf { it.isNotEmpty() }?.let { Invited(it, link) }
 }
 
 @Composable
 private fun RegisterScreen(session: Session, onBack: () -> Unit) {
     val server = (session as? Session.SignedOut)?.serverUrl
-    if (server == null) {
-        LaunchedEffect(Unit) { onBack() }
-        return
-    }
     val sessions = graph().sessions
     val attempt = rememberAttempt()
-    val first = providers(server)?.setupRequired == true
+    val first = server != null && providers(server)?.setupRequired == true
     val language = locale().language
     var invitation by rememberSaveable { mutableStateOf("") }
     var login by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val ready = login.isNotBlank() && name.isNotBlank() && password.length >= 8 && (first || invitation.isNotBlank())
-    val submit = { if (ready) attempt { sessions.register(login.trim(), name.trim(), password, language, if (first) null else invitationCode(invitation)) } }
+    val invited = invitation(invitation)
+    val submit = {
+        if (ready && !first && (invited == null || invited.link == null && server == null)) attempt.problem = R.string.m_register_notLink
+        else if (ready) attempt {
+            if (!first && invited?.link != null) {
+                val found = try {
+                    sessions.find(invited.link.toString())
+                } catch (e: IOException) {
+                    attempt.problem = e.whyNotFound()
+                    return@attempt
+                }
+                if (found.serverUrl != server) sessions.choose(found)
+            }
+            sessions.register(login.trim(), name.trim(), password, language, if (first) null else invited?.code)
+        }
+    }
     StartPage(actions = {
         // By the button: in the page it would be hidden under the keyboard.
         Problem(attempt.problem)
@@ -365,7 +384,7 @@ private fun RegisterScreen(session: Session, onBack: () -> Unit) {
         Title(text(if (first) R.string.auth_setup_title else R.string.auth_register_title), text(if (first) R.string.auth_setup_subtitle else R.string.auth_register_subtitle))
         Spacer(Modifier.height(24.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!first) Field(text(R.string.m_register_link), invitation, { invitation = it }, null)
+            if (!first) Field(text(R.string.m_register_link), invitation, { invitation = it; attempt.problem = null }, null, hint = invited?.link?.host ?: text(R.string.m_register_linkHint))
             Field(text(R.string.auth_field_login), login, { login = it }, ContentType.NewUsername)
             Field(text(R.string.auth_field_displayName), name, { name = it }, ContentType.PersonFullName, words = true)
             Field(text(R.string.auth_field_password), password, { password = it }, ContentType.NewPassword, secret = true, last = true, hint = text(R.string.auth_field_passwordHint), onDone = submit)
@@ -385,8 +404,7 @@ fun LockScreen() {
     val signInAgain: () -> Unit = {
         graph.push.signedOut()
         graph.scope.launch {
-            graph.sessions.logout()
-            lock.off()
+            graph.sessions.logout(then = lock::off)
         }
     }
     LaunchedEffect(Unit) { if (!stuck) unlock() }

@@ -2,9 +2,11 @@ package com.brebond.budgestify.ui.settings
 
 import android.content.Context
 import android.content.Intent
+import android.icu.util.TimeZone
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,15 +17,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,6 +39,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,24 +54,31 @@ import com.brebond.budgestify.app.graph
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.budget.Chosen
 import com.brebond.budgestify.ui.components.Avatar
+import com.brebond.budgestify.ui.components.BottomSheet
 import com.brebond.budgestify.ui.components.ChoiceSheet
 import com.brebond.budgestify.ui.components.Confirm
+import com.brebond.budgestify.ui.components.CurrencySheet
 import com.brebond.budgestify.ui.components.Footnote
+import com.brebond.budgestify.ui.components.FormPage
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.MenuRow
 import com.brebond.budgestify.ui.components.MenuTile
 import com.brebond.budgestify.ui.components.Page
+import com.brebond.budgestify.ui.components.PickRow
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.SwitchRow
-import com.brebond.budgestify.ui.components.TextDialog
 import com.brebond.budgestify.ui.components.Value
 import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.components.currencyName
+import com.brebond.budgestify.ui.explanation
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberChanged
+import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
 import com.brebond.budgestify.ui.theme.LocalPalette
@@ -78,13 +96,12 @@ fun SettingsScreen() {
     val me = LocalBook.current.state.value?.me ?: graph.signedIn?.user ?: return
     val server = graph.signedIn?.serverUrl.orEmpty()
     val banks = load("bank-count") { it.connections.listConnections() }.state.value
-    var naming by rememberSaveable { mutableStateOf(false) }
     var about by rememberSaveable { mutableStateOf(false) }
     // How many entries typed offline would be lost by signing out.
     var leaving by rememberSaveable { mutableStateOf<Int?>(null) }
     Page(text(R.string.nav_group_settings)) {
         block("me") {
-            GroupCard { ListRow(me.displayName, subtitle = server.toUri().host, leading = { Avatar(me.displayName, size = 56.dp) }, chevron = true, onClick = { naming = true }) }
+            GroupCard { ListRow(me.displayName, subtitle = server.toUri().host, leading = { Avatar(me.displayName, size = 56.dp) }, chevron = true, onClick = { navigator.open(Route.Profile) }) }
         }
         block("banks") {
             GroupCard { MenuRow(R.drawable.ic_power, Hue.GREEN, text(R.string.bank_title), Route.Banks, banks?.size?.takeIf { it > 0 }?.toString()) }
@@ -124,9 +141,6 @@ fun SettingsScreen() {
             DangerButton(text(R.string.shell_logout)) { graph.scope.launch { leaving = graph.signedIn?.let { graph.outbox.entries(it.owner).first().size } ?: 0 } }
         }
     }
-    if (naming) TextDialog(text(R.string.m_settings_name), me.displayName, { naming = false }, R.string.m_settings_saved, empty = false) { api, name ->
-        graph.sessions.update(api.auth.updateMe(UpdateMeRequest(name, me.locale, me.currency, me.timezone)))
-    }
     if (about) ChoiceSheet(text(R.string.m_settings_server), { about = false }) {
         val version = load("version") { graph.sessions.find(server).version }.state.value
         GroupCard {
@@ -135,6 +149,8 @@ fun SettingsScreen() {
             ListRow(text(R.string.m_settings_version)) { Value(version ?: "…") }
             RowDivider()
             ListRow(text(R.string.m_settings_app)) { Value(BuildConfig.VERSION_NAME) }
+            RowDivider()
+            ListRow(text(R.string.m_settings_web), chevron = true, onClick = { CustomTabsIntent.Builder().build().launchUrl(context, server.toUri()) })
         }
         Footnote(text(R.string.m_settings_serverHow))
     }
@@ -142,6 +158,47 @@ fun SettingsScreen() {
         Confirm(text(R.string.m_settings_leave), if (waiting > 0) text(R.string.m_settings_leaveWaiting, "count" to waiting) else null, text(R.string.shell_logout), { leaving = null }) {
             graph.push.signedOut()
             graph.scope.launch { graph.sessions.logout() }
+        }
+    }
+}
+
+/** The name, and what counts for the User alone: the currency their figures are in, and when a day starts. */
+@Composable
+fun ProfileScreen() {
+    val graph = graph()
+    val navigator = LocalNavigator.current
+    val act = rememberAct()
+    val loaded = LocalBook.current.state
+    val me = loaded.value?.me ?: return FormPage(text(R.string.m_profile_title), text(R.string.common_save), {}, enabled = false, busy = loaded.loading, dirty = false) { loaded.error?.let { Footnote(text(it.explanation())) } }
+    var name by rememberTyped("name") { mutableStateOf(me.displayName) }
+    var currency by rememberTyped("currency") { mutableStateOf(me.currency) }
+    var timezone by rememberTyped("timezone") { mutableStateOf(me.timezone) }
+    var picksCurrency by rememberTyped("picksCurrency") { mutableStateOf(false) }
+    var picksTimezone by rememberTyped("picksTimezone") { mutableStateOf(false) }
+    val automatic = text(R.string.m_profile_automatic)
+    val save = { act(R.string.m_settings_saved, then = navigator.closing()) { graph.sessions.update(it.auth.updateMe(UpdateMeRequest(name.trim(), me.locale, currency, timezone))) } }
+    val changed = rememberChanged(name, currency, timezone)
+    FormPage(text(R.string.m_profile_title), text(R.string.common_save), save, changed && name.isNotBlank(), act.busy, changed) {
+        OutlinedTextField(name, { name = it.take(100) }, Modifier.fillMaxWidth(), label = { Text(text(R.string.m_settings_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words))
+        GroupCard { ListRow(text(R.string.auth_field_login), label = true) { Value(me.login) } }
+        GroupCard {
+            PickRow(text(R.string.households_field_referenceCurrency), currency?.let { currencyName(it, locale()) } ?: automatic) { picksCurrency = true }
+            RowDivider()
+            PickRow(text(R.string.households_timezone_title), timezone?.replace('_', ' ') ?: automatic) { picksTimezone = true }
+        }
+    }
+    if (picksCurrency) CurrencySheet(currency, { picksCurrency = false }, automatic) { currency = it }
+    if (picksTimezone) TimezoneSheet(timezone, { picksTimezone = false }, automatic) { timezone = it }
+}
+
+/** Every time zone, that of this device first. [automatic] stands for none, given back as null. */
+@Composable
+private fun TimezoneSheet(selected: String?, onClose: () -> Unit, automatic: String, onPick: (String?) -> Unit) {
+    val zones = remember(selected) { listOf(null) + (listOfNotNull(TimeZone.getDefault().id, selected) + TimeZone.getAvailableIDs(TimeZone.SystemTimeZoneType.CANONICAL_LOCATION, null, null).sorted()).distinct() }
+    BottomSheet(onClose) {
+        Text(text(R.string.households_timezone_title), Modifier.fillMaxWidth().padding(bottom = 16.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        LazyColumn(Modifier.weight(1f, fill = false).padding(horizontal = 16.dp)) {
+            items(zones) { zone -> ListRow(zone?.replace('_', ' ') ?: automatic, onClick = { onClose(); onPick(zone) }) { Chosen(zone == selected) } }
         }
     }
 }

@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
                 if (settings.lock) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
             LifecycleStartEffect(Unit) {
-                graph.lock.returned()
+                graph.lock.returned(graph.signedIn != null)
                 onStopOrDispose { if (!isChangingConfigurations) graph.lock.left() }
             }
             CompositionLocalProvider(
