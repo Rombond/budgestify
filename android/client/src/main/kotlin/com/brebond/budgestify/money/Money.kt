@@ -51,6 +51,19 @@ data class Money(
         return (minor.toDouble() / total.minor).coerceIn(0.0, 1.0).toFloat()
     }
 
+    /** The exchange rate that makes this amount into [received]; null when there is none to send. */
+    fun rateTo(received: Money): String? {
+        if (minor <= 0 || received.minor <= 0) return null
+        return received.decimal().divide(decimal(), 15, RoundingMode.HALF_UP).stripTrailingZeros().takeIf { it.signum() > 0 }?.toPlainString()
+    }
+
+    /** What this amount is worth in [currency] at an exchange rate, to the nearest minor unit. */
+    fun at(rate: String, currency: String): Money? {
+        val digits = digits(currency) ?: return null
+        val units = (decimal() * (rate.toBigDecimalOrNull() ?: return null)).setScale(digits, RoundingMode.HALF_UP).unscaledValue()
+        return if (units.bitLength() < Long.SIZE_BITS) Money(units.toLong(), currency) else null
+    }
+
     private fun decimal() = BigDecimal(BigInteger.valueOf(minor), digits(currency) ?: 2)
 
     /** The amount for a text field: no grouping, no symbol. */
