@@ -73,7 +73,8 @@ Architecture decisions live in [`docs/adr/`](docs/adr), the domain vocabulary in
 
 ## Contributing and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Please report vulnerabilities privately, as described in
+See [CONTRIBUTING.md](CONTRIBUTING.md). To correct a text or add a language, no code is needed: see
+[locales/README.md](locales/README.md). Please report vulnerabilities privately, as described in
 [SECURITY.md](SECURITY.md).
 
 ## License

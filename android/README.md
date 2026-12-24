@@ -72,7 +72,8 @@ Android blocks clear-text HTTP: allow it for local addresses in the debug build 
 `make test-android`, `make lint-android` and `make build-android` from the root; `.github/workflows/android.yml` runs the same three on a pull request
 that touches the app. `client/` holds money, the API client (generated from `openapi.yaml` at build time), the session and the offline queue, with their
 tests; `app/` holds the rest. Texts come from `../locales/*/web.json` and `mobile.json` (key `m.home.hello` is `R.string.m_home_hello`).
-`tools/seed.py` fills a test server with invented data, `tools/symbols.sh` downloads an icon.
+A new language needs no change here ([how to translate](../locales/README.md)). Inside a sentence, write a date with `dateInside` and never change the
+case of a text: other languages have other capitals. `tools/seed.py` fills a test server with invented data, `tools/symbols.sh` downloads an icon.
 
 A signed release needs `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), never committed; without it the APK is unsigned.
 
@@ -123,6 +124,7 @@ Everything about Firebase is in `app/src/push/`, compiled only when `app/google-
 
 Branch `feat/android-app`. The six steps of "Order of work" are done and were looked at in the emulator (phone, tablet, foldable) against a local server.
 The whole branch was then reviewed for bugs and corrected; every form was looked at in dark with the largest text, and on Android 12 (forms, lock, a widget).
+The app is in English and French; throwaway languages (accented, `pt-BR`, right to left) showed no text written in the code.
 
 **Left to do**
 

@@ -1,6 +1,6 @@
 // Checks the shared locales against English (the source) and languages.json. Fails on: a language folder not
-// listed in languages.json or the reverse, an unknown key, invalid ICU MessageFormat, or arguments that differ
-// from English. Missing translations are only listed.
+// listed in languages.json or the reverse, a wrong language code, an unknown key, an empty text, invalid ICU
+// MessageFormat, or arguments that differ from English. Missing translations are only counted; --missing lists them.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
 
@@ -32,7 +32,22 @@ function args(message) {
 	return [...names].sort().join(',');
 }
 
-const listed = JSON.parse(readFileSync(new URL('languages.json', dir), 'utf8')).map((l) => l.code);
+const languages = JSON.parse(readFileSync(new URL('languages.json', dir), 'utf8'));
+const listed = languages.map((l) => l.code);
+/** Whether a tag is written the usual way: fr, pt-BR, zh-Hant. */
+const canonical = (tag) => {
+	try {
+		return Intl.getCanonicalLocales(tag)[0] === tag;
+	} catch {
+		return false;
+	}
+};
+for (const { code, name, tag } of languages) {
+	if (!canonical(code)) fail(`languages.json: ${code} is not a language code such as fr or pt-BR`);
+	if (!name) fail(`languages.json: ${code} has no name`);
+	if (!canonical(tag) || (tag !== code && !tag.startsWith(`${code}-`)))
+		fail(`languages.json: the tag of ${code} must be ${code} with a region, such as fr-FR`);
+}
 const folders = readdirSync(dir, { withFileTypes: true })
 	.filter((d) => d.isDirectory())
 	.map((d) => d.name);
@@ -57,11 +72,19 @@ for (const file of files) {
 		const msgs = read(lang, file);
 		for (const [key, text] of Object.entries(msgs)) {
 			if (!(key in en)) fail(`${lang}: unknown key ${key}`);
+			else if (!text.trim()) fail(`${lang}: ${key} is empty, leave it out to show English`);
 			else if (args(text) === null) fail(`${lang}: ${key} is not valid ICU MessageFormat`);
 			else if (args(text) !== args(en[key])) fail(`${lang}: ${key} arguments differ from English`);
 		}
 		const missing = Object.keys(en).filter((k) => !(k in msgs));
-		if (missing.length) console.log(`${lang}: ${missing.length} missing: ${missing.join(', ')}`);
+		if (missing.length) {
+			console.log(
+				`${lang}: ${missing.length} of ${Object.keys(en).length} not translated in ${file}`
+			);
+			if (process.argv.includes('--missing'))
+				for (const key of missing)
+					console.log(`  ${JSON.stringify(key)}: ${JSON.stringify(en[key])},`);
+		}
 	}
 }
 process.exit(failed ? 1 : 0);

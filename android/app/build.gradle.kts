@@ -65,7 +65,10 @@ android {
     }
 }
 
-/** Turns ../locales/<language>/{web,mobile}.json into strings.xml. The texts stay ICU messages, see `text()`. */
+/**
+ * Turns the languages of ../locales/languages.json into strings.xml, from their web.json and mobile.json. The texts stay ICU
+ * messages, see `text()`. A new language needs nothing here: Android then offers it in its settings too.
+ */
 @CacheableTask
 abstract class GenerateTexts : DefaultTask() {
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val locales: DirectoryProperty
@@ -73,20 +76,29 @@ abstract class GenerateTexts : DefaultTask() {
 
     @TaskAction fun generate() {
         val out = output.get().asFile.apply { deleteRecursively() }
-        locales.get().asFile.listFiles()!!.filter { it.isDirectory }.forEach { language ->
+        val folder = locales.get().asFile
+        @Suppress("UNCHECKED_CAST")
+        for (language in read(folder.resolve("languages.json")) as List<Map<String, String>>) {
+            val code = language.getValue("code")
             val names = mutableMapOf<String, String>()
             val xml = StringBuilder("<resources>\n")
-            for (file in listOf("web.json", "mobile.json").map(language::resolve).filter { it.exists() }) {
-                @Suppress("UNCHECKED_CAST")
-                for ((key, text) in JsonSlurper().parse(file) as Map<String, String>) {
+            for (file in listOf("web.json", "mobile.json").map { folder.resolve("$code/$it") }.filter { it.exists() }) {
+                for ((key, text) in read(file) as Map<String, String>) {
                     val name = key.replace(Regex("[^A-Za-z0-9]"), "_")
                     names.put(name, key)?.let { throw GradleException("$file: $key and $it are the same resource") }
                     xml.append("    <string name=\"$name\" formatted=\"false\">\"${escape(text)}\"</string>\n")
                 }
             }
-            val folder = if (language.name == "en") "values" else "values-${language.name}"
-            out.resolve(folder).apply { mkdirs() }.resolve("strings.xml").writeText(xml.append("</resources>\n").toString())
+            // "pt-BR" is "b+pt+BR" for Android; a language alone keeps its usual folder.
+            val qualifier = if (code == "en") "" else if ('-' in code) "-b+" + code.replace('-', '+') else "-$code"
+            out.resolve("values$qualifier").apply { mkdirs() }.resolve("strings.xml").writeText(xml.append("</resources>\n").toString())
         }
+    }
+
+    private fun read(file: File): Any = try {
+        JsonSlurper().parse(file)
+    } catch (e: Exception) {
+        throw GradleException("$file is not valid JSON: ${e.message}", e)
     }
 
     private fun escape(text: String) = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("'", "\\'").replace("\n", "\\n")

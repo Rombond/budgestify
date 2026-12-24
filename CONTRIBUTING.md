@@ -36,5 +36,5 @@ a worked example, not values recomputed the way the code does.
 
 ## Translations
 
-Web strings live in `locales/<lang>/web.json` (ICU MessageFormat). English is the reference; `make test` fails when a
-key is missing or a placeholder differs.
+Correcting a text or adding a language needs no code: see [`locales/README.md`](locales/README.md). In the code, never write a
+text people read: give it a key in `locales/en`, and a French one in `locales/fr`.
