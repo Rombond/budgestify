@@ -61,11 +61,15 @@ fun WealthScreen() {
     val accounts = LocalBook.current.state.value?.accounts.orEmpty()
     var all by rememberSaveable { mutableStateOf(false) }
     var period by rememberSaveable { mutableStateOf(Period.YEAR) }
-    val data = load("wealth/$period") { api ->
+    val joint = accounts.mapNotNull { it.householdId }.toSet()
+    val sharing = LocalBook.current.state.value?.households.orEmpty().filter { it.id in joint }.sortedBy { it.kind }
+    // The server never adds the User's own Accounts to the joint ones: each has its total.
+    var householdId by rememberSaveable { mutableStateOf<String?>(null) }
+    val data = load("wealth/$period/$householdId") { api ->
         coroutineScope {
             val today = LocalDate.now()
-            val now = async { api.portfolio.getNetWorth() }
-            val lastMonth = async { api.portfolio.getNetWorth(date = YearMonth.from(today).atDay(1).minusDays(1).toString()) }
+            val now = async { api.portfolio.getNetWorth(householdId = householdId) }
+            val lastMonth = async { api.portfolio.getNetWorth(householdId = householdId, date = YearMonth.from(today).atDay(1).minusDays(1).toString()) }
             val portfolio = async {
                 try {
                     api.portfolio.getPortfolio().accounts.associate { it.accountId to it.positions.size }
@@ -73,7 +77,7 @@ fun WealthScreen() {
                     emptyMap()
                 }
             }
-            val history = api.portfolio.getNetWorthHistory(from = period.months?.let { today.minusMonths(it).toString() }, all = true.takeIf { period.months == null })
+            val history = api.portfolio.getNetWorthHistory(householdId = householdId, from = period.months?.let { today.minusMonths(it).toString() }, all = true.takeIf { period.months == null })
             WealthData(now.await(), history, lastMonth.await(), portfolio.await())
         }
     }.keeping()
@@ -84,6 +88,7 @@ fun WealthScreen() {
         // Someone with no Account still has the reports of their Household.
         if (accounts.isEmpty()) block("none") { NoAccount() }
         else {
+            if (sharing.isNotEmpty()) block("scope") { Choice(listOf(null to text(R.string.balances_you)) + sharing.map { it.id to it.name }, householdId) { householdId = it } }
             block("total") {
                 Column(Modifier.padding(horizontal = 4.dp)) {
                     Text("${text(R.string.networth_title)} · ${wealth.now.currency}", color = MaterialTheme.colorScheme.onSurfaceVariant)
