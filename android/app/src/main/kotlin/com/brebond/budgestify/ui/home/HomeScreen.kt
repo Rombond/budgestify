@@ -85,13 +85,14 @@ private suspend fun readHome(api: Api): HomeData = coroutineScope {
     val today = LocalDate.now()
     val month = YearMonth.from(today)
     val leftToLive = async { api.budget.getLeftToLive(month.toString()) }
-    val review = async { api.rules.listCategorySuggestions() }
+    // The groups also hold possible Transfers, which are not to categorise: the server's count leaves them out.
+    val review = async { api.rules.listCategorySuggestions(countOnly = true) }
     // A year back for what is overdue, 30 days ahead for what is coming.
     val due = async { api.recurring.listDueItems(today.minusDays(365).toString(), today.plusDays(30).toString()) }
     val recent = async { api.ledger.listTransactions(limit = LIMIT) }
     val scopes = listOf(null) + api.ledger.listHouseholds().filterNot { it.archived }.map { it.id }
     val caps = scopes.map { async { api.budget.getCapStatus(month.toString(), it) } }.awaitAll()
-    HomeData(month, leftToLive.await(), review.await().groups.filterNot { it.ignored }.sumOf { it.count }, due.await().next(), caps.flatMap { it.atRisk() }.take(LIMIT), recent.await().transactions)
+    HomeData(month, leftToLive.await(), review.await().uncategorised, due.await().next(), caps.flatMap { it.atRisk() }.take(LIMIT), recent.await().transactions)
 }
 
 /** The overdue ones first, then what is still to settle, by date. */
