@@ -11962,23 +11962,6 @@
         }
       }
     },
-    "due.state.skipped" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skipped"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ignorée"
-          }
-        }
-      }
-    },
     "due.state.upcoming" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12043,6 +12026,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Payée"
+          }
+        }
+      }
+    },
+    "due.stateSkipped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipped"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passée"
           }
         }
       }

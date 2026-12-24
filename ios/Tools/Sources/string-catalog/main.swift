@@ -3,6 +3,8 @@
 // Turns the shared messages (locales/<lang>/web.json, then app.json for the native apps, which wins) into the String Catalogs
 // Xcode reads, and the server's ISO 4217 table into Swift. Xcode makes a typed symbol of every message:
 // "home.upcoming.in" with {days} is `.homeUpcomingIn(days:)`. Keys starting with "InfoPlist." go to InfoPlist.xcstrings.
+//
+// The languages are those of languages.json. A text a language does not have yet is in English, marked "needs review".
 import Foundation
 
 // MARK: ICU MessageFormat: literals, {arg}, {arg, number} and {arg, plural, …}
@@ -113,10 +115,11 @@ func arguments(_ parts: [Part]) -> [(name: String, isCount: Bool)] {
     return found
 }
 
-func unit(_ value: String) -> JSON { ["stringUnit": ["state": "translated", "value": value]] }
-
 /// A message as a localization of the catalog. `order` is the English order of the arguments: the symbol's parameters.
-func localization(_ parts: [Part], order: [(name: String, isCount: Bool)]) throws -> JSON {
+func localization(_ message: String, order: [(name: String, isCount: Bool)], isTranslated: Bool = true) throws -> JSON {
+    var parser = Parser(message)
+    let parts = try parser.parse()
+    func unit(_ value: String) -> JSON { ["stringUnit": ["state": isTranslated ? "translated" : "needs_review", "value": value]] }
     func specifier(_ name: String) throws -> String {
         guard let i = order.firstIndex(where: { $0.name == name }) else { throw Unsupported(what: "argument \(name)") }
         return "%\(i + 1)$(\(name))\(order[i].isCount ? "lld" : "@")"
@@ -169,19 +172,27 @@ let locales = URL(filePath: paths[1])
 func object<T>(_ url: URL, as type: T.Type) throws -> T { try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! T }
 
 let languages = try object(locales.appending(path: "languages.json"), as: [[String: String]].self).map { $0["code"]! }
+let source = "en"
+/// The texts of a file, none when the language does not have it yet.
+func texts(_ language: String, _ file: String) throws -> [String: String] {
+    let url = locales.appending(path: "\(language)/\(file)")
+    return FileManager.default.fileExists(atPath: url.path) ? try object(url, as: [String: String].self) : [:]
+}
+let appKeys = Set(try texts(source, "app.json").keys)
 var messages: [String: [String: String]] = [:]
 for language in languages {
-    let folder = locales.appending(path: language)
-    messages[language] = try object(folder.appending(path: "web.json"), as: [String: String].self)
-        .merging(object(folder.appending(path: "app.json"), as: [String: String].self)) { $1 }
+    let app = try texts(language, "app.json")
+    // where the apps have their own English text, the web app's translation is not a translation of it
+    messages[language] = try texts(language, "web.json").filter { !appKeys.contains($0.key) }.merging(app) { $1 }
 }
-let source = "en"
 var failed = false
 var strings: JSON = [:]
 var infoPlist: JSON = [:]
-/// Two keys with one symbol ("error.not_found" and "error.notFound"): the API's error code keeps it.
+/// Two keys with one symbol: the API's error code keeps it ("error.not_found", not "error.notFound"), then the text of the apps.
 func symbol(_ key: String) -> String { key.filter { $0.isLetter || $0.isNumber }.lowercased() }
-let taken = Dictionary(grouping: messages[source]!.keys, by: symbol).mapValues { $0.max { !$0.contains("_") && $1.contains("_") }! }
+let taken = Dictionary(grouping: messages[source]!.keys.sorted(), by: symbol).mapValues { keys in
+    keys.first { $0.contains("_") } ?? keys.first(where: appKeys.contains) ?? keys[0]
+}
 
 for (key, english) in messages[source]! {
     guard taken[symbol(key)] == key else {
@@ -192,10 +203,18 @@ for (key, english) in messages[source]! {
         var parser = Parser(english)
         let order = arguments(try parser.parse())
         var localizations: JSON = [:]
-        for language in languages {
-            guard let message = messages[language]![key] else { continue }
-            var parser = Parser(message)
-            localizations[language] = try localization(parser.parse(), order: order)
+        localizations[source] = try localization(english, order: order)
+        for language in languages where language != source {
+            if let message = messages[language]![key] {
+                do {
+                    localizations[language] = try localization(message, order: order)
+                    continue
+                } catch let error as Unsupported {
+                    print("\(language): \(key): \(error.what)")
+                    failed = true
+                }
+            }
+            localizations[language] = try localization(english, order: order, isTranslated: false)
         }
         let entry: JSON = ["extractionState": "manual", "localizations": localizations]
         if key.hasPrefix("InfoPlist.") { infoPlist[String(key.dropFirst("InfoPlist.".count))] = entry } else { strings[key] = entry }
@@ -204,16 +223,9 @@ for (key, english) in messages[source]! {
         print("skipped \(key): \(error.what)")
     }
 }
-let app = try languages.map { ($0, try object(locales.appending(path: "\($0)/app.json"), as: [String: String].self)) }
-for (language, texts) in app {
-    for key in app[0].1.keys where texts[key] == nil {
-        print("\(language): missing \(key)")
-        failed = true
-    }
-    for key in texts.keys where messages[source]![key] == nil {
-        print("\(language): unknown \(key)")
-        failed = true
-    }
+for language in languages {
+    let missing = messages[source]!.keys.filter { messages[language]![$0] == nil }
+    if !missing.isEmpty { print("\(language): \(missing.count) texts in English for now") }
 }
 
 func write(_ strings: JSON, to name: String) throws {
