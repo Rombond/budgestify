@@ -154,8 +154,9 @@ paths:
       description: |
         1. The app makes a random `verifier` and opens /auth/oidc/login?appChallenge=<BASE64URL(SHA256(verifier))> in the system's
            login browser (ASWebAuthenticationSession, Custom Tabs), never in a web view.
-        2. The server comes back to `budgestify://auth?code=<code>`, or `budgestify://auth?error=<code>` with the errors of
-           /auth/oidc/callback.
+        2. Once the User has logged in at the provider, a page of the web app asks them to confirm (see
+           /auth/oidc/app); the browser then comes back to `budgestify://auth?code=<code>`. A failure comes back at once to
+           `budgestify://auth?error=<code>` with the errors of /auth/oidc/callback.
         3. The app sends the code and its `verifier` here. The code works once, for two minutes: 403 `app_code_invalid` otherwise.
       tags: [auth]
       security: []
@@ -261,6 +262,39 @@ paths:
                 $ref: '#/components/schemas/OIDCRedirect'
         default:
           $ref: '#/components/responses/Error'
+  /auth/oidc/app:
+    post:
+      operationId: confirmAppOidcLogin
+      summary: Confirm a native app's OIDC login (login browser)
+      description: |
+        Called by the page /app-login where the callback of an app's flow ends. Any app on the device can start such a flow, so no
+        code is issued until the person confirms in the browser that logged in: `state` must be that browser's, from its
+        cookie. Works once, within 10 minutes of the start: 403 `app_code_invalid` otherwise. Returns the `budgestify://auth`
+        address to navigate to.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [state]
+              properties:
+                state:
+                  type: string
+                  minLength: 1
+                  maxLength: 191
+      responses:
+        '200':
+          description: Navigate to `url`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OIDCRedirect'
+        default:
+          $ref: '#/components/responses/Error'
   /auth/oidc/callback:
     get:
       operationId: oidcCallback
@@ -271,7 +305,8 @@ paths:
         A login flow redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`,
         `oidc_no_account`, `oidc_unavailable`). A flow started by /auth/oidc/link redirects to
         `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise. A native app's flow
-        redirects to `budgestify://auth` (see /auth/app/oidc).
+        redirects to the confirmation page `/app-login?state=<state>`, or to `budgestify://auth?error=<code>` (see
+        /auth/app/oidc).
       tags: [auth]
       security: []
       parameters:

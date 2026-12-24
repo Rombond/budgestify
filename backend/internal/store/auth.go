@@ -443,7 +443,8 @@ func (s *Store) TakeOIDCFlow(ctx context.Context, stateHash string, now int64) (
 	return f, err
 }
 
-// AppLoginCode lets the native app holding the verifier of Challenge open an App session of UserID, once.
+// AppLoginCode lets the native app holding the verifier of Challenge open an App session of UserID, once. The same row, under
+// a key no code has (see auth.pendingAppLogin), is a login still to be confirmed.
 type AppLoginCode struct {
 	CodeHash  string
 	UserID    string

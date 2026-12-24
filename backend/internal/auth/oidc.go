@@ -139,7 +139,7 @@ func (s *Service) OIDCBegin(ctx context.Context, linkTo *User, appChallenge stri
 
 // OIDCFinish completes a login: browserState is the state bound to the browser, state and code come from the
 // provider's redirect. Starts a session replacing oldToken's; for a native app's flow (AppState) it leaves that session
-// alone and returns the code to exchange with AppOIDCLogin instead. Errors: ErrOIDCFailed, ErrOIDCNoAccount.
+// alone and returns none: the login waits for ConfirmAppOIDC. Errors: ErrOIDCFailed, ErrOIDCNoAccount.
 // linking reports whether the flow was started by OIDCBegin with a User to link (known once the flow is found,
 // so also on most errors).
 func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, oldToken string) (u User, session string, linking bool, err error) {
@@ -232,12 +232,9 @@ func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, old
 		return User{}, "", linking, ErrOIDCNoAccount
 	}
 	if flow.AppChallenge != "" {
-		if session, err = newToken(); err != nil {
-			return User{}, "", linking, err
-		}
-		err = s.st.CreateAppLoginCode(ctx, store.AppLoginCode{CodeHash: hashToken(session), UserID: u.ID,
-			Challenge: flow.AppChallenge, ExpiresAt: now.Add(appCodeTTL).Unix()})
-		return u, session, linking, err
+		err = s.st.CreateAppLoginCode(ctx, store.AppLoginCode{CodeHash: pendingAppLogin(state), UserID: u.ID,
+			Challenge: flow.AppChallenge, ExpiresAt: flow.ExpiresAt})
+		return u, "", linking, err
 	}
 	session, err = s.startSession(ctx, u, Client{OldToken: oldToken}, "")
 	if errors.Is(err, store.ErrNotFound) {
@@ -248,6 +245,32 @@ func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, old
 
 // AppState reports whether a state belongs to a native app's flow, so that even a failure can go back to the app.
 func AppState(state string) bool { return strings.HasPrefix(state, appState) }
+
+// pendingAppLogin is the key of an app's login that waits for its confirmation. The hash of a code never has this form.
+func pendingAppLogin(state string) string { return "pending:" + hashToken(state) }
+
+// ConfirmAppOIDC returns the code of an app's login once the person has confirmed it in the browser they logged in with:
+// browserState is the state bound to that browser, state the one of the page they confirmed. Any app can start a flow with a
+// challenge of its own, and the provider may let it through without showing anything. ErrAppCodeInvalid otherwise; once only.
+func (s *Service) ConfirmAppOIDC(ctx context.Context, browserState, state string) (string, error) {
+	if state == "" || browserState != state {
+		return "", ErrAppCodeInvalid
+	}
+	now := s.now()
+	lc, u, err := s.st.TakeAppLoginCode(ctx, pendingAppLogin(state), now.Unix())
+	if errors.Is(err, store.ErrNotFound) {
+		return "", ErrAppCodeInvalid
+	}
+	if err != nil {
+		return "", err
+	}
+	code, err := newToken()
+	if err != nil {
+		return "", err
+	}
+	return code, s.st.CreateAppLoginCode(ctx, store.AppLoginCode{CodeHash: hashToken(code), UserID: u.ID,
+		Challenge: lc.Challenge, ExpiresAt: now.Add(appCodeTTL).Unix()})
+}
 
 // AppOIDCLogin exchanges the code of a finished OIDC flow for an App session. verifier must match the challenge the app
 // started with: another app that caught the code cannot use it. ErrAppCodeInvalid otherwise; a code is spent by any try.

@@ -31,7 +31,8 @@ var publicOperations = map[string]bool{
 	"GetHealth": true, "Register": true, "Login": true, "Logout": true, "GetAuthProviders": true,
 	"ResetPassword": true,                       // the link's token is the credential
 	"OidcLogin":     true, "OidcCallback": true, // OidcLink needs a session
-	"AppLogin": true, "AppRegister": true, "AppOidcLogin": true,
+	"ConfirmAppOidcLogin": true, // the state cookie is the credential
+	"AppLogin":            true, "AppRegister": true, "AppOidcLogin": true,
 }
 
 type ctxKey int

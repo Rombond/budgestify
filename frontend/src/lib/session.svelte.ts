@@ -139,6 +139,7 @@ const KNOWN = new Set([
 	'forbidden',
 	'csrf',
 	'unauthorized',
+	'app_code_invalid',
 	'oidc_failed',
 	'oidc_unavailable',
 	'oidc_no_account',

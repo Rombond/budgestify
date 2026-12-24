@@ -219,12 +219,16 @@ func (s Server) setOIDCState(ctx context.Context, state string) {
 // OidcCallback finishes an OIDC login and redirects into the web app.
 func (s Server) OidcCallback(ctx context.Context, req OidcCallbackRequestObject) (OidcCallbackResponseObject, error) {
 	browserState := s.cookieValue(ctx, oidcStateCookie)
-	s.clearCookie(ctx, oidcStateCookie)
 	redirect := func(to string) OidcCallback302Response {
 		return OidcCallback302Response{Headers: OidcCallback302ResponseHeaders{Location: &to}}
 	}
 	// a forged state only sends the visitor to the app with an error
-	app := auth.AppState(deref(req.Params.State))
+	app, confirm := auth.AppState(deref(req.Params.State)), false
+	defer func() {
+		if !confirm {
+			s.clearCookie(ctx, oidcStateCookie)
+		}
+	}()
 	if req.Params.Error != nil {
 		if app {
 			return redirect(appURL("error", "oidc_failed")), nil
@@ -259,13 +263,25 @@ func (s Server) OidcCallback(ctx context.Context, req OidcCallbackRequestObject)
 		return OidcCallbackdefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
 	if app {
-		return redirect(appURL("code", tok)), nil
+		confirm = true // with the state still bound to this browser
+		return redirect("/app-login?" + url.Values{"state": {browserState}}.Encode()), nil
 	}
 	s.setSession(ctx, tok)
 	if linking {
 		return redirect("/settings/security?linked=1"), nil
 	}
 	return redirect("/"), nil
+}
+
+// ConfirmAppOidcLogin gives an app's OIDC login its code, once the person has confirmed it.
+func (s Server) ConfirmAppOidcLogin(ctx context.Context, req ConfirmAppOidcLoginRequestObject) (ConfirmAppOidcLoginResponseObject, error) {
+	code, err := s.auth.ConfirmAppOIDC(ctx, s.cookieValue(ctx, oidcStateCookie), req.Body.State)
+	if err != nil {
+		code, body, err := authError(err)
+		return ConfirmAppOidcLogindefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	s.clearCookie(ctx, oidcStateCookie)
+	return ConfirmAppOidcLogin200JSONResponse{Url: appURL("code", code)}, nil
 }
 
 // GetMe is the logged-in User.

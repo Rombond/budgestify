@@ -152,12 +152,13 @@ func challengeOf(verifier string) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-// loginBrowser runs an app's OIDC login in c and returns the address the app is called back at.
-func loginBrowser(t *testing.T, e *env, c *http.Client, verifier string) *url.URL {
+// appFlow runs an app's OIDC login in c, redirects only, and returns where it stops: the page that asks the person to
+// confirm, or the app on a failure.
+func appFlow(t *testing.T, e *env, c *http.Client, verifier string) *url.URL {
 	t.Helper()
 	cc := *c
 	cc.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
-		if req.URL.Scheme == "budgestify" {
+		if req.URL.Scheme == "budgestify" || req.URL.Path == "/app-login" {
 			return http.ErrUseLastResponse
 		}
 		return nil
@@ -168,10 +169,63 @@ func loginBrowser(t *testing.T, e *env, c *http.Client, verifier string) *url.UR
 	}
 	_ = res.Body.Close()
 	to, err := url.Parse(res.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return to
+}
+
+// loginBrowser is appFlow confirmed by the person: the address the app is called back at.
+func loginBrowser(t *testing.T, e *env, c *http.Client, verifier string) *url.URL {
+	t.Helper()
+	at := appFlow(t, e, c, verifier)
+	if at.Path != "/app-login" {
+		t.Fatalf("the login ends on %v", at)
+	}
+	r := e.do(c, "POST", "/api/v1/auth/oidc/app", map[string]any{"state": at.Query().Get("state")})
+	e.expect(r, 200, "")
+	to, err := url.Parse(r.body["url"].(string))
 	if err != nil || to.Scheme != "budgestify" || to.Host != "auth" {
 		t.Fatalf("back to %v (%v)", to, err)
 	}
 	return to
+}
+
+// Any app on the phone can start the flow with a challenge of its own, and a provider that remembers the person answers
+// with redirects only: no code may leave before the person confirms, in the browser that logged in.
+func TestAnAppOIDCLoginWaitsForThePerson(t *testing.T) {
+	e := newEnv(t, true, true)
+	browser, verifier := e.client(), strings.Repeat("v", 43)
+	at := appFlow(t, e, browser, verifier)
+	if at.Path != "/app-login" || at.Query().Get("code") != "" {
+		t.Fatalf("redirects alone end on %v", at)
+	}
+	state := at.Query().Get("state")
+	confirm := func(c *http.Client, state string) resp {
+		return e.do(c, "POST", "/api/v1/auth/oidc/app", map[string]any{"state": state})
+	}
+	exchange := func(code string) resp {
+		return app{e: e}.do("POST", "/auth/app/oidc", map[string]any{"code": code, "verifier": verifier, "deviceName": "x"})
+	}
+	e.expect(exchange(state), 403, "app_code_invalid")
+	e.expect(confirm(e.client(), state), 403, "app_code_invalid") // another browser, or the app itself
+	u, _ := url.Parse(e.url)
+	cookie := ""
+	for _, c := range browser.Jar.Cookies(u) {
+		cookie += c.Name + "=" + c.Value + "; "
+	}
+	e.expect(e.raw("POST", "/api/v1/auth/oidc/app", `{"state":"`+state+`"}`, map[string]string{"Cookie": cookie,
+		"Content-Type": "application/json", "Origin": "https://evil.example"}), 403, "csrf")
+
+	// a second flow took the browser over: the page of the first cannot confirm it
+	second := appFlow(t, e, browser, strings.Repeat("w", 43)).Query().Get("state")
+	e.expect(confirm(browser, state), 403, "app_code_invalid")
+	e.expect(confirm(browser, second), 200, "")
+	e.expect(confirm(browser, second), 403, "app_code_invalid") // once
+
+	late := appFlow(t, e, browser, verifier).Query().Get("state")
+	e.clock.advance(11 * time.Minute)
+	e.expect(confirm(browser, late), 403, "app_code_invalid")
 }
 
 func TestAnAppLogsInWithOIDC(t *testing.T) {
@@ -202,8 +256,8 @@ func TestAnAppLogsInWithOIDC(t *testing.T) {
 func TestAFailedAppOIDCLoginGoesBackToTheApp(t *testing.T) {
 	e := newEnv(t, true, false) // unknown identities get no User
 	e.expect(e.do(e.client(), "POST", "/api/v1/auth/register", reg("ann", testPassword, "")), 201, "")
-	if got := loginBrowser(t, e, e.client(), strings.Repeat("v", 43)).Query().Get("error"); got != "oidc_no_account" {
-		t.Fatalf("error = %q", got)
+	if got := appFlow(t, e, e.client(), strings.Repeat("v", 43)); got.String() != "budgestify://auth?error=oidc_no_account" {
+		t.Fatalf("back to %v", got)
 	}
 }
 
