@@ -20,10 +20,12 @@ public final class Session {
     private let transport: any ClientTransport
     private let folder: URL
     private let deviceName: String
+    private let patience: Duration
     private var serverFile: URL { folder.appending(path: "server.json") }
 
-    /// `folder` keeps the last known data and the entries to send.
-    public init(vault: any CredentialVault, transport: any ClientTransport, folder: URL, deviceName: String) {
+    /// `folder` keeps the last known data and the entries to send; `patience` is how long a reading waits for the server when its last answer is known.
+    public init(vault: any CredentialVault, transport: any ClientTransport, folder: URL, deviceName: String, patience: Duration = .seconds(5)) {
+        self.patience = patience
         self.vault = vault
         self.transport = transport
         self.folder = folder
@@ -121,7 +123,7 @@ public final class Session {
     private func connect(_ credentials: Credentials, isRestored: Bool) {
         hasExpired = false
         if server != credentials.server { choose(credentials.server) }
-        connection = Connection(credentials: credentials, isRestored: isRestored, transport: transport, folder: folder) { [weak self] ended in
+        connection = Connection(credentials: credentials, isRestored: isRestored, transport: transport, folder: folder, patience: patience) { [weak self] ended in
             // a late answer to an older token says nothing about the current one
             guard let self, connection === ended else { return }
             disconnect()
@@ -130,6 +132,7 @@ public final class Session {
     }
 
     private func disconnect() {
+        connection?.cache.close()
         vault.delete()
         connection = nil
     }
@@ -151,14 +154,14 @@ public final class Connection: Identifiable {
 
     @ObservationIgnored let cache: AnswerCache
 
-    init(credentials: Credentials, isRestored: Bool, transport: any ClientTransport, folder: URL, onEnd: @escaping @MainActor (Connection) -> Void) {
+    init(credentials: Credentials, isRestored: Bool, transport: any ClientTransport, folder: URL, patience: Duration, onEnd: @escaping @MainActor (Connection) -> Void) {
         server = credentials.server
         userID = credentials.userID
         self.isRestored = isRestored
         cache = AnswerCache(root: folder, credentials: credentials)
         client = Client(serverURL: credentials.server.api, transport: transport)
         let middleware = ServerMiddleware(
-            token: credentials.token, cache: cache,
+            token: credentials.token, readings: .init(cache: cache, patience: Patience(patience), transport: transport),
             onSessionEnded: { [weak self] in if let self { await onEnd(self) } },
             onAnswer: { [weak self] date in await self?.answered(date) })
         client = Client(serverURL: credentials.server.api, transport: transport, middlewares: [middleware])

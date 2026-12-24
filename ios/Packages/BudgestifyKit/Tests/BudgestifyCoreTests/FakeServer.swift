@@ -17,6 +17,8 @@ final class FakeServer: ClientTransport {
         case json(Int, String)
         case html(Int)
         case none
+        /// Gives the next answer only after that long.
+        case after(Duration)
     }
 
     private let state = Mutex<(calls: [Call], answers: [String: [Answer]])>(([], [:]))
@@ -34,6 +36,9 @@ final class FakeServer: ClientTransport {
             return answers[0]
         }
         switch answer {
+        case .after(let delay):
+            try await Task.sleep(for: delay)
+            return try await send(request, body: body, baseURL: baseURL, operationID: operationID)
         case .json(let status, let json):
             return (HTTPResponse(status: .init(code: status), headerFields: [.contentType: "application/json"]), HTTPBody(json))
         case .html(let status):

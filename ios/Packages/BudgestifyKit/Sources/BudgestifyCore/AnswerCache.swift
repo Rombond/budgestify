@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 
 /// The last known answers of the server, so that every screen can be read offline. One folder per User of a server.
 struct AnswerCache: Sendable {
@@ -10,6 +11,9 @@ struct AnswerCache: Sendable {
 
     private let root: URL
     private let folder: URL
+    private let gate = Gate()
+
+    private final class Gate: Sendable { let isClosed = Mutex(false) }
 
     init(root: URL, credentials: Credentials) {
         self.root = root.appending(path: "Answers")
@@ -23,9 +27,15 @@ struct AnswerCache: Sendable {
 
     func save(_ body: Data, for path: String) {
         guard let data = try? PropertyListEncoder().encode(Answer(date: .now, body: body)) else { return }
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? data.write(to: file(path), options: .protected)
+        gate.isClosed.withLock { isClosed in
+            guard !isClosed else { return }
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? data.write(to: file(path), options: .protected)
+        }
     }
+
+    /// An answer still on its way is not kept after that.
+    func close() { gate.isClosed.withLock { $0 = true } }
 
     /// Forgets what other Users of this device left.
     func deleteOthers() {

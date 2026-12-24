@@ -105,6 +105,18 @@ struct SessionTests {
         #expect(server.calls.first?.operation == "logout" && server.calls.first?.header("Authorization") == "Bearer old")
     }
 
+    @Test func anAnswerThatComesAfterSigningOutIsNotKept() async throws {
+        vault.save(Credentials(server: address, token: "t", userID: "u1"))
+        server.answer("getMe", .after(.milliseconds(200)), .json(200, Sample.user()))
+        let session = session()
+        let client = try #require(session.connection?.client)
+        let reading = Task { try await client.getMe() }
+        while !server.calls.contains(where: { $0.operation == "getMe" }) { try await Task.sleep(for: .milliseconds(5)) }
+        await session.signOut()
+        _ = await reading.result
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "Answers").path))
+    }
+
     @Test func changingServerAfterTheSessionEndedForgetsTheAnswers() async throws {
         vault.save(Credentials(server: address, token: "t", userID: "u1"))
         server.answer("getMe", .json(200, Sample.user()), .json(401, Sample.error("unauthorized")))
@@ -126,6 +138,29 @@ struct SessionTests {
             #expect((connection.offlineSince != nil) == offline)
         }
         await #expect(throws: Failure.unreachable) { try await Failure.unwrapping { try await connection.client.listHouseholds() } }
+    }
+
+    /// Away from home a server often does not refuse, it never answers.
+    @Test func doesNotWaitLongForAServerThatDoesNotAnswer() async throws {
+        vault.save(Credentials(server: address, token: "t", userID: "u1"))
+        server.answer("getMe", .json(200, Sample.user()), .after(.seconds(60)), .json(200, Sample.user()))
+        let session = Session(vault: vault, transport: server, folder: folder, deviceName: "iPhone de Camille", patience: .milliseconds(50))
+        let connection = try #require(session.connection)
+        _ = try await connection.client.getMe().ok.body.json
+        let start = ContinuousClock.now
+        #expect(try await connection.client.getMe().ok.body.json.login == "camille")
+        #expect(start.duration(to: .now) < .seconds(10) && connection.offlineSince != nil)
+        _ = try await connection.client.getMe().ok.body.json
+        #expect(connection.offlineSince == nil, "it answers again")
+    }
+
+    @Test func waitsForASlowServerWhenNothingIsKnown() async throws {
+        vault.save(Credentials(server: address, token: "t", userID: "u1"))
+        server.answer("getMe", .after(.milliseconds(300)), .json(200, Sample.user()))
+        let session = Session(vault: vault, transport: server, folder: folder, deviceName: "iPhone de Camille", patience: .milliseconds(20))
+        let connection = try #require(session.connection)
+        #expect(try await connection.client.getMe().ok.body.json.login == "camille")
+        #expect(connection.offlineSince == nil)
     }
 
     @Test func anotherUserNeverSeesTheAnswersOfTheFirst() async throws {

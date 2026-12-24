@@ -3,15 +3,24 @@ import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import OpenAPIURLSession
+import Synchronization
 
 /// Around every call: sends the token, turns refusals into `Failure`, and answers from the last known data when the server does not.
 struct ServerMiddleware: ClientMiddleware {
     var token: String?
-    var cache: AnswerCache?
+    /// What readings need; without it, nothing is kept.
+    var readings: Readings?
     /// The server refused the token.
     var onSessionEnded: @Sendable () async -> Void = {}
     /// Whether the data on screen comes from the server (nil) or is the last known, and since when.
     var onAnswer: @Sendable (_ offlineSince: Date?) async -> Void = { _ in }
+
+    struct Readings {
+        let cache: AnswerCache
+        let patience: Patience
+        /// Called directly: a reading may last longer than the call that started it, which `next` cannot.
+        let transport: any ClientTransport
+    }
 
     func intercept(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String,
@@ -19,21 +28,46 @@ struct ServerMiddleware: ClientMiddleware {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         var request = request
         if let token { request.headerFields[.authorization] = "Bearer \(token)" }
-        let path = request.method == .get ? request.path : nil
-        do {
-            let (response, body) = try await next(request, body, baseURL)
-            guard response.status.kind == .successful else { throw try await failure(response, body) }
-            guard let path, let cache, let body else { return (response, body) }
-            let data = try await Data(collecting: body, upTo: .max)
-            cache.save(data, for: path)
-            await onAnswer(nil)
-            return (response, HTTPBody(data))
-        } catch {
-            if token != nil, Failure(error) == .sessionEnded { await onSessionEnded() }
-            guard Failure(error) == .unreachable, let path, let known = cache?.read(path) else { throw error }
-            await onAnswer(known.date)
-            return (HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), HTTPBody(known.body))
+        guard request.method == .get, let path = request.path, let readings else {
+            do {
+                let (response, body) = try await next(request, body, baseURL)
+                guard response.status.kind == .successful else { throw try await failure(response, body) }
+                return (response, body)
+            } catch {
+                if token != nil, Failure(error) == .sessionEnded { await onSessionEnded() }
+                throw error
+            }
         }
+        let (cache, patience) = (readings.cache, readings.patience)
+        // on its own: an answer that comes after the last known one was shown is kept for the next reading
+        let call = Task { [request] in
+            let (response, body) = try await readings.transport.send(request, body: nil, baseURL: baseURL, operationID: operationID)
+            guard response.status.kind == .successful else { throw try await failure(response, body) }
+            let data = if let body { try await Data(collecting: body, upTo: .max) } else { Data() }
+            try Task.checkCancellation()
+            cache.save(data, for: path)
+            return (response, data)
+        }
+        return try await withTaskCancellationHandler {
+            if await !patience.isEnough(for: call), let known = cache.read(path) { return await answer(known) }
+            do {
+                let (response, data) = try await call.value
+                patience.restore()
+                await onAnswer(nil)
+                return (response, HTTPBody(data))
+            } catch {
+                if token != nil, Failure(error) == .sessionEnded { await onSessionEnded() }
+                guard Failure(error) == .unreachable, let known = cache.read(path) else { throw error }
+                return await answer(known)
+            }
+        } onCancel: {
+            call.cancel()
+        }
+    }
+
+    private func answer(_ known: AnswerCache.Answer) async -> (HTTPResponse, HTTPBody?) {
+        await onAnswer(known.date)
+        return (HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), HTTPBody(known.body))
     }
 
     private func failure(_ response: HTTPResponse, _ body: HTTPBody?) async throws -> Failure {
@@ -48,6 +82,41 @@ struct ServerMiddleware: ClientMiddleware {
             APIRefusal(
                 status: status, code: error.code, reason: error.reason?.rawValue,
                 retryAfter: response.headerFields[.retryAfter].flatMap { Int($0) }))
+    }
+}
+
+/// How long to wait for a server that may never answer: away from home, its address often leads nowhere and nothing says so.
+/// Once it was too long, the next readings wait less, for a while: a screen makes several.
+final class Patience: Sendable {
+    private let limit: Duration
+    private let lostAt = Mutex<ContinuousClock.Instant?>(nil)
+
+    init(_ limit: Duration) { self.limit = limit }
+
+    func restore() { lostAt.withLock { $0 = nil } }
+
+    /// Whether the call ended in time, well or not.
+    func isEnough<Value: Sendable>(for call: Task<Value, any Error>) async -> Bool {
+        let isShort = lostAt.withLock { $0.map { $0.duration(to: .now) < .seconds(30) } ?? false }
+        let (ends, end) = AsyncStream.makeStream(of: Bool.self)
+        let wait = Task {
+            _ = await call.result
+            end.yield(true)
+        }
+        let timer = Task { [limit] in
+            try await Task.sleep(for: isShort ? limit / 5 : limit)
+            end.yield(false)
+        }
+        defer {
+            wait.cancel()
+            timer.cancel()
+        }
+        // nothing comes when the reading was given up: the call says so itself
+        for await isInTime in ends {
+            if !isInTime { lostAt.withLock { $0 = .now } }
+            return isInTime
+        }
+        return true
     }
 }
 

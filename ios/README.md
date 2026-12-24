@@ -148,6 +148,8 @@ The Human Interface Guidelines can be read as JSON:
   for the session only, never seen on a device.
 - On iPad the full keyboard no longer turns the two columns into one, and turning an iPad mini waits for the form to close: both lost what was typed.
   The same rule holds when an iPhone Duo is folded, not seen.
+- A server that never answers (away from home, without the VPN): a reading waits 5 seconds, then 1, and shows its last known answer. It was 20 seconds
+  for each. Tried with a relay that stays silent.
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
 ### Next
