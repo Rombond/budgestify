@@ -24,6 +24,7 @@ var (
 	ErrRecentLoginRequired = errors.New("log in again first")
 	ErrResetInvalid        = errors.New("the reset link is unknown, used or expired")
 	ErrNotDisabled         = errors.New("the user is not disabled")
+	ErrLastLogin           = store.ErrLastLogin
 	ErrSelf                = errors.New("an admin cannot disable themselves")
 )
 
@@ -105,6 +106,19 @@ func (s *Service) ChangePassword(ctx context.Context, u User, token, current, ne
 	if err := validPassword(next); err != nil {
 		return err
 	}
+	if err := s.confirmUser(ctx, u, token, current); err != nil {
+		return err
+	}
+	hash, err := hashPassword(ctx, next)
+	if err != nil {
+		return err
+	}
+	return s.st.SetPassword(ctx, u.ID, hash, hashToken(token), s.now().Unix())
+}
+
+// confirmUser checks that whoever holds token's session is u, before a change of how u logs in: their password, or a session
+// opened less than recentLogin ago when they have none. Errors as ChangePassword.
+func (s *Service) confirmUser(ctx context.Context, u User, token, current string) error {
 	now := s.now()
 	if u.PasswordHash == "" {
 		sess, _, err := s.st.SessionUser(ctx, hashToken(token))
@@ -134,11 +148,35 @@ func (s *Service) ChangePassword(ctx context.Context, u User, token, current, ne
 		}
 		release()
 	}
-	hash, err := hashPassword(ctx, next)
+	return nil
+}
+
+// Identity is an OIDC identity that logs in as a User.
+type Identity struct {
+	ID, Issuer, Name string
+	CreatedAt        time.Time
+}
+
+// Identities lists the identities that log in as u, oldest first.
+func (s *Service) Identities(ctx context.Context, u User) ([]Identity, error) {
+	rows, err := s.st.Identities(ctx, u.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.st.SetPassword(ctx, u.ID, hash, hashToken(token), now.Unix())
+	out := make([]Identity, len(rows))
+	for i, r := range rows {
+		out[i] = Identity{ID: r.ID, Issuer: r.Issuer, Name: r.Name, CreatedAt: time.Unix(r.CreatedAt, 0).UTC()}
+	}
+	return out, nil
+}
+
+// UnlinkIdentity removes one of u's identities: ErrNotFound for any other id, ErrLastLogin when u could not log in any more.
+func (s *Service) UnlinkIdentity(ctx context.Context, u User, id string) error {
+	issuer := ""
+	if s.oidc != nil {
+		issuer = s.oidc.cfg.Issuer
+	}
+	return s.st.UnlinkIdentity(ctx, u.ID, id, issuer)
 }
 
 // UpdateProfile changes u's display name, language, and personal currency and time zone ("" for the default).
@@ -248,8 +286,8 @@ func (s *Service) ResetPassword(ctx context.Context, ip, token, next string) err
 	return nil
 }
 
-// GeneratePassword gives a User a new random password, enables them and ends all their sessions: the way back in of an
-// Admin who is locked out, from the server's command line.
+// GeneratePassword gives a User a new random password, enables them, ends all their sessions and unlinks their identities:
+// the way back in of an Admin who is locked out, from the server's command line.
 func (s *Service) GeneratePassword(ctx context.Context, login string) (string, error) {
 	u, err := s.st.UserByLogin(ctx, login)
 	if err != nil {
@@ -264,9 +302,5 @@ func (s *Service) GeneratePassword(ctx context.Context, login string) (string, e
 	if err != nil {
 		return "", err
 	}
-	now := s.now().Unix()
-	if _, err := s.st.SetUserDisabled(ctx, u.ID, false, now); err != nil {
-		return "", err
-	}
-	return password, s.st.SetPassword(ctx, u.ID, hash, "", now)
+	return password, s.st.RecoverUser(ctx, u.ID, hash, s.now().Unix())
 }

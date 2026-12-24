@@ -119,8 +119,9 @@ export interface paths {
          * Finish a native app's OIDC login
          * @description 1. The app makes a random `verifier` and opens /auth/oidc/login?appChallenge=<BASE64URL(SHA256(verifier))> in the system's
          *        login browser (ASWebAuthenticationSession, Custom Tabs), never in a web view.
-         *     2. The server comes back to `budgestify://auth?code=<code>`, or `budgestify://auth?error=<code>` with the errors of
-         *        /auth/oidc/callback.
+         *     2. Once the User has logged in at the provider, a page of the web app asks them to confirm (see
+         *        /auth/oidc/app); the browser then comes back to `budgestify://auth?code=<code>`. A failure comes back at once to
+         *        `budgestify://auth?error=<code>` with the errors of /auth/oidc/callback.
          *     3. The app sends the code and its `verifier` here. The code works once, for two minutes: 403 `app_code_invalid` otherwise.
          */
         post: operations["appOidcLogin"];
@@ -206,8 +207,35 @@ export interface paths {
          *     Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
          *     provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached. 429
          *     `rate_limited` past 10 links in 15 minutes.
+         *
+         *     An identity is a way to log in, so linking one asks for what changing the password does: 403 `invalid_credentials` for
+         *     a missing or wrong `currentPassword` (429 `rate_limited` after too many). A User without password sends none and needs
+         *     a session opened less than 15 minutes ago, else 403 `recent_login_required`.
          */
         post: operations["oidcLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/oidc/app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a native app's OIDC login (login browser)
+         * @description Called by the page /app-login where the callback of an app's flow ends. Any app on the device can start such a flow, so no
+         *     code is issued until the person confirms in the browser that logged in: `state` must be that browser's, from its
+         *     cookie. Works once, within 10 minutes of the start: 403 `app_code_invalid` otherwise. Returns the `budgestify://auth`
+         *     address to navigate to.
+         */
+        post: operations["confirmAppOidcLogin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -228,7 +256,8 @@ export interface paths {
          *     A login flow redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`,
          *     `oidc_no_account`, `oidc_unavailable`). A flow started by /auth/oidc/link redirects to
          *     `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise. A native app's flow
-         *     redirects to `budgestify://auth` (see /auth/app/oidc).
+         *     redirects to the confirmation page `/app-login?state=<state>`, or to `budgestify://auth?error=<code>` (see
+         *     /auth/app/oidc).
          */
         get: operations["oidcCallback"];
         put?: never;
@@ -267,7 +296,8 @@ export interface paths {
         get?: never;
         /**
          * Change the current User's password
-         * @description Ends every other session of the User, with its push subscriptions and devices. 403 `invalid_credentials` for a wrong
+         * @description Ends every other session of the User, with its push subscriptions and devices, and turns off the notification
+         *     channels that this session did not add or last change (`lastError` is then `sessions ended`). 403 `invalid_credentials` for a wrong
          *     `currentPassword` (429 `rate_limited` after too many). A User without password (OIDC) sends none and needs a session
          *     opened less than 15 minutes ago, else 403 `recent_login_required`.
          */
@@ -292,7 +322,8 @@ export interface paths {
         post?: never;
         /**
          * End every session of the current User but this one
-         * @description Their push subscriptions and devices are deleted too.
+         * @description Their push subscriptions and devices are deleted too, and the notification channels that this session did not add or
+         *     last change are turned off, as by a password change.
          */
         delete: operations["endOtherSessions"];
         options?: never;
@@ -312,8 +343,51 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** End one session of the current User */
+        /**
+         * End one session of the current User
+         * @description Its push subscriptions and devices are deleted, and the notification channels it added or last changed are turned off.
+         */
         delete: operations["endSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Linked identities the current User can log in with, oldest first */
+        get: operations["listIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/identities/{identityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identityId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a Linked identity of the current User
+         * @description It can no longer log in as this User; the sessions already open stay. 409 `last_login_method` when the User has no
+         *     password and no other identity of the configured provider: they could not log in any more.
+         */
+        delete: operations["unlinkIdentity"];
         options?: never;
         head?: never;
         patch?: never;
@@ -330,7 +404,7 @@ export interface paths {
         put?: never;
         /**
          * Set a new password with an Admin's reset link
-         * @description The link works once; every session of the User ends. 403 `reset_invalid` for an unknown, used or expired one.
+         * @description The link works once; every session of the User ends and their notification channels are turned off. 403 `reset_invalid` for an unknown, used or expired one.
          */
         post: operations["resetPassword"];
         delete?: never;
@@ -3278,7 +3352,7 @@ export interface components {
              * @description Absent until a send worked.
              */
             lastSuccessAt?: string;
-            /** @description Short reason the last send failed (absent when it worked). */
+            /** @description Short reason the last send failed (absent when it worked), or `sessions ended` when ending sessions turned the channel off. */
             lastError?: string;
             /** Format: date-time */
             createdAt: string;
@@ -3382,6 +3456,15 @@ export interface components {
             current: boolean;
             /** @description The device of an App session; absent for a browser. */
             deviceName?: string;
+        };
+        LinkedIdentity: {
+            id: string;
+            /** @description What the provider calls it (username, else email or name); absent until it logs in again if it was linked before this field. */
+            name?: string;
+            /** @description The identity provider. */
+            issuer: string;
+            /** Format: date-time */
+            createdAt: string;
         };
         /** @description A User as an Admin sees them in the server's user list. */
         ManagedUser: {
@@ -5238,7 +5321,40 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    currentPassword?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Navigate to `url`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OIDCRedirect"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    confirmAppOidcLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    state: string;
+                };
+            };
+        };
         responses: {
             /** @description Navigate to `url`. */
             200: {
@@ -5401,6 +5517,48 @@ export interface operations {
             header?: never;
             path: {
                 sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The identities. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedIdentity"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unlinkIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identityId: string;
             };
             cookie?: never;
         };

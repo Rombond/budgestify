@@ -1,9 +1,15 @@
 package api_test
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
 const pw2, testPassword = "another-password-2", "correct horse"
@@ -75,4 +81,55 @@ func TestAnAdminDisablesAUserAndResetsAPassword(t *testing.T) {
 	e.expect(e.do(ann, "POST", v1+"/users/"+id+"/password-reset", nil), 404, "not_found")
 	e.expect(e.do(ann, "PUT", v1+"/users/"+id, map[string]any{"disabled": false}), 200, "")
 	e.expect(in(bob), 200, "")
+}
+
+// Someone who knows the old password and keeps logging in while the User changes it is put out too.
+func TestALoginInFlightDoesNotOutliveAPasswordChange(t *testing.T) {
+	e, ann, _ := ledgerUsers(t)
+	cur := testPassword
+	for _, next := range []string{pw2, "another-password-3", "another-password-4"} {
+		var stop atomic.Bool
+		var mu sync.Mutex
+		var in []app
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Go(func() {
+				for !stop.Load() {
+					r := app{e: e}.do("POST", "/auth/app/login", map[string]any{"login": "ann", "password": cur, "deviceName": "x"})
+					if r.status != 200 {
+						return
+					}
+					mu.Lock()
+					in = append(in, app{e, r.body["token"].(string)})
+					mu.Unlock()
+				}
+			})
+		}
+		time.Sleep(100 * time.Millisecond)
+		r := e.do(ann, "PUT", "/api/v1/me/password", map[string]any{"currentPassword": cur, "newPassword": next})
+		time.Sleep(100 * time.Millisecond)
+		stop.Store(true)
+		wg.Wait()
+		e.expect(r, 204, "")
+		if len(in) == 0 {
+			t.Fatal("no login before the change")
+		}
+		for _, a := range in {
+			e.expect(a.do("GET", "/me", nil), 401, "unauthorized")
+		}
+		cur = next
+		e.clock.advance(16 * time.Minute) // the refused logins no longer count
+	}
+}
+
+// The same check for every way in: the User is disabled between the login's check and its session.
+func TestNoSessionOpensForADisabledUser(t *testing.T) {
+	e, ann, bob := ledgerUsers(t)
+	id := e.do(bob, "GET", "/api/v1/me", nil).body["id"].(string)
+	e.expect(e.do(ann, "PUT", "/api/v1/users/"+id, map[string]any{"disabled": true}), 200, "")
+	now := e.clock.now().Unix()
+	err := e.st.CreateSession(context.Background(), store.Session{TokenHash: "h", UserID: id, CreatedAt: now, LastSeenAt: now, ExpiresAt: now + 60}, "", "")
+	if !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("err = %v", err)
+	}
 }

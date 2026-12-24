@@ -457,3 +457,24 @@ test('a session that ended leaves nothing in the tab', async ({ world: { ann, ho
 	await expect(ann.page).toHaveURL(/\/login$/);
 	expect(await ann.page.evaluate(() => 'stale' in window)).toBe(false);
 });
+
+test("a native app's login goes on only once confirmed", async ({ page }) => {
+	const asked: string[] = [];
+	await page.route('**/api/v1/auth/oidc/app', async (route) => {
+		asked.push(route.request().postDataJSON().state);
+		await route.fulfill({ json: { url: 'budgestify://auth?code=abc' } });
+	});
+	const cdp = await page.context().newCDPSession(page);
+	const opened: string[] = [];
+	cdp.on('Page.frameRequestedNavigation', (e) => opened.push(e.url));
+	await cdp.send('Page.enable');
+	await page.goto('/app-login?state=app.s1');
+	const confirm = page.getByRole('button', { name: 'Log in to the app' });
+	await expect(confirm).toBeVisible();
+	expect(asked).toEqual([]);
+	await confirm.click();
+	// under the server's real CSP, which would refuse a form that redirects there
+	await expect.poll(() => opened).toEqual(['budgestify://auth?code=abc']);
+	expect(asked).toEqual(['app.s1']);
+	await expect(page.getByRole('link', { name: 'Open the app' })).toBeVisible();
+});

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"errors"
@@ -90,8 +91,19 @@ func (c *oidcClient) get(ctx context.Context) (*oidc.Provider, oauth2.Config, er
 // OIDCEnabled reports whether OIDC login is configured.
 func (s *Service) OIDCEnabled() bool { return s.oidc != nil }
 
+// OIDCLink starts linking an identity to u, as OIDCBegin, once u has confirmed it is them (see ChangePassword: same errors).
+func (s *Service) OIDCLink(ctx context.Context, u User, token, current string) (redirect, state string, err error) {
+	if s.oidc == nil {
+		return "", "", ErrOIDCDisabled
+	}
+	if err := s.confirmUser(ctx, u, token, current); err != nil {
+		return "", "", err
+	}
+	return s.OIDCBegin(ctx, &u, "")
+}
+
 // OIDCBegin starts an OIDC login. linkTo, when not nil, is the logged-in user the identity will be linked to
-// (only for the explicit link request, never a plain login); appChallenge the PKCE challenge of the native app the login is
+// (only through OIDCLink, never a plain login); appChallenge the PKCE challenge of the native app the login is
 // for ("" for a browser). Returns the provider URL to redirect to and the state, which the caller must bind to the browser (cookie)
 // and pass back to OIDCFinish.
 func (s *Service) OIDCBegin(ctx context.Context, linkTo *User, appChallenge string) (redirect, state string, err error) {
@@ -132,7 +144,7 @@ func (s *Service) OIDCBegin(ctx context.Context, linkTo *User, appChallenge stri
 
 // OIDCFinish completes a login: browserState is the state bound to the browser, state and code come from the
 // provider's redirect. Starts a session replacing oldToken's; for a native app's flow (AppState) it leaves that session
-// alone and returns the code to exchange with AppOIDCLogin instead. Errors: ErrOIDCFailed, ErrOIDCNoAccount.
+// alone and returns none: the login waits for ConfirmAppOIDC. Errors: ErrOIDCFailed, ErrOIDCNoAccount.
 // linking reports whether the flow was started by OIDCBegin with a User to link (known once the flow is found,
 // so also on most errors).
 func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, oldToken string) (u User, session string, linking bool, err error) {
@@ -192,13 +204,19 @@ func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, old
 			return User{}, "", linking, err
 		}
 	}
-	ident := store.Identity{ID: uuid.NewString(), Issuer: idt.Issuer, Subject: idt.Subject}
+	ident := store.Identity{ID: uuid.NewString(), Issuer: idt.Issuer, Subject: idt.Subject,
+		Name: truncate(cmp.Or(claims.PreferredUsername, claims.Email, claims.Name), maxDisplayName)}
 	u, err = s.st.UserByIdentity(ctx, idt.Issuer, idt.Subject)
 	switch {
 	case err == nil && flow.LinkUserID != "" && u.ID != flow.LinkUserID:
 		// never log this browser in as someone else: the current session stays
 		return User{}, "", linking, ErrOIDCAlreadyLinked
 	case err == nil:
+		if ident.Name != "" {
+			if err := s.st.NameIdentity(ctx, ident); err != nil {
+				return User{}, "", linking, err
+			}
+		}
 	case !errors.Is(err, store.ErrNotFound):
 		return User{}, "", linking, err
 	case flow.LinkUserID != "":
@@ -219,19 +237,45 @@ func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, old
 		return User{}, "", linking, ErrOIDCNoAccount
 	}
 	if flow.AppChallenge != "" {
-		if session, err = newToken(); err != nil {
-			return User{}, "", linking, err
-		}
-		err = s.st.CreateAppLoginCode(ctx, store.AppLoginCode{CodeHash: hashToken(session), UserID: u.ID,
-			Challenge: flow.AppChallenge, ExpiresAt: now.Add(appCodeTTL).Unix()})
-		return u, session, linking, err
+		err = s.st.CreateAppLoginCode(ctx, store.AppLoginCode{CodeHash: pendingAppLogin(state), UserID: u.ID,
+			Challenge: flow.AppChallenge, ExpiresAt: flow.ExpiresAt})
+		return u, "", linking, err
 	}
-	session, err = s.startSession(ctx, u.ID, Client{OldToken: oldToken})
+	session, err = s.startSession(ctx, u, Client{OldToken: oldToken}, "")
+	if errors.Is(err, store.ErrNotFound) {
+		return User{}, "", linking, ErrOIDCNoAccount
+	}
 	return u, session, linking, err
 }
 
 // AppState reports whether a state belongs to a native app's flow, so that even a failure can go back to the app.
 func AppState(state string) bool { return strings.HasPrefix(state, appState) }
+
+// pendingAppLogin is the key of an app's login that waits for its confirmation. The hash of a code never has this form.
+func pendingAppLogin(state string) string { return "pending:" + hashToken(state) }
+
+// ConfirmAppOIDC returns the code of an app's login once the person has confirmed it in the browser they logged in with:
+// browserState is the state bound to that browser, state the one of the page they confirmed. Any app can start a flow with a
+// challenge of its own, and the provider may let it through without showing anything. ErrAppCodeInvalid otherwise; once only.
+func (s *Service) ConfirmAppOIDC(ctx context.Context, browserState, state string) (string, error) {
+	if state == "" || browserState != state {
+		return "", ErrAppCodeInvalid
+	}
+	now := s.now()
+	lc, u, err := s.st.TakeAppLoginCode(ctx, pendingAppLogin(state), now.Unix())
+	if errors.Is(err, store.ErrNotFound) {
+		return "", ErrAppCodeInvalid
+	}
+	if err != nil {
+		return "", err
+	}
+	code, err := newToken()
+	if err != nil {
+		return "", err
+	}
+	return code, s.st.CreateAppLoginCode(ctx, store.AppLoginCode{CodeHash: hashToken(code), UserID: u.ID,
+		Challenge: lc.Challenge, ExpiresAt: now.Add(appCodeTTL).Unix()})
+}
 
 // AppOIDCLogin exchanges the code of a finished OIDC flow for an App session. verifier must match the challenge the app
 // started with: another app that caught the code cannot use it. ErrAppCodeInvalid otherwise; a code is spent by any try.
@@ -246,7 +290,10 @@ func (s *Service) AppOIDCLogin(ctx context.Context, code, verifier string, c Cli
 	if subtle.ConstantTimeCompare([]byte(oauth2.S256ChallengeFromVerifier(verifier)), []byte(lc.Challenge)) != 1 {
 		return User{}, "", ErrAppCodeInvalid
 	}
-	tok, err := s.startSession(ctx, u.ID, c)
+	tok, err := s.startSession(ctx, u, c, "")
+	if errors.Is(err, store.ErrNotFound) {
+		return User{}, "", ErrAppCodeInvalid
+	}
 	return u, tok, err
 }
 

@@ -87,13 +87,54 @@
 		void loadSessions();
 	}
 
-	async function link() {
+	let identities = $state<components['schemas']['LinkedIdentity'][] | null>(null);
+	let linkPassword = $state('');
+	let confirmUnlink = $state('');
+
+	async function loadIdentities() {
+		const res = await request(api.GET('/me/identities'));
+		if (res.ok) identities = res.data;
+		else error = res.message;
+	}
+	void loadIdentities();
+
+	async function unlink(identityId: string) {
+		if (confirmUnlink !== identityId) {
+			confirmUnlink = identityId;
+			return;
+		}
+		busy = true;
+		error = '';
+		const res = await request(
+			api.DELETE('/me/identities/{identityId}', { params: { path: { identityId } } })
+		);
+		busy = false;
+		confirmUnlink = '';
+		if (!res.ok) {
+			error = res.message;
+			return;
+		}
+		toast.success(t('security.oidc.unlinked'));
+		void loadIdentities();
+	}
+
+	async function link(e: SubmitEvent) {
+		e.preventDefault();
 		busy = true;
 		error = '';
 		try {
-			const { data, error: err, response } = await api.POST('/auth/oidc/link');
+			const {
+				data,
+				error: err,
+				response
+			} = await api.POST('/auth/oidc/link', {
+				body: hasPassword ? { currentPassword: linkPassword } : {}
+			});
 			if (!data) {
-				error = errorMessage(err?.code, response);
+				error =
+					err?.code === 'invalid_credentials'
+						? t('security.password.wrong')
+						: errorMessage(err?.code, response);
 				busy = false;
 				return;
 			}
@@ -202,13 +243,62 @@
 			<Card.Title>{t('security.oidc.title')}</Card.Title>
 			<Card.Description>{t('security.oidc.description')}</Card.Description>
 		</Card.Header>
-		<Card.Content class="flex flex-col items-start gap-4">
+		<Card.Content class="flex flex-col gap-4">
 			<FormError message={error} />
+			{#if identities?.length}
+				<ul class="divide-y">
+					{#each identities as i (i.id)}
+						<li class="flex flex-wrap items-center gap-3 py-3">
+							<span class="flex min-w-0 flex-1 flex-col">
+								<span class="truncate font-medium">{i.name ?? t('security.oidc.unnamed')}</span>
+								<span class="text-xs break-words text-muted-foreground">
+									{t('security.oidc.since', { issuer: i.issuer, date: formatDate(i.createdAt) })}
+								</span>
+							</span>
+							<Button
+								size="sm"
+								variant={confirmUnlink === i.id ? 'destructive' : 'outline'}
+								disabled={busy}
+								onclick={() => unlink(i.id)}
+							>
+								{confirmUnlink === i.id
+									? t('security.oidc.confirmUnlink')
+									: t('security.oidc.unlink')}
+							</Button>
+						</li>
+					{/each}
+				</ul>
+			{:else if identities}
+				<p class="text-sm text-muted-foreground">{t('security.oidc.empty')}</p>
+			{/if}
 			{#await providers}
 				<p class="text-sm text-muted-foreground">{t('common.loading')}</p>
 			{:then p}
 				{#if p?.oidc}
-					<Button onclick={link} disabled={busy}>{t('security.oidc.link')}</Button>
+					<form class="flex flex-col gap-4" onsubmit={link}>
+						{#if hasPassword}
+							<input
+								type="text"
+								autocomplete="username"
+								value={session.user?.login}
+								hidden
+								readonly
+							/>
+							<div class="grid gap-2">
+								<Label for="link-password">{t('security.password.current')}</Label>
+								<Input
+									id="link-password"
+									type="password"
+									autocomplete="current-password"
+									required
+									bind:value={linkPassword}
+								/>
+							</div>
+						{/if}
+						<Button type="submit" class="self-start" disabled={busy}>
+							{t('security.oidc.link')}
+						</Button>
+					</form>
 				{:else}
 					<p class="text-sm text-muted-foreground">{t('security.oidc.disabled')}</p>
 				{/if}

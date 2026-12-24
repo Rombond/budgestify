@@ -467,7 +467,7 @@ func TestOIDCWithoutAutoCreate(t *testing.T) {
 		t.Fatalf("GET login with a session: %d %s", r.status, r.header.Get("Location"))
 	}
 	// the explicit link: POST returns the provider URL, the browser follows it
-	link := e.do(c, "POST", "/api/v1/auth/oidc/link", nil)
+	link := e.do(c, "POST", "/api/v1/auth/oidc/link", map[string]any{"currentPassword": testPassword})
 	e.expect(link, 200, "")
 	if to := followToApp(t, c, link.body["url"].(string)); to != "/settings/security?linked=1" {
 		t.Fatalf("link ends on %s", to)
@@ -502,7 +502,7 @@ func TestOIDCLinkFailureReturnsToSecuritySettings(t *testing.T) {
 	e.idp.subject, e.idp.badNonce = "sub-1", true
 	c := e.client()
 	e.expect(e.do(c, "POST", "/api/v1/auth/register", reg("alice", "correct horse", "")), 201, "")
-	link := e.do(c, "POST", "/api/v1/auth/oidc/link", nil)
+	link := e.do(c, "POST", "/api/v1/auth/oidc/link", map[string]any{"currentPassword": testPassword})
 	e.expect(link, 200, "")
 	if to := followToApp(t, c, link.body["url"].(string)); to != "/settings/security?error=oidc_failed" {
 		t.Fatalf("failed link ends on %s", to)
@@ -773,7 +773,7 @@ func TestOIDCLinkNeverSwitchesUser(t *testing.T) {
 	e.expect(e.do(ann, "POST", "/api/v1/auth/register", reg("ann", "correct horse", "")), 201, "")
 	e.idp.subject, e.idp.username = "sub-bob", "bob"
 	e.do(bob, "GET", "/api/v1/auth/oidc/login", nil) // bob's User, from his identity
-	link := e.do(ann, "POST", "/api/v1/auth/oidc/link", nil)
+	link := e.do(ann, "POST", "/api/v1/auth/oidc/link", map[string]any{"currentPassword": testPassword})
 	e.expect(link, 200, "")
 	if to := followToApp(t, ann, link.body["url"].(string)); to != "/settings/security?error=oidc_already_linked" {
 		t.Errorf("the link ends on %s", to)
@@ -827,4 +827,85 @@ func TestOIDCLoginsAreLimitedPerClient(t *testing.T) {
 	if to := start("2001:db8::1", ""); !strings.HasPrefix(to, e.idp.url) {
 		t.Fatalf("after the window: %q", to)
 	}
+}
+
+func (e *env) link(c *http.Client) {
+	e.t.Helper()
+	r := e.do(c, "POST", "/api/v1/auth/oidc/link", map[string]any{"currentPassword": testPassword})
+	e.expect(r, 200, "")
+	if to := followToApp(e.t, c, r.body["url"].(string)); to != "/settings/security?linked=1" {
+		e.t.Fatalf("the link ends on %s", to)
+	}
+}
+
+// Whoever holds a session for a minute must not leave with a way to log in that every recovery keeps.
+func TestALinkedIdentityIsConfirmedShownAndRemoved(t *testing.T) {
+	e := newEnv(t, true, false)
+	ann := e.client()
+	e.expect(e.do(ann, "POST", "/api/v1/auth/register", reg("ann", testPassword, "")), 201, "")
+	e.expect(e.do(ann, "POST", "/api/v1/auth/oidc/link", nil), 403, "invalid_credentials")
+	e.expect(e.do(ann, "POST", "/api/v1/auth/oidc/link", map[string]any{"currentPassword": "not my password"}), 403, "invalid_credentials")
+
+	// loginAs is a login at the provider as subject, in a new browser
+	loginAs := func(subject string) (*http.Client, int) {
+		e.idp.subject = subject
+		c := e.client()
+		followToApp(t, c, e.url+"/api/v1/auth/oidc/login")
+		return c, e.do(c, "GET", "/api/v1/me", nil).status
+	}
+	e.idp.subject, e.idp.username = "sub-ann", "ann@idp"
+	e.link(ann)
+	e.idp.subject, e.idp.username = "sub-eve", "eve@idp"
+	e.clock.advance(time.Minute)
+	e.link(ann)
+	// a password change keeps both, and the User sees which one is not theirs
+	e.expect(e.do(ann, "PUT", "/api/v1/me/password", map[string]any{"currentPassword": testPassword, "newPassword": pw2}), 204, "")
+	eve, status := loginAs("sub-eve")
+	if status != 200 {
+		t.Fatalf("eve = %d", status)
+	}
+	list := e.do(ann, "GET", "/api/v1/me/identities", nil).list
+	if len(list) != 2 || list[0].(map[string]any)["name"] != "ann@idp" || list[1].(map[string]any)["name"] != "eve@idp" {
+		t.Fatalf("identities = %v", list)
+	}
+	id := list[1].(map[string]any)["id"].(string)
+	other := e.client()
+	e.expect(e.do(other, "POST", "/api/v1/auth/register", reg("bob", testPassword, e.invite(ann, nil))), 201, "")
+	e.expect(e.do(other, "DELETE", "/api/v1/me/identities/"+id, nil), 404, "not_found")
+	e.expect(e.do(ann, "DELETE", "/api/v1/me/identities/"+id, nil), 204, "")
+	e.expect(e.do(ann, "DELETE", "/api/v1/me/sessions", nil), 204, "")
+	e.expect(e.do(eve, "GET", "/api/v1/me", nil), 401, "unauthorized")
+	if _, status := loginAs("sub-eve"); status != 401 {
+		t.Fatalf("an unlinked identity logs in: %d", status)
+	}
+
+	// the command-line reset leaves the new password as the only way in
+	password, err := auth.New(e.st, auth.Options{Now: e.clock.now}).GeneratePassword(context.Background(), "ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, status := loginAs("sub-ann"); status != 401 {
+		t.Fatalf("an identity outlives the command-line reset: %d", status)
+	}
+	e.expect(e.do(ann, "POST", "/api/v1/auth/login", map[string]any{"login": "ann", "password": password}), 200, "")
+}
+
+func TestTheOnlyWayToLogInIsNotUnlinked(t *testing.T) {
+	e := newEnv(t, true, true)
+	e.idp.subject, e.idp.username = "sub-1", "alice"
+	c := e.client()
+	e.do(c, "GET", "/api/v1/auth/oidc/login", nil)
+	id := e.do(c, "GET", "/api/v1/me/identities", nil).list[0].(map[string]any)["id"].(string)
+	e.expect(e.do(c, "DELETE", "/api/v1/me/identities/"+id, nil), 409, "last_login_method")
+	if n := len(e.do(c, "GET", "/api/v1/me/identities", nil).list); n != 1 {
+		t.Fatalf("identities = %d", n)
+	}
+	// without password, linking needs a recent login
+	e.expect(e.do(c, "POST", "/api/v1/auth/oidc/link", nil), 200, "")
+	e.clock.advance(16 * time.Minute)
+	e.expect(e.do(c, "POST", "/api/v1/auth/oidc/link", nil), 403, "recent_login_required")
+
+	e.do(c, "GET", "/api/v1/auth/oidc/login", nil)
+	e.expect(e.do(c, "PUT", "/api/v1/me/password", map[string]any{"newPassword": testPassword}), 204, "")
+	e.expect(e.do(c, "DELETE", "/api/v1/me/identities/"+id, nil), 204, "")
 }

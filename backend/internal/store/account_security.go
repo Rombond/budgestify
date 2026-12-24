@@ -8,11 +8,20 @@ import (
 
 // endSessions deletes a User's sessions in tx, with the push subscriptions and devices they enabled (ADR 0007, 0009):
 // only the session of hash only, or every one but keep. Without only, the subscriptions and devices of sessions already
-// gone are deleted too.
+// gone are deleted too. The same channels (ntfy, Telegram) are turned off, not deleted: a User may have typed them long ago.
 func endSessions(ctx context.Context, tx *sql.Tx, userID, only, keep string) error {
 	cond, arg := `<> ?`, keep
 	if only != "" {
 		cond, arg = `= ?`, only
+	}
+	if only == "" { // nor does a native app's login that is about to finish
+		if _, err := tx.ExecContext(ctx, `DELETE FROM app_login_codes WHERE user_id = ?`, userID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE notification_channels SET enabled = ?, last_error = ? WHERE enabled = ? AND user_id = ?
+		AND COALESCE(session_id, '') `+cond, false, ChannelSessionsEnded, true, userID, arg); err != nil {
+		return err
 	}
 	for _, q := range []string{
 		`DELETE FROM push_devices WHERE user_id = ? AND COALESCE(session_id, '') ` + cond,
@@ -68,6 +77,19 @@ func setPassword(ctx context.Context, tx *sql.Tx, userID, hash, keep string, now
 // SetPassword changes a User's password, ends every other session than keep and voids their reset links.
 func (s *Store) SetPassword(ctx context.Context, userID, hash, keep string, now int64) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error { return setPassword(ctx, tx, userID, hash, keep, now) })
+}
+
+// RecoverUser gives a User back to their owner: a new password, enabled, every session ended and every identity unlinked.
+func (s *Store) RecoverUser(ctx context.Context, userID, hash string, now int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = NULL WHERE id = ?`, userID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM identities WHERE user_id = ?`, userID); err != nil {
+			return err
+		}
+		return setPassword(ctx, tx, userID, hash, "", now)
+	})
 }
 
 // CreatePasswordReset stores a reset link, replacing the User's previous ones.

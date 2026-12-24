@@ -16,9 +16,17 @@ happens in the system's browser, from which it must get something back. iOS and 
 - It ends after 90 days without use or a year after login (a browser's: 14 and 30 days): the phone is locked, and the User sees the
   device by name and can end it.
 - **OIDC** (RFC 8252): the app opens `/auth/oidc/login?appChallenge=…` in the login browser. The server runs its usual flow, then
-  redirects to `budgestify://auth?code=…`. The app exchanges the code with its PKCE verifier. The code is stored hashed, works
+  shows a page of its own (`/app-login`) that asks the person to confirm, and only then sends the browser to
+  `budgestify://auth?code=…`. The app exchanges the code with its PKCE verifier. The code is stored hashed, works
   once, for two minutes; the login browser gets no session. The address is fixed, so a crafted link cannot send a code elsewhere,
-  and another app that registered the same scheme has no verifier. The identity provider needs no new redirect URL.
+  and another app that registered the same scheme and catches the code has no verifier. The identity provider needs no new redirect URL.
+
+- **Why the page** (2026-12-24, #189): the verifier protects a code that is caught, not a flow that another app starts with its own
+  challenge. With a provider that remembers the person, that flow was redirects only and ended in a token for the other app. RFC 8252
+  section 8.6 asks for an interaction in that case. The confirmation is a POST with the Origin check, and names the flow by its
+  `state`, which must be the one in the browser's cookie: a flow started meanwhile cannot take its place. The page then navigates by
+  script: `form-action 'self'` would refuse a form whose answer redirects to `budgestify://`. The apps see no difference.
+- What is left: a person who confirms a login they did not ask for. The device then shows in their sessions, where they end it.
 
 ## Alternatives
 - The cookie, kept by the app's HTTP library: nothing to build for passwords, but no way back from OIDC, and 30 days at most.

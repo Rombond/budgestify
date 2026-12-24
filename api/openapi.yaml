@@ -155,8 +155,9 @@ paths:
       description: |
         1. The app makes a random `verifier` and opens /auth/oidc/login?appChallenge=<BASE64URL(SHA256(verifier))> in the system's
            login browser (ASWebAuthenticationSession, Custom Tabs), never in a web view.
-        2. The server comes back to `budgestify://auth?code=<code>`, or `budgestify://auth?error=<code>` with the errors of
-           /auth/oidc/callback.
+        2. Once the User has logged in at the provider, a page of the web app asks them to confirm (see
+           /auth/oidc/app); the browser then comes back to `budgestify://auth?code=<code>`. A failure comes back at once to
+           `budgestify://auth?error=<code>` with the errors of /auth/oidc/callback.
         3. The app sends the code and its `verifier` here. The code works once, for two minutes: 403 `app_code_invalid` otherwise.
       tags: [auth]
       security: []
@@ -239,7 +240,55 @@ paths:
         Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
         provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached. 429
         `rate_limited` past 10 links in 15 minutes.
+
+        An identity is a way to log in, so linking one asks for what changing the password does: 403 `invalid_credentials` for
+        a missing or wrong `currentPassword` (429 `rate_limited` after too many). A User without password sends none and needs
+        a session opened less than 15 minutes ago, else 403 `recent_login_required`.
       tags: [auth]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                currentPassword:
+                  type: string
+                  maxLength: 1024
+      responses:
+        '200':
+          description: Navigate to `url`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OIDCRedirect'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/oidc/app:
+    post:
+      operationId: confirmAppOidcLogin
+      summary: Confirm a native app's OIDC login (login browser)
+      description: |
+        Called by the page /app-login where the callback of an app's flow ends. Any app on the device can start such a flow, so no
+        code is issued until the person confirms in the browser that logged in: `state` must be that browser's, from its
+        cookie. Works once, within 10 minutes of the start: 403 `app_code_invalid` otherwise. Returns the `budgestify://auth`
+        address to navigate to.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [state]
+              properties:
+                state:
+                  type: string
+                  minLength: 1
+                  maxLength: 191
       responses:
         '200':
           description: Navigate to `url`.
@@ -259,7 +308,8 @@ paths:
         A login flow redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`,
         `oidc_no_account`, `oidc_unavailable`). A flow started by /auth/oidc/link redirects to
         `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise. A native app's flow
-        redirects to `budgestify://auth` (see /auth/app/oidc).
+        redirects to the confirmation page `/app-login?state=<state>`, or to `budgestify://auth?error=<code>` (see
+        /auth/app/oidc).
       tags: [auth]
       security: []
       parameters:
@@ -342,7 +392,8 @@ paths:
       operationId: changePassword
       summary: Change the current User's password
       description: |
-        Ends every other session of the User, with its push subscriptions and devices. 403 `invalid_credentials` for a wrong
+        Ends every other session of the User, with its push subscriptions and devices, and turns off the notification
+        channels that this session did not add or last change (`lastError` is then `sessions ended`). 403 `invalid_credentials` for a wrong
         `currentPassword` (429 `rate_limited` after too many). A User without password (OIDC) sends none and needs a session
         opened less than 15 minutes ago, else 403 `recent_login_required`.
       tags: [auth]
@@ -387,7 +438,8 @@ paths:
       operationId: endOtherSessions
       summary: End every session of the current User but this one
       description: |
-        Their push subscriptions and devices are deleted too.
+        Their push subscriptions and devices are deleted too, and the notification channels that this session did not add or
+        last change are turned off, as by a password change.
       tags: [auth]
       responses:
         '204':
@@ -405,6 +457,44 @@ paths:
     delete:
       operationId: endSession
       summary: End one session of the current User
+      description: |
+        Its push subscriptions and devices are deleted, and the notification channels it added or last changed are turned off.
+      tags: [auth]
+      responses:
+        '204':
+          description: Done.
+        default:
+          $ref: '#/components/responses/Error'
+  /me/identities:
+    get:
+      operationId: listIdentities
+      summary: The Linked identities the current User can log in with, oldest first
+      tags: [auth]
+      responses:
+        '200':
+          description: The identities.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LinkedIdentity'
+        default:
+          $ref: '#/components/responses/Error'
+  /me/identities/{identityId}:
+    parameters:
+      - name: identityId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 191
+    delete:
+      operationId: unlinkIdentity
+      summary: Remove a Linked identity of the current User
+      description: |
+        It can no longer log in as this User; the sessions already open stay. 409 `last_login_method` when the User has no
+        password and no other identity of the configured provider: they could not log in any more.
       tags: [auth]
       responses:
         '204':
@@ -416,7 +506,7 @@ paths:
       operationId: resetPassword
       summary: Set a new password with an Admin's reset link
       description: |
-        The link works once; every session of the User ends. 403 `reset_invalid` for an unknown, used or expired one.
+        The link works once; every session of the User ends and their notification channels are turned off. 403 `reset_invalid` for an unknown, used or expired one.
       tags: [auth]
       security: []
       requestBody:
@@ -4497,7 +4587,7 @@ components:
           description: Absent until a send worked.
         lastError:
           type: string
-          description: Short reason the last send failed (absent when it worked).
+          description: Short reason the last send failed (absent when it worked), or `sessions ended` when ending sessions turned the channel off.
         createdAt:
           type: string
           format: date-time
@@ -4687,6 +4777,22 @@ components:
         deviceName:
           type: string
           description: The device of an App session; absent for a browser.
+    LinkedIdentity:
+      type: object
+      additionalProperties: false
+      required: [id, issuer, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: What the provider calls it (username, else email or name); absent until it logs in again if it was linked before this field.
+        issuer:
+          type: string
+          description: The identity provider.
+        createdAt:
+          type: string
+          format: date-time
     ManagedUser:
       type: object
       additionalProperties: false
