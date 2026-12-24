@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/getkin/kin-openapi/routers/legacy"
@@ -26,6 +27,16 @@ func limitBody(next http.Handler) http.Handler {
 	})
 }
 
+// schemaErrorMessage names the field and the rule it breaks. The default message quotes the refused value and ends in the
+// logs: a login with a missing field would leave its password there.
+func schemaErrorMessage(err *openapi3.SchemaError) string {
+	msg := fmt.Sprintf("/%s breaks %q", strings.Join(err.JSONPointer(), "/"), err.SchemaField)
+	if err.SchemaField == "required" || err.SchemaField == "properties" {
+		msg += ": " + err.Reason // names the missing or unknown property
+	}
+	return msg
+}
+
 // newValidator checks every request against the embedded spec (parameters, Content-Type, body schema: lengths,
 // ranges, additionalProperties) before it reaches a handler. Authentication is the session middleware's job.
 // Requests that match no route pass through to the router's 404/405.
@@ -40,6 +51,7 @@ func newValidator() (func(http.Handler) http.Handler, error) {
 		return nil, fmt.Errorf("spec router: %w", err)
 	}
 	opts := &openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc}
+	opts.WithCustomSchemaErrorFunc(schemaErrorMessage)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			sub, ok := strings.CutPrefix(r.URL.Path, BasePath)
