@@ -59,6 +59,7 @@ struct RoomView: View {
                     Text(.roomContributedOnly(used: amounts(room.used))).font(.title3.weight(.semibold))
                     Text(.roomNotSet).font(.footnote).foregroundStyle(.secondaryInk)
                 }
+                UnconvertedNote(count: room.unconverted)
             }
             .padding(.vertical, 6)
             .accessibilityElement(children: .combine)

@@ -24,6 +24,8 @@ extension Payment {
 /// Records that someone paid back: the app moves no money.
 struct SettleSheet: View {
     let payment: Payment
+    /// The Household's: the server takes no later date.
+    let today: Day
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @Environment(\.dismiss) private var dismiss
@@ -31,11 +33,13 @@ struct SettleSheet: View {
     @State private var amount: String
     @State private var date: Day
     @State private var transactionID: String?
-    @State private var recordedID: String?
+    /// The payment is recorded, only its Transaction could not be linked.
+    @State private var isUnlinked = false
     @State private var lines = Loader<[API.Transaction]>()
 
     init(payment: Payment, today: Day) {
         self.payment = payment
+        self.today = today
         _amount = State(initialValue: payment.amount.fieldText())
         _date = State(initialValue: today)
     }
@@ -64,8 +68,9 @@ struct SettleSheet: View {
                     }
                 }
                 Section {
-                    DayPicker(title: .entryDate, day: $date, upTo: directory.today)
-                    if let found = lines.value, !found.isEmpty {
+                    DayPicker(title: .entryDate, day: $date, upTo: today)
+                    // the lines of another amount or date prove nothing
+                    if lines.key == AnyHashable(wanted), let found = lines.value, !found.isEmpty {
                         Picker(selection: $transactionID) {
                             Text(.settleLater).tag(String?.none)
                             ForEach(found, id: \.id) { Text("\($0.title) · \($0.date.short)").tag(Optional($0.id)) }
@@ -94,10 +99,15 @@ struct SettleSheet: View {
         }
         .presentationDetents([.medium, .large])
         .failureAlert(submitter)
-        .task(id: Wanted(amount: typed, date: date)) {
+        .alert(Text(.settleUnlinked), isPresented: $isUnlinked) {
+            Button(role: .close) { dismiss() }
+        } message: {
+            Text(.settleUnlinkedMessage)
+        }
+        .task(id: wanted) {
             transactionID = nil
             guard let typed, payment.from == me || payment.to == me else { return }
-            await lines.open(connection.client, key: Wanted(amount: typed, date: date)) { [household = payment.householdID, isPayer = payment.from == me] in
+            await lines.open(connection.client, key: wanted) { [household = payment.householdID, isPayer = payment.from == me] in
                 try await $0.proofs(of: isPayer ? typed.negated : typed, on: date, in: household, me: me)
             }
         }
@@ -107,20 +117,20 @@ struct SettleSheet: View {
         let amount: Money?
         let date: Day
     }
+    private var wanted: Wanted { Wanted(amount: typed, date: date) }
 
     private func save() async throws {
         guard let typed else { return }
         let input = API.SettlementInput(fromMemberId: payment.from, toMemberId: payment.to, amount: typed, date: date)
-        _ = try await connection.write { [payment, transactionID] client in
-            // recorded already when only the link failed: once is enough
-            let id: String
-            if let recordedID {
-                id = recordedID
-            } else {
-                id = try await client.createSettlement(path: .init(householdId: payment.householdID), body: .json(input)).created.body.json.id
-            }
-            recordedID = id
-            if let transactionID { _ = try await client.matchSettlement(path: .init(settlementId: id), body: .json(.init(transactionId: transactionID))).ok }
+        // a write of its own: the balances know about it even when the link fails
+        let id = try await connection.write { [payment] in try await $0.createSettlement(path: .init(householdId: payment.householdID), body: .json(input)).created.body.json.id }
+        guard let transactionID else { return }
+        do {
+            _ = try await connection.write { try await $0.matchSettlement(path: .init(settlementId: id), body: .json(.init(transactionId: transactionID))).ok }
+        } catch {
+            // recorded: nothing here sends it a second time
+            isUnlinked = true
+            throw CancellationError()
         }
     }
 }

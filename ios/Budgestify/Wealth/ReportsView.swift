@@ -107,6 +107,8 @@ struct ReportsView: View {
                     }
                     .padding(.vertical, 6)
                     .listRowBackground(Color.card)
+                } footer: {
+                    UnconvertedNote(count: content.spending.unconverted.count)
                 }
                 if let before {
                     let changes = changes(from: before, to: now)
@@ -163,7 +165,11 @@ struct ReportsView: View {
             } header: {
                 SectionTitle(.savingsYours)
             } footer: {
-                Text(.savingsScope(household: household.name))
+                VStack(alignment: .leading, spacing: 8) {
+                    UnconvertedNote(count: report.unconverted.count)
+                    if !report.unattributed.isEmpty { Text(.reportsUnattributed(count: report.unattributed.count)).foregroundStyle(.danger) }
+                    Text(.savingsScope(household: household.name))
+                }
             }
             .listRowBackground(Color.card)
         }

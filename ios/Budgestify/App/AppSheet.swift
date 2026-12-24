@@ -36,7 +36,7 @@ struct SheetView: View {
         case .cap(let household, let category, let amount): CapForm(householdID: household, categoryID: category, cap: amount)
         case .newCharge: ChargeForm(.new, today: directory.today)
         case .newAccount: AccountForm(account: nil)
-        case .settle(let payment): SettleSheet(payment: payment, today: directory.today)
+        case .settle(let payment): SettleSheet(payment: payment, today: directory.household(payment.householdID).map { directory.today(in: $0) } ?? directory.today)
         case .invite(let id): if let household = directory.household(id) { InviteSheet(household: household) }
         case .newHousehold(let kind): HouseholdForm(kind: kind)
         case .guest(let id): GuestForm(householdID: id)

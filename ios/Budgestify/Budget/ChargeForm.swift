@@ -64,7 +64,13 @@ struct ChargeForm: View {
     private var currency: String { account?.currency ?? former?.currency ?? directory.currency }
     private var treeID: String? { account?.householdId ?? householdID ?? formerHouseholdID }
     /// A charge kept to oneself stays in its Household's set of categories.
-    private var formerHouseholdID: String? { if case .change(let charge) = subject { charge.householdId } else { nil } }
+    private var formerHouseholdID: String? {
+        switch subject {
+        case .new: nil
+        case .change(let charge): charge.householdId
+        case .suggestion(let found): found.householdId
+        }
+    }
     private var typed: Money? { Money(typed: amount, currency: currency).flatMap { $0.minor > 0 ? (isIncome ? $0 : $0.negated) : nil } }
 
     var body: some View {
@@ -130,7 +136,7 @@ struct ChargeForm: View {
             name: name, amount: typed, amountVaries: varies, setAside: setsAside && !isIncome, accountId: accountID, categoryId: categoryID, schedule: schedule)
         if account?.householdId == nil {
             input.shared = householdID != nil
-            input.householdId = householdID
+            input.householdId = householdID ?? formerHouseholdID
         }
         if case .change(let charge) = subject {
             input.amountFrom = typed == former ? nil : changedFrom
@@ -159,10 +165,9 @@ extension API.ChargeSuggestion {
     var charge: API.RecurringChargeInput {
         var input = API.RecurringChargeInput(
             name: merchant, amount: amount, amountVaries: !amountFixed, accountId: accountId, categoryId: categoryId, schedule: schedule, graceDays: graceDays)
-        if shared {
-            input.shared = true
-            input.householdId = householdId
-        }
+        // its category is of that Household even when the charge is the User's own
+        input.shared = shared
+        input.householdId = householdId
         return input
     }
 

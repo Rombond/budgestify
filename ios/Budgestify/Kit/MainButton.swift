@@ -18,6 +18,8 @@ struct MainButtonStyle: PrimitiveButtonStyle {
         .buttonStyle(.glassProminent)
         .buttonBorderShape(.capsule)
         .controlSize(.large)
+        // narrower than a wide sheet, it stays in the middle
+        .frame(maxWidth: .infinity)
     }
 }
 

@@ -125,7 +125,7 @@ struct TransactionForm: View {
             draft.categoryID = nil
             draft.isCategoryPicked = false
         }
-        .task(id: SuggestionKey(description: draft.description, accountID: draft.accountID, kind: draft.kind, householdID: treeID)) { await suggest() }
+        .task(id: suggestionKey) { await suggest() }
         .sheet(isPresented: $picksCategory) {
             CategoryPicker(treeID: treeID, isIncome: draft.kind == .income, hasBothKinds: true, suggestions: suggested, canRemove: draft.categoryID != nil) { id in
                 draft.categoryID = id
@@ -141,6 +141,9 @@ struct TransactionForm: View {
         let kind: TransactionDraft.Kind
         let householdID: String?
     }
+    private var suggestionKey: SuggestionKey { SuggestionKey(description: draft.description, accountID: draft.accountID, kind: draft.kind, householdID: treeID) }
+    /// What was suggested for other words is not for these.
+    private var isSuggestionCurrent: Bool { suggestion.key == AnyHashable(suggestionKey) }
 
     private var isChange: Bool { if case .change = subject { true } else { false } }
     /// It may have reached the server: another content under the same key is refused there.
@@ -161,7 +164,7 @@ struct TransactionForm: View {
     }
 
     private var suggested: [String] {
-        guard let result = suggestion.value else { return [] }
+        guard isSuggestionCurrent, let result = suggestion.value else { return [] }
         return ([result.suggestion].compactMap(\.self) + result.alternatives).map(\.categoryId)
     }
 
@@ -241,12 +244,13 @@ struct TransactionForm: View {
         guard !Task.isCancelled else { return }
         let amount = draft.kind == .income ? "1" : "-1"
         let household = treeID
-        await suggestion.load(connection.client) {
+        await suggestion.open(connection.client, key: suggestionKey) {
             try await $0.suggestCategory(query: .init(description: words, accountId: account, amount: amount, householdId: household)).ok.body.json
         }
         guard !Task.isCancelled, !draft.isCategoryPicked else { return }
-        // what was suggested for the words before goes with them
-        draft.categoryID = suggestion.value?.suggestion.flatMap { directory.category($0.categoryId) }.flatMap { $0.isIncome == (draft.kind == .income) ? $0.id : nil }
+        draft.categoryID = (isSuggestionCurrent ? suggestion.value : nil)?.suggestion.flatMap { directory.category($0.categoryId) }.flatMap {
+            $0.isIncome == (draft.kind == .income) ? $0.id : nil
+        }
     }
 
     /// What would be sent; nil while something is missing.
@@ -270,7 +274,8 @@ struct TransactionForm: View {
                     fromAccountId: account.id, toAccountId: to.id, amount: typed, rate: rate, date: draft.date, description: text(draft.description), note: text(draft.note)))
         }
         var input = API.TransactionInput(
-            accountId: accountID, amount: draft.kind == .expense ? typed.negated : typed, date: draft.date, description: text(draft.description), categoryId: draft.categoryID,
+            accountId: accountID, amount: draft.kind == .expense ? typed.negated : typed, date: draft.date, description: text(draft.description),
+            categoryId: draft.isCategoryPicked || isSuggestionCurrent ? draft.categoryID : nil,
             note: text(draft.note))
         if let changed, isOnOthersAccount {
             input.shared = changed.shared

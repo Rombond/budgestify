@@ -65,54 +65,68 @@ struct SplitSheet: View {
         (directory.members[household.id] ?? []).map { Participant(id: $0.userId, name: $0.displayName) } + (guests.value ?? []).map { Participant(id: $0.id, name: $0.name) }
     }
 
+    /// A Guest who is not known yet would be left out of the split.
+    private var knowsEveryone: Bool { household.kind != .trip || guests.value != nil }
+
     var body: some View {
         let people = participants
-        FormSheet(.splitTitle, canSave: isComplete) {
+        FormSheet(.splitTitle, canSave: knowsEveryone && isComplete) {
             try await save(newRule, payer)
         } content: {
-            Section {
-                Picker(selection: $kind) {
-                    if hasUsual { Text(.splitUsual).tag(Kind.usual) }
-                    Text(people.count == 2 && included == nil ? .splitHalf : .splitEqual).tag(Kind.equal)
-                    if household.kind != .trip { Text(.splitIncomeShort).tag(Kind.income) }
-                    Text(.splitFree).tag(Kind.free)
-                } label: {
-                    Text(.splitTitle)
-                }
-                .pickerStyle(.segmented)
-                if kind == .free, takesAmounts {
-                    Picker(selection: $isInAmounts) {
-                        Text(.splitKindFixedShares).tag(false)
-                        Text(.splitKindExactAmounts).tag(true)
-                    } label: {
-                        Text(.splitParts)
-                    }
-                }
-                ForEach(people) { row($0, among: people) }
-            } footer: {
-                footer
-            }
-            .listRowBackground(Color.card)
-            if canSetPayer {
-                Section {
-                    Picker(selection: $payer) {
-                        Text(.splitPayerNone).tag(String?.none)
-                        ForEach(people) { Text($0.name).tag(Optional($0.id)) }
-                    } label: {
-                        Text(.detailPaidBy)
-                    }
-                } footer: {
-                    Text(.splitPayerHint)
-                }
-                .listRowBackground(Color.card)
+            if knowsEveryone {
+                rows(people)
+            } else if let failure = guests.failure {
+                Section { FailureState(failure: failure, retry: readGuests).listRowBackground(Color.clear) }
+            } else {
+                SkeletonRows()
             }
         }
         .presentationDetents([.medium, .large])
         .onChange(of: kind) { startEqually(people) }
         .onChange(of: isInAmounts) { startEqually(people) }
-        .task {
-            guard household.kind == .trip else { return }
-            await guests.load(connection.client) { [household] in try await $0.listGuests(path: .init(householdId: household.id)).ok.body.json }
+        .task { if household.kind == .trip { await readGuests() } }
+    }
+
+    private func readGuests() async {
+        await guests.load(connection.client) { [household] in try await $0.listGuests(path: .init(householdId: household.id)).ok.body.json }
+    }
+
+    @ViewBuilder private func rows(_ people: [Participant]) -> some View {
+        Section {
+            Picker(selection: $kind) {
+                if hasUsual { Text(.splitUsual).tag(Kind.usual) }
+                Text(people.count == 2 && included == nil ? .splitHalf : .splitEqual).tag(Kind.equal)
+                if household.kind != .trip { Text(.splitIncomeShort).tag(Kind.income) }
+                Text(.splitFree).tag(Kind.free)
+            } label: {
+                Text(.splitTitle)
+            }
+            .pickerStyle(.segmented)
+            if kind == .free, takesAmounts {
+                Picker(selection: $isInAmounts) {
+                    Text(.splitKindFixedShares).tag(false)
+                    Text(.splitKindExactAmounts).tag(true)
+                } label: {
+                    Text(.splitParts)
+                }
+            }
+            ForEach(people) { row($0, among: people) }
+        } footer: {
+            footer
+        }
+        .listRowBackground(Color.card)
+        if canSetPayer {
+            Section {
+                Picker(selection: $payer) {
+                    Text(.splitPayerNone).tag(String?.none)
+                    ForEach(people) { Text($0.name).tag(Optional($0.id)) }
+                } label: {
+                    Text(.detailPaidBy)
+                }
+            } footer: {
+                Text(.splitPayerHint)
+            }
+            .listRowBackground(Color.card)
         }
     }
 

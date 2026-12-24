@@ -90,3 +90,12 @@ struct OfflineBanner: View {
         }
     }
 }
+
+/// Some amounts are in none of the figures above.
+struct UnconvertedNote: View {
+    let count: Int
+
+    var body: some View {
+        if count > 0 { Text(.figuresUnconverted(count: count)).font(.footnote).foregroundStyle(.danger) }
+    }
+}

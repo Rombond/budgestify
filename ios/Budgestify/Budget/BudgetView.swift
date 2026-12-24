@@ -117,6 +117,8 @@ private struct Caps: View {
                     Text(.budgetSetCap)
                 }
             }
+        } footer: {
+            UnconvertedNote(count: set.report.unconverted.count)
         }
         .listRowBackground(Color.card)
     }

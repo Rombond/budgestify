@@ -6,7 +6,7 @@ import SwiftUI
 /// What a Household's Recurring charges and Caps planned for a month, against what happened.
 struct PlannedView: View {
     @Environment(Directory.self) private var directory
-    @State private var loader = Loader<API.PlannedVsActualMonth?>()
+    @State private var loader = Loader<API.PlannedVsActualReport>()
     /// Any day of the month shown; the current one when nil.
     @State private var chosen: Day?
 
@@ -20,7 +20,7 @@ struct PlannedView: View {
             if let household = directory.household {
                 let month = chosen ?? directory.today(in: household)
                 AppList(loader, key: Key(household: household.id, month: month.monthText)) {
-                    try await $0.getPlannedVsActual(query: .init(householdId: household.id, from: month.monthText, to: month.monthText)).ok.body.json.months.first
+                    try await $0.getPlannedVsActual(query: .init(householdId: household.id, from: month.monthText, to: month.monthText)).ok.body.json
                 } header: {
                     BareSection {
                         MonthPicker(
@@ -31,7 +31,7 @@ struct PlannedView: View {
                             })
                     }
                 } content: { report in
-                    if let report { content(report, household) }
+                    if let month = report.months.first { content(month, household, unconverted: report.unconverted.count) }
                 }
             } else {
                 MessageState(look: Look("chart.bar", .pink), title: .reportsNoHousehold, message: .reportsNoHouseholdMessage)
@@ -40,7 +40,7 @@ struct PlannedView: View {
         .screenTitle(.reportsTabPlan)
     }
 
-    @ViewBuilder private func content(_ report: API.PlannedVsActualMonth, _ household: API.Household) -> some View {
+    @ViewBuilder private func content(_ report: API.PlannedVsActualMonth, _ household: API.Household, unconverted: Int) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text("\(household.name) · \(String(localized: .reportsSpending))").font(.subheadline).foregroundStyle(.secondaryInk)
@@ -49,6 +49,8 @@ struct PlannedView: View {
             }
             .padding(.vertical, 6)
             .accessibilityElement(children: .combine)
+        } footer: {
+            UnconvertedNote(count: unconverted)
         }
         .listRowBackground(Color.card)
         section(.reportsSectionExpense, report, .expense)

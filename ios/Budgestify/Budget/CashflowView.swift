@@ -34,6 +34,7 @@ struct CashflowView: View {
             } else {
                 Section { Text(.cashflowEmpty).foregroundStyle(.secondaryInk).listRowBackground(Color.card) }
             }
+            if !flow.unconverted.isEmpty { BareSection { UnconvertedNote(count: flow.unconverted.count).frame(maxWidth: .infinity, alignment: .leading) } }
         }
         .screenTitle(.cashflowTitle)
     }

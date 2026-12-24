@@ -54,7 +54,9 @@ struct OperationForm: View {
     }
 
     private var fields: OperationFields { OperationFields(kind) }
-    private var currency: String { fields.hasSecurity ? security?.currency ?? account.currency : account.currency }
+    /// Interest or fees that were tied to a security elsewhere stay so.
+    private var tied: API.Security? { kind == operation?.kind && (kind == .interest || kind == .fee) ? operation?.security : nil }
+    private var currency: String { (fields.hasSecurity ? security : tied)?.currency ?? account.currency }
 
     var body: some View {
         let isFed = source.value ?? false
@@ -73,6 +75,13 @@ struct OperationForm: View {
                         FieldRow(title: .investFieldSecurity, value: security?.symbol ?? String(localized: .actionChoose))
                     }
                     .foregroundStyle(.primary)
+                }
+                if let tied {
+                    LabeledContent {
+                        Text(tied.symbol)
+                    } label: {
+                        Text(.investFieldSecurity)
+                    }
                 }
             } footer: {
                 if isFed { Text(.investSourceNote) }
@@ -130,6 +139,7 @@ struct OperationForm: View {
     /// What would be sent; nil while something is missing.
     private var input: API.OperationInput? {
         var input = API.OperationInput(kind: kind, date: date)
+        input.securityId = tied?.id
         if fields.hasSecurity {
             guard let security else { return nil }
             input.securityId = security.id

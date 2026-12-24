@@ -161,7 +161,11 @@ struct ScenarioView: View {
             } header: {
                 SectionTitle(.whatIfChanges)
             } footer: {
-                Text(.whatIfFooter)
+                VStack(alignment: .leading, spacing: 8) {
+                    let ignored = content.evaluation.ignoredChargeIds.count
+                    if ignored > 0 { Text(.budgetScenarioIgnored(count: ignored)).foregroundStyle(.danger) }
+                    Text(.whatIfFooter)
+                }
             }
             .listRowBackground(Color.card)
             BareSection {
