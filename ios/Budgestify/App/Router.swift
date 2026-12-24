@@ -53,9 +53,11 @@ enum AppTab: String, Hashable, CaseIterable {
 
 /// The screens one can go to from another.
 enum Route: Hashable {
-    case toCategorise, upcoming, leftToLive, charges, chargeSuggestions, scenarios, cashflow
+    case toCategorise, upcoming, charges, chargeSuggestions, scenarios, cashflow
     case charge(id: String)
-    case cap(categoryID: String)
+    /// Of today's month when none is given.
+    case leftToLive(month: Day? = nil)
+    case cap(categoryID: String, month: Day? = nil)
     case scenario(id: String)
     case transaction(id: String)
     case transactions(TransactionFilter)
@@ -80,7 +82,7 @@ final class Router {
         if let chosen = paths[tab]?.first { return chosen }
         return switch tab {
         case .home: .upcoming
-        case .budget: .leftToLive
+        case .budget: .leftToLive()
         case .wealth: firstAccountID.map { .account(id: $0) }
         case .household: .balances
         default: nil

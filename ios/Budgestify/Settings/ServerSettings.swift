@@ -333,10 +333,10 @@ struct BanksView: View {
                 BareSection { connect }
             }
         }
+        .beforeRefresh { await sync() }
         .overlay {
             if loader.value?.isEmpty == true { MessageState(look: Look("building.columns", .green), title: .bankNone, message: .bankNoneMessage) { connect } }
         }
-        .refreshable { await sync() }
         .disabled(submitter.isBusy)
         .failureAlert(submitter)
         .screenTitle(.setBanks)

@@ -28,13 +28,14 @@ struct WealthView: View {
     struct Content: Sendable {
         let now: API.NetWorth
         let lastMonth: API.NetWorth
-        let history: [API.NetWorth]
     }
 
     @Environment(Directory.self) private var directory
     @Environment(Router.self) private var router
     @Environment(\.amounts) private var amounts
+    @Environment(Connection.self) private var connection
     @State private var loader = Loader<Content>()
+    @State private var history = Loader<[API.NetWorth]>()
     @State private var period = Period.year
 
     var body: some View {
@@ -59,11 +60,10 @@ struct WealthView: View {
 
     private var list: some View {
         let today = directory.today
-        return AppList(loader, key: period) { [period] client in
+        return AppList(loader) { client in
             async let now = client.getNetWorth().ok.body.json
             async let before = client.getNetWorth(query: .init(date: today.firstOfMonth.adding(days: -1))).ok.body.json
-            async let history = client.getNetWorthHistory(query: .init(from: period.months.map { today.adding(months: -$0) }, all: period.months == nil ? true : nil)).ok.body.json
-            return try await Content(now: now, lastMonth: before, history: history)
+            return try await Content(now: now, lastMonth: before)
         } content: { content in
             BareSection {
                 Headline(caption: String(localized: .networthTitle) + " · " + content.now.currency, money: content.now.total) {
@@ -76,8 +76,9 @@ struct WealthView: View {
             }
             Section {
                 VStack(spacing: 12) {
-                    ValueChart(points: content.history.map { .init(day: $0.date, value: $0.total.plotted, text: amounts($0.total)) }, color: .accent, label: .networthChart)
-                        .padding(.horizontal, -20)
+                    ChartOrReason(
+                        failure: history.key == AnyHashable(period) ? nil : history.failure,
+                        points: (history.value ?? []).map { .init(day: $0.date, value: $0.total.plotted, text: amounts($0.total)) }, label: .networthChart)
                     Picker(selection: $period) {
                         ForEach(Period.allCases, id: \.self) { Text($0.title).tag($0) }
                     } label: {
@@ -99,6 +100,16 @@ struct WealthView: View {
             }
             .listRowBackground(Color.card)
         }
+        .task(id: HistoryID(period: period, revision: connection.revision)) { [period] in
+            await history.open(connection.client, key: period) {
+                try await $0.getNetWorthHistory(query: .init(from: period.months.map { today.adding(months: -$0) }, all: period.months == nil ? true : nil)).ok.body.json
+            }
+        }
+    }
+
+    private struct HistoryID: Hashable {
+        let period: Period
+        let revision: Int
     }
 
     private func link(_ route: Route, _ title: LocalizedStringResource, _ symbol: String, _ color: Color) -> some View {

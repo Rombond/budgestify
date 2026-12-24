@@ -37,14 +37,18 @@ final class Directory {
     var everydayAccounts: [API.Account] { accounts.filter { !$0.hidden && !$0.archived && !$0.isInvestment } }
     var investmentAccounts: [API.Account] { accounts.filter { !$0.hidden && !$0.archived && $0.isInvestment } }
 
+    /// The User's oldest home: the server takes its time zone and currency for those the User did not choose.
+    private var oldestHome: API.Household? { households.filter { $0.kind != .trip }.min { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) } }
+
     /// What day it is for the User (ADR 0020): their time zone, else their Household's.
-    var today: Day { Day(.now, in: timeZone(me?.timezone ?? homes.first?.timezone)) }
+    var today: Day { Day(.now, in: timeZone(me?.timezone ?? oldestHome?.timezone)) }
     func today(in household: API.Household) -> Day { Day(.now, in: timeZone(household.timezone)) }
+    var timeZoneName: String { timeZone(me?.timezone ?? oldestHome?.timezone).identifier }
     private func timeZone(_ name: String?) -> TimeZone { name.flatMap(TimeZone.init(identifier:)) ?? .current }
 
     /// The currency new amounts are in when nothing else decides.
     var currency: String {
-        me?.currency ?? homes.first?.referenceCurrency ?? accounts.first?.currency ?? Locale.current.currency?.identifier ?? "CAD"
+        me?.currency ?? oldestHome?.referenceCurrency ?? accounts.first?.currency ?? Locale.current.currency?.identifier ?? "CAD"
     }
 
     func account(_ id: String?) -> API.Account? { id.flatMap { id in accounts.first { $0.id == id } } }

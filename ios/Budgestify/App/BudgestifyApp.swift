@@ -43,11 +43,15 @@ struct RootView: View {
 
     var body: some View {
         content
-            .overlay {
-                if session.connection != nil, preferences.isLockOn {
-                    // also covers the picture the system takes for the app switcher
-                    if lock.isLocked { LockView() } else if scenePhase != .active { PrivacyCover() }
+            // also covers the picture the system takes for the app switcher
+            .cover(
+                isShown: session.connection != nil && preferences.isLockOn && (lock.isLocked || scenePhase != .active), takesFocus: lock.isLocked,
+                style: preferences.appearance.interfaceStyle
+            ) {
+                Group {
+                    if lock.isLocked { LockView(scenePhase: scenePhase) } else { PrivacyCover() }
                 }
+                .environment(lock)
             }
             .onChange(of: scenePhase) {
                 switch scenePhase {

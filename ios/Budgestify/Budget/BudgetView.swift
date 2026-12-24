@@ -16,12 +16,14 @@ struct BudgetView: View {
 
     var body: some View {
         let shown = month ?? directory.today
+        // nil for today's month, which is what the screens beside open with
+        let chosen = shown.firstOfMonth == directory.today.firstOfMonth ? nil : shown.firstOfMonth
         let homes = directory.homes.map(\.id)
         AppList(loader, key: shown.firstOfMonth) { client in
             async let leftToLive = client.getLeftToLive(query: .init(month: shown.monthText)).ok.body.json
             async let caps = CapSet.read(client, month: shown, households: homes)
             return try await Content(leftToLive: leftToLive, caps: caps)
-        } content: { content in
+        } header: {
             BareSection {
                 MonthPicker(
                     month: Binding {
@@ -30,12 +32,13 @@ struct BudgetView: View {
                         month = $0
                     })
             }
+        } content: { content in
             Section {
-                RouteLink(.leftToLive) { LeftToLiveSummary(value: content.leftToLive) }.listRowBackground(Color.card)
+                RouteLink(.leftToLive(month: chosen)) { LeftToLiveSummary(value: content.leftToLive) }.listRowBackground(Color.card)
             }
             ForEach(content.caps) { set in
                 if set.householdID == nil || !set.report.statuses.isEmpty {
-                    Caps(set: set)
+                    Caps(set: set, month: chosen)
                 }
             }
             Section {
@@ -94,6 +97,7 @@ struct RouteButton<Label: View>: View {
 
 private struct Caps: View {
     let set: CapSet
+    let month: Day?
     @Environment(Directory.self) private var directory
     @Environment(Router.self) private var router
 
@@ -103,7 +107,7 @@ private struct Caps: View {
         Section {
             if statuses.isEmpty { Text(.budgetNoCaps).foregroundStyle(.secondaryInk) }
             ForEach(statuses, id: \.categoryId) { status in
-                RouteLink(.cap(categoryID: status.categoryId), hasChevron: false) { CapRow(status: status) }
+                RouteLink(.cap(categoryID: status.categoryId, month: month), hasChevron: false) { CapRow(status: status) }
             }
         } header: {
             SectionTitle(title: directory.household(set.householdID).map { .budgetCapsOf(household: $0.name) } ?? .budgetCapsHeading) {

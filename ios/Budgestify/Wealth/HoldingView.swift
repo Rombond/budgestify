@@ -42,10 +42,10 @@ struct HoldingView: View {
             try await $0.getHolding(path: .init(securityId: securityID), query: .init(accountId: accountID)).ok.body.json
         } content: { holding in
             BareSection { Price(holding: holding) }
-            if let points, points.count > 1 {
+            if let points {
                 Section {
                     VStack(spacing: 12) {
-                        ValueChart(points: points, color: .accent, label: .holdingChart).padding(.horizontal, -20)
+                        ChartOrReason(failure: prices.key == AnyHashable(period) ? nil : prices.failure, points: points, label: .holdingChart)
                         Picker(selection: $period) {
                             ForEach(Period.allCases, id: \.self) { Text($0.title).tag($0) }
                         } label: {
@@ -97,7 +97,7 @@ struct HoldingView: View {
         }
         .task(id: period) { [securityID, period] in
             let from = period.months.map { directory.today.adding(months: -$0) }
-            await prices.load(connection.client) { try await $0.listSecurityPrices(path: .init(securityId: securityID), query: .init(from: from)).ok.body.json }
+            await prices.open(connection.client, key: period) { try await $0.listSecurityPrices(path: .init(securityId: securityID), query: .init(from: from)).ok.body.json }
         }
         .navigationTitle(loader.value?.security.symbol ?? "")
         .navigationBarTitleDisplayMode(.inline)

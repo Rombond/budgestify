@@ -107,7 +107,7 @@ private struct LeftToLiveCard: View {
     var body: some View {
         let totals = (value.together ?? value.totals).main(directory.currency)
         let left = totals?.leftToLive ?? Money(minor: 0, currency: directory.currency)
-        RouteLink(.leftToLive, hasChevron: false) {
+        RouteLink(.leftToLive(), hasChevron: false) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(.homeLtlHeading).font(.headline)

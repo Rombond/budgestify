@@ -50,6 +50,16 @@ struct OutboxTests {
         #expect(Session(vault: vault, transport: server, folder: folder, deviceName: "iPhone").outbox.entries.isEmpty)
     }
 
+    @Test func anEntryItCannotReadDoesNotTakeTheOthers() async throws {
+        #expect(try await session.outbox.submit(coffee, on: session.connection!) == .waiting)
+        let file = try #require(FileManager.default.subpaths(atPath: folder.path)?.first { $0.lowercased().contains("outbox") }.map { folder.appending(path: $0) })
+        let text = try String(contentsOf: file, encoding: .utf8)
+        try ("[{\"id\":\"from another version\"}," + text.dropFirst()).write(to: file, atomically: true, encoding: .utf8)
+        let again = Session(vault: vault, transport: server, folder: folder, deviceName: "iPhone")
+        #expect(again.outbox.entries == session.outbox.entries)
+        #expect(FileManager.default.subpaths(atPath: folder.path)?.contains { $0.hasSuffix("unreadable.json") } == true)
+    }
+
     @Test func keepsEntriesWhenTheSessionEnds() async throws {
         server.answer("createTransaction", .json(401, Sample.error("unauthorized")), .json(201, Sample.transaction))
         server.answer("appLogin", .json(200, Sample.session("t2")))

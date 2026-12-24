@@ -76,7 +76,7 @@ struct ReportsView: View {
         let first = last.adding(months: -span.months * (span.count - 1))
         return AppList(loader, key: Key(household: household.id, span: span)) {
             try await $0.getSpendingByCategory(query: .init(householdId: household.id, from: first.monthText, to: today.monthText)).ok.body.json
-        } content: { report in
+        } header: {
             BareSection {
                 Picker(selection: $span) {
                     ForEach(Span.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -85,6 +85,7 @@ struct ReportsView: View {
                 }
                 .pickerStyle(.segmented)
             }
+        } content: { report in
             let totals = totals(report, first: first)
             if let now = totals.last {
                 let before = totals.dropLast().last

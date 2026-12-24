@@ -22,7 +22,18 @@ enum WidgetFeed {
             },
             due: items.toSettle.prefix(8).map { item in
                 .init(name: item.chargeName, look: directory.category(directory.charge(item.chargeId)?.categoryId)?.look ?? .noCategory, date: item.date, amount: item.amount)
-            }, hidesAmounts: hidesAmounts)
+            }, hidesAmounts: hidesAmounts, timeZone: directory.timeZoneName)
+        show(snapshot)
+    }
+
+    /// Right away, and without the server: amounts to hide must not wait for it.
+    static func hideAmounts(_ isHidden: Bool) {
+        guard var snapshot = WidgetSnapshot.read() else { return }
+        snapshot.hidesAmounts = isHidden
+        show(snapshot)
+    }
+
+    private static func show(_ snapshot: WidgetSnapshot) {
         guard snapshot != WidgetSnapshot.read() else { return }
         try? snapshot.write()
         WidgetCenter.shared.reloadAllTimelines()

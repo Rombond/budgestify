@@ -18,7 +18,7 @@ struct UpcomingView: View {
         AppList(loader, key: mode == .list ? today : shown.firstOfMonth) { client in
             let (from, to) = mode == .list ? (today.adding(days: -60), today.adding(days: 62)) : (shown.firstOfMonth, shown.lastOfMonth)
             return try await client.listDueItems(query: .init(from: from, to: to)).ok.body.json
-        } content: { items in
+        } header: {
             BareSection {
                 Picker(selection: $mode) {
                     Text(.upcomingList).tag(Mode.list)
@@ -28,6 +28,18 @@ struct UpcomingView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            // the calendar changes month by itself, unless it could not be read
+            if mode == .calendar, loader.failure != nil, loader.key != AnyHashable(shown.firstOfMonth) {
+                BareSection {
+                    MonthPicker(
+                        month: Binding {
+                            shown
+                        } set: {
+                            month = $0
+                        })
+                }
+            }
+        } content: { items in
             switch mode {
             case .list: DueList(items: items.toSettle, today: today)
             case .calendar:

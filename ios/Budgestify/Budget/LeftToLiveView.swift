@@ -5,18 +5,20 @@ import SwiftUI
 
 /// How the Left to live of the month is worked out.
 struct LeftToLiveView: View {
+    /// Today's when nil.
+    let month: Day?
     @Environment(Directory.self) private var directory
     @State private var loader = Loader<API.LeftToLive>()
 
     var body: some View {
-        let today = directory.today
-        AppList(loader, key: today) {
-            try await $0.getLeftToLive(query: .init(month: today.monthText)).ok.body.json
+        let shown = month ?? directory.today
+        AppList(loader, key: shown) {
+            try await $0.getLeftToLive(query: .init(month: shown.monthText)).ok.body.json
         } content: { value in
             let all = value.together ?? value.totals
             if all.isEmpty { Section { Text(.budgetLtlEmpty).foregroundStyle(.secondaryInk).listRowBackground(Color.card) } }
             ForEach(all.main(directory.currency).map { main in [main] + all.filter { $0 != main } } ?? [], id: \.currency) { totals in
-                Calculation(totals: totals, today: today)
+                Calculation(totals: totals, month: shown, isNow: month == nil)
             }
             if let parts = value.parts, !parts.isEmpty { Parts(own: value.totals, parts: parts) }
             Section {
@@ -33,14 +35,16 @@ struct LeftToLiveView: View {
 
     private struct Calculation: View {
         let totals: API.ForecastTotals
-        let today: Day
+        /// A day of the month, today in the current one.
+        let month: Day
+        let isNow: Bool
         @Environment(\.amounts) private var amounts
 
         var body: some View {
             BareSection {
-                Headline(caption: "\(today.monthName) · \(totals.currency)", money: totals.leftToLive) {
-                    let last = today.lastOfMonth
-                    if totals.leftToLive.minor > 0, let daily = totals.leftToLive.divided(by: today.days(to: last) + 1) {
+                Headline(caption: "\(month.monthName) · \(totals.currency)", money: totals.leftToLive) {
+                    let last = month.lastOfMonth
+                    if isNow, totals.leftToLive.minor > 0, let daily = totals.leftToLive.divided(by: month.days(to: last) + 1) {
                         Text(.ltlPerDay(amount: amounts(daily), day: last.formatted(.dateTime.day().month(.wide)))).font(.subheadline).foregroundStyle(.income)
                     } else if totals.leftToLive.isNegative {
                         Text(.budgetLtlNegative).font(.subheadline).foregroundStyle(.danger)
@@ -48,11 +52,11 @@ struct LeftToLiveView: View {
                 }
             }
             Section {
-                RouteLink(.transactions(TransactionFilter(from: today.firstOfMonth, to: today.lastOfMonth, kind: .income))) {
+                RouteLink(.transactions(TransactionFilter(from: month.firstOfMonth, to: month.lastOfMonth, kind: .income))) {
                     line(.budgetLtlIncome, AmountText(totals.income).foregroundStyle(.income))
                 }
                 RouteLink(.charges) { line(.budgetLtlCharges, AmountText(totals.charges.magnitude.negated)) }
-                RouteLink(.transactions(TransactionFilter(from: today.firstOfMonth, to: today.lastOfMonth, kind: .spending))) {
+                RouteLink(.transactions(TransactionFilter(from: month.firstOfMonth, to: month.lastOfMonth, kind: .spending))) {
                     line(.budgetLtlSpentOutside, AmountText(totals.spentOutsideCharges.magnitude.negated))
                 }
                 line(.budgetLtlTitle, AmountText(totals.leftToLive)).fontWeight(.semibold)

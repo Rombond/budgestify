@@ -24,7 +24,9 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
     /// The closest to its limit first.
     let caps: [Cap]
     let due: [Due]
-    let hidesAmounts: Bool
+    var hidesAmounts: Bool
+    /// The User's: their day is not always the device's.
+    var timeZone: String?
 
     private static var file: URL? {
         (Bundle.main.object(forInfoDictionaryKey: "AppGroup") as? String)

@@ -39,8 +39,9 @@ final class AppLock {
 }
 
 struct LockView: View {
+    /// The app's: a window made by hand does not know it.
+    let scenePhase: ScenePhase
     @Environment(AppLock.self) private var lock
-    @Environment(\.scenePhase) private var scenePhase
     /// Asked by itself once each time the app comes back: closing the system's dialog makes the app active again.
     @State private var hasAsked = false
 

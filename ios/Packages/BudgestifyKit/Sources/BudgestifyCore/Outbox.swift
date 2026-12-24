@@ -40,11 +40,31 @@ public final class Outbox {
 
     public private(set) var entries: [Entry]
     @ObservationIgnored private let file: URL
+    /// False when the file is there but cannot be read: writing it again would lose what it holds.
+    @ObservationIgnored private let canSave: Bool
     @ObservationIgnored private var sending: Task<Void, Never>?
 
     init(file: URL) {
         self.file = file
-        entries = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
+        (entries, canSave) = Self.read(file)
+    }
+
+    private static func read(_ file: URL) -> ([Entry], canSave: Bool) {
+        guard FileManager.default.fileExists(atPath: file.path) else { return ([], true) }
+        guard let data = try? Data(contentsOf: file) else { return ([], false) }
+        // one entry of another version of the app does not take the others with it
+        let kept = (try? JSONDecoder().decode([Readable].self, from: data)) ?? [Readable(entry: nil)]
+        if kept.contains(where: { $0.entry == nil }) {
+            try? data.write(to: file.deletingPathExtension().appendingPathExtension("unreadable.json"), options: .protected)
+        }
+        return (kept.compactMap(\.entry), true)
+    }
+
+    private struct Readable: Decodable {
+        let entry: Entry?
+
+        init(entry: Entry?) { self.entry = entry }
+        init(from decoder: any Decoder) { entry = try? Entry(from: decoder) }
     }
 
     /// What this User has waiting on this server.
@@ -132,6 +152,7 @@ public final class Outbox {
     }
 
     private func save() throws {
+        guard canSave else { throw CocoaError(.fileReadNoPermission) }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(entries).write(to: file, options: .protected)
     }

@@ -13,7 +13,7 @@ struct CashflowView: View {
         let shown = month ?? directory.today
         AppList(loader, key: shown.firstOfMonth) {
             try await $0.getCashflow(query: .init(month: shown.monthText)).ok.body.json
-        } content: { flow in
+        } header: {
             BareSection {
                 MonthPicker(
                     month: Binding {
@@ -22,6 +22,7 @@ struct CashflowView: View {
                         month = $0
                     })
             }
+        } content: { flow in
             if let income = flow.income, let expenses = flow.expenses, !income.isZero || !expenses.isZero {
                 Section { InAndOut(income: income, expenses: expenses).listRowBackground(Color.card) }
                 Section {

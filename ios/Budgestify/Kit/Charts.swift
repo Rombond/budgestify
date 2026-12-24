@@ -1,3 +1,4 @@
+import BudgestifyCore
 import BudgestifyValues
 import Charts
 import SwiftUI
@@ -20,7 +21,7 @@ struct MonthBars: View {
         // side by side, the names only fit at the largest text sizes as initials
         let hasInitials = typeSize.isAccessibilitySize && bars.allSatisfy { $0.label == nil }
         Chart(bars) { bar in
-            BarMark(x: .value(Text(.reportsMonth), name(bar)), y: .value(Text(.reportsSpending), bar.amount.plotted), width: .ratio(0.65))
+            BarMark(x: .value(Text(.reportsMonth), bar.month.description), y: .value(Text(.reportsSpending), bar.amount.plotted), width: .ratio(0.65))
                 .foregroundStyle(bar.id == bars.last?.id ? color : .accent.opacity(0.3))
                 .clipShape(.rect(cornerRadius: 6))
                 .accessibilityLabel(Text(bar.month.monthTitle))
@@ -30,7 +31,10 @@ struct MonthBars: View {
         .chartXAxis {
             AxisMarks { value in
                 AxisValueLabel {
-                    if let name = value.as(String.self) { Text(hasInitials ? String(name.prefix(1)) : name).foregroundStyle(.secondaryInk) }
+                    if let id = value.as(String.self), let bar = bars.first(where: { $0.month.description == id }) {
+                        let name = name(bar)
+                        Text(hasInitials ? String(name.prefix(1)) : name).foregroundStyle(.secondaryInk)
+                    }
                 }
             }
         }
@@ -92,5 +96,20 @@ struct ValueChart: View {
         .chartYAxis(.hidden)
         .frame(height: 170)
         .accessibilityLabel(Text(label))
+    }
+}
+
+/// A chart whose period can be changed, or why there is none: the choice of the period stays under it.
+struct ChartOrReason: View {
+    let failure: Failure?
+    let points: [ValueChart.Point]
+    let label: LocalizedStringResource
+
+    var body: some View {
+        if failure == nil, points.count > 1 {
+            ValueChart(points: points, color: .accent, label: label).padding(.horizontal, -20)
+        } else {
+            Text(failure?.message ?? .chartFew).foregroundStyle(.secondaryInk).multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 170)
+        }
     }
 }

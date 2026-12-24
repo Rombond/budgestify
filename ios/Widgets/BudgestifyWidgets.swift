@@ -15,10 +15,14 @@ struct SnapshotEntry: TimelineEntry {
     let date: Date
     let snapshot: WidgetSnapshot?
 
-    var today: Day { Day(date, in: .current) }
+    var today: Day { Day(date, in: snapshot?.zone ?? .current) }
     var amounts: AmountFormat { AmountFormat(isHidden: snapshot?.hidesAmounts ?? false) }
     /// The figures of a month that is over say nothing any more.
     var current: WidgetSnapshot? { snapshot.flatMap { $0.month == today.firstOfMonth ? $0 : nil } }
+}
+
+extension WidgetSnapshot {
+    fileprivate var zone: TimeZone? { timeZone.flatMap(TimeZone.init(identifier:)) }
 }
 
 /// What the app last wrote, with one entry a day: the amount per day and the dates move by themselves.
@@ -31,8 +35,10 @@ struct SnapshotProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<SnapshotEntry>) -> Void) {
         let snapshot = WidgetSnapshot.read()
-        let midnight = Calendar.current.startOfDay(for: .now)
-        let days = (1...7).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: midnight) }
+        var calendar = Calendar.current
+        calendar.timeZone = snapshot?.zone ?? .current
+        let midnight = calendar.startOfDay(for: .now)
+        let days = (1...7).compactMap { calendar.date(byAdding: .day, value: $0, to: midnight) }
         completion(Timeline(entries: ([.now] + days).map { SnapshotEntry(date: $0, snapshot: snapshot) }, policy: .atEnd))
     }
 }

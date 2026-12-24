@@ -33,7 +33,7 @@ struct MainView: View {
             router.firstAccountID = (directory.everydayAccounts.first ?? directory.investmentAccounts.first)?.id
             await WidgetFeed.update(connection, directory, hidesAmounts: preferences.hidesAmounts)
         }
-        .onChange(of: preferences.hidesAmounts) { Task { await WidgetFeed.update(connection, directory, hidesAmounts: preferences.hidesAmounts) } }
+        .onChange(of: preferences.hidesAmounts) { WidgetFeed.hideAmounts(preferences.hidesAmounts) }
         .onOpenURL { url in
             // the widgets
             router.sheet = nil
@@ -43,7 +43,7 @@ struct MainView: View {
                 router.paths[.home] = [.upcoming]
             case "budget", "left-to-live":
                 router.tab = .budget
-                router.paths[.budget] = url.host() == "budget" ? [] : [.leftToLive]
+                router.paths[.budget] = url.host() == "budget" ? [] : [.leftToLive()]
             default: break
             }
         }
@@ -274,7 +274,7 @@ private struct RouteView: View {
         switch route {
         case .toCategorise: ReviewView()
         case .upcoming: UpcomingView()
-        case .leftToLive: LeftToLiveView()
+        case .leftToLive(let month): LeftToLiveView(month: month)
         case .charges: ChargesView()
         case .chargeSuggestions: ChargeSuggestionsView()
         case .charge(let id): ChargeView(chargeID: id)
@@ -282,7 +282,7 @@ private struct RouteView: View {
         case .scenario(let id): ScenarioView(scenarioID: id)
         case .transaction(let id): TransactionView(transactionID: id)
         case .cashflow: CashflowView()
-        case .cap(let id): CapView(categoryID: id)
+        case .cap(let id, let month): CapView(categoryID: id, month: month)
         case .transactions(let filter): TransactionsView(filter: filter)
         case .account(let id): AccountView(accountID: id)
         case .portfolio: PortfolioView()

@@ -180,6 +180,8 @@ final class PushRegistration {
 
     /// Signed out: the server forgets the device with its session.
     func forget() {
+        // the server may not have heard of the sign-out: nothing more reaches this device
+        UIApplication.shared.unregisterForRemoteNotifications()
         UserDefaults.standard.removeObject(forKey: "pushDevice")
         isOn = false
     }

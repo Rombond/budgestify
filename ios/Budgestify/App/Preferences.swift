@@ -13,6 +13,14 @@ final class Preferences {
             case .dark: .dark
             }
         }
+
+        var interfaceStyle: UIUserInterfaceStyle {
+            switch self {
+            case .system: .unspecified
+            case .light: .light
+            case .dark: .dark
+            }
+        }
     }
 
     var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }

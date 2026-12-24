@@ -57,7 +57,7 @@
             return switch name {
             case "toCategorise": .toCategorise
             case "upcoming": .upcoming
-            case "leftToLive": .leftToLive
+            case "leftToLive": .leftToLive()
             case "charges": .charges
             case "charge": directory.charges.first.map { .charge(id: $0.id) }
             case "suggestions": .chargeSuggestions

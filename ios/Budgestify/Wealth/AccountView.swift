@@ -7,7 +7,8 @@ import SwiftUI
 struct AccountView: View {
     struct Content: Sendable {
         let transactions: [API.Transaction]
-        let balances: [(day: Day, balance: Money)]
+        /// Three months of them.
+        let page: API.TransactionPage
         let valuation: API.Valuation?
         /// Nil when nothing is planned on the Account.
         let projection: Projection?
@@ -32,7 +33,7 @@ struct AccountView: View {
     var body: some View {
         if let account = directory.account(accountID) {
             let today = directory.today
-            AppList(loader, key: account.balance) { client in
+            AppList(loader) { client in
                 async let page = client.listTransactions(query: .init(accountId: account.id, from: today.adding(months: -3), limit: 200)).ok.body.json
                 async let valuation = account.isInvestment ? client.getAccountPortfolio(path: .init(accountId: account.id)).ok.body.json : nil
                 async let projected = account.isInvestment || account.archived ? nil : client.getAccountProjection(path: .init(accountId: account.id)).ok.body.json
@@ -40,7 +41,7 @@ struct AccountView: View {
                 // the screen is complete without it
                 let projection = (try? await projected).flatMap { $0.items.isEmpty && $0.points.count < 2 && $0.overdue == 0 ? nil : $0 }
                 return try await Content(
-                    transactions: Array(read.transactions.prefix(5)), balances: account.balances(before: read, since: today.adding(months: -3), today: today), valuation: valuation,
+                    transactions: Array(read.transactions.prefix(5)), page: read, valuation: valuation,
                     projection: projection)
             } content: { content in
                 BareSection {
@@ -48,10 +49,11 @@ struct AccountView: View {
                         Text(origin(account)).font(.subheadline).foregroundStyle(.secondaryInk)
                     }
                 }
-                if content.balances.count > 1, content.valuation?.positions.isEmpty != false {
+                let balances = account.balances(before: content.page, since: today.adding(months: -3), today: today)
+                if balances.count > 1, content.valuation?.positions.isEmpty != false {
                     Section {
                         ValueChart(
-                            points: content.balances.map { .init(day: $0.day, value: $0.balance.plotted, text: amounts($0.balance)) }, color: account.tint, label: .accountChart
+                            points: balances.map { .init(day: $0.day, value: $0.balance.plotted, text: amounts($0.balance)) }, color: account.tint, label: .accountChart
                         )
                         .listRowInsets(.init())
                         .listRowBackground(Color.card)
@@ -161,6 +163,8 @@ extension API.Account {
             guard transaction.date > oldest, let before = Money.sum([balance, transaction.amount.negated]) else { break }
             balance = before
             let day = transaction.date.adding(days: -1)
+            // a balance holds until the next movement: it does not slide towards it
+            if let last = points.last, last.day > transaction.date { points.append((transaction.date, last.balance)) }
             if points.last?.day == day { points[points.count - 1].balance = balance } else { points.append((day, balance)) }
         }
         if let last = points.last, last.day > oldest { points.append((oldest, last.balance)) }
