@@ -9419,6 +9419,40 @@
         }
       }
     },
+    "category.choose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose “%1$(name)@”"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir « %1$(name)@ »"
+          }
+        }
+      }
+    },
+    "category.chooseHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without being more specific"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans préciser davantage"
+          }
+        }
+      }
+    },
     "category.create" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9432,6 +9466,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Créer « %1$(name)@ »"
+          }
+        }
+      }
+    },
+    "category.inside" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In %1$(name)@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans %1$(name)@"
+          }
+        }
+      }
+    },
+    "category.newInside" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New in %1$(name)@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle dans %1$(name)@"
           }
         }
       }
@@ -10435,6 +10503,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Énergie et eau"
+          }
+        }
+      }
+    },
+    "category.subs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld subcategory"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld subcategories"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld sous-catégorie"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld sous-catégories"
+                }
+              }
+            }
           }
         }
       }

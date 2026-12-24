@@ -717,5 +717,10 @@
   "whatIf.ignored": "{count, plural, one {# changement est ignoré : sa charge ou sa catégorie n’est plus dans le plan.} other {# changements sont ignorés : leur charge ou leur catégorie n’est plus dans le plan.}}",
   "error.scenario_changed": "Ce scénario a changé depuis que tu l’as ouvert. Regarde-le à nouveau, puis refais ta modification.",
   "tx.pendingCategory": "Catégorie prévue",
-  "tx.pendingAbout": "Ta banque a annoncé ce mouvement, mais ne l’a pas encore comptabilisé. Aucun chiffre ne le compte et son montant peut encore changer. Une fois comptabilisé, il devient une transaction que tu peux classer et partager. Si la banque n’en dit plus rien, il disparaît après 10 jours."
+  "tx.pendingAbout": "Ta banque a annoncé ce mouvement, mais ne l’a pas encore comptabilisé. Aucun chiffre ne le compte et son montant peut encore changer. Une fois comptabilisé, il devient une transaction que tu peux classer et partager. Si la banque n’en dit plus rien, il disparaît après 10 jours.",
+  "category.choose": "Choisir « {name} »",
+  "category.chooseHint": "Sans préciser davantage",
+  "category.inside": "Dans {name}",
+  "category.newInside": "Nouvelle dans {name}",
+  "category.subs": "{count, plural, one {# sous-catégorie} other {# sous-catégories}}"
 }

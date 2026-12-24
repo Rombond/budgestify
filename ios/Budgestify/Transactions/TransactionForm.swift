@@ -155,7 +155,7 @@ struct TransactionForm: View {
         }
         .task(id: suggestionKey) { await suggest() }
         .sheet(isPresented: $picksCategory) {
-            CategoryPicker(treeID: treeID, isIncome: draft.kind == .income, hasBothKinds: true, suggestions: suggested, canRemove: draft.categoryID != nil) { id in
+            CategoryPicker(treeID: treeID, isIncome: draft.kind == .income, hasBothKinds: true, suggestions: suggested, selected: draft.categoryID, canRemove: draft.categoryID != nil) { id in
                 draft.categoryID = id
                 draft.isCategoryPicked = true
             }

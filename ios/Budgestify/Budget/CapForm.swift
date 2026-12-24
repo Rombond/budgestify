@@ -92,7 +92,7 @@ struct CapForm: View {
         .failureAlert(submitter)
         .onChange(of: householdID) { categoryID = nil }
         .task { personalCurrency = try? await connection.client.getCapStatus(query: .init(month: directory.today.monthText)).ok.body.json.currency }
-        .sheet(isPresented: $picksCategory) { CategoryPicker(treeID: householdID, isIncome: false) { categoryID = $0 }.environment(directory) }
+        .sheet(isPresented: $picksCategory) { CategoryPicker(treeID: householdID, isIncome: false, selected: categoryID) { categoryID = $0 }.environment(directory) }
     }
 
     private func save() async throws {

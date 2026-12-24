@@ -260,7 +260,7 @@ struct TransactionView: View {
         let transaction = content.transaction
         switch sheet {
         case .category:
-            CategoryPicker(treeID: transaction.householdId, isIncome: !transaction.amount.isNegative, hasBothKinds: true, canRemove: transaction.categoryId != nil) { id in
+            CategoryPicker(treeID: transaction.householdId, isIncome: !transaction.amount.isNegative, hasBothKinds: true, selected: transaction.categoryId, canRemove: transaction.categoryId != nil) { id in
                 var input = transaction.input
                 input.categoryId = id
                 save(input)

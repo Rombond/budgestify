@@ -226,7 +226,7 @@ private struct CategoryAmountForm: View {
         }
         .failureAlert(submitter)
         .sheet(isPresented: $picksCategory) {
-            CategoryPicker(treeID: scenario.householdId, isIncome: false, hasBothKinds: true) { categoryID = $0 }.environment(directory)
+            CategoryPicker(treeID: scenario.householdId, isIncome: false, hasBothKinds: true, selected: categoryID) { categoryID = $0 }.environment(directory)
         }
     }
 

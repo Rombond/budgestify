@@ -544,7 +544,7 @@ private struct TransactionActions: View {
                 if transaction.transferId != nil { Text(.detailDeleteTransfer) } else if transaction.shared { Text(.detailDeleteShared) }
             }
             .sheet(isPresented: $picksCategory) {
-                CategoryPicker(treeID: transaction.householdId, isIncome: !transaction.amount.isNegative, hasBothKinds: true, canRemove: transaction.categoryId != nil) { id in
+                CategoryPicker(treeID: transaction.householdId, isIncome: !transaction.amount.isNegative, hasBothKinds: true, selected: transaction.categoryId, canRemove: transaction.categoryId != nil) { id in
                     var input = transaction.input
                     input.categoryId = id
                     save(input)

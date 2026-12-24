@@ -158,7 +158,8 @@ struct RuleForm: View {
         }
         .sheet(isPresented: $picksCategory) {
             CategoryPicker(
-                treeID: householdID ?? draft.shareWith, isIncome: directory.category(draft.categoryID)?.isIncome ?? (conditions.sign == ._in), hasBothKinds: true
+                treeID: householdID ?? draft.shareWith, isIncome: directory.category(draft.categoryID)?.isIncome ?? (conditions.sign == ._in), hasBothKinds: true,
+                selected: draft.categoryID
             ) { draft.categoryID = $0 }
             .environment(directory)
         }

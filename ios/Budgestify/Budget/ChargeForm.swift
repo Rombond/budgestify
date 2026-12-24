@@ -185,7 +185,7 @@ struct ChargeForm: View {
         .onChange(of: schedule.start) { if let from = provisionFrom, from > schedule.start { provisionFrom = schedule.start } }
         .onChange(of: treeID) { if directory.category(categoryID)?.householdID != treeID { categoryID = nil } }
         .sheet(isPresented: $picksCategory) {
-            CategoryPicker(treeID: treeID, isIncome: isIncome, canRemove: categoryID != nil) { categoryID = $0 }.environment(directory)
+            CategoryPicker(treeID: treeID, isIncome: isIncome, selected: categoryID, canRemove: categoryID != nil) { categoryID = $0 }.environment(directory)
         }
     }
 

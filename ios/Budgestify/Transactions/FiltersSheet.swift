@@ -116,7 +116,7 @@ struct FiltersSheet: View {
             await tags.load(connection.client) { try await $0.listTags().ok.body.json }
         }
         .sheet(isPresented: $picksCategory) {
-            CategoryPicker(treeID: nil, isIncome: false, hasAllTrees: true, canRemove: draft.categoryID != nil) { draft.categoryID = $0 }
+            CategoryPicker(treeID: nil, isIncome: false, hasAllTrees: true, selected: draft.categoryID, canRemove: draft.categoryID != nil) { draft.categoryID = $0 }
                 .environment(directory)
         }
     }

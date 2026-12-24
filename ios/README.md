@@ -185,7 +185,8 @@ Because of the system or its guidelines:
 - iPad in portrait: the system lays the sidebar over the screen, which it dims, instead of beside it; closing it leaves the top bar and two columns.
   `UITabBarController.sidebar.preferredLayout = .tile` changes nothing there. The top bar shows three tabs, then an arrow.
 - The User's button is a plain symbol in the same glass as the action beside it, not their initial (asked by the owner). The initial stays in the iPad sidebar.
-- Choosing a category: one card per category of the first level, with those under it inside, instead of one flat grid (asked by the owner).
+- Choosing a category: one goes down level by level, as into folders, instead of one flat grid: categories nest to any depth (chosen by the owner,
+  Penpot page "40 Proposition · Choisir une catégorie", A1 to A3).
 - Cash flow and Reports are in Budget, under "Comprendre", not in Patrimoine, which keeps what is owned and owed (asked by the owner).
 - A pending line opens a sheet with its details and what "pending" means; the images have no such screen.
 - Transactions: filters and the selection of several lines are buttons of the toolbar; the search field stays in sight.
