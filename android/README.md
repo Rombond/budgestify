@@ -124,15 +124,16 @@ Everything about Firebase is in `app/src/push/`, compiled only when `app/google-
 
 Branch `feat/android-app`. The six steps of "Order of work" are done and were looked at in the emulator (phone, tablet, foldable) against a local server.
 The whole branch was then reviewed for bugs and corrected; every form was looked at in dark with the largest text, and on Android 12 (forms, lock, a widget).
+Sign-in, the five destinations and a new Transaction were tried on Android 13, 14 and 15 too, and the lock on 13. OIDC was tried with a throwaway provider, registration with
+an invitation. The shrunken build (R8) ran against the server: reading, an entry made offline, the app killed in the middle of a form.
 The app is in English and French; throwaway languages (accented, `pt-BR`, right to left) showed no text written in the code.
+To add a language or correct one, see [`locales/README.md`](../locales/README.md).
 
 **Left to do**
 
 - Notifications are set aside by the owner ([#174](https://github.com/Rombond/budgestify/issues/174)): never received for real, the code only compiles with a dummy file.
-- Never tried: OIDC login, the bank's own page (Plaid) in the browser, registering from an invitation, a real fingerprint (the device's PIN was), TalkBack by ear
-  (names and sizes of touch targets were checked by script on the main screens), Android 13 to 15, the workflow `android.yml`.
-- Checked by reading only, not in the emulator: undoing "Toujours" in "À catégoriser" removes its rule too, naming who paid on a trip's joint Account, a Security held
-  both alone and with the Household, a rule that shares, and what only an admin does for a Guest.
+- Never tried: the bank's own page (Plaid) in the browser, a real fingerprint (the device's PIN was), TalkBack by ear (names and sizes of touch targets were
+  checked by script on the main screens), a real phone, the workflow `android.yml`.
 - No release yet: the signing key is the owner's to create.
 
 **Differences from the images**
@@ -160,6 +161,8 @@ Because it was clearer or missing in the images:
 - Settling up shows who pays whom, with the action in the top bar. A trip can add guests and be ended.
 - The portfolio is broken down by kind; it and cash flow choose between you and the Household; reports are per Household, exported as CSV. Scenarios have a list.
 - "Relever le solde" on an Account. Rules can be turned off, ordered and suggested. "Empreinte et code" opens Sécurité. Users: reset a password, disable.
+- Invitations received show on Home too: someone new has no Household to open. Pages with nothing to show say what to do first.
+- "Sans catégorie" counts the lines its filter shows (up to "50+"); "À catégoriser" on Home leaves out Merchants seen once, as the server does.
 - A lock whose device code was removed asks to sign in again.
 
 **Changed outside `android/`**: the `off` of `autoApply` is quoted in `openapi.yaml` (YAML read it as false), the texts in `locales/`, their check, the Makefile, and the relay's texts in `deployments/`.
