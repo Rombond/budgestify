@@ -182,6 +182,7 @@ private struct AccountRow: View {
 struct Columns: View {
     let tab: AppTab
     @Environment(Router.self) private var router
+    @Environment(Directory.self) private var directory
     @Environment(\.horizontalSizeClass) private var horizontal
     @State private var size = CGSize.zero
     /// The hinge of a partly folded iPhone Duo, across the width: nothing is laid out on it.
@@ -226,7 +227,8 @@ struct Columns: View {
                         }
                     ) {
                         Group {
-                            if let route = router.detail(of: tab) {
+                            // without a Household there are no balances, but there may be trips
+                            if let route = tab == .household && path.wrappedValue.isEmpty && directory.household == nil ? .trips : router.detail(of: tab) {
                                 RouteView(route: route).id(route)
                             } else {
                                 ContentUnavailableView {
