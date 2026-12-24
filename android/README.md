@@ -143,7 +143,7 @@ To add a language or correct one, see [`locales/README.md`](../locales/README.md
 
 Because Android does it differently:
 
-- A large top bar that shrinks, with the avatar as an action; a floating "+" button; a navigation bar, or a rail instead of the sidebar and its shortcuts; a back arrow.
+- A large top bar that shrinks, with the avatar as an action; "+" beside it, as the owner chose over a floating button; a navigation bar, or a rail instead of the sidebar and its shortcuts; a back arrow.
 - Wide windows show a list with its detail; forms are full screen on a phone and a window on a tablet.
 - Roboto and Material Symbols. The system's keyboard, not a drawn one. The system's own sheet for fingerprint or code, and its settings for the language.
 - One swipe action per direction, the others on a long press.

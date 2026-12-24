@@ -7,8 +7,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import com.brebond.budgestify.ui.nav.LocalBesideList
 import com.brebond.budgestify.ui.nav.LocalSaysMessages
-import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -88,13 +86,11 @@ private val MAX_WIDTH = 720.dp
  * A screen: its title, what it does, then a list of cards that scrolls under the system bars. A [root] screen has the large title
  * and no arrow; a pushed one has the arrow, except as the second pane of a wide window.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Page(
     title: String,
     root: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
-    fab: @Composable () -> Unit = {},
     onRefresh: (() -> Unit)? = null,
     refreshing: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
@@ -123,8 +119,6 @@ fun Page(
             if (large) LargeTopAppBar(name, actions = actions, scrollBehavior = scroll, colors = colors)
             else TopAppBar(name, navigationIcon = { if (!root) BackButton() }, actions = actions, scrollBehavior = scroll, colors = colors)
         },
-        // Lifted by the keyboard it would cover what is typed.
-        floatingActionButton = { if (!WindowInsets.isImeVisible) fab() },
         snackbarHost = { if (LocalSaysMessages.current) SnackbarHost(LocalSnackbar.current) },
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -134,7 +128,7 @@ fun Page(
         val list = @Composable {
             LazyColumn(
                 Modifier.fillMaxSize(), listState,
-                contentPadding = insets.sidesAndBottom(16.dp, bottom = if (root) 96.dp else 24.dp),
+                contentPadding = insets.sidesAndBottom(16.dp, bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 content = content,
             )
@@ -175,7 +169,6 @@ fun <T> LoadedPage(
     loading: Loading<T>,
     root: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
-    fab: @Composable () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     /** Something to do before reading again when the page is pulled down. */
     onPull: (() -> Unit)? = null,
@@ -197,7 +190,7 @@ fun <T> LoadedPage(
         if (notices > said[0] && !listState.canScrollBackward) listState.requestScrollToItem(0)
         said[0] = notices
     }
-    Page(title, root, actions, fab, refresh, state.loading && state.value != null, listState) {
+    Page(title, root, actions, refresh, state.loading && state.value != null, listState) {
         if (offlineSince != null && state.value != null) block("offline") {
             val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale()).withZone(ZoneId.systemDefault()).format(offlineSince)
             Notice(R.drawable.ic_cloud_off, text(R.string.m_offline_title), text(R.string.m_offline_since, "time" to time))

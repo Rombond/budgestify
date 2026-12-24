@@ -110,7 +110,7 @@ fun TransactionsScreen() {
             Lines(read.lines, read.more, count.await(), pending.await())
         }
     }.keeping()
-    LoadedPage(text(R.string.nav_transactions), lines, root = true, actions = { AccountButton() }, fab = { AddButton() }) { data ->
+    LoadedPage(text(R.string.nav_transactions), lines, root = true, actions = { AddButton(); AccountButton() }) { data ->
         block("search", gap = false) { Search(typed, { typed = it }) { choosing = true } }
         block("chips") { Chips(filters, data.uncategorised) { filters = it; if (it.isEmpty) typed = "" } }
         block("waiting", gap = false) { WaitingEntries() }

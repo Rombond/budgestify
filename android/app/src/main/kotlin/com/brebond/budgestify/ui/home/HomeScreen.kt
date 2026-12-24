@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -45,6 +44,7 @@ import com.brebond.budgestify.session.Api
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.Look
 import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.Avatar
 import com.brebond.budgestify.ui.components.CapRow
 import com.brebond.budgestify.ui.components.DueRow
@@ -110,7 +110,7 @@ fun HomeScreen() {
     val home = load("home", ::readHome)
     val name = LocalBook.current.state.value?.me?.displayName
     val title = if (name == null || largeText || name.length > 12) text(R.string.m_home_hello) else text(R.string.m_home_helloName, "name" to name)
-    LoadedPage(title, home, root = true, actions = { AccountButton() }, fab = { AddButton() }) { data ->
+    LoadedPage(title, home, root = true, actions = { AddButton(); AccountButton() }) { data ->
         val month = data.month
         block("invited", gap = false) { ReceivedInvitations() }
         block("ltl") {
@@ -158,7 +158,7 @@ fun AccountButton() {
 @Composable
 fun AddButton() {
     val navigator = LocalNavigator.current
-    FloatingActionButton({ navigator.open(Route.NewTransaction()) }) { Icon(painterResource(R.drawable.ic_add), text(R.string.tx_new)) }
+    ActionIcon(R.drawable.ic_add, text(R.string.tx_new)) { navigator.open(Route.NewTransaction()) }
 }
 
 /** Nothing can be typed before there is an Account. [onOpen] runs before going to add one. */
