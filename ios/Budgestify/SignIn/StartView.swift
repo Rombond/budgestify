@@ -49,7 +49,7 @@ struct StartView: View {
     private var addressField: some View {
         HStack(spacing: 12) {
             Image(systemName: "server.rack").foregroundStyle(.secondaryInk).accessibilityHidden(true)
-            TextField(text: $typed, prompt: Text(.startAddressExample)) { Text(.startAddress) }
+            TextField(text: $typed, prompt: Text(.startAddressExample)) { Text(.startAddress) }.accessibilityLabel(Text(.startAddress))
                 .textContentType(.URL)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)

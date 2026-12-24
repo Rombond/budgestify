@@ -208,7 +208,8 @@ struct TransactionForm: View {
             if let from, let to, from.currency != to.currency {
                 LabeledContent {
                     HStack {
-                        TextField(text: $draft.received, prompt: Text(verbatim: "0")) { Text(.entryReceived) }.keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                        TextField(text: $draft.received, prompt: Text(verbatim: "0")) { Text(.entryReceived) }.accessibilityLabel(Text(.entryReceived)).keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
                         Text(to.currency).foregroundStyle(.secondaryInk)
                     }
                 } label: {
@@ -291,7 +292,7 @@ struct AccountPicker: View {
     var body: some View {
         Picker(selection: $selection) {
             if selection == nil { Text(.actionChoose).tag(String?.none) }
-            ForEach(accounts, id: \.id) { Label($0.name, systemImage: $0.symbol).tag(Optional($0.id)) }
+            ForEach(accounts, id: \.id) { Text($0.name).tag(Optional($0.id)) }
         } label: {
             Text(title)
         }

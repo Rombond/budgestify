@@ -66,7 +66,7 @@ struct SplitSheet: View {
                 Picker(selection: $kind) {
                     if hasUsual { Text(.splitUsual).tag(Kind.usual) }
                     Text(people.count == 2 ? .splitHalf : .splitEqual).tag(Kind.equal)
-                    if household.kind != .trip { Text(.splitIncome).tag(Kind.income) }
+                    if household.kind != .trip { Text(.splitIncomeShort).tag(Kind.income) }
                     Text(.splitFree).tag(Kind.free)
                 } label: {
                     Text(.splitTitle)
@@ -101,6 +101,14 @@ struct SplitSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .onChange(of: kind) {
+            // equal parts to start from
+            guard kind == .free, total == 0, !people.isEmpty else { return }
+            for (index, person) in people.enumerated() {
+                let points = 10_000 / people.count + (index < 10_000 % people.count ? 1 : 0)
+                parts[person.id] = (Double(points) / 100).formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
+            }
+        }
         .task {
             guard household.kind == .trip else { return }
             await guests.load(connection.client) { [household] in try await $0.listGuests(path: .init(householdId: household.id)).ok.body.json }
@@ -160,6 +168,7 @@ struct SplitSheet: View {
         var body: some View {
             HStack(spacing: 4) {
                 TextField(text: $text, prompt: Text(verbatim: "0")) { Text(.splitPercentOf(name: name)) }
+                    .accessibilityLabel(Text(.splitPercentOf(name: name)))
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(minWidth: 60).fixedSize()
                 Text(verbatim: "%").foregroundStyle(.secondaryInk)
             }

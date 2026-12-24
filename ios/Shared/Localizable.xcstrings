@@ -33583,6 +33583,23 @@
         }
       }
     },
+    "split.incomeShort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Income"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revenu"
+          }
+        }
+      }
+    },
     "split.kind.equal" : {
       "extractionState" : "manual",
       "localizations" : {

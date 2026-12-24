@@ -91,7 +91,7 @@ struct InvitationView: View {
         SignInColumn {
             VStack(alignment: .leading, spacing: 8) {
                 FieldCard {
-                    TextField(text: $typed, prompt: Text(verbatim: "https://…"), axis: .vertical) { Text(.joinLink) }
+                    TextField(text: $typed, prompt: Text(verbatim: "https://…"), axis: .vertical) { Text(.joinLink) }.accessibilityLabel(Text(.joinLink))
                         .keyboardType(.URL)
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)

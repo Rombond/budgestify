@@ -567,5 +567,6 @@
   "widgets.perDay": "{amount} a day",
   "widgets.openApp": "Open Budgestify to update.",
   "widgets.left": "{amount} left",
-  "widgets.over": "{amount} over"
+  "widgets.over": "{amount} over",
+  "split.incomeShort": "Income"
 }

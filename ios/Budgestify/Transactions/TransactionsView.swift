@@ -111,7 +111,8 @@ struct TransactionsView: View {
                 }
             } else {
                 MessageState(
-                    look: Look("magnifyingglass", .slate), title: filter.search.isEmpty ? .txNoResultFiltered : .txNoResult(query: filter.search), message: .txNoResultHint, background: .clear
+                    look: Look("magnifyingglass", .slate), title: filter.search.isEmpty ? .txNoResultFiltered : .txNoResult(query: filter.search), message: .txNoResultHint,
+                    background: .clear
                 ) {
                     Button {
                         search = ""

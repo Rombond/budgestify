@@ -49,7 +49,7 @@ struct AccountForm: View {
                 if account == nil { CurrencyPicker(title: .newHouseholdCurrency, currency: $currency) }
                 LabeledContent {
                     HStack {
-                        TextField(text: $balance, prompt: Text(verbatim: "0")) { Text(.accountFormOwned) }
+                        TextField(text: $balance, prompt: Text(verbatim: "0")) { Text(.accountFormOwned) }.accessibilityLabel(Text(.accountFormOwned))
                             .keyboardType(account == nil ? .decimalPad : .numbersAndPunctuation).multilineTextAlignment(.trailing)
                         Text(currency).foregroundStyle(.secondaryInk)
                     }
