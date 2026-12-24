@@ -125,12 +125,16 @@ private fun ChargeForm(origin: Origin) {
     val householdId = home(account, sharedWith)
     val signed = if (income) amount else amount?.let { -it }
     val changed = charge != null && signed != null && signed != charge.currentAmount
+    // The server keeps the former amount only for a charge that has begun, in the same currency and direction, and leaves a price already planned at its date.
+    val past = changed && charge!!.amount.currency == signed!!.currency && charge.amount.isNegative == signed.isNegative && LocalDate.parse(charge.schedule.start) < LocalDate.now()
+    val planned = past && signed == charge!!.amount
+    val asks = past && !planned
     val input = {
         RecurringChargeInput(
             // Left as it is, a price that changes later is not lost: the API takes the last one planned.
             name.trim(), if (charge != null && !changed) charge.amount else signed!!, schedule, amountVaries = varies, setAside = setAside, accountId = accountId, householdId = householdId,
             shared = sharedWith != null || account?.householdId != null, categoryId = categoryId, provisionFrom = charge?.provisionFrom, graceDays = charge?.graceDays ?: found?.graceDays, archived = charge?.archived,
-            amountFrom = if (!changed || since == Since.TODAY) null else if (since == Since.START) schedule.start else sinceDay,
+            amountFrom = if (!asks || since == Since.TODAY) null else if (since == Since.START) schedule.start else sinceDay,
         )
     }
     val save = {
@@ -147,7 +151,8 @@ private fun ChargeForm(origin: Origin) {
         Choice(listOf(false to text(R.string.tx_kind_spending), true to text(R.string.tx_kind_income)), income) { income = it }
         AmountField(typed, { typed = it }, currency, text(R.string.tx_field_amount), focused = before == null)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(text(R.string.recurring_field_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences))
-        if (changed) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (planned) Footnote(text(R.string.m_charge_planned))
+        if (asks) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             GroupTitle(text(R.string.recurring_amountFrom_legend))
             GroupCard {
                 ListRow(text(R.string.recurring_amountFrom_today), onClick = { since = Since.TODAY }) { Chosen(since == Since.TODAY) }

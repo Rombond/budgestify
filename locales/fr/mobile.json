@@ -53,6 +53,7 @@
   "m.charge.day": "Jour",
   "m.charge.onDate": "À une date",
   "m.charge.onThe": "Le {day}",
+  "m.charge.planned": "Ce prix est déjà prévu : il s’appliquera à sa date.",
   "m.charge.repeat": "Répéter",
   "m.charge.setAside": "Mettre de côté chaque mois",
   "m.charge.sinceStart": "Depuis le début",
