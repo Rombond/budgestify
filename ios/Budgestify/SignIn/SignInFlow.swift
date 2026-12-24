@@ -76,7 +76,7 @@ struct NamedField<Field: View>: View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 16))
         layout {
             Text(name).foregroundStyle(.secondaryInk).accessibilityHidden(true)
-            field.accessibilityLabel(Text(name)).frame(maxWidth: .infinity)
+            field.accessibilityLabel(Text(name)).multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing).frame(maxWidth: .infinity)
         }
     }
 }

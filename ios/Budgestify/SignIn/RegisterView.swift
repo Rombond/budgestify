@@ -31,16 +31,16 @@ struct RegisterView: View {
             VStack(alignment: .leading, spacing: 8) {
                 FieldCard {
                     NamedField(name: .authFieldLogin) {
-                        TextField(text: $login) { Text(.authFieldLogin) }
+                        TextField(text: $login, prompt: Text(verbatim: "")) { Text(.authFieldLogin) }
                             .textContentType(.username)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
                     NamedField(name: .authFieldDisplayName) {
-                        TextField(text: $displayName) { Text(.authFieldDisplayName) }.textContentType(.givenName)
+                        TextField(text: $displayName, prompt: Text(verbatim: "")) { Text(.authFieldDisplayName) }.textContentType(.givenName)
                     }
                     NamedField(name: .authFieldPassword) {
-                        SecureField(text: $password) { Text(.authFieldPassword) }.textContentType(.newPassword)
+                        SecureField(text: $password, prompt: Text(verbatim: "")) { Text(.authFieldPassword) }.textContentType(.newPassword)
                     }
                 }
                 Group {

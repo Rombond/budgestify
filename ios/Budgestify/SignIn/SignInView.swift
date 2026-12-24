@@ -36,7 +36,7 @@ struct SignInView: View {
             }
             FieldCard {
                 NamedField(name: .authFieldLogin) {
-                    TextField(text: $login) { Text(.authFieldLogin) }
+                    TextField(text: $login, prompt: Text(verbatim: "")) { Text(.authFieldLogin) }
                         .textContentType(.username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -45,7 +45,7 @@ struct SignInView: View {
                         .onSubmit { focus = .password }
                 }
                 NamedField(name: .authFieldPassword) {
-                    SecureField(text: $password) { Text(.authFieldPassword) }
+                    SecureField(text: $password, prompt: Text(verbatim: "")) { Text(.authFieldPassword) }
                         .textContentType(.password)
                         .submitLabel(.go)
                         .focused($focus, equals: .password)

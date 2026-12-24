@@ -87,7 +87,7 @@ struct ChargeForm: View {
             }
             Section {
                 LabeledContent {
-                    TextField(text: $name, prompt: Text(.chargeFormName)) { Text(.chargeFormName) }.multilineTextAlignment(.trailing)
+                    TextField(text: $name, prompt: Text(verbatim: "")) { Text(.chargeFormName) }.accessibilityLabel(Text(.chargeFormName)).multilineTextAlignment(.trailing)
                 } label: {
                     Text(.chargeFormName)
                 }
