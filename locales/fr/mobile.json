@@ -373,6 +373,7 @@
   "m.tx.noneBody": "Essaie un autre mot, ou retire un filtre.",
   "m.tx.noneFiltered": "Aucune transaction trouvée",
   "m.tx.noneFor": "Rien pour « {text} »",
+  "m.tx.pick": "Choisis-en une dans la liste pour la voir ici.",
   "m.tx.pickCategory": "Choisir une catégorie",
   "m.tx.search": "Marchand, montant…",
   "m.tx.sharedOnly": "Partagées",

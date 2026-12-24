@@ -2,6 +2,27 @@
 
 package com.brebond.budgestify.ui.nav
 
+import com.brebond.budgestify.ui.household.home
+import com.brebond.budgestify.ui.theme.Hue
+import com.brebond.budgestify.ui.components.Message
+import com.brebond.budgestify.api.models.AccountType
+import com.brebond.budgestify.R
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -100,6 +121,7 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
     // A phone on its side is wide, but too low for a window over another.
     val wide = windowSize().run { isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) && isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND) }
     val layout = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
+    val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
     LaunchedEffect(graph) { graph.push.renewed() }
     LifecycleStartEffect(graph) {
         graph.scope.launch { graph.sendWaiting() }
@@ -127,9 +149,12 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
             layoutType = if (navigator.current is Form && !wide) NavigationSuiteType.None else layout,
         ) {
             NavDisplay(
-                entries = navigator.entries(),
+                entries = navigator.entries(directive.maxHorizontalPartitions > 1, wide),
                 onBack = navigator::back,
-                sceneStrategies = listOfNotNull(if (wide) remember { DialogSceneStrategy<NavKey>() } else null, rememberListDetailSceneStrategy<NavKey>()),
+                sceneStrategies = listOfNotNull(
+                    if (wide) remember { DialogSceneStrategy<NavKey>() } else null,
+                    rememberListDetailSceneStrategy<NavKey>(backNavigationBehavior = BackNavigationBehavior.PopLatest, directive = directive),
+                ),
             )
         }
     }
@@ -137,61 +162,118 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
 
 /** The screens of the current destination above those of Accueil. Every destination keeps its state while hidden. */
 @Composable
-private fun Navigator.entries(): List<NavEntry<NavKey>> {
-    val decorated = stacks.mapValues { (_, stack) ->
+private fun Navigator.entries(twoPanes: Boolean, wide: Boolean): List<NavEntry<NavKey>> {
+    val decorated = stacks.mapValues { (tab, stack) ->
         rememberDecoratedNavEntries(
             backStack = stack,
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
-            entryProvider = screens,
+            entryProvider = { key -> entry(tab, stack, key, twoPanes, wide) },
         )
     }
     return if (tab == Tab.HOME) decorated.getValue(Tab.HOME) else decorated.getValue(Tab.HOME) + decorated.getValue(tab)
 }
 
-/** A form is a dialog in a wide window; [DialogSceneStrategy] is left out of the others, where it takes the whole screen. */
-private val FORM = DialogSceneStrategy.dialog(DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false))
+/** Whether the list this page was opened from is beside it: it then needs no way back. */
+val LocalBesideList = compositionLocalOf { false }
+
+/** Of two pages side by side only the one that was opened shows the messages, or they would appear twice. */
+val LocalSaysMessages = compositionLocalOf { true }
+
+/** The panes of a destination go together; Settings, opened over one, are a list of their own. */
+private fun Navigator.entry(tab: Tab, stack: List<NavKey>, key: NavKey, twoPanes: Boolean, wide: Boolean): NavEntry<NavKey> {
+    val screen = screens(key)
+    val at = stack.indexOf(key)
+    val panes = if (Route.Settings in stack && at >= stack.indexOf(Route.Settings)) "$tab settings" else tab.name
+    return when (key) {
+        is Form -> NavEntry(key, metadata = DIALOG) { if (wide) FormWindow { screen.Content() } else screen.Content() }
+        is ListPage -> NavEntry(key, metadata = ListDetailSceneStrategy.listPane(panes) { Beside(key) }) {
+            val beside = if (twoPanes) key.beside() else null
+            CompositionLocalProvider(
+                LocalNavigator provides remember(this, twoPanes, beside) { of(key, twoPanes, beside) },
+                LocalSaysMessages provides !(twoPanes && (beside != null || stack.getOrNull(at + 1) != null)),
+            ) { screen.Content() }
+        }
+        else -> NavEntry(key, metadata = ListDetailSceneStrategy.detailPane(panes)) {
+            val afterList = remember { stack.getOrNull(at - 1) is ListPage }
+            CompositionLocalProvider(LocalBesideList provides (twoPanes && afterList)) { screen.Content() }
+        }
+    }
+}
+
+/** What is beside a list while nothing was opened from it. */
+@Composable
+private fun ListPage.beside(): Route? {
+    val book = LocalBook.current.state.value
+    val household by graph().settings.values.collectAsStateWithLifecycle()
+    return when (this) {
+        Route.Home -> Route.Upcoming
+        Route.Budget -> Route.LeftToLive
+        Route.Wealth -> book?.accounts?.filterNot { it.archived || it.hidden }?.let { all -> all.firstOrNull { it.type != AccountType.INVESTMENT } ?: all.firstOrNull() }?.let { Route.AccountDetail(it.id) }
+        Route.Household -> book?.home(household.householdId)?.let { Route.Balances(it.id) }
+        Route.Settings -> Route.Banks
+        else -> null
+    }
+}
+
+@Composable
+private fun Beside(list: ListPage) {
+    val route = list.beside()
+    if (route != null) key(route) {
+        CompositionLocalProvider(LocalBesideList provides true, LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) { screens(route).Content() }
+    } else if (list == Route.Transactions) Box(Modifier.fillMaxSize(), Alignment.Center) {
+        Message(R.drawable.ic_receipt_long, Hue.GREEN, text(R.string.nav_transactions), text(R.string.m_tx_pick))
+    }
+}
+
+/** A form in a wide window: a window over the page, closed by its own cross so that a stray touch loses nothing. */
+@Composable
+private fun FormWindow(content: @Composable () -> Unit) =
+    Surface(Modifier.width(560.dp).fillMaxHeight(0.92f), MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.background, content = content)
+
+/** Only read by [DialogSceneStrategy], which is left out where a form takes the whole screen. */
+private val DIALOG = DialogSceneStrategy.dialog(DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false))
 
 private val screens = entryProvider<NavKey> {
-    entry<Route.Home>(metadata = ListDetailSceneStrategy.listPane(Tab.HOME)) { HomeScreen() }
-    entry<Route.Upcoming>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOME)) { UpcomingScreen() }
-    entry<Route.Due>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOME)) { DueScreen(it) }
-    entry<Route.NewTransaction>(metadata = FORM) { NewTransactionScreen(it) }
-    entry<Route.Review>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOME)) { ReviewScreen() }
-    entry<Route.Transactions>(metadata = ListDetailSceneStrategy.listPane(Tab.TRANSACTIONS)) { TransactionsScreen() }
-    entry<Route.TransactionDetail>(metadata = ListDetailSceneStrategy.detailPane(Tab.TRANSACTIONS)) { TransactionScreen(it.id) }
-    entry<Route.Budget>(metadata = ListDetailSceneStrategy.listPane(Tab.BUDGET)) { BudgetScreen() }
-    entry<Route.LeftToLive>(metadata = ListDetailSceneStrategy.detailPane(Tab.BUDGET)) { LeftToLiveScreen() }
-    entry<Route.CapDetail>(metadata = ListDetailSceneStrategy.detailPane(Tab.BUDGET)) { CapScreen(it) }
-    entry<Route.NewCap>(metadata = FORM) { NewCapScreen(it) }
-    entry<Route.Charges>(metadata = ListDetailSceneStrategy.detailPane(Tab.BUDGET)) { ChargesScreen() }
-    entry<Route.ChargeSuggestions>(metadata = ListDetailSceneStrategy.detailPane(Tab.BUDGET)) { ChargeSuggestionsScreen() }
-    entry<Route.EditCharge>(metadata = FORM) { EditChargeScreen(it) }
-    entry<Route.Wealth>(metadata = ListDetailSceneStrategy.listPane(Tab.WEALTH)) { WealthScreen() }
-    entry<Route.AccountDetail>(metadata = ListDetailSceneStrategy.detailPane(Tab.WEALTH)) { AccountScreen(it.id) }
-    entry<Route.EditAccount>(metadata = FORM) { EditAccountScreen(it) }
-    entry<Route.Portfolio>(metadata = ListDetailSceneStrategy.detailPane(Tab.WEALTH)) { PortfolioScreen() }
-    entry<Route.Holding>(metadata = ListDetailSceneStrategy.detailPane(Tab.WEALTH)) { HoldingScreen(it.securityId) }
-    entry<Route.NewOperation>(metadata = FORM) { NewOperationScreen(it) }
-    entry<Route.ContributionRoom>(metadata = ListDetailSceneStrategy.detailPane(Tab.WEALTH)) { RoomScreen() }
-    entry<Route.Cashflow>(metadata = ListDetailSceneStrategy.detailPane(Tab.WEALTH)) { CashflowScreen() }
-    entry<Route.Reports>(metadata = ListDetailSceneStrategy.detailPane(Tab.WEALTH)) { ReportsScreen() }
-    entry<Route.Scenarios>(metadata = ListDetailSceneStrategy.detailPane(Tab.BUDGET)) { ScenariosScreen() }
-    entry<Route.Scenario>(metadata = ListDetailSceneStrategy.detailPane(Tab.BUDGET)) { ScenarioScreen(it.id) }
-    entry<Route.ScenarioLine>(metadata = FORM) { ScenarioLineScreen(it) }
-    entry<Route.Household>(metadata = ListDetailSceneStrategy.listPane(Tab.HOUSEHOLD)) { HouseholdScreen() }
-    entry<Route.Balances>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOUSEHOLD)) { BalancesScreen(it.householdId) }
-    entry<Route.SettleUp>(metadata = FORM) { SettleUpScreen(it) }
-    entry<Route.Sharing>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOUSEHOLD)) { SharingScreen(it.householdId) }
-    entry<Route.Invite>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOUSEHOLD)) { InviteScreen(it.householdId) }
-    entry<Route.NewHousehold>(metadata = FORM) { NewHouseholdScreen(it) }
-    entry<Route.Trips>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOUSEHOLD)) { TripsScreen() }
-    entry<Route.Trip>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOUSEHOLD)) { TripScreen(it.householdId) }
-    entry<Route.Split>(metadata = FORM) { SplitScreen(it) }
+    entry<Route.Home> { HomeScreen() }
+    entry<Route.Upcoming> { UpcomingScreen() }
+    entry<Route.Due> { DueScreen(it) }
+    entry<Route.NewTransaction> { NewTransactionScreen(it) }
+    entry<Route.Review> { ReviewScreen() }
+    entry<Route.Transactions> { TransactionsScreen() }
+    entry<Route.TransactionDetail> { TransactionScreen(it.id) }
+    entry<Route.Budget> { BudgetScreen() }
+    entry<Route.LeftToLive> { LeftToLiveScreen() }
+    entry<Route.CapDetail> { CapScreen(it) }
+    entry<Route.NewCap> { NewCapScreen(it) }
+    entry<Route.Charges> { ChargesScreen() }
+    entry<Route.ChargeSuggestions> { ChargeSuggestionsScreen() }
+    entry<Route.EditCharge> { EditChargeScreen(it) }
+    entry<Route.Wealth> { WealthScreen() }
+    entry<Route.AccountDetail> { AccountScreen(it.id) }
+    entry<Route.EditAccount> { EditAccountScreen(it) }
+    entry<Route.Portfolio> { PortfolioScreen() }
+    entry<Route.Holding> { HoldingScreen(it.securityId) }
+    entry<Route.NewOperation> { NewOperationScreen(it) }
+    entry<Route.ContributionRoom> { RoomScreen() }
+    entry<Route.Cashflow> { CashflowScreen() }
+    entry<Route.Reports> { ReportsScreen() }
+    entry<Route.Scenarios> { ScenariosScreen() }
+    entry<Route.Scenario> { ScenarioScreen(it.id) }
+    entry<Route.ScenarioLine> { ScenarioLineScreen(it) }
+    entry<Route.Household> { HouseholdScreen() }
+    entry<Route.Balances> { BalancesScreen(it.householdId) }
+    entry<Route.SettleUp> { SettleUpScreen(it) }
+    entry<Route.Sharing> { SharingScreen(it.householdId) }
+    entry<Route.Invite> { InviteScreen(it.householdId) }
+    entry<Route.NewHousehold> { NewHouseholdScreen(it) }
+    entry<Route.Trips> { TripsScreen() }
+    entry<Route.Trip> { TripScreen(it.householdId) }
+    entry<Route.Split> { SplitScreen(it) }
     entry<Route.Settings> { SettingsScreen() }
     entry<Route.Banks> { BanksScreen() }
     entry<Route.CategorySettings> { CategoriesScreen() }
     entry<Route.Rules> { RulesScreen() }
-    entry<Route.EditRule>(metadata = FORM) { EditRuleScreen(it) }
+    entry<Route.EditRule> { EditRuleScreen(it) }
     entry<Route.Tags> { TagsScreen() }
     entry<Route.TagLines> { TagLinesScreen(it.tag) }
     entry<Route.NotificationSettings> { NotificationsScreen() }

@@ -1,5 +1,7 @@
 package com.brebond.budgestify.ui.components
 
+import com.brebond.budgestify.ui.nav.Route
+import com.brebond.budgestify.ui.nav.LocalNavigator
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,7 +44,7 @@ fun TransactionRow(line: Transaction, about: String? = null, onAccount: Boolean 
         subtitle = if (kind == null) text(R.string.m_tx_pickCategory) else listOfNotNull(kind, tags.ifEmpty { account.takeUnless { onAccount } }).joinToString(" · "),
         subtitleColor = if (kind == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         leading = { IconTile(if (line.transferId != null) TRANSFER else book.look(line.categoryId)) },
-        onLongClick = onLongClick, onClick = onClick,
+        selected = LocalNavigator.current.shows(Route.TransactionDetail(line.id)), onLongClick = onLongClick, onClick = onClick,
     ) { Amount(line.amount, plus = true, note = note) }
 }
 
@@ -80,12 +82,12 @@ fun dueSoon(item: DueItem, today: LocalDate = LocalDate.now()): String {
 
 /** A Cap: what is left, the bar, then what was spent of it. */
 @Composable
-fun CapRow(status: CapStatus, onClick: (() -> Unit)? = null) {
+fun CapRow(status: CapStatus, selected: Boolean = false, onClick: (() -> Unit)? = null) {
     val known = book.category(status.categoryId)
     val look = book.look(status.categoryId)
     val left = if (status.over) text(R.string.budget_caps_overBy, "amount" to status.remaining.abs().text()) else text(R.string.budget_caps_remaining, "amount" to status.remaining.text())
     val color = if (status.over) MaterialTheme.colorScheme.error else look.hue.colors.solid
-    Row(Modifier.clickableRow(onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.chosen(selected).clickableRow(onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         IconTile(look)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {

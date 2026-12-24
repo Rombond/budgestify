@@ -71,7 +71,7 @@ import java.time.LocalDate
 private class HouseholdData(val household: Household, val balances: Balances, val rule: SplitRule, val recent: List<Transaction>)
 
 /** The Household the User last looked at, else their first one. */
-private fun Book.home(chosen: String?): Household? = homes.firstOrNull { it.id == chosen } ?: homes.firstOrNull()
+fun Book.home(chosen: String?): Household? = homes.firstOrNull { it.id == chosen } ?: homes.firstOrNull()
 
 @Composable
 fun HouseholdScreen() {
@@ -128,11 +128,11 @@ fun HouseholdScreen() {
         }
         block("more") {
             GroupCard {
-                MenuRow(R.drawable.ic_call_split, Hue.VIOLET, text(R.string.m_household_sharing)) { navigator.open(Route.Sharing(household.id)) }
+                MenuRow(R.drawable.ic_call_split, Hue.VIOLET, text(R.string.m_household_sharing), Route.Sharing(household.id))
                 RowDivider(64.dp)
-                MenuRow(R.drawable.ic_balance, Hue.GREEN, text(R.string.m_household_balances)) { navigator.open(Route.Balances(household.id)) }
+                MenuRow(R.drawable.ic_balance, Hue.GREEN, text(R.string.m_household_balances), Route.Balances(household.id))
                 RowDivider(64.dp)
-                MenuRow(R.drawable.ic_flight, Hue.TEAL, text(R.string.m_household_trips)) { navigator.open(Route.Trips) }
+                MenuRow(R.drawable.ic_flight, Hue.TEAL, text(R.string.m_household_trips), Route.Trips)
             }
         }
     }

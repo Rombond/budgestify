@@ -2,6 +2,10 @@
 
 package com.brebond.budgestify.ui.components
 
+import com.brebond.budgestify.ui.nav.LocalBesideList
+import com.brebond.budgestify.ui.nav.LocalSaysMessages
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +84,7 @@ private val MAX_WIDTH = 720.dp
  * A screen: its title, what it does, then a list of cards that scrolls under the system bars. A [root] screen has the large title
  * and no arrow; a pushed one has the arrow, except as the second pane of a wide window.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Page(
     title: String,
@@ -102,8 +107,9 @@ fun Page(
             if (large) LargeTopAppBar(name, actions = actions, scrollBehavior = scroll, colors = colors)
             else TopAppBar(name, navigationIcon = { if (!root) BackButton() }, actions = actions, scrollBehavior = scroll, colors = colors)
         },
-        floatingActionButton = fab,
-        snackbarHost = { SnackbarHost(LocalSnackbar.current) },
+        // Lifted by the keyboard it would cover what is typed.
+        floatingActionButton = { if (!WindowInsets.isImeVisible) fab() },
+        snackbarHost = { if (LocalSaysMessages.current) SnackbarHost(LocalSnackbar.current) },
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { insets ->
@@ -138,7 +144,7 @@ fun LazyListScope.block(key: Any? = null, gap: Boolean = true, content: @Composa
 @Composable
 fun BackButton() {
     val navigator = LocalNavigator.current
-    if (navigator.canGoBack) ActionIcon(R.drawable.ic_arrow_back, text(R.string.m_back), navigator::back)
+    if (navigator.canGoBack && !LocalBesideList.current) ActionIcon(R.drawable.ic_arrow_back, text(R.string.m_back), navigator::back)
 }
 
 @Composable

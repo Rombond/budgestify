@@ -95,9 +95,9 @@ fun BudgetScreen() {
         }
         block("more") {
             GroupCard {
-                MenuRow(R.drawable.ic_event_repeat, Hue.GREEN, text(R.string.budget_ltl_charges), "${book.charges.size}") { navigator.open(Route.Charges) }
+                MenuRow(R.drawable.ic_event_repeat, Hue.GREEN, text(R.string.budget_ltl_charges), Route.Charges, "${book.charges.size}")
                 RowDivider(64.dp)
-                MenuRow(R.drawable.ic_auto_awesome, Hue.VIOLET, text(R.string.m_budget_scenarios)) { navigator.open(Route.Scenarios) }
+                MenuRow(R.drawable.ic_auto_awesome, Hue.VIOLET, text(R.string.m_budget_scenarios), Route.Scenarios)
             }
         }
     }
@@ -173,7 +173,7 @@ private fun Caps(householdId: String?, report: CapReport?, fix: Boolean = true, 
         SectionTitle(if (name == null) text(R.string.budget_caps_heading) else "${text(R.string.budget_caps_heading)} · $name", action = if (fix) text(R.string.m_budget_fix) else null, onAction = onFix)
         if (report == null) Footnote(text(R.string.home_caps_empty))
         else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            report.statuses.forEach { GroupCard { CapRow(it) { navigator.show(Route.CapDetail(it.categoryId, report.month)) { it is Route.CapDetail } } } }
+            report.statuses.forEach { GroupCard { val route = Route.CapDetail(it.categoryId, report.month); CapRow(it, navigator.shows(route)) { navigator.open(route) } } }
         }
     }
 }

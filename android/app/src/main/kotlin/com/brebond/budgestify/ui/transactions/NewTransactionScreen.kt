@@ -89,6 +89,7 @@ private class Start(val waiting: WaitingEntry?, val recorded: Transaction?)
 
 @Composable
 private fun Form(route: Route.NewTransaction, start: Start) {
+    val known = book
     val graph = graph()
     val navigator = LocalNavigator.current
     val snackbar = LocalSnackbar.current
@@ -194,9 +195,9 @@ private fun Form(route: Route.NewTransaction, start: Start) {
                 RowDivider(64.dp)
                 ShareRow(household, sharedWith == household.id) { on ->
                     sharedWith = household.id.takeIf { on }
-                    // Its categories are not those of the User: what was chosen no longer applies.
-                    chosen = false
-                    categoryId = null
+                    // Its categories are not those of the User: only the same default one follows.
+                    categoryId = known.sameCategory(categoryId, sharedWith)
+                    chosen = chosen && categoryId != null
                 }
             }
         }
@@ -208,7 +209,7 @@ private fun Form(route: Route.NewTransaction, start: Start) {
     }
     when (asking) {
         Picking.ACCOUNT -> AccountSheet(accounts, accountId, { asking = null }) { picked ->
-            if (picked?.householdId != account?.householdId) { categoryId = null; chosen = false; if (picked?.householdId != null) sharedWith = null }
+            if (picked?.householdId != account?.householdId) { categoryId = known.sameCategory(categoryId, picked?.householdId); chosen = chosen && categoryId != null; if (picked?.householdId != null) sharedWith = null }
             accountId = picked?.id
         }
         Picking.TO_ACCOUNT -> AccountSheet(accounts.filter { it.id != accountId }, toAccountId, { asking = null }) { toAccountId = it?.id }

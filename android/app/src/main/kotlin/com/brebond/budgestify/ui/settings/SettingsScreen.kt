@@ -87,34 +87,34 @@ fun SettingsScreen() {
             GroupCard { ListRow(me.displayName, subtitle = server.toUri().host, leading = { Avatar(me.displayName, size = 56.dp) }, chevron = true, onClick = { naming = true }) }
         }
         block("banks") {
-            GroupCard { MenuRow(R.drawable.ic_power, Hue.GREEN, text(R.string.bank_title), banks?.size?.takeIf { it > 0 }?.toString()) { navigator.open(Route.Banks) } }
+            GroupCard { MenuRow(R.drawable.ic_power, Hue.GREEN, text(R.string.bank_title), Route.Banks, banks?.size?.takeIf { it > 0 }?.toString()) }
         }
         block("filing") {
             GroupCard {
-                MenuRow(R.drawable.ic_category, Hue.YELLOW, text(R.string.categories_title)) { navigator.open(Route.CategorySettings) }
+                MenuRow(R.drawable.ic_category, Hue.YELLOW, text(R.string.categories_title), Route.CategorySettings)
                 RowDivider(64.dp)
-                MenuRow(R.drawable.ic_rule, Hue.ORANGE, text(R.string.rules_title)) { navigator.open(Route.Rules) }
+                MenuRow(R.drawable.ic_rule, Hue.ORANGE, text(R.string.rules_title), Route.Rules)
                 RowDivider(64.dp)
-                MenuRow(R.drawable.ic_sell, Hue.TEAL, text(R.string.m_tags_title)) { navigator.open(Route.Tags) }
+                MenuRow(R.drawable.ic_sell, Hue.TEAL, text(R.string.m_tags_title), Route.Tags)
             }
         }
         block("device") {
             GroupCard {
-                MenuRow(R.drawable.ic_notifications, Hue.RED, text(R.string.notifications_title)) { navigator.open(Route.NotificationSettings) }
+                MenuRow(R.drawable.ic_notifications, Hue.RED, text(R.string.notifications_title), Route.NotificationSettings)
                 RowDivider(64.dp)
-                MenuRow(R.drawable.ic_fingerprint, Hue.GREEN, text(R.string.m_settings_lock), text(if (settings.lock) R.string.m_settings_on else R.string.m_settings_off)) { navigator.open(Route.Security) }
+                MenuRow(R.drawable.ic_fingerprint, Hue.GREEN, text(R.string.m_settings_lock), Route.Security, text(if (settings.lock) R.string.m_settings_on else R.string.m_settings_off))
                 RowDivider(64.dp)
-                MenuRow(R.drawable.ic_palette, Hue.BLUE, text(R.string.m_settings_appearance), text(settings.theme.label)) { navigator.open(Route.Appearance) }
+                MenuRow(R.drawable.ic_palette, Hue.BLUE, text(R.string.m_settings_appearance), Route.Appearance, text(settings.theme.label))
                 RowDivider(64.dp)
                 MenuRow(R.drawable.ic_language, Hue.VIOLET, text(R.string.language_label), locale().getDisplayLanguage(locale()).replaceFirstChar(Char::titlecase)) { context.openLanguages() }
             }
         }
         block("server") {
             GroupCard {
-                MenuRow(R.drawable.ic_shield, Hue.SLATE, text(R.string.m_settings_security)) { navigator.open(Route.Security) }
+                MenuRow(R.drawable.ic_shield, Hue.SLATE, text(R.string.m_settings_security), Route.Security)
                 if (me.isAdmin) {
                     RowDivider(64.dp)
-                    MenuRow(R.drawable.ic_group, Hue.SLATE, text(R.string.users_title)) { navigator.open(Route.Users) }
+                    MenuRow(R.drawable.ic_group, Hue.SLATE, text(R.string.users_title), Route.Users)
                 }
                 RowDivider(64.dp)
                 MenuRow(R.drawable.ic_dns, Hue.SLATE, text(R.string.m_settings_server)) { about = true }

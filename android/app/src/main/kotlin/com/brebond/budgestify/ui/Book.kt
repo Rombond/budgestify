@@ -29,6 +29,14 @@ class Book(
     fun household(id: String?): Household? = households.firstOrNull { it.id == id }
     fun charge(id: String?): RecurringCharge? = charges.firstOrNull { it.id == id }
     fun categories(householdId: String?): Categories = categories[householdId] ?: Categories(emptyList<Category>())
+    /** The category of [householdId], or of the User with null, that is the same default one as [id]. */
+    fun sameCategory(id: String?, householdId: String?): String? {
+        val set = categories(householdId)
+        if (set[id] != null) return id
+        val key = category(id)?.category?.key ?: return null
+        return set.all.firstOrNull { it.category.key == key }?.category?.id
+    }
+
     fun category(id: String?): Categories.Known? = if (id == null) null else categories.values.firstNotNullOfOrNull { it[id] }
     fun look(categoryId: String?): Look = if (categoryId == null) NO_CATEGORY else category(categoryId)?.look ?: Look(NO_CATEGORY.icon, NO_CATEGORY.hue)
 

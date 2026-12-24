@@ -59,9 +59,14 @@ suspend fun Api.confirmCategory(line: Transaction) {
 fun Act.categorise(line: Transaction, categoryId: String?) =
     invoke(R.string.tx_saved, undo = { it.ledger.updateTransaction(line.id, line.input()) }) { it.ledger.updateTransaction(line.id, line.input().copy(categoryId = categoryId)) }
 
-/** Shares the line with a Household, or takes it back with null. Its category goes: it was one of the other list. */
-fun Act.share(line: Transaction, householdId: String?) = invoke(R.string.tx_saved, undo = { it.ledger.updateTransaction(line.id, line.input()) }) {
-    it.ledger.updateTransaction(line.id, line.input().copy(shared = householdId != null, householdId = householdId ?: line.householdId, categoryId = if (householdId == line.householdId) line.categoryId else null))
+/** Shares the line with a Household, or takes it back with null. The server keeps its category when there is the same one there. */
+fun Act.share(line: Transaction, householdId: String?) {
+    var runId: String? = null
+    invoke(R.string.tx_saved, undo = { api -> runId?.let { api.rules.undoCategorisationRun(it) } ?: api.ledger.updateTransaction(line.id, line.input()) }) { api ->
+        runId = api.rules.createCategorisationRun(CategorisationRunInput(CategorisationRunInput.Mode.SHARE, transactionIds = listOf(line.id), shareWithHouseholdId = householdId)).runId
+        // Left as it was by the run: asked directly, the server says why.
+        if (runId == null) api.ledger.updateTransaction(line.id, line.input().copy(shared = householdId != null, householdId = householdId ?: line.householdId, categoryId = null))
+    }
 }
 
 private enum class Asking { ACTIONS, CATEGORY, LINK, DELETE }

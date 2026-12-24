@@ -20,14 +20,17 @@ import kotlinx.serialization.Serializable
 /** A form over the whole window, without the destinations; a dialog where there is room around it. */
 interface Form
 
+/** A screen that leads to others: where there is room it stays, and what it opens is shown beside it. */
+interface ListPage
+
 /** Every screen of the app and what it is opened with. */
 @Serializable
 sealed interface Route : NavKey {
-    @Serializable data object Home : Route
-    @Serializable data object Transactions : Route
-    @Serializable data object Budget : Route
-    @Serializable data object Wealth : Route
-    @Serializable data object Household : Route
+    @Serializable data object Home : Route, ListPage
+    @Serializable data object Transactions : Route, ListPage
+    @Serializable data object Budget : Route, ListPage
+    @Serializable data object Wealth : Route, ListPage
+    @Serializable data object Household : Route, ListPage
 
     @Serializable data object Upcoming : Route
     @Serializable data class Due(val chargeId: String, val date: String) : Route
@@ -67,7 +70,7 @@ sealed interface Route : NavKey {
     @Serializable data object Trips : Route
     @Serializable data class Trip(val householdId: String) : Route
 
-    @Serializable data object Settings : Route
+    @Serializable data object Settings : Route, ListPage
     @Serializable data object Banks : Route
     @Serializable data object CategorySettings : Route
     @Serializable data object Rules : Route
@@ -88,22 +91,35 @@ enum class Tab(val root: Route, @param:StringRes val label: Int, @param:Drawable
     HOUSEHOLD(Route.Household, R.string.nav_group_household, R.drawable.ic_group, R.drawable.ic_group_filled),
 }
 
-/** Each destination keeps its own way back; Accueil is under all of them, as Android's back expects. */
-class Navigator(val stacks: Map<Tab, NavBackStack<NavKey>>, tab: MutableState<Tab>) {
-    var tab by tab
+/**
+ * Each destination keeps its own way back; Accueil is under all of them, as Android's back expects. [list] is the page
+ * this is handed to when that page is a [ListPage]: what it opens takes the place of what was open beside it.
+ */
+class Navigator private constructor(val stacks: Map<Tab, NavBackStack<NavKey>>, private val chosen: MutableState<Tab>, private val list: ListPage?, private val twoPanes: Boolean, private val beside: Route?) {
+    constructor(stacks: Map<Tab, NavBackStack<NavKey>>, chosen: MutableState<Tab>) : this(stacks, chosen, null, false, null)
+
+    var tab by chosen
         private set
     val stack get() = stacks.getValue(tab)
     val current get() = stack.last()
     val canGoBack get() = stack.size > 1
 
+    /** For the page [list]; with [twoPanes], [beside] is shown next to it while nothing is open. */
+    fun of(list: ListPage, twoPanes: Boolean, beside: Route?) = Navigator(stacks, chosen, list, twoPanes, beside)
+
     fun open(route: Route) {
+        if (list != null && route !is Form) {
+            val at = stack.indexOfFirst { it == list }
+            if (at >= 0) while (stack.lastIndex > at && stack.last() != route) stack.removeAt(stack.lastIndex)
+        }
         if (current != route) stack.add(route)
     }
 
-    /** Opens a detail in place of the one shown beside the list. */
-    fun show(route: Route, instead: (NavKey) -> Boolean) {
-        while (stack.size > 1 && instead(stack.last())) stack.removeAt(stack.lastIndex)
-        open(route)
+    /** Whether [route] is what is shown beside this list. */
+    fun shows(route: Route): Boolean {
+        if (!twoPanes) return false
+        val at = stack.indexOfFirst { it == list }
+        return at >= 0 && (stack.getOrNull(at + 1)?.takeIf { it !is Form } ?: beside) == route
     }
 
     /** Choosing the current destination again goes back to its first screen. */

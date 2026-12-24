@@ -1,5 +1,8 @@
 package com.brebond.budgestify.ui.components
 
+import com.brebond.budgestify.ui.nav.Route
+import com.brebond.budgestify.ui.nav.LocalNavigator
+import androidx.compose.ui.semantics.selected
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,6 +101,9 @@ fun GroupTitle(title: String, modifier: Modifier = Modifier, trailing: String? =
 fun Footnote(text: String, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Start) =
     Text(text, modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = align)
 
+@Composable
+fun Modifier.chosen(yes: Boolean) = if (yes) background(MaterialTheme.colorScheme.primaryContainer).semantics { selected = true } else this
+
 /**
  * The row every list is made of: what it is on the leading side, title and subtitle, then an amount or a value. With
  * large text the trailing part goes under the title.
@@ -111,13 +117,15 @@ fun ListRow(
     titleColor: Color = Color.Unspecified,
     leading: (@Composable () -> Unit)? = null,
     chevron: Boolean = false,
+    /** Shown beside this list. */
+    selected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val large = largeText
     Row(
-        modifier.fillMaxWidth()
+        modifier.fillMaxWidth().chosen(selected)
             .then(if (onClick != null) Modifier.combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick) else Modifier)
             .heightIn(min = if (subtitle == null) 56.dp else 68.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -199,9 +207,16 @@ fun Avatar(name: String, index: Int = 0, size: Dp = 40.dp, modifier: Modifier = 
 
 private val AVATAR_HUES = listOf(Hue.GREEN, Hue.VIOLET, Hue.ORANGE, Hue.BLUE, Hue.PINK, Hue.TEAL)
 
+/** A row that opens [route]. */
 @Composable
-fun MenuRow(@DrawableRes icon: Int, hue: Hue, title: String, value: String? = null, onClick: () -> Unit) =
-    ListRow(title, leading = { MenuTile(icon, hue) }, chevron = true, onClick = onClick, trailing = value?.let { { Value(it) } })
+fun MenuRow(@DrawableRes icon: Int, hue: Hue, title: String, route: Route, value: String? = null) {
+    val navigator = LocalNavigator.current
+    MenuRow(icon, hue, title, value, navigator.shows(route)) { navigator.open(route) }
+}
+
+@Composable
+fun MenuRow(@DrawableRes icon: Int, hue: Hue, title: String, value: String? = null, selected: Boolean = false, onClick: () -> Unit) =
+    ListRow(title, leading = { MenuTile(icon, hue) }, chevron = true, selected = selected, onClick = onClick, trailing = value?.let { { Value(it) } })
 
 /** The bar of a Cap: how much is spent. Its words are always beside it. */
 @Composable

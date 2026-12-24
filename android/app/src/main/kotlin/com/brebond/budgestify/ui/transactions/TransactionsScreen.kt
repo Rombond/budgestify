@@ -135,7 +135,7 @@ fun TransactionsScreen() {
                     // The last day may go on in the next page: its total would be wrong.
                     val complete = !data.more || index < days.lastIndex
                     GroupTitle(dayTitle(LocalDate.parse(day)), trailing = if (complete) onDay.total()?.text() else null)
-                    Rows(onDay) { line -> SwipeLine(line) { navigator.show(Route.TransactionDetail(line.id)) { it is Route.TransactionDetail } } }
+                    Rows(onDay) { line -> SwipeLine(line) { navigator.open(Route.TransactionDetail(line.id)) } }
                 }
             }
         }

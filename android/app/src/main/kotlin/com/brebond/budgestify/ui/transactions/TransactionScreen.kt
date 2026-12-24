@@ -164,12 +164,13 @@ fun TransactionScreen(id: String) {
         block("delete") { DangerButton(text(R.string.tx_delete)) { editing = Editing.DELETE } }
     }
     val line = details.state.value?.line ?: return
+    val known = book
     val close = { editing = null }
     when (editing) {
         Editing.ACCOUNT -> AccountSheet(book.openAccounts.filter { it.currency == line.amount.currency }, line.accountId, close) { account ->
             // The categories and the sharing are those of the Account's Household.
             val home = account!!.householdId
-            act(R.string.tx_saved) { it.ledger.updateTransaction(id, line.input().copy(accountId = account.id, householdId = home ?: line.householdId, shared = home != null || line.shared, categoryId = if (home == null || home == line.householdId) line.categoryId else null)) }
+            act(R.string.tx_saved) { it.ledger.updateTransaction(id, line.input().copy(accountId = account.id, householdId = home ?: line.householdId, shared = home != null || line.shared, categoryId = known.sameCategory(line.categoryId, home ?: line.householdId))) }
         }
         Editing.CATEGORY -> CategorySheet(line.householdId, line.categoryId, close) { act.categorise(line, it) }
         Editing.TAGS -> TextDialog(text(R.string.tx_field_tags), line.tags.joinToString(", "), close, hint = text(R.string.tx_field_tagsHint), words = false) { typed ->

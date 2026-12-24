@@ -108,13 +108,13 @@ fun WealthScreen() {
             Column {
                 SectionTitle(text(R.string.m_wealth_understand))
                 GroupCard {
-                    MenuRow(R.drawable.ic_work, Hue.BLUE, text(R.string.m_wealth_portfolio)) { navigator.open(Route.Portfolio) }
+                    MenuRow(R.drawable.ic_work, Hue.BLUE, text(R.string.m_wealth_portfolio), Route.Portfolio)
                     RowDivider(64.dp)
-                    MenuRow(R.drawable.ic_speed, Hue.TEAL, text(R.string.room_title)) { navigator.open(Route.ContributionRoom) }
+                    MenuRow(R.drawable.ic_speed, Hue.TEAL, text(R.string.room_title), Route.ContributionRoom)
                     RowDivider(64.dp)
-                    MenuRow(R.drawable.ic_account_tree, Hue.GREEN, text(R.string.nav_cashflow)) { navigator.open(Route.Cashflow) }
+                    MenuRow(R.drawable.ic_account_tree, Hue.GREEN, text(R.string.nav_cashflow), Route.Cashflow)
                     RowDivider(64.dp)
-                    MenuRow(R.drawable.ic_bar_chart, Hue.PINK, text(R.string.reports_title)) { navigator.open(Route.Reports) }
+                    MenuRow(R.drawable.ic_bar_chart, Hue.PINK, text(R.string.reports_title), Route.Reports)
                 }
             }
         }
@@ -126,7 +126,7 @@ private fun AccountRow(account: Account, about: String? = null) {
     val navigator = LocalNavigator.current
     ListRow(
         account.name, leading = { AccountTile(account) }, chevron = true, subtitle = about ?: accountState(account),
-        onClick = { navigator.show(Route.AccountDetail(account.id)) { it is Route.AccountDetail } },
+        selected = navigator.shows(Route.AccountDetail(account.id)), onClick = { navigator.open(Route.AccountDetail(account.id)) },
     ) { Amount(account.balance) }
 }
 

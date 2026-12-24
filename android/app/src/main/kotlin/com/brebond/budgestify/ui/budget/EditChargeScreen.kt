@@ -85,6 +85,7 @@ val ScheduleSaver = Saver<Schedule, String>({ Json.encodeToString(it) }, { Json.
 
 @Composable
 private fun ChargeForm(origin: Origin) {
+    val known = book
     val navigator = LocalNavigator.current
     val act = rememberAct()
     val decimal = decimalSeparator(locale())
@@ -144,7 +145,7 @@ private fun ChargeForm(origin: Origin) {
         }
         GroupCard {
             if (account?.householdId == null) for (household in book.shareable(sharedWith)) {
-                ShareRow(household, sharedWith == household.id, leading = false) { on -> sharedWith = household.id.takeIf { on }; categoryId = null }
+                ShareRow(household, sharedWith == household.id, leading = false) { on -> sharedWith = household.id.takeIf { on }; categoryId = known.sameCategory(categoryId, sharedWith) }
                 RowDivider()
             }
             SwitchRow(text(R.string.m_charge_varies), varies, subtitle = text(R.string.m_charge_variesHint)) { varies = it }
@@ -172,7 +173,7 @@ private fun ChargeForm(origin: Origin) {
     when (picking) {
         Picking.CATEGORY -> CategorySheet(householdId, categoryId, close) { categoryId = it }
         Picking.ACCOUNT -> AccountSheet(book.openAccounts, accountId, close, all = text(R.string.recurring_noAccount)) { picked ->
-            if (picked?.householdId != account?.householdId) { categoryId = null; if (picked?.householdId != null) sharedWith = null }
+            if (picked?.householdId != account?.householdId) { categoryId = known.sameCategory(categoryId, picked?.householdId); if (picked?.householdId != null) sharedWith = null }
             accountId = picked?.id
         }
         Picking.REPEAT -> RepeatSheet(schedule, close) { schedule = it }
