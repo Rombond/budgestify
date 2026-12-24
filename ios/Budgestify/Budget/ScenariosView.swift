@@ -154,11 +154,16 @@ struct ScenarioView: View {
                     save(input)
                 }
                 ForEach(scenario.removeChargeIds.compactMap(directory.charge), id: \.id) { charge in
-                    Row(title: Text(charge.name), subtitle: Text(.whatIfStopped)) {
-                        IconTile(directory.category(charge.categoryId)?.look ?? .noCategory)
-                    } trailing: {
-                        AmountText(movement: charge.currentAmount).strikethrough()
+                    Button {
+                        sheet = .stop
+                    } label: {
+                        Row(title: Text(charge.name), subtitle: Text(.whatIfStopped)) {
+                            IconTile(directory.category(charge.categoryId)?.look ?? .noCategory)
+                        } trailing: {
+                            AmountText(movement: charge.currentAmount).strikethrough()
+                        }
                     }
+                    .foregroundStyle(.primary)
                 }
                 .onDelete { offsets in
                     let gone = offsets.map { scenario.removeChargeIds.filter { directory.charge($0) != nil }[$0] }
@@ -311,6 +316,8 @@ private struct ScenarioLineForm: View {
     let line: API.ScenarioLine?
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
+    @Environment(\.dismiss) private var dismiss
+    @State private var submitter = Submitter()
     @State private var kind: API.ScenarioLineKind
     @State private var name: String
     @State private var amount: String
@@ -352,6 +359,32 @@ private struct ScenarioLineForm: View {
             }
             Section { TextField(text: $name) { Text(.whatIfName) }.listRowBackground(Color.card) }
             ScheduleFields(schedule: $schedule)
+            if let line {
+                Section {
+                    Button(role: .destructive) {
+                        remove(line)
+                    } label: {
+                        Text(.whatIfRemoveLine).frame(maxWidth: .infinity)
+                    }
+                    .tint(.danger)
+                    .disabled(submitter.isBusy)
+                }
+                .listRowBackground(Color.card)
+            }
+        }
+        .failureAlert(submitter)
+    }
+}
+
+extension ScenarioLineForm {
+    fileprivate func remove(_ line: API.ScenarioLine) {
+        var input = scenario.input
+        input.lines = scenario.lines.filter { $0.id != line.id }.map(\.input)
+        Task { [input] in
+            let isRemoved = await submitter.run {
+                _ = try await connection.write { [scenario] in try await $0.updateScenario(path: .init(scenarioId: scenario.id), body: .json(input)).ok }
+            }
+            if isRemoved { dismiss() }
         }
     }
 }

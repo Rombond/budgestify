@@ -12,6 +12,9 @@ struct RegisterView: View {
     @State private var displayName = ""
     @State private var password = ""
     @State private var isWorking = false
+    @FocusState private var focus: Field?
+
+    private enum Field { case login, name, password }
     @State private var failure: Failure?
 
     private var canRegister: Bool {
@@ -35,12 +38,23 @@ struct RegisterView: View {
                             .textContentType(.username)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                            .submitLabel(.next)
+                            .focused($focus, equals: .login)
+                            .onSubmit { focus = .name }
                     }
                     NamedField(name: .authFieldDisplayName) {
-                        TextField(text: $displayName, prompt: Text(verbatim: "")) { Text(.authFieldDisplayName) }.textContentType(.givenName)
+                        TextField(text: $displayName, prompt: Text(verbatim: "")) { Text(.authFieldDisplayName) }
+                            .textContentType(.givenName)
+                            .submitLabel(.next)
+                            .focused($focus, equals: .name)
+                            .onSubmit { focus = .password }
                     }
                     NamedField(name: .authFieldPassword) {
-                        SecureField(text: $password, prompt: Text(verbatim: "")) { Text(.authFieldPassword) }.textContentType(.newPassword)
+                        SecureField(text: $password, prompt: Text(verbatim: "")) { Text(.authFieldPassword) }
+                            .textContentType(.newPassword)
+                            .submitLabel(.go)
+                            .focused($focus, equals: .password)
+                            .onSubmit { if canRegister { register() } }
                     }
                 }
                 Group {

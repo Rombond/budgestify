@@ -2517,6 +2517,23 @@
         }
       }
     },
+    "action.copied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copié"
+          }
+        }
+      }
+    },
     "action.copy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12435,6 +12452,23 @@
         }
       }
     },
+    "entry.noAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A transaction needs an account. Add one first."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une transaction a besoin d’un compte. Ajoutes-en un d’abord."
+          }
+        }
+      }
+    },
     "entry.none" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13499,6 +13533,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compte et catégorie"
+          }
+        }
+      }
+    },
+    "filters.active" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actifs"
           }
         }
       }
@@ -34946,6 +34997,23 @@
         }
       }
     },
+    "state.stale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not up to date"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas à jour"
+          }
+        }
+      }
+    },
     "suggestions.ignore" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38700,6 +38768,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Essaie une idée"
+          }
+        }
+      }
+    },
+    "whatIf.removeLine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove this line"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer cette ligne"
           }
         }
       }

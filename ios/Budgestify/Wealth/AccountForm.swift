@@ -52,14 +52,15 @@ struct AccountForm: View {
             .listRowBackground(Color.card)
             Section {
                 if account == nil { CurrencyPicker(title: .newHouseholdCurrency, currency: $currency) }
+                let title: LocalizedStringResource = account != nil ? .accountFormOpening : isDebt ? .accountFormOwed : .accountFormOwned
                 LabeledContent {
                     HStack {
-                        TextField(text: $balance, prompt: Text(verbatim: "0")) { Text(.accountFormOwned) }.accessibilityLabel(Text(.accountFormOwned))
+                        TextField(text: $balance, prompt: Text(verbatim: "0")) { Text(title) }.accessibilityLabel(Text(title))
                             .keyboardType(account == nil ? .decimalPad : .numbersAndPunctuation).multilineTextAlignment(.trailing)
                         Text(currency).foregroundStyle(.secondaryInk)
                     }
                 } label: {
-                    Text(account != nil ? .accountFormOpening : isDebt ? .accountFormOwed : .accountFormOwned)
+                    Text(title)
                 }
                 if account == nil, !directory.homes.isEmpty {
                     Picker(selection: $householdID) {

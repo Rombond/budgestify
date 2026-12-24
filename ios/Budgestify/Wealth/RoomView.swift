@@ -32,6 +32,7 @@ struct RoomView: View {
                                 Text(.roomConfirm)
                             }
                             .buttonStyle(.borderless)
+                            .about(Text(inflow.description))
                             .disabled(submitter.isBusy)
                         }
                     }

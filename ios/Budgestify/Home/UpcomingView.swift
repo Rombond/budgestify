@@ -192,7 +192,7 @@ private struct DueCalendar: View {
         Button {
             day = day.firstOfMonth.adding(months: count)
         } label: {
-            Image(systemName: symbol).fontWeight(.medium).frame(width: 44, height: 36).contentShape(.rect)
+            Image(systemName: symbol).fontWeight(.medium).frame(width: 44, height: 44).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label))

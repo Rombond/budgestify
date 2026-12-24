@@ -124,7 +124,7 @@ struct MemberSheet: View {
     }
 }
 
-/// The people of a Household. One opens their sheet; an admin removes a Guest with a swipe or a long press.
+/// The people of a Household. One opens their sheet; an admin can remove a Guest.
 struct PeopleSection<Trailing: View>: View {
     let household: API.Household
     var guests: [API.Guest] = []
@@ -154,10 +154,13 @@ struct PeopleSection<Trailing: View>: View {
                 .foregroundStyle(.primary)
             }
             ForEach(guests, id: \.id) { guest in
-                Row(title: Text(guest.name), subtitle: Text(.splitGuest)) {
-                    Avatar(guest.name, hue: directory.hue(of: guest.id))
-                } trailing: {
-                    EmptyView()
+                HStack {
+                    Row(title: Text(guest.name), subtitle: Text(.splitGuest)) {
+                        Avatar(guest.name, hue: directory.hue(of: guest.id))
+                    } trailing: {
+                        EmptyView()
+                    }
+                    if isAdmin { MoreMenu(subject: guest.name) { remove(guest) } }
                 }
                 .swipeActions(allowsFullSwipe: false) { if isAdmin { remove(guest) } }
                 .contextMenu { if isAdmin { remove(guest) } }

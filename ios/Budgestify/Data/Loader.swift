@@ -74,6 +74,7 @@ struct AppList<Value: Sendable, Key: Hashable, Header: View, Content: View>: Vie
         let failure = loader.value == nil || !isCurrent ? loader.failure : nil
         List {
             OfflineBanner()
+            if failure == nil, let stale = loader.failure { StaleNote(failure: stale) { await loader.load(connection.client, key: key, read) } }
             header
             if let failure {
                 if Header.self != EmptyView.self { Section { state(failure).listRowBackground(Color.clear) } }

@@ -29,7 +29,7 @@ struct ChargeView: View {
                 Section {
                     if items.isEmpty { Text(.chargeNone).foregroundStyle(.secondaryInk) }
                     ForEach(items.sorted { $0.date < $1.date }.filter { $0.state != .upcoming } + items.filter { $0.state == .upcoming }.prefix(3), id: \.self) { item in
-                        DueActions(item: item) {
+                        DueActions(item: item, alwaysShowsMenu: true) {
                             Row(title: Text(item.date.title(today: today)), subtitle: item.stateTitle.map { Text($0) }) {
                                 EmptyView()
                             } trailing: {
@@ -238,9 +238,11 @@ extension API.DueItem {
     }
 }
 
-/// A Due item that can be marked as paid or skipped with a swipe or a long press.
+/// A Due item that can be marked as paid or skipped: from a menu, a swipe or a long press.
 struct DueActions<Content: View>: View {
     let item: API.DueItem
+    /// Everywhere on the page of the charge; elsewhere only where something is to be settled.
+    var alwaysShowsMenu = false
     @ViewBuilder let content: Content
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
@@ -248,12 +250,17 @@ struct DueActions<Content: View>: View {
     @State private var isMatching = false
 
     var body: some View {
-        content
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) { buttons }
-            .contextMenu { buttons }
-            .disabled(submitter.isBusy)
-            .failureAlert(submitter)
-            .sheet(isPresented: $isMatching) { MatchView(item: item).environment(directory) }
+        HStack {
+            content
+            if alwaysShowsMenu || item.state == .due || item.state == .overdue {
+                MoreMenu(subject: "\(item.chargeName), \(item.date.formatted(.dateTime.day().month(.wide)))") { buttons }
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) { buttons }
+        .contextMenu { buttons }
+        .disabled(submitter.isBusy)
+        .failureAlert(submitter)
+        .sheet(isPresented: $isMatching) { MatchView(item: item).environment(directory) }
     }
 
     @ViewBuilder private var buttons: some View {

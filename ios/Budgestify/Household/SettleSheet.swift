@@ -159,13 +159,7 @@ struct SettlementActions<Content: View>: View {
             HStack {
                 content
                 if hasMore {
-                    Menu {
-                        buttons
-                    } label: {
-                        Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect)
-                    }
-                    .foregroundStyle(.secondaryInk)
-                    .accessibilityLabel(Text(.actionMore))
+                    MoreMenu(subject: settlement.date.formatted(.dateTime.day().month(.wide))) { buttons }
                 }
             }
             if rights.canConfirm(settlement) { Button(action: confirm) { Text(.settlementsConfirm) }.buttonStyle(.soft) }

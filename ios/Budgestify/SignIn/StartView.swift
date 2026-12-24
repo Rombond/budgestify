@@ -72,9 +72,9 @@ struct StartView: View {
         switch search {
         case .idle: EmptyView()
         case .searching: Text(.startSearching).foregroundStyle(.secondaryInk)
-        case .notAnAddress: Text(.startNotAnAddress).foregroundStyle(.danger)
-        case .notFound: Text(.startNotFound).foregroundStyle(.danger)
-        case .found(_, let version, _): Text(.startFound(version: version)).foregroundStyle(.accent)
+        case .notAnAddress: Text(.startNotAnAddress).foregroundStyle(.danger).announces(.startNotAnAddress)
+        case .notFound: Text(.startNotFound).foregroundStyle(.danger).announces(.startNotFound)
+        case .found(_, let version, _): Text(.startFound(version: version)).foregroundStyle(.accent).announces(.startFound(version: version))
         }
     }
 

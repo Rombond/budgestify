@@ -632,5 +632,10 @@
   "entry.discardLockedQuestion": "Delete this entry? If the server already has it, it stays there.",
   "entry.refused": "The server refused this entry: {reason}",
   "capForm.removeQuestion": "Remove this cap? Your transactions do not change.",
-  "safety.removeQuestion": "Sign out {device}? What was not sent from it stays on it."
+  "safety.removeQuestion": "Sign out {device}? What was not sent from it stays on it.",
+  "action.copied": "Copied",
+  "state.stale": "Not up to date",
+  "entry.noAccount": "A transaction needs an account. Add one first.",
+  "filters.active": "Active",
+  "whatIf.removeLine": "Remove this line"
 }

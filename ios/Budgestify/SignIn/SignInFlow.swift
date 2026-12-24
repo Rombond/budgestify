@@ -94,6 +94,14 @@ struct ProblemText: View {
             .font(.footnote)
             .foregroundStyle(.danger)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .announces(failure.message)
         }
+    }
+}
+
+extension View {
+    /// Has VoiceOver read what just appeared, or changed, away from where it is.
+    func announces(_ text: LocalizedStringResource) -> some View {
+        onChange(of: text, initial: true) { AccessibilityNotification.Announcement(String(localized: text)).post() }
     }
 }

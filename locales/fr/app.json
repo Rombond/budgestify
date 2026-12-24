@@ -632,5 +632,10 @@
   "entry.discardLockedQuestion": "Supprimer cette saisie ? Si le serveur l’a déjà reçue, elle y restera.",
   "entry.refused": "Le serveur a refusé cette saisie : {reason}",
   "capForm.removeQuestion": "Retirer ce plafond ? Tes transactions ne changent pas.",
-  "safety.removeQuestion": "Déconnecter {device} ? Ce qui n’a pas été envoyé depuis cet appareil y reste."
+  "safety.removeQuestion": "Déconnecter {device} ? Ce qui n’a pas été envoyé depuis cet appareil y reste.",
+  "action.copied": "Copié",
+  "state.stale": "Pas à jour",
+  "entry.noAccount": "Une transaction a besoin d’un compte. Ajoutes-en un d’abord.",
+  "filters.active": "Actifs",
+  "whatIf.removeLine": "Retirer cette ligne"
 }

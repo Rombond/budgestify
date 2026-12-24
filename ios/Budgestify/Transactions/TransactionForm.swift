@@ -61,6 +61,7 @@ struct TransactionForm: View {
     @Environment(Session.self) private var session
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
+    @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
     @State private var draft: TransactionDraft
     @State private var suggestion = Loader<API.CategorySuggestResult>()
@@ -87,6 +88,17 @@ struct TransactionForm: View {
         let account = directory.account(draft.accountID)
         FormSheet(.entryTitle, canSave: content != nil && !isLocked, typed: [draft.amount, draft.received, draft.description, draft.note], save: save) {
             if isLocked { Section { Text(.entryLocked).foregroundStyle(.secondaryInk).listRowBackground(Color.card) } }
+            if directory.usableAccounts.isEmpty, case .new = subject {
+                Section {
+                    Text(.entryNoAccount).foregroundStyle(.secondaryInk)
+                    Button {
+                        router.sheet = .newAccount
+                    } label: {
+                        Text(.accountFormNew)
+                    }
+                }
+                .listRowBackground(Color.card)
+            }
             if case .waiting(let entry) = subject, let refusal = entry.refusal {
                 Section { Text(.entryRefused(reason: String(localized: Failure.refused(refusal).message))).foregroundStyle(.danger).listRowBackground(Color.card) }
             }

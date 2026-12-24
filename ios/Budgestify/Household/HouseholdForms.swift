@@ -250,6 +250,7 @@ private struct PendingInvitation: View {
             }
             .buttonStyle(.borderless)
             .tint(.danger)
+            .about(Text(invitation.inviteeLogin))
         }
         .disabled(submitter.isBusy)
         .failureAlert(submitter)

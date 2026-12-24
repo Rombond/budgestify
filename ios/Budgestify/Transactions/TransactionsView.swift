@@ -101,6 +101,7 @@ struct TransactionsView: View {
                 Image(systemName: filter.hasMore ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
             }
         }
+        .accessibilityValue(filter.hasMore ? Text(.filtersActive) : Text(verbatim: ""))
     }
 
     private func loadExtras() async {

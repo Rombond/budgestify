@@ -213,29 +213,20 @@ struct ChargeSuggestionsView: View {
             }
             HStack(spacing: 10) {
                 PillButton(title: .actionConfirm, isMain: true) { run { _ = try await $0.acceptChargeSuggestion(body: .json(suggestion.acceptance(suggestion.charge))).created } }
-                PillButton(title: .actionChange, isMain: false, isOnCard: true) { changed = suggestion }
+                    .about(Text(suggestion.merchant))
+                PillButton(title: .actionChange, isMain: false, isOnCard: true) { changed = suggestion }.about(Text(suggestion.merchant))
             }
+            Button {
+                ignore(suggestion)
+            } label: {
+                Text(.suggestionsIgnore).font(.subheadline).frame(minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondaryInk)
+            .about(Text(suggestion.merchant))
+            .padding(.vertical, -10)
         }
         .padding(.vertical, 6)
-        .swipeActions {
-            Button {
-                ignore(suggestion)
-            } label: {
-                Text(.suggestionsIgnore)
-            }
-        }
-        .contextMenu {
-            Button {
-                ignore(suggestion)
-            } label: {
-                Label {
-                    Text(.suggestionsIgnore)
-                } icon: {
-                    Image(systemName: "eye.slash")
-                }
-            }
-        }
-        .accessibilityAction(named: Text(.suggestionsIgnore)) { ignore(suggestion) }
     }
 
     private func ignore(_ suggestion: API.ChargeSuggestion) {

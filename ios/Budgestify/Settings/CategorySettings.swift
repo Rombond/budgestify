@@ -136,6 +136,8 @@ struct CategoriesView: View {
             .padding(.leading, CGFloat(max(depth - 1, 0)) * 24)
         }
         .foregroundStyle(.primary)
+        // the indent says to the eye what it is under
+        .accessibilityLabel(Text(directory.category(category.id)?.fullName ?? category.name))
     }
 }
 
@@ -467,8 +469,17 @@ private struct RuleForm: View {
     @State private var categoryID: String?
     @State private var sign = API.RuleSign.any
     @State private var picksCategory = false
+    @State private var asksToDelete = false
+    @State private var submitter = Submitter()
+    @Environment(\.dismiss) private var dismiss
     /// What the conditions match today.
     @State private var preview = Loader<API.CategorisationRulePreview>()
+
+    private func delete(_ rule: API.CategorisationRule) {
+        Task {
+            if await submitter.run({ _ = try await connection.write { try await $0.deleteCategorisationRule(path: .init(ruleId: rule.id)).noContent } }) { dismiss() }
+        }
+    }
 
     private struct Conditions: Hashable {
         let text: String
@@ -529,7 +540,26 @@ private struct RuleForm: View {
                 }.foregroundStyle(.primary)
             }
             .listRowBackground(Color.card)
+            if let rule {
+                Section {
+                    Button(role: .destructive) {
+                        asksToDelete = true
+                    } label: {
+                        Text(.rulesDelete).frame(maxWidth: .infinity)
+                    }
+                    .tint(.danger)
+                    .confirmationDialog(Text(.rulesConfirmDelete), isPresented: $asksToDelete, titleVisibility: .visible) {
+                        Button(role: .destructive) {
+                            delete(rule)
+                        } label: {
+                            Text(.rulesDelete)
+                        }
+                    }
+                }
+                .listRowBackground(Color.card)
+            }
         }
+        .failureAlert(submitter)
         .presentationDetents([.medium, .large])
         .task(id: conditions) {
             // the server is asked once the typing stops

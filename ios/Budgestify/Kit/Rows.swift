@@ -73,7 +73,8 @@ struct SectionTitle<Action: View>: View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
         layout {
             Text(title).font(.title3.bold()).foregroundStyle(.ink).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-            action.font(.body).buttonStyle(.borderless).foregroundStyle(.accent)
+            // several titles have the same button: VoiceOver says which one it is
+            action.font(.body).buttonStyle(.borderless).foregroundStyle(.accent).frame(minHeight: 44).contentShape(.rect).about(Text(title))
         }
         .textCase(nil)
         .listRowInsets(.horizontal, 4)
@@ -143,6 +144,35 @@ struct SoftButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == SoftButtonStyle {
     static var soft: SoftButtonStyle { SoftButtonStyle() }
+}
+
+/// What else can be done with a row, in sight: a swipe or a long press has to be guessed.
+struct MoreMenu<Items: View>: View {
+    /// What it acts on, for VoiceOver.
+    let subject: String
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        Menu {
+            items
+        } label: {
+            Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(.secondaryInk)
+        .accessibilityLabel(Text(.actionMore))
+        .about(Text(subject))
+    }
+}
+
+extension View {
+    /// Adds to the name VoiceOver reads what a button acts on, when others have the same name.
+    func about(_ subject: Text) -> some View {
+        accessibilityLabel { label in
+            label
+            subject
+        }
+    }
 }
 
 /// Content on the background of a list, above its cards.

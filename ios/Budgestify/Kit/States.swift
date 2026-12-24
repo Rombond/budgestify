@@ -91,6 +91,35 @@ struct OfflineBanner: View {
     }
 }
 
+/// The last reading failed: what is on screen is the one before.
+struct StaleNote: View {
+    let failure: Failure
+    let retry: () async -> Void
+
+    var body: some View {
+        // the banner already says that the server does not answer
+        if failure != .unreachable {
+            Section {
+                HStack {
+                    Row(title: Text(.stateStale), subtitle: Text(failure.message)) {
+                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.hueYellowInk).accessibilityHidden(true)
+                    } trailing: {
+                        EmptyView()
+                    }
+                    Button {
+                        Task { await retry() }
+                    } label: {
+                        Text(.errorRetry)
+                    }
+                    .buttonStyle(.borderless)
+                }
+                .foregroundStyle(.hueYellowInk)
+                .listRowBackground(Color.hueYellowSoft)
+            }
+        }
+    }
+}
+
 /// Some amounts are in none of the figures above.
 struct UnconvertedNote: View {
     let count: Int

@@ -42,6 +42,7 @@ struct CategoryPicker: View {
                         }
                     }
                     let new = search.trimmingCharacters(in: .whitespaces)
+                    if hasAllTrees, groups.isEmpty, !new.isEmpty { ContentUnavailableView.search(text: new) }
                     if !new.isEmpty, !hasAllTrees, !groups.contains(where: { $0.categories.contains { $0.name.localizedCaseInsensitiveCompare(new) == .orderedSame } }) {
                         Button {
                             create(new)

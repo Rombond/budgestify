@@ -53,7 +53,7 @@ struct SecurityView: View {
                             }
                             .buttonStyle(.borderless)
                             .tint(.danger)
-                            .accessibilityLabel(Text("\(String(localized: .safetyRemove)), \(name)"))
+                            .about(Text(name))
                             .confirmationDialog(
                                 Text(.safetyRemoveQuestion(device: name)),
                                 isPresented: Binding {
@@ -225,7 +225,7 @@ struct UsersView: View {
             }
             .opacity(user.disabled ? 0.5 : 1)
             if !isMe {
-                Menu {
+                MoreMenu(subject: user.displayName) {
                     // someone who cannot sign in has no use for a new password
                     if !user.disabled {
                         Button {
@@ -259,12 +259,6 @@ struct UsersView: View {
                             }
                         }
                     }
-                } label: {
-                    Label {
-                        Text(.actionMore)
-                    } icon: {
-                        Image(systemName: "ellipsis")
-                    }.labelStyle(.iconOnly).frame(width: 44, height: 44)
                 }
             }
         }
@@ -302,6 +296,9 @@ struct UsersView: View {
 /// A secret link, shown once, to hand to one person.
 private struct LinkSheet: View {
     let link: UsersView.Shared
+    /// Until then closing the sheet loses the link.
+    @State private var isTaken = false
+    @State private var isCopied = false
 
     var body: some View {
         NavigationStack {
@@ -313,12 +310,14 @@ private struct LinkSheet: View {
                     .accessibilityHidden(true)
                     Text(link.isReset ? .peopleResetHeadline : .peopleInviteHeadline).font(.title3.bold())
                     Text(link.hint).font(.subheadline).foregroundStyle(.secondaryInk)
-                    ShareLink(item: link.url) { Text(.peopleShare).mainAction() }.buttonStyle(.main)
+                    ShareLink(item: link.url) { Text(.peopleShare).mainAction() }.buttonStyle(.main).simultaneousGesture(TapGesture().onEnded { isTaken = true })
                     Button {
                         UIPasteboard.general.setItems(
                             [[UIPasteboard.typeAutomatic: link.url.absoluteString]], options: [.expirationDate: Date.now.addingTimeInterval(600), .localOnly: true])
+                        isTaken = true
+                        isCopied = true
                     } label: {
-                        Text(.actionCopy).frame(minHeight: 44)
+                        Text(isCopied ? .actionCopied : .actionCopy).frame(minHeight: 44)
                     }
                 }
                 .multilineTextAlignment(.center)
@@ -326,6 +325,7 @@ private struct LinkSheet: View {
             }
             .background(.appBackground)
             .screenTitle(link.isReset ? .usersResetPassword : .inviteTitle)
+            .interactiveDismissDisabled(!isTaken)
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
         }
         .presentationDetents([.medium, .large])
@@ -412,9 +412,12 @@ struct BanksView: View {
 
     @ViewBuilder private func card(_ bank: API.BankConnection) -> some View {
         let isWrong = bank.attention != nil || bank.status != .ok
-        Row(title: Text(bank.institutionName).fontWeight(.semibold), subtitle: Text(state(bank)).foregroundStyle(isWrong ? AnyShapeStyle(.danger) : AnyShapeStyle(.accent))) {
-            IconTile(isWrong ? Look("bolt.horizontal", .red) : Look("building.columns", .green))
-        } trailing: {
+        HStack {
+            Row(title: Text(bank.institutionName).fontWeight(.semibold), subtitle: Text(state(bank)).foregroundStyle(isWrong ? AnyShapeStyle(.danger) : AnyShapeStyle(.accent))) {
+                IconTile(isWrong ? Look("bolt.horizontal", .red) : Look("building.columns", .green))
+            } trailing: {
+                EmptyView()
+            }
             menu(bank)
         }
         if bank.attention == .loginRequired || bank.status == .loginRequired {
@@ -443,7 +446,7 @@ struct BanksView: View {
     }
 
     private func menu(_ bank: API.BankConnection) -> some View {
-        Menu {
+        MoreMenu(subject: bank.institutionName) {
             item(.bankManageAccounts, "creditcard") { mapped = Mapped(bank: bank) }
             if bank.resyncing != true, bank.attention != .toMap {
                 item(.bankRefresh, "arrow.clockwise") { run { _ = try await $0.refreshConnection(path: .init(connectionId: bank.id)).accepted } }
@@ -458,11 +461,7 @@ struct BanksView: View {
                     Image(systemName: "trash")
                 }
             }
-        } label: {
-            Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect)
         }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(Text(.actionMore))
     }
 
     private func item(_ title: LocalizedStringResource, _ symbol: String, action: @escaping () -> Void) -> some View {
