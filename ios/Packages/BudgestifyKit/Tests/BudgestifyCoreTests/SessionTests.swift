@@ -140,6 +140,26 @@ struct SessionTests {
         await #expect(throws: Failure.unreachable) { try await Failure.unwrapping { try await connection.client.listHouseholds() } }
     }
 
+    @Test func theKeptAnswersStayOutOfBackupsAndOldOnesAreDropped() async throws {
+        vault.save(Credentials(server: address, token: "t", userID: "u1"))
+        server.answer("getMe", .json(200, Sample.user()))
+        server.answer("listHouseholds", .json(200, "[]"))
+        let client = try #require(session().connection?.client)
+        _ = try await client.getMe().ok.body.json
+        let root = folder.appending(path: "Answers")
+        #expect(try root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        let kept = try #require(FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).first)
+        let old = try #require(FileManager.default.contentsOfDirectory(at: kept, includingPropertiesForKeys: nil).first)
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-61 * 24 * 3600)], ofItemAtPath: old.path)
+        _ = try await client.listHouseholds().ok.body.json
+        #expect(try FileManager.default.contentsOfDirectory(atPath: kept.path).count == 2)
+        // the next launch drops them, beside the rest
+        let next = session()
+        for _ in 1...200 where FileManager.default.fileExists(atPath: old.path) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: kept.path).count == 1 && next.connection != nil)
+        #expect(!FileManager.default.fileExists(atPath: old.path))
+    }
+
     /// Away from home a server often does not refuse, it never answers.
     @Test func doesNotWaitLongForAServerThatDoesNotAnswer() async throws {
         vault.save(Credentials(server: address, token: "t", userID: "u1"))

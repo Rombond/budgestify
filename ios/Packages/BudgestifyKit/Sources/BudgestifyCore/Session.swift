@@ -162,7 +162,9 @@ public final class Connection: Identifiable {
         server = credentials.server
         userID = credentials.userID
         self.isRestored = isRestored
-        cache = AnswerCache(root: folder, credentials: credentials)
+        let cache = AnswerCache(root: folder, credentials: credentials)
+        self.cache = cache
+        Task.detached(priority: .background) { cache.prune() }
         self.patience = Patience(patience)
         client = Client(serverURL: credentials.server.api, transport: transport)
         serverClient = Client(serverURL: credentials.server.api, transport: transport)
