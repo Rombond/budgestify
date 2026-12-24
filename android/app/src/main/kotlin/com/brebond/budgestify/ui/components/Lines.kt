@@ -55,6 +55,7 @@ fun Transaction.title(): String = description.ifBlank { merchant ?: text(R.strin
 /** What is worth knowing at a glance: shared with a Household, or a category nobody chose. */
 @Composable
 private fun lineNote(line: Transaction): String? = when {
+    line.personalChargeUserId != null -> text(R.string.tx_personalCharge)
     line.shared -> text(R.string.tx_shared)
     line.isAutomatic -> text(R.string.tx_auto)
     else -> null

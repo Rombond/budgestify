@@ -114,10 +114,10 @@ fun SwipeLine(line: Transaction, onOpen: () -> Unit) {
             GroupCard {
                 if (mine) {
                     Action(text(R.string.m_tx_changeCategory), R.drawable.ic_sell) { asking = Asking.CATEGORY }
-                    if (book.account(line.accountId)?.householdId == null) for (household in book.shareable(line.householdId)) {
+                    if (book.account(line.accountId)?.let { it.householdId == null } == true) for (household in book.shareable(line.householdId)) {
                         RowDivider()
                         val shared = line.shared && line.householdId == household.id
-                        Action(text(if (shared) R.string.tx_select_private else R.string.tx_select_shareWith, "household" to household.name), R.drawable.ic_group) { close(); act.share(line, household.id.takeUnless { shared }) }
+                        Action(text(if (shared) R.string.m_tx_private else R.string.tx_select_shareWith, "household" to household.name), R.drawable.ic_group) { close(); act.share(line, household.id.takeUnless { shared }) }
                     }
                     RowDivider()
                     Action(text(R.string.tx_link_open), R.drawable.ic_swap_horiz) { asking = Asking.LINK }

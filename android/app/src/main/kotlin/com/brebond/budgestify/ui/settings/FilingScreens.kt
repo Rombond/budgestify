@@ -38,7 +38,6 @@ import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.budget.Chosen
 import com.brebond.budgestify.ui.byName
-import com.brebond.budgestify.ui.canManage
 import com.brebond.budgestify.ui.categoryName
 import com.brebond.budgestify.ui.components.AccountSheet
 import com.brebond.budgestify.ui.components.ActionIcon
@@ -53,7 +52,6 @@ import com.brebond.budgestify.ui.components.GroupTitle
 import com.brebond.budgestify.ui.components.IconTile
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
-import com.brebond.budgestify.ui.components.MainButton
 import com.brebond.budgestify.ui.components.MenuTile
 import com.brebond.budgestify.ui.components.Message
 import com.brebond.budgestify.ui.components.PickRow
@@ -70,6 +68,7 @@ import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberChanged
 import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
@@ -130,10 +129,10 @@ fun CategoriesScreen() {
             }
             DangerButton(text(R.string.categories_delete)) { editing = Editing.DELETE }
         }
-        Editing.ADD -> TextDialog(if (item == null) text(R.string.categories_add) else text(R.string.categories_addUnder, "name" to item.name), "", close, empty = false) { name ->
-            act(R.string.categories_saved) { it.ledger.createCategory(CategoryInput(name, householdId, item?.category?.id, if (item == null) kind else null)) }
+        Editing.ADD -> TextDialog(if (item == null) text(R.string.categories_add) else text(R.string.categories_addUnder, "name" to item.name), "", close, R.string.categories_saved, empty = false) { api, name ->
+            api.ledger.createCategory(CategoryInput(name, householdId, item?.category?.id, if (item == null) kind else null))
         }
-        Editing.RENAME -> TextDialog(text(R.string.m_scenario_rename), item?.name.orEmpty(), close, empty = false) { change(it, item!!.category.parentId) }
+        Editing.RENAME -> TextDialog(text(R.string.m_scenario_rename), item?.name.orEmpty(), close, R.string.categories_saved, empty = false) { api, name -> api.ledger.updateCategory(item!!.category.id, CategoryInput(name, householdId, item.category.parentId)) }
         Editing.PARENT -> if (item != null) ChoiceSheet(text(R.string.m_category_move), close) {
             val places = known.all.filter { it.category.kind == item.category.kind && item !in it.line }
             GroupCard { ListRow(text(R.string.categories_topLevel), onClick = { change(item.category.name, null); close() }) { Chosen(item.category.parentId == null) } }
@@ -144,7 +143,12 @@ fun CategoriesScreen() {
             val body = when {
                 item.category.children.isNotEmpty() -> text(R.string.categories_hasChildren)
                 usage == null -> text(R.string.common_loading)
-                else -> text(R.string.m_category_usage, "count" to usage.transactions)
+                else -> listOfNotNull(
+                    text(R.string.categories_usage_transactions, "count" to usage.transactions),
+                    if (usage.recurringCharges > 0) text(R.string.categories_usage_charges, "count" to usage.recurringCharges) else null,
+                    if (usage.rules > 0) text(R.string.categories_usage_rules, "count" to usage.rules) else null,
+                    if (usage.capped) text(R.string.categories_usage_capped) else null,
+                ).joinToString("\n")
             }
             if (item.category.children.isNotEmpty()) Confirm(item.name, body, text(R.string.m_form_close), close) {}
             else Confirm(text(R.string.categories_confirmDelete, "name" to item.name), body, text(R.string.categories_delete), close) { act(R.string.categories_deleted) { it.ledger.deleteCategory(item.category.id) } }
@@ -273,7 +277,7 @@ private fun RuleForm(route: Route.EditRule, rule: CategorisationRule?) {
         )
         act(if (rule == null) R.string.rules_created else R.string.rules_saved, then = navigator.closing()) { if (rule == null) it.rules.createCategorisationRule(input) else it.rules.updateCategorisationRule(rule.id, input) }
     }
-    val dirty = name != rule?.name.orEmpty() || contains != rule?.contains.orEmpty() || startsWith != rule?.startsWith.orEmpty()
+    val dirty = rememberChanged(name, contains, startsWith, categoryId, accountId, shareWith, sign)
     FormPage(text(if (rule == null) R.string.rules_new else R.string.rules_edit), text(R.string.common_save), save, condition && categoryId != null && (name + contains + startsWith).isNotBlank(), act.busy, dirty) {
         GroupTitle(text(R.string.rules_conditions))
         if (rule?.merchantKey != null) GroupCard { ListRow(text(R.string.rules_field_merchant), subtitle = rule.merchantKey) }

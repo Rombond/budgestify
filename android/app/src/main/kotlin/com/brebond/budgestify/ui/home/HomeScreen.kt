@@ -48,6 +48,7 @@ import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.components.Avatar
 import com.brebond.budgestify.ui.components.CapRow
 import com.brebond.budgestify.ui.components.DueRow
+import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.HouseScene
 import com.brebond.budgestify.ui.components.IconTile
@@ -114,6 +115,8 @@ fun HomeScreen() {
         block("ltl") {
             if (book.accounts.isEmpty()) NoAccount() else LeftToLiveCard(data.leftToLive, month) { navigator.open(Route.LeftToLive) }
         }
+        val unresolved = data.leftToLive.parts.orEmpty().sumOf { it.unresolved }
+        if (unresolved > 0) block("unresolved", gap = false) { Footnote(text(R.string.home_ltl_unresolved, "count" to unresolved)) }
         if (data.toReview > 0) block("review") {
             GroupCard {
                 ListRow(text(R.string.home_review_count, "count" to data.toReview), subtitle = text(R.string.m_home_reviewTime, "minutes" to (data.toReview + 11) / 12),

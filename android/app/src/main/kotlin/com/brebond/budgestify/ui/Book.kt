@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import com.brebond.budgestify.api.models.Account
-import com.brebond.budgestify.api.models.Category
 import com.brebond.budgestify.api.models.Household
 import com.brebond.budgestify.api.models.HouseholdKind
 import com.brebond.budgestify.api.models.Member

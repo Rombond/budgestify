@@ -47,7 +47,6 @@ import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.MainButton
 import com.brebond.budgestify.ui.components.PickRow
-import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.day

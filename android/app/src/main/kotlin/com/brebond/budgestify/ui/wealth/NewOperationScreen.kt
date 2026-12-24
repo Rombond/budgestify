@@ -48,6 +48,7 @@ import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberChanged
 import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.transactions.DangerButton
@@ -118,8 +119,7 @@ private fun OperationForm(route: Route.NewOperation, before: Operation?) {
         val gone = route.last && input.securityId != before?.securityId
         act(R.string.m_op_saved, then = navigator.closing(if (gone) 1 else 0)) { if (before == null) it.portfolio.createOperation(accountId!!, input) else it.portfolio.updateOperation(before.accountId, before.id, input) }
     }
-    val corrected = before != null && (kind != before.kind || day != before.date || chosen?.id != before.security?.id || fees != firstFees)
-    FormPage(text(if (before == null) R.string.m_op_new else R.string.invest_op_edit), text(R.string.common_save), save, valid, act.busy, quantity != firstQuantity || price != firstPrice || amount != firstAmount || corrected) {
+    FormPage(text(if (before == null) R.string.m_op_new else R.string.invest_op_edit), text(R.string.common_save), save, valid, act.busy, rememberChanged(kind, accountId, chosen?.id, day, quantity, price, amount, fees)) {
         if (before == null && accounts.isEmpty()) return@FormPage Footnote(text(R.string.m_portfolio_none))
         GroupCard {
             PickRow(text(R.string.accounts_field_type), kind.label()) { picking = Pick.KIND }

@@ -59,7 +59,6 @@ import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
-import com.brebond.budgestify.ui.theme.Hue
 import com.brebond.budgestify.ui.theme.LocalPalette
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope

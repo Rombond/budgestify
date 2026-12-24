@@ -14,8 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -60,6 +62,7 @@ import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.components.title
+import com.brebond.budgestify.ui.keeping
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
@@ -68,6 +71,8 @@ import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
+import com.brebond.budgestify.ui.transactions.LoadMore
+import com.brebond.budgestify.ui.transactions.paged
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -76,16 +81,16 @@ import java.time.LocalDate
 private const val MOST = 200
 
 /** What a trip cost and between which dates, from its lines; [complete] when all of them were read. */
-private class TripSummary(val household: Household, val lines: List<Transaction>, val people: Int, private val complete: Boolean) {
+private class TripSummary(val household: Household, val lines: List<Transaction>, val people: Int, val complete: Boolean) {
     val spent: Money? = lines.map { it.amount }.takeIf { complete && it.isNotEmpty() && it.distinctBy(Money::currency).size == 1 }?.reduce(Money::plus)?.let { -it }
-    val first = lines.minOfOrNull { it.date }?.let(LocalDate::parse)
-    val last = lines.maxOfOrNull { it.date }?.let(LocalDate::parse)
+    val first = lines.takeIf { complete }?.minOfOrNull { it.date }?.let(LocalDate::parse)
+    val last = lines.takeIf { complete }?.maxOfOrNull { it.date }?.let(LocalDate::parse)
 }
 
-private suspend fun summary(api: Api, trip: Household): TripSummary = coroutineScope {
+private suspend fun summary(api: Api, trip: Household, pages: Int = 1): TripSummary = coroutineScope {
     val people = async { api.sharers(trip.id).size }
-    val page = api.ledger.listTransactions(householdId = trip.id, owner = OwnerListTransactions.SHARED, excludeTransfers = true, limit = MOST)
-    TripSummary(trip, page.transactions, people.await(), page.nextCursor == null)
+    val read = paged(pages) { api.ledger.listTransactions(householdId = trip.id, owner = OwnerListTransactions.SHARED, excludeTransfers = true, cursor = it, limit = MOST) }
+    TripSummary(trip, read.lines, people.await(), !read.more)
 }
 
 @Composable
@@ -136,17 +141,18 @@ fun TripScreen(householdId: String) {
     var ending by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<Member?>(null) }
     val admin = LocalBook.current.state.value?.canManage(householdId) == true
-    val data = load("trip/$householdId") { api ->
+    var pages by rememberSaveable { mutableIntStateOf(1) }
+    val data = load("trip/$householdId/$pages") { api ->
         coroutineScope {
             val balances = async { api.sharing.getBalances(householdId) }
             val guests = async { api.sharing.listGuests(householdId).map { it.id }.toSet() }
             val sharers = async { api.sharers(householdId) }
-            val summary = summary(api, api.ledger.getHousehold(householdId))
+            val summary = summary(api, api.ledger.getHousehold(householdId), pages)
             // Who paid: said on the line when it is not the Account's User.
             val payers = summary.lines.take(20).map { line -> async { line.id to (api.sharing.getTransactionSharing(line.id).paidByMemberId ?: line.ownerUserId) } }.awaitAll()
             TripData(summary, balances.await(), sharers.await(), guests.await(), payers.mapNotNull { (id, who) -> who?.let { id to it } }.toMap())
         }
-    }
+    }.keeping()
     val household = data.state.value?.summary?.household
     LoadedPage(household?.name ?: text(R.string.m_trip_title), data, actions = {
         if (household?.archived == false) ActionIcon(R.drawable.ic_add, text(R.string.tx_new)) { navigator.open(Route.NewTransaction(householdId = householdId)) }
@@ -186,6 +192,7 @@ fun TripScreen(householdId: String) {
                 }
             }
         }
+        if (!trip.summary.complete) block("load") { LoadMore { pages++ } }
         block("people") {
             Column {
                 SectionTitle(text(R.string.m_trip_participants), action = if (admin) text(R.string.m_household_invite) else null) { navigator.open(Route.Invite(householdId)) }

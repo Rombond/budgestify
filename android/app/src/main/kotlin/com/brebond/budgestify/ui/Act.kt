@@ -36,8 +36,11 @@ class Act(private val graph: AppGraph) : ViewModel() {
     internal lateinit var snackbar: SnackbarHostState
     internal lateinit var context: Context
 
-    /** [then] runs once done, when something else can already be asked for; [undo] offers to take it back. */
-    operator fun invoke(@StringRes done: Int? = null, undo: (suspend (Api) -> Unit)? = null, then: () -> Unit = {}, change: suspend (Api) -> Unit) {
+    /**
+     * [then] runs once done, when something else can already be asked for; [undo] offers to take it back. What went wrong is
+     * said in a message, or given to [onProblem].
+     */
+    operator fun invoke(@StringRes done: Int? = null, undo: (suspend (Api) -> Unit)? = null, then: () -> Unit = {}, onProblem: ((Int) -> Unit)? = null, change: suspend (Api) -> Unit) {
         var failure: Exception? = null
         run({
             try {
@@ -52,7 +55,9 @@ class Act(private val graph: AppGraph) : ViewModel() {
             // Refused: what is on screen is probably no longer true, it is read again too.
             if (failure !is IOException || failure is ApiException) graph.changed()
             if (failure == null) then()
-            val message = failure?.explanation() ?: done
+            val problem = failure?.explanation()
+            if (problem != null && onProblem != null) return@run onProblem(problem)
+            val message = problem ?: done
             if (message != null) say(message, undo.takeIf { failure == null })
         }
     }

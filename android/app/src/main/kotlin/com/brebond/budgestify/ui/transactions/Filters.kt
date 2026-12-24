@@ -93,7 +93,7 @@ fun FilterSheet(filters: Filters, onClose: () -> Unit, onApply: (Filters) -> Uni
             GroupCard {
                 PickRow(text(R.string.tx_field_account), book.account(wanted.accountId)?.name ?: text(R.string.m_filter_allAccounts)) { picking = FilterPick.ACCOUNT }
                 RowDivider()
-                PickRow(text(R.string.tx_field_category), book.category(wanted.categoryId)?.name ?: text(R.string.m_tx_all)) { picking = FilterPick.CATEGORY }
+                PickRow(text(R.string.tx_field_category), book.category(wanted.categoryId)?.let { listOfNotNull(it.name, book.household(it.category.householdId)?.name).joinToString(" · ") } ?: text(R.string.m_tx_all)) { picking = FilterPick.CATEGORY }
                 RowDivider()
                 PickRow(text(R.string.tx_filter_tag), wanted.tag?.let { "#$it" } ?: text(R.string.m_filter_noTag)) { picking = FilterPick.TAG }
             }
@@ -114,10 +114,15 @@ fun FilterSheet(filters: Filters, onClose: () -> Unit, onApply: (Filters) -> Uni
         }
     }
     val close = { picking = null }
+    val known = book
     when (picking) {
-        FilterPick.ACCOUNT -> AccountSheet(book.accounts, wanted.accountId, close, all = text(R.string.tx_filter_allAccounts)) { wanted = wanted.copy(accountId = it?.id) }
-        // The categories of the Account's Household when there is one, else the User's own.
-        FilterPick.CATEGORY -> CategorySheet(book.account(wanted.accountId)?.householdId, wanted.categoryId, close, all = text(R.string.tx_filter_allCategories)) { wanted = wanted.copy(categoryId = it) }
+        FilterPick.ACCOUNT -> AccountSheet(book.accounts, wanted.accountId, close, all = text(R.string.tx_filter_allAccounts)) { account ->
+            // A joint Account only has the categories of its Household.
+            val home = account?.householdId
+            wanted = wanted.copy(accountId = account?.id, categoryId = wanted.categoryId.takeIf { home == null || known.categories(home)[it] != null })
+        }
+        // A line shared from a personal Account has a category of the Household: without a joint Account, all of them.
+        FilterPick.CATEGORY -> CategorySheet(book.account(wanted.accountId)?.householdId, wanted.categoryId, close, all = text(R.string.tx_filter_allCategories), others = if (book.account(wanted.accountId)?.householdId == null) book.households else emptyList()) { wanted = wanted.copy(categoryId = it) }
         FilterPick.TAG -> ChoiceSheet(text(R.string.tx_filter_tag), close) {
             Rows(listOf<String?>(null) + tags, inset = 16.dp) { tag -> ListRow(if (tag == null) text(R.string.tx_filter_allTags) else "#$tag", onClick = { wanted = wanted.copy(tag = tag); close() }) }
         }

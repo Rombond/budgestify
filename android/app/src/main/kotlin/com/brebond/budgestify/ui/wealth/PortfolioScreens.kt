@@ -30,8 +30,6 @@ import com.brebond.budgestify.api.models.Security
 import com.brebond.budgestify.api.models.SecurityKind
 import com.brebond.budgestify.api.models.SecurityPrice
 import com.brebond.budgestify.money.Money
-import com.brebond.budgestify.session.Api
-import com.brebond.budgestify.session.ApiException
 import com.brebond.budgestify.ui.HIDDEN_AMOUNT
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.LocalHideAmounts

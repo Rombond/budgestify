@@ -124,8 +124,8 @@ fun SettingsScreen() {
             DangerButton(text(R.string.shell_logout)) { graph.scope.launch { leaving = graph.signedIn?.let { graph.outbox.entries(it.owner).first().size } ?: 0 } }
         }
     }
-    if (naming) TextDialog(text(R.string.m_settings_name), me.displayName, { naming = false }, empty = false) { name ->
-        act(R.string.m_settings_saved) { api -> graph.sessions.update(api.auth.updateMe(UpdateMeRequest(name, me.locale, me.currency, me.timezone))) }
+    if (naming) TextDialog(text(R.string.m_settings_name), me.displayName, { naming = false }, R.string.m_settings_saved, empty = false) { api, name ->
+        graph.sessions.update(api.auth.updateMe(UpdateMeRequest(name, me.locale, me.currency, me.timezone)))
     }
     if (about) ChoiceSheet(text(R.string.m_settings_server), { about = false }) {
         val version = load("version") { graph.sessions.find(server).version }.state.value

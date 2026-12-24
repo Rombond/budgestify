@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -148,7 +147,7 @@ fun BanksScreen() {
         }
     } }
     removing?.let { bank -> Confirm(bank.institutionName, text(R.string.bank_confirmRemove), text(R.string.bank_remove), { removing = null }) { act(R.string.bank_removed) { it.connections.deleteConnection(bank.id) } } }
-    if (testing) TextDialog(text(R.string.bank_dev_title), "fake-1", { testing = false }, words = false, empty = false) { token -> act(R.string.m_bank_connected) { it.connections.createConnection(CreateConnectionRequest(token)) } }
+    if (testing) TextDialog(text(R.string.bank_dev_title), "fake-1", { testing = false }, R.string.m_bank_connected, words = false, empty = false) { api, token -> api.connections.createConnection(CreateConnectionRequest(token)) }
 }
 
 /** Which Account a bank account feeds: a new one, of the User or joint, one that exists, or none. */
@@ -164,7 +163,7 @@ private fun PlaceSheet(account: BankConnectionAccount, onClose: () -> Unit, onPi
                 ListRow(text(R.string.bank_map_new), subtitle = "${text(R.string.accounts_joint)} · ${home.name}", onClick = { pick(AccountMapping(account.externalId, newAccount = AccountMappingNewAccount(home.id, account.name))) })
             }
         }
-        val same = book.openAccounts.filter { it.currency == account.currency && it.bankBalance == null }
+        val same = book.openAccounts.filter { it.currency == account.currency && it.bankBalance == null && book.canManage(it.householdId) }
         if (same.isNotEmpty()) {
             GroupTitle(text(R.string.m_bank_existing))
             Rows(same, inset = 64.dp) { known -> ListRow(known.name, leading = { AccountTile(known) }, onClick = { pick(AccountMapping(account.externalId, accountId = known.id)) }) { Amount(known.balance) } }

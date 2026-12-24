@@ -58,6 +58,7 @@ import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberChanged
 import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.transactions.DangerButton
@@ -119,7 +120,7 @@ fun EditAccountScreen(route: Route.EditAccount) {
         val input = AccountInput(name.trim(), type, currency, opening!!, householdId, subtype.takeIf { type == AccountType.INVESTMENT }, hidden, archived, color, icon)
         act(if (account == null) R.string.accounts_created else R.string.accounts_saved, then = navigator.closing()) { if (account == null) it.ledger.createAccount(input) else it.ledger.updateAccount(account.id, input) }
     }
-    FormPage(text(if (account == null) R.string.accounts_new else R.string.accounts_edit_title), text(R.string.common_save), save, name.isNotBlank() && opening != null, act.busy, name != firstName || typed != firstBalance) {
+    FormPage(text(if (account == null) R.string.accounts_new else R.string.accounts_edit_title), text(R.string.common_save), save, name.isNotBlank() && opening != null, act.busy, rememberChanged(name, typed, type, subtype, currency, householdId, hidden, archived, color, icon)) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(text(R.string.accounts_field_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences))
         GroupCard {
             PickRow(text(R.string.accounts_field_type), text(TYPES.firstOrNull { it.first == type }?.second ?: R.string.accounts_type_other)) { asking = Asking.TYPE }

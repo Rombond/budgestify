@@ -39,6 +39,7 @@ import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.Account
 import com.brebond.budgestify.api.models.CategoryInput
 import com.brebond.budgestify.api.models.CategoryKind
+import com.brebond.budgestify.api.models.Household
 import com.brebond.budgestify.ui.Categories
 import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.plain
@@ -61,10 +62,11 @@ fun AccountSheet(accounts: List<Account>, selected: String?, onClose: () -> Unit
 
 /**
  * The categories of [householdId], or the User's own: those [suggested] first, then all of them. Typing a name that does
- * not exist offers to create it, as one of [income] when it is for money that came in.
+ * not exist offers to create it, as one of [income] when it is for money that came in. To look for lines, those of [others]
+ * can be chosen too.
  */
 @Composable
-fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, suggested: List<String> = emptyList(), all: String? = null, kind: CategoryKind? = null, income: Boolean = false, onPick: (String?) -> Unit) {
+fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, suggested: List<String> = emptyList(), all: String? = null, kind: CategoryKind? = null, income: Boolean = false, others: List<Household> = emptyList(), onPick: (String?) -> Unit) {
     val categories = book.categories(householdId)
     var typed by rememberSaveable { mutableStateOf("") }
     val act = rememberAct()
@@ -72,7 +74,7 @@ fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, 
     ChoiceSheet(text(R.string.tx_field_category), onClose) {
         val field = LocalPalette.current.card
         OutlinedTextField(
-            typed, { typed = it }, Modifier.fillMaxWidth(), placeholder = { Text(text(R.string.m_category_search)) },
+            typed, { typed = it }, Modifier.fillMaxWidth(), placeholder = { Text(text(if (others.isEmpty()) R.string.m_category_search else R.string.m_category_find)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) }, singleLine = true, shape = CircleShape,
             colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = field, focusedContainerColor = field, unfocusedBorderColor = Color.Transparent),
         )
@@ -89,10 +91,18 @@ fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, 
             }
         }
         if (found.isNotEmpty()) Column {
-            if (wanted.isEmpty()) GroupTitle(text(R.string.m_category_all))
+            if (others.isNotEmpty()) GroupTitle(text(R.string.balances_you)) else if (wanted.isEmpty()) GroupTitle(text(R.string.m_category_all))
             CategoryGrid(found, selected, pick)
         }
-        if (wanted.isNotEmpty() && found.none { it.name.plain() == wanted }) GroupCard {
+        for (household in others) {
+            val theirs = book.categories(household.id).all.filter { wanted.isEmpty() || wanted in it.path.plain() }
+            if (theirs.isNotEmpty()) Column {
+                GroupTitle(household.name)
+                CategoryGrid(theirs, selected, pick)
+            }
+        }
+        // To look for lines, not to file one: nothing to create.
+        if (others.isEmpty() && wanted.isNotEmpty() && found.none { it.name.plain() == wanted }) GroupCard {
             ListRow(text(R.string.m_category_create, "name" to typed.trim()), leading = { Icon(painterResource(R.drawable.ic_add), null, tint = MaterialTheme.colorScheme.primary) }, onClick = {
                 var created: String? = null
                 act(then = { created?.let(pick) }) { created = it.ledger.createCategory(CategoryInput(typed.trim(), householdId, kind = kind ?: if (income) CategoryKind.INCOME else null)).id }

@@ -51,6 +51,7 @@ import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.PickRow
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.SwitchRow
+import com.brebond.budgestify.ui.components.Value
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.explanation
 import com.brebond.budgestify.ui.load
@@ -58,6 +59,7 @@ import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberChanged
 import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
@@ -105,9 +107,9 @@ private fun ChargeForm(origin: Origin) {
     var typed by rememberTyped("typed") { mutableStateOf(before?.abs()?.input(decimal).orEmpty()) }
     var name by rememberTyped("name") { mutableStateOf(firstName) }
     var categoryId by rememberTyped("categoryId") { mutableStateOf(charge?.categoryId ?: line?.categoryId ?: found?.categoryId) }
-    var accountId by rememberTyped("accountId") { mutableStateOf(if (charge != null) charge.accountId else line?.accountId ?: found?.accountId ?: usual) }
+    var accountId by rememberTyped("accountId") { mutableStateOf(if (charge != null) charge.accountId else if (line != null) line.accountId.takeIf { id -> known.openAccounts.any { it.id == id } } else found?.accountId ?: usual) }
     var sharedWith by rememberTyped("sharedWith") { mutableStateOf(charge?.householdId?.takeIf { charge.shared } ?: line?.householdId?.takeIf { line.shared } ?: found?.householdId?.takeIf { found.shared }) }
-    var setAside by rememberTyped("setAside") { mutableStateOf(charge?.setAside == true) }
+    var setAside by rememberTyped("setAside") { mutableStateOf(charge?.setAside == true || charge?.provisionFrom != null) }
     var varies by rememberTyped("varies") { mutableStateOf(charge?.amountVaries ?: (found?.amountFixed == false)) }
     var schedule by rememberTyped("schedule", ScheduleSaver) { mutableStateOf(charge?.schedule ?: found?.schedule ?: Schedule(1, Schedule.Unit.MONTH, line?.date ?: LocalDate.now().toString())) }
     var since by rememberTyped("since") { mutableStateOf(Since.TODAY) }
@@ -117,6 +119,8 @@ private fun ChargeForm(origin: Origin) {
     var history by rememberTyped("history") { mutableStateOf(false) }
 
     val account = book.account(accountId)
+    // On an Account of another Member: neither it nor the sharing can change from here.
+    val theirs = charge != null && accountId != null && account == null
     val currency = account?.currency ?: before?.currency ?: "CAD"
     val amount = Money.parse(typed, currency, decimal)?.takeIf { it.minor > 0 }
     // What was the User's alone inside a Household stays there, and its category is one of those.
@@ -129,11 +133,14 @@ private fun ChargeForm(origin: Origin) {
     val past = changed && charge!!.amount.currency == signed!!.currency && charge.amount.isNegative == signed.isNegative && LocalDate.parse(charge.schedule.start) < LocalDate.now()
     val planned = past && signed == charge!!.amount
     val asks = past && !planned
+    val aside = setAside && !income
+    // Typed on the web: it only holds for a charge that ends, and never starts after it.
+    val provisionFrom = charge?.provisionFrom?.takeIf { aside && (schedule.end != null || schedule.count != null) && (schedule == charge.schedule || it <= schedule.start) }
     val input = {
         RecurringChargeInput(
             // Left as it is, a price that changes later is not lost: the API takes the last one planned.
-            name.trim(), if (charge != null && !changed) charge.amount else signed!!, schedule, amountVaries = varies, setAside = setAside, accountId = accountId, householdId = householdId,
-            shared = sharedWith != null || account?.householdId != null, categoryId = categoryId, provisionFrom = charge?.provisionFrom, graceDays = charge?.graceDays ?: found?.graceDays, archived = charge?.archived,
+            name.trim(), if (charge != null && !changed) charge.amount else signed!!, schedule, amountVaries = varies, setAside = aside, accountId = accountId, householdId = householdId,
+            shared = sharedWith != null || account?.householdId != null, categoryId = categoryId, provisionFrom = provisionFrom, graceDays = charge?.graceDays ?: found?.graceDays, archived = charge?.archived,
             amountFrom = if (!asks || since == Since.TODAY) null else if (since == Since.START) schedule.start else sinceDay,
         )
     }
@@ -146,7 +153,7 @@ private fun ChargeForm(origin: Origin) {
             }
         }
     }
-    val dirty = typed != before?.abs()?.input(decimal).orEmpty() || name != firstName
+    val dirty = rememberChanged(income, typed, name, categoryId, accountId, sharedWith, setAside, varies, schedule)
     FormPage(text(if (charge == null) R.string.recurring_new else R.string.recurring_edit), text(R.string.common_save), save, amount != null && name.isNotBlank(), act.busy, dirty) {
         Choice(listOf(false to text(R.string.tx_kind_spending), true to text(R.string.tx_kind_income)), income) { income = it }
         AmountField(typed, { typed = it }, currency, text(R.string.tx_field_amount), focused = before == null)
@@ -166,7 +173,8 @@ private fun ChargeForm(origin: Origin) {
         GroupCard {
             PickRow(text(R.string.tx_field_category), book.category(categoryId)?.path ?: text(R.string.tx_noCategory)) { picking = Picking.CATEGORY }
             RowDivider()
-            PickRow(text(R.string.tx_field_account), account?.name ?: text(R.string.recurring_noAccount)) { picking = Picking.ACCOUNT }
+            if (theirs) ListRow(text(R.string.tx_field_account)) { Value(text(R.string.tx_otherMemberAccount)) }
+            else PickRow(text(R.string.tx_field_account), account?.name ?: text(R.string.recurring_noAccount)) { picking = Picking.ACCOUNT }
         }
         GroupCard {
             PickRow(text(R.string.m_charge_repeat), repeat(schedule)) { picking = Picking.REPEAT }
@@ -176,7 +184,7 @@ private fun ChargeForm(origin: Origin) {
             PickRow(text(R.string.recurring_field_ends), schedule.end?.let { shortDate(LocalDate.parse(it)) } ?: schedule.count?.let { text(R.string.recurring_rule_times, "count" to it) } ?: text(R.string.recurring_ends_never)) { picking = Picking.END }
         }
         GroupCard {
-            if (account?.householdId == null) for (household in book.shareable(sharedWith)) {
+            if (!theirs && account?.householdId == null) for (household in book.shareable(sharedWith)) {
                 ShareRow(household, sharedWith == household.id, leading = false) { on -> sharedWith = household.id.takeIf { on }; categoryId = known.sameCategory(categoryId, home(account, sharedWith)) }
                 RowDivider()
             }

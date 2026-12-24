@@ -1,6 +1,5 @@
 package com.brebond.budgestify.ui.household
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -42,10 +41,8 @@ import com.brebond.budgestify.ui.components.ChoiceSheet
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.FormPage
 import com.brebond.budgestify.ui.components.GroupCard
-import com.brebond.budgestify.ui.components.GroupTitle
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.PickRow
-import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.Value
 import com.brebond.budgestify.ui.decimalSeparator

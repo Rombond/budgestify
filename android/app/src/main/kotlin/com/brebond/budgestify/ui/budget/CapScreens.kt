@@ -2,7 +2,6 @@ package com.brebond.budgestify.ui.budget
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -24,7 +24,6 @@ import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.CapInput
 import com.brebond.budgestify.api.models.CapStatus
 import com.brebond.budgestify.api.models.CategoryKind
-import com.brebond.budgestify.api.models.Transaction
 import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.book
@@ -43,7 +42,6 @@ import com.brebond.budgestify.ui.components.IconTile
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.PickRow
-import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.TransactionRow
@@ -51,22 +49,27 @@ import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.dateInside
 import com.brebond.budgestify.ui.dayShort
 import com.brebond.budgestify.ui.decimalSeparator
+import com.brebond.budgestify.ui.keeping
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberChanged
 import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortMonth
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.transactions.DangerButton
+import com.brebond.budgestify.ui.transactions.LoadMore
+import com.brebond.budgestify.ui.transactions.Paged
+import com.brebond.budgestify.ui.transactions.paged
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.time.LocalDate
 import java.time.YearMonth
 
-private class CapData(val months: List<Pair<YearMonth, CapStatus?>>, val lines: List<Transaction>)
+private class CapData(val months: List<Pair<YearMonth, CapStatus?>>, val inside: Paged)
 
 @Composable
 fun CapScreen(route: Route.CapDetail) {
@@ -77,14 +80,15 @@ fun CapScreen(route: Route.CapDetail) {
     val editable = LocalBook.current.state.value?.canManage(householdId) == true
     var removing by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(false) }
-    val data = load("cap/$route/$householdId") { api ->
+    var pages by rememberSaveable { mutableIntStateOf(1) }
+    val data = load("cap/$route/$householdId/$pages") { api ->
         coroutineScope {
             val months = (5L downTo 0L).map { month.minusMonths(it) }
             val status = months.map { async { it to api.budget.getCapStatus(it.toString(), householdId).statuses.firstOrNull { status -> status.categoryId == route.categoryId } } }
-            val lines = async { api.ledger.listTransactions(categoryId = route.categoryId, from = month.atDay(1).toString(), to = month.atEndOfMonth().toString(), excludeTransfers = true, limit = 100).transactions }
+            val lines = async { paged(pages) { api.ledger.listTransactions(categoryId = route.categoryId, from = month.atDay(1).toString(), to = month.atEndOfMonth().toString(), excludeTransfers = true, cursor = it, limit = 100) } }
             CapData(status.awaitAll(), lines.await())
         }
-    }
+    }.keeping()
     LoadedPage(LocalBook.current.state.value?.category(route.categoryId)?.name ?: text(R.string.budget_caps_heading), data) { cap ->
         val now = cap.months.last().second
         block("head") {
@@ -114,12 +118,13 @@ fun CapScreen(route: Route.CapDetail) {
                 )
             }
         }
-        if (cap.lines.isNotEmpty()) block("lines") {
+        if (cap.inside.lines.isNotEmpty()) block("lines") {
             Column {
                 SectionTitle(text(R.string.m_cap_inside))
-                Rows(cap.lines) { line -> TransactionRow(line, about = dayShort(LocalDate.parse(line.date)), note = null) { navigator.open(Route.TransactionDetail(line.id)) } }
+                Rows(cap.inside.lines) { line -> TransactionRow(line, about = dayShort(LocalDate.parse(line.date)), note = null) { navigator.open(Route.TransactionDetail(line.id)) } }
             }
         }
+        if (cap.inside.more) block("more") { LoadMore { pages++ } }
         if (editable) block("edit") {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 FilledTonalButton({ navigator.open(Route.NewCap(route.month, route.categoryId)) }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
@@ -153,9 +158,9 @@ fun NewCapScreen(route: Route.NewCap) {
     // Every Cap of a list is in one currency: the Household's, or that of the User's first Cap.
     val currency = report?.currency ?: book.household(householdId)?.referenceCurrency ?: book.accounts.firstOrNull()?.currency ?: "CAD"
     val text = typed ?: before?.input(decimal).orEmpty()
-    val amount = Money.parse(text, currency, decimal)?.takeIf { it.minor > 0 }
+    val amount = Money.parse(text, currency, decimal)?.takeIf { it.minor >= 0 }
     val save = { act(R.string.budget_caps_saved, then = navigator.closing()) { it.budget.putCap(categoryId!!, CapInput(amount!!)) } }
-    FormPage(text(R.string.m_cap_title), text(R.string.common_save), save, amount != null && categoryId != null, act.busy, typed != null) {
+    FormPage(text(R.string.m_cap_title), text(R.string.common_save), save, amount != null && categoryId != null, act.busy, rememberChanged(typed, categoryId, householdId)) {
         val scopes = listOf<Pair<String?, String>>(null to text(R.string.balances_you)) + book.homes.filter { book.canManage(it.id) }.map { it.id to it.name }
         if (route.categoryId == null && scopes.size > 1) Choice(scopes, householdId) { householdId = it; categoryId = null }
         AmountField(text, { typed = it }, currency, text(R.string.budget_caps_amount, "currency" to currency), focused = route.categoryId != null)

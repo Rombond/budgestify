@@ -46,7 +46,6 @@ import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.MenuRow
 import com.brebond.budgestify.ui.components.MenuTile
 import com.brebond.budgestify.ui.components.RowDivider
-import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.Amount
 import com.brebond.budgestify.ui.components.block
@@ -200,10 +199,10 @@ fun LeftToLiveScreen() {
                     }
                 }
                 Footnote(text(R.string.m_ltl_how))
-                val unresolved = parts.sumOf { it.unresolved }
-                if (unresolved > 0) Footnote(text(R.string.home_ltl_unresolved, "count" to unresolved))
             }
         }
+        val unresolved = leftToLive.parts.orEmpty().sumOf { it.unresolved }
+        if (unresolved > 0) block("unresolved") { Footnote(text(R.string.home_ltl_unresolved, "count" to unresolved)) }
     }
 }
 

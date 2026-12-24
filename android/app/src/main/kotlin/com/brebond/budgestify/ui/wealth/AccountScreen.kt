@@ -10,6 +10,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -44,6 +45,7 @@ import com.brebond.budgestify.ui.components.Value
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.components.clickableRow
 import com.brebond.budgestify.ui.decimalSeparator
+import com.brebond.budgestify.ui.keeping
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
@@ -52,22 +54,25 @@ import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
+import com.brebond.budgestify.ui.transactions.LoadMore
+import com.brebond.budgestify.ui.transactions.paged
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.time.LocalDate
 
-private class AccountData(val account: Account, val lines: List<Transaction>, val projection: GetAccountProjection200Response?, val operations: List<Operation>)
+private class AccountData(val account: Account, val more: Boolean, val lines: List<Transaction>, val projection: GetAccountProjection200Response?, val operations: List<Operation>)
 
 @Composable
 fun AccountScreen(id: String) {
     val navigator = LocalNavigator.current
     var all by rememberSaveable { mutableStateOf(false) }
+    var pages by rememberSaveable { mutableIntStateOf(1) }
     var reading by rememberSaveable { mutableStateOf(false) }
     val manage = LocalBook.current.state.value?.let { it.account(id) != null && it.canManage(it.account(id)?.householdId) } == true
-    val data = load("account/$id/$all") { api ->
+    val data = load("account/$id/$all/$pages") { api ->
         coroutineScope {
             val account = async { api.ledger.getAccount(id) }
-            val lines = async { api.ledger.listTransactions(accountId = id, limit = if (all) 200 else 5).transactions }
+            val lines = async { paged(pages) { api.ledger.listTransactions(accountId = id, cursor = it, limit = if (all) 100 else 5) } }
             val projection = async {
                 try {
                     api.ledger.getAccountProjection(id)
@@ -76,9 +81,9 @@ fun AccountScreen(id: String) {
                 }
             }
             val operations = async { if (account.await().type == AccountType.INVESTMENT) api.portfolio.listOperations(id).asReversed() else emptyList() }
-            AccountData(account.await(), lines.await(), projection.await(), operations.await())
+            AccountData(account.await(), all && lines.await().more, lines.await().lines, projection.await(), operations.await())
         }
-    }
+    }.keeping()
     val invested = data.state.value?.account?.type == AccountType.INVESTMENT
     LoadedPage(data.state.value?.account?.name ?: text(R.string.tx_field_account), data, actions = {
         if (invested && data.state.value?.account?.archived == false) ActionIcon(R.drawable.ic_add, text(R.string.m_op_new)) { navigator.open(Route.NewOperation(id)) }
@@ -110,6 +115,7 @@ fun AccountScreen(id: String) {
                 }
             }
         }
+        if (data.state.value?.more == true) block("more") { LoadMore { pages++ } }
         if (operations.isNotEmpty()) block("operations") {
             Column {
                 SectionTitle(text(R.string.m_holding_operations), action = if (!all && operations.size > 5) text(R.string.m_account_all) else null) { all = true }

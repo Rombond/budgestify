@@ -109,7 +109,8 @@ fun TransactionScreen(id: String) {
         block("facts") {
             GroupCard {
                 val account = book.account(line.accountId)
-                if (transfer || account == null) ListRow(text(R.string.tx_field_account)) { com.brebond.budgestify.ui.components.Value(account?.name ?: text(R.string.tx_otherMemberAccount)) }
+                // The server moves no line away from a joint Account.
+                if (transfer || account == null || account.householdId != null) ListRow(text(R.string.tx_field_account)) { com.brebond.budgestify.ui.components.Value(account?.name ?: text(R.string.tx_otherMemberAccount)) }
                 else PickRow(text(R.string.tx_field_account), account.name) { editing = Editing.ACCOUNT }
                 if (!transfer) {
                     RowDivider()
@@ -130,7 +131,12 @@ fun TransactionScreen(id: String) {
                     RowDivider()
                 }
                 val household = book.household(line.householdId)
-                if (line.shared && household != null) {
+                val charged = line.personalChargeUserId
+                if (charged != null) {
+                    ListRow(text(R.string.tx_personalChargeOf, "name" to (book.members[line.householdId]?.firstOrNull { it.userId == charged }?.displayName ?: "?")))
+                    RowDivider()
+                } else if (line.shared && household != null && (!joint || household.kind == HouseholdKind.TRIP)) {
+                    // On the joint Account of a home nobody owes anybody: there is nothing to split.
                     val rule = data.sharing?.splitRule
                     PickRow(text(R.string.split_title), if (rule != null) splitKind(rule.kind) else text(R.string.m_split_usual)) { navigator.open(Route.Split(household.id, transactionId = id)) }
                     RowDivider()
@@ -173,10 +179,10 @@ fun TransactionScreen(id: String) {
             act(R.string.tx_saved) { it.ledger.updateTransaction(id, line.input().copy(accountId = account.id, householdId = home ?: line.householdId, shared = home != null || line.shared, categoryId = known.sameCategory(line.categoryId, home ?: line.householdId))) }
         }
         Editing.CATEGORY -> CategorySheet(line.householdId, line.categoryId, close, income = !line.amount.isNegative) { act.categorise(line, it) }
-        Editing.TAGS -> TextDialog(text(R.string.tx_field_tags), line.tags.joinToString(", "), close, hint = text(R.string.tx_field_tagsHint), words = false) { typed ->
-            act(R.string.tx_saved) { it.ledger.updateTransaction(id, line.input().copy(tags = typed.split(',').map { tag -> tag.trim().removePrefix("#") }.filter(String::isNotEmpty))) }
+        Editing.TAGS -> TextDialog(text(R.string.tx_field_tags), line.tags.joinToString(", "), close, R.string.tx_saved, hint = text(R.string.tx_field_tagsHint), words = false) { api, typed ->
+            api.ledger.updateTransaction(id, line.input().copy(tags = typed.split(',').map { tag -> tag.trim().removePrefix("#") }.filter(String::isNotEmpty)))
         }
-        Editing.NOTE -> TextDialog(text(R.string.tx_field_note), line.note, close, lines = 3) { note -> act(R.string.tx_saved) { it.ledger.updateTransaction(id, line.input().copy(note = note)) } }
+        Editing.NOTE -> TextDialog(text(R.string.tx_field_note), line.note, close, R.string.tx_saved, lines = 3) { api, note -> api.ledger.updateTransaction(id, line.input().copy(note = note)) }
         Editing.HISTORY -> HistorySheet(id, close) { it.ledger.getTransactionHistory(id) }
         Editing.LINK -> LinkSheet(line, close, act)
         Editing.DELETE -> DeleteDialog(line, close, act, navigator.closing())

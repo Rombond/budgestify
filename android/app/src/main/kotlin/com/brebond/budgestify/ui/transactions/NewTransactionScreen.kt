@@ -57,6 +57,7 @@ import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.refusal
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberChanged
 import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
@@ -150,7 +151,7 @@ private fun Form(route: Route.NewTransaction, start: Start) {
         if (!chosen) categoryId = suggestions?.suggestion?.categoryId
     }
 
-    val dirty = amountText != amountBefore?.abs()?.input(decimal).orEmpty() || description != (line?.description ?: typed?.description ?: transfer?.description ?: "")
+    val dirty = rememberChanged(kind, amountText, accountId, toAccountId, day, description, categoryId.takeIf { chosen }, sharedWith)
     val ready = amount != null && (account != null || theirs) && (kind != Kind.TRANSFER || (toAccount != null && toAccount.id != accountId && toAccount.currency == account?.currency))
     val save = save@{
         if (!ready) return@save
@@ -206,7 +207,9 @@ private fun Form(route: Route.NewTransaction, start: Start) {
             )
             RowDivider(72.dp)
             if (!theirs) {
-                PickRow(account?.name ?: text(R.string.tx_field_account), "", { account?.let { AccountTile(it) } }) { asking = Picking.ACCOUNT }
+                // The server moves no line away from a joint Account.
+                if (line != null && account?.householdId != null && accountId == line.accountId) ListRow(account.name, leading = { AccountTile(account) })
+                else PickRow(account?.name ?: text(R.string.tx_field_account), "", { account?.let { AccountTile(it) } }) { asking = Picking.ACCOUNT }
                 RowDivider(64.dp)
             }
             PickRow(text(R.string.tx_field_date), dayShort(LocalDate.parse(day)), { MenuTile(R.drawable.ic_event, Hue.TEAL) }) { asking = Picking.DATE }

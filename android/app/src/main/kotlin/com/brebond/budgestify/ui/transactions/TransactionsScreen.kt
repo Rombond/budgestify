@@ -4,8 +4,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,7 +12,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,7 +41,6 @@ import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.Message
 import com.brebond.budgestify.ui.components.Rows
-import com.brebond.budgestify.ui.components.TransactionRow
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.dayTitle
 import com.brebond.budgestify.ui.home.AccountButton
@@ -109,15 +105,8 @@ fun TransactionsScreen() {
                 if (!filters.isEmpty) emptyList()
                 else (listOf(null) + api.ledger.listHouseholds().map { it.id }).map { async { api.ledger.listPending(it) } }.awaitAll().flatten().sortedByDescending { it.date }
             }
-            val all = mutableListOf<Transaction>()
-            var cursor: String? = null
-            repeat(pages) { index ->
-                if (index > 0 && cursor == null) return@repeat
-                val page = filters.page(api, cursor)
-                all += page.transactions
-                cursor = page.nextCursor
-            }
-            Lines(all, cursor != null, count.await(), pending.await())
+            val read = paged(pages) { filters.page(api, it) }
+            Lines(read.lines, read.more, count.await(), pending.await())
         }
     }.keeping()
     LoadedPage(text(R.string.nav_transactions), lines, root = true, actions = { AccountButton() }, fab = { AddButton() }) { data ->
@@ -141,7 +130,7 @@ fun TransactionsScreen() {
                 }
             }
         }
-        if (data.more) block("more") { TextButton({ pages++ }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(text(R.string.tx_loadMore)) } }
+        if (data.more) block("more") { LoadMore { pages++ } }
         if (data.transactions.isEmpty()) block("none") {
             if (filters.isEmpty) Message(R.drawable.ic_swap_horiz, Hue.GREEN, text(R.string.nav_transactions), text(R.string.tx_empty))
             else Message(

@@ -3,6 +3,7 @@
 package com.brebond.budgestify.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,9 +59,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -76,10 +79,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
 import com.brebond.budgestify.money.Money
+import com.brebond.budgestify.session.Api
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.LocalSnackbar
+import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.text
 import java.time.Instant
 import java.time.LocalDate
@@ -139,9 +144,11 @@ fun Confirm(title: String, body: String?, action: String, onDismiss: () -> Unit,
     )
 }
 
-/** One line of text to type. */
+/** One line of text to type. The dialog stays with what was typed until [save] is done, and says why it could not be; [done] is said then. */
 @Composable
-fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, hint: String? = null, words: Boolean = true, lines: Int = 1, empty: Boolean = true, onSave: (String) -> Unit) {
+fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, @StringRes done: Int, hint: String? = null, words: Boolean = true, lines: Int = 1, empty: Boolean = true, save: suspend (Api, String) -> Unit) {
+    val act = rememberAct()
+    var problem by rememberSaveable { mutableStateOf<Int?>(null) }
     var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -149,12 +156,12 @@ fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, hint: Stri
         onDismiss, title = { Text(title) },
         text = {
             OutlinedTextField(
-                value, { value = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = lines == 1, minLines = lines,
-                supportingText = hint?.let { { Text(it) } }, shape = RoundedCornerShape(16.dp),
+                value, { value = it; problem = null }, Modifier.fillMaxWidth().focusRequester(focus), isError = problem != null, singleLine = lines == 1, minLines = lines,
+                supportingText = (problem?.let { text(it) } ?: hint)?.let { { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } }, shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(if (words) KeyboardCapitalization.Sentences else KeyboardCapitalization.None),
             )
         },
-        confirmButton = { TextButton({ onDismiss(); onSave(value.text.trim()) }, enabled = empty || value.text.isNotBlank()) { Text(text(R.string.common_save)) } },
+        confirmButton = { TextButton({ act(done, then = onDismiss, onProblem = { problem = it }) { save(it, value.text.trim()) } }, enabled = !act.busy && (empty || value.text.isNotBlank())) { Text(text(R.string.common_save)) } },
         dismissButton = { TextButton(onDismiss) { Text(text(R.string.common_cancel)) } },
     )
 }

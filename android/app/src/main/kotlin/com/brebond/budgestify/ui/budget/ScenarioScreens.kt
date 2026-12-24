@@ -34,7 +34,6 @@ import com.brebond.budgestify.api.models.Schedule
 import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.ui.Book
 import com.brebond.budgestify.ui.LocalBook
-import com.brebond.budgestify.ui.Look
 import com.brebond.budgestify.ui.NO_CATEGORY
 import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.components.ActionIcon
@@ -49,7 +48,6 @@ import com.brebond.budgestify.ui.components.DateDialog
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.FormPage
 import com.brebond.budgestify.ui.components.GroupCard
-import com.brebond.budgestify.ui.components.GroupTitle
 import com.brebond.budgestify.ui.components.IconTile
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
@@ -71,6 +69,7 @@ import com.brebond.budgestify.ui.lookOfName
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberChanged
 import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
@@ -215,7 +214,7 @@ fun ScenarioScreen(id: String) {
             }
         }
         Adding.CATEGORY -> CategorySheet(scenario.householdId, null, close) { amountOf = it }
-        Adding.RENAME -> TextDialog(text(R.string.m_scenario_rename), scenario.name, close, empty = false) { change(scenario.input().copy(name = it)) }
+        Adding.RENAME -> TextDialog(text(R.string.m_scenario_rename), scenario.name, close, R.string.budget_scenario_saved, empty = false) { api, name -> api.budget.updateScenario(id, scenario.input().copy(name = name)) }
         Adding.DELETE -> Confirm(scenario.name, text(R.string.budget_scenario_confirmDelete), text(R.string.budget_scenario_delete), close) { act(R.string.budget_scenario_deleted, then = navigator.closing()) { it.budget.deleteScenario(id) } }
         null -> {}
     }
@@ -291,7 +290,7 @@ private fun LineForm(route: Route.ScenarioLine, scenario: Scenario) {
     val others = scenario.lines.filter { it.id != line?.id }.map { it.input() }
     val send = { lines: List<ScenarioLineInput> -> act(R.string.budget_scenario_saved, then = navigator.closing()) { it.budget.updateScenario(scenario.id, scenario.input().copy(lines = lines)) } }
     val save = { send(others + ScenarioLineInput(name.trim(), if (income) ScenarioLineKind.INCOME else ScenarioLineKind.CHARGE, amount!!, schedule, route.chargeId)) }
-    FormPage(text(if (route.chargeId != null) R.string.m_scenario_replace else R.string.budget_scenario_newLine), text(R.string.common_save), save, amount != null && name.isNotBlank(), act.busy, typed != before?.abs()?.input(decimal).orEmpty() || name != firstName) {
+    FormPage(text(if (route.chargeId != null) R.string.m_scenario_replace else R.string.budget_scenario_newLine), text(R.string.common_save), save, amount != null && name.isNotBlank(), act.busy, rememberChanged(income, typed, name, schedule)) {
         Choice(listOf(false to text(R.string.tx_kind_spending), true to text(R.string.tx_kind_income)), income) { income = it }
         AmountField(typed, { typed = it }, currency, text(R.string.budget_scenario_amount), focused = before == null)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(text(R.string.budget_scenario_lineName)) }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences))
