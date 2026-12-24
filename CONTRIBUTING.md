@@ -43,6 +43,8 @@ You do not need to write code, nor a Mac: every text of the web app and the nati
 - Texts use [ICU MessageFormat](https://unicode-org.github.io/icu/userguide/format_parse/messages/). Keep what is
   in braces as it is (`{name}`), move it where your language needs it, and use the plural forms your language has:
   `{count, plural, one {# day} few {# days} other {# days}}`.
+- Keys starting with `Siri.` are sentences said to Siri, separated by `;`. Write as many as people would say, each with `{app}`, the name of the
+  app.
 - The words of the domain are in `GLOSSARY.md`: pick one translation for each and keep it everywhere.
 
 **To correct a text**, change it in its file and open a pull request.

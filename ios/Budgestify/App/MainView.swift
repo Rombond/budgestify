@@ -38,6 +38,8 @@ struct MainView: View {
         .onChange(of: directory.isLoaded ? Doorway.shared.isAsked : false, initial: true) { _, isAsked in
             guard isAsked else { return }
             Doorway.shared.isAsked = false
+            // what is being typed stays
+            if case .newTransaction = router.sheet { return }
             router.sheet = .newTransaction()
         }
         .onOpenURL { url in

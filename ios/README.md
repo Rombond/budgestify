@@ -115,6 +115,11 @@ The Human Interface Guidelines can be read as JSON:
 - A second pass over every screen (2026-12-24): figures never shown under another month, rights of a plain Member, refunds, exact shares, payments
   linked to a Transaction, roles and departures, Household settings, balance of the bank, history of an Account, a charge, a Cap and a Scenario.
 - Operations of an investment Account, suggested rules and subcategories, what a rule matches, the accounts of a bank, savings, planned against actual.
+- Siri and Shortcuts (new Transaction, left to live), a control for Control Center, keyboard shortcuts and menus on iPad. The two actions were run in the
+  Shortcuts app. Not tried: speaking to Siri, the control itself, the menus and shortcuts (the simulator was driven without a keyboard).
+- Flexible matching of Siri phrases is off: Xcode 27.2 then adds Arabic and German folders, and the app would claim these languages.
+- Figures that leave amounts out (no exchange rate) say so in reports, Caps, cash flow, room and scenarios.
+- The screens of the second pass in dark mode, at the largest text size, and on iPad in both orientations, in French and English.
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
 ### Next
