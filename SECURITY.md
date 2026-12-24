@@ -17,7 +17,7 @@ Budgestify is in alpha: only the latest `develop` build is supported.
 
 ## Scope
 
-In scope: the server, the web app, the official Docker image, and later the iOS and Android apps.
+In scope: the server, the web app, the Docker image built from this repository, and the iOS and Android apps.
 Out of scope: your reverse proxy, your identity provider, and third-party services such as Plaid.
 
 ## Hardening notes for self-hosters

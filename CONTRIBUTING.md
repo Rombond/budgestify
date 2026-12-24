@@ -1,38 +1,80 @@
-# Contributing
+# Contributing to Budgestify
 
-Thanks for your interest in Budgestify. The project is pre-alpha, so the best contributions right now are bug reports,
-ideas and small, focused pull requests.
+Thanks for helping. Bug reports, ideas, translations, documentation and code are all welcome.
 
-## Before you start
+- **Bugs and ideas**: open an [issue](https://github.com/Rombond/budgestify/issues/new/choose). Remove account numbers,
+  tokens and real amounts from what you paste.
+- **Security problems**: never in a public issue, see [SECURITY.md](SECURITY.md).
+- **Translations**: no code needed, see [Translations](#translations).
+- **Anything bigger than a bug fix**: open an issue first, so we agree on the approach before you spend time on it.
 
-- Read [`GLOSSARY.md`](GLOSSARY.md): the code, the API and the UI use its terms (Household, Member, Shared, Due item,
-  Left to live…). New terms go into the glossary first.
-- Read the decisions in [`docs/adr/`](docs/adr). Money is always an integer amount of minor units plus a currency code,
-  never a float.
-- For anything bigger than a bug fix, open an issue first so we can agree on the approach.
+By contributing you agree that your work is released under the [AGPL-3.0](LICENSE), and you follow the
+[code of conduct](CODE_OF_CONDUCT.md).
 
-## Workflow
+## Development setup
 
-- Branch from `develop`, one branch per issue: `feat/<issue>-short-name` or `fix/<issue>-short-name`.
-- Open the pull request against `develop`. `master` only receives releases.
-- Use [Conventional Commits](https://www.conventionalcommits.org) (`feat(ledger): …`, `fix(web): …`).
-- The OpenAPI spec in `api/openapi.yaml` comes first; run `make generate` after changing it.
-
-## Checks
+You need Go (version in `backend/go.mod`), Node 24 and Make. Docker is only for `make build`.
 
 ```sh
-make generate-check   # generated code matches the spec
-make lint             # gofmt, go vet, golangci-lint, prettier, eslint
-make test             # go test -race, svelte-check, translation check
-make build            # Docker image
+(cd frontend && npm ci)
+make dev        # server on 127.0.0.1:8080, web app on http://localhost:5173
 ```
 
-CI runs the same targets on every pull request.
+The database is created in `data/`. No bank or key is needed. To start with invented data instead (a household, two
+people, six months of transactions; in French):
 
-## Tests
+```sh
+python3 ios/Tools/demo/demo.py    # API on 127.0.0.1:8090, login camille, password demo-password
+```
+
+That one serves the API for the native apps; nothing is kept when it stops.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `api/openapi.yaml` | The API, source of truth for the server and every client |
+| `backend/` | Go server. Migrations in `backend/internal/store/migrations` |
+| `frontend/` | SvelteKit web app, embedded in the server's binary |
+| `ios/`, `android/` | Native apps |
+| `locales/` | Every text, shared by all clients |
+| `docs/` | Documentation, and the architecture decisions in `docs/adr/` |
+| `design/` | Screens and design rules of the native apps |
+| `deployments/` | Dockerfile and Compose files |
+| `tools/categoriser/` | Builds the model behind category suggestions |
+
+## Rules of the code
+
+- **Money** is an integer in minor units with its currency, never a float
+  ([ADR 0001](docs/adr/0001-money-as-integer-minor-units.md)). Arithmetic goes through `backend/internal/money`.
+- **Words** come from the [glossary](GLOSSARY.md), in code, API, UI and docs. A new term goes there first.
+- **The API spec comes first**: change `api/openapi.yaml`, run `make generate`, commit the result. Never edit generated
+  files.
+- **Migrations** are never edited once merged: add a new one, in SQL that SQLite and PostgreSQL both accept.
+- **Texts** go in `locales/en/` (and `fr/` if you can), never in the code.
+- **A lasting technical choice** gets a short record in `docs/adr/`.
+
+## Tests and checks
+
+```sh
+make lint             # gofmt, go vet, golangci-lint, prettier, eslint
+make test             # Go tests with the race detector, type checks, translations, web unit tests
+make test-e2e         # a few journeys in Chrome against the real binary
+make generate-check   # the generated code matches the spec
+```
+
+CI runs the same targets on pull requests, except those that only change documentation.
 
 Tests go through public interfaces (a module's API, or HTTP through the real router), with literal expected values from
-a worked example, not values recomputed the way the code does.
+a worked example, not values recomputed the way the code does. They never call Plaid, a price provider or any other
+real service.
+
+## Pull requests
+
+1. Branch from `develop`: `feat/<issue>-short-name` or `fix/<issue>-short-name`. `master` only receives releases.
+2. Keep to one topic, and update `docs/` when behaviour changes.
+3. Use [Conventional Commits](https://www.conventionalcommits.org): `feat(ledger): …`, `fix(web): …`, `docs: …`.
+4. Open the pull request against `develop` and fill in the template.
 
 ## Translations
 
