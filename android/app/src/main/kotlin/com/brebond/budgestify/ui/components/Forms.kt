@@ -27,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -89,7 +90,8 @@ fun FormPage(title: String, done: String, onDone: () -> Unit, enabled: Boolean, 
     Scaffold(
         topBar = {
             TopAppBar(
-                { Text(title, Modifier.semantics { heading() }) },
+                // Beside the button that saves, a large title would be cut in the middle of a word.
+                { Text(title, Modifier.semantics { heading() }, style = if (largeText) MaterialTheme.typography.titleMedium else LocalTextStyle.current) },
                 navigationIcon = { ActionIcon(R.drawable.ic_close, text(R.string.m_form_close), close) },
                 actions = {
                     if (busy) CircularProgressIndicator(Modifier.padding(horizontal = 24.dp).size(24.dp), strokeWidth = 2.dp)
@@ -179,7 +181,7 @@ fun SwitchRow(title: String, checked: Boolean, enabled: Boolean = true, subtitle
 /** A row that opens a choice, with what is chosen. */
 @Composable
 fun PickRow(title: String, value: String, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
-    ListRow(title, leading = leading, chevron = true, label = true, onClick = onClick) { Value(value) }
+    ListRow(title, leading = leading, chevron = true, label = true, onClick = onClick, trailing = if (value.isEmpty()) null else ({ Value(value) }))
 
 /** The big amount of a form, always positive: what it is for says its sign. */
 @Composable

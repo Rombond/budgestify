@@ -159,7 +159,7 @@ fun Chevron() {
 }
 
 @Composable
-fun Value(text: String) = Text(text, Modifier.widthIn(max = 220.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+fun Value(text: String) = Text(text, Modifier.widthIn(max = 220.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (largeText) 3 else 1, overflow = TextOverflow.Ellipsis)
 
 /** An amount in a row: an inflow is green and has its sign. [note] goes under it ("Partagé", "Auto"). */
 @Composable
