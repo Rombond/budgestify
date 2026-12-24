@@ -11,6 +11,8 @@ nonisolated extension Failure {
         case .refused(let refusal):
             if refusal.code == "rate_limited", let seconds = refusal.retryAfter {
                 .errorRateLimited(seconds: seconds)
+            } else if refusal.code == "account_move_blocked", let reason = refusal.reason {
+                LocalizedStringResource(.init("accounts.move.blocked.\(reason)"))
             } else {
                 refusal.message ?? .errorGeneric
             }

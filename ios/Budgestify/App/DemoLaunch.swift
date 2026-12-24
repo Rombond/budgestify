@@ -66,7 +66,7 @@
             case "cashflow": .cashflow
             case "cap": category.map { .cap(categoryID: $0.id) }
             case "transaction": UserDefaults.standard.string(forKey: "demoID").map { .transaction(id: $0) }
-            case "account": directory.accounts.first.map { .account(id: $0.id) }
+            case "account": (UserDefaults.standard.string(forKey: "demoID") ?? directory.accounts.first?.id).map { .account(id: $0) }
             case "portfolio": .portfolio
             case "room": .room
             case "reports": .reports

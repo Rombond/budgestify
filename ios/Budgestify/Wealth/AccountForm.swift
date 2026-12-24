@@ -16,6 +16,11 @@ struct AccountForm: View {
     @State private var householdID: String?
     @State private var isHidden = false
     @State private var isArchived = false
+    @State private var submitter = Submitter()
+    @State private var asksToDelete = false
+    /// The server refused to delete it: something was recorded on it.
+    @State private var isUsed = false
+    @Environment(\.dismiss) private var dismiss
 
     private var isDebt: Bool { [.creditCard, .loan, .lineOfCredit].contains(type) }
 
@@ -74,8 +79,26 @@ struct AccountForm: View {
                     Toggle(isOn: $isArchived) { Text(.accountFormArchived) }
                 }
                 .listRowBackground(Color.card)
+                Section {
+                    Button(role: .destructive) {
+                        asksToDelete = true
+                    } label: {
+                        Text(.accountsDelete).frame(maxWidth: .infinity)
+                    }
+                    .foregroundStyle(.danger)
+                    .confirmationDialog(Text(.accountDeleteQuestion), isPresented: $asksToDelete, titleVisibility: .visible) {
+                        Button(role: .destructive) {
+                            delete()
+                        } label: {
+                            Text(.accountsDeleteConfirm)
+                        }
+                    }
+                }
+                .listRowBackground(Color.card)
             }
         }
+        .failureAlert(submitter)
+        .alert(Text(.accountsDeleteUsed), isPresented: $isUsed) {}
         .onAppear {
             currency = account?.currency ?? directory.currency
             guard let account else { return }
@@ -86,6 +109,21 @@ struct AccountForm: View {
             householdID = account.householdId
             isHidden = account.hidden
             isArchived = account.archived
+        }
+    }
+
+    private func delete() {
+        guard let account else { return }
+        Task {
+            let isDeleted = await submitter.run {
+                _ = try await connection.write { [id = account.id] in try await $0.deleteAccount(path: .init(accountId: id)).noContent }
+            }
+            if isDeleted {
+                dismiss()
+            } else if case .refused(let refusal) = submitter.failure, refusal.code == "conflict" {
+                submitter.failure = nil
+                isUsed = true
+            }
         }
     }
 

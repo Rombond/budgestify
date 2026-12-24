@@ -9,6 +9,14 @@ struct AccountView: View {
         let transactions: [API.Transaction]
         let balances: [(day: Day, balance: Money)]
         let valuation: API.Valuation?
+        /// Nil when nothing is planned on the Account.
+        let projection: Projection?
+    }
+
+    private enum Sheet: Identifiable {
+        case edit, move, history
+
+        var id: Self { self }
     }
 
     let accountID: String
@@ -16,8 +24,10 @@ struct AccountView: View {
     @Environment(Router.self) private var router
     @Environment(\.place) private var place
     @Environment(\.amounts) private var amounts
+    @Environment(Connection.self) private var connection
     @State private var loader = Loader<Content>()
-    @State private var isEditing = false
+    @State private var submitter = Submitter()
+    @State private var sheet: Sheet?
 
     var body: some View {
         if let account = directory.account(accountID) {
@@ -25,9 +35,13 @@ struct AccountView: View {
             AppList(loader, key: account.balance) { client in
                 async let page = client.listTransactions(query: .init(accountId: account.id, from: today.adding(months: -3), limit: 200)).ok.body.json
                 async let valuation = account.isInvestment ? client.getAccountPortfolio(path: .init(accountId: account.id)).ok.body.json : nil
+                async let projected = account.isInvestment || account.archived ? nil : client.getAccountProjection(path: .init(accountId: account.id)).ok.body.json
                 let read = try await page
+                // the screen is complete without it
+                let projection = (try? await projected).flatMap { $0.items.isEmpty && $0.points.count < 2 && $0.overdue == 0 ? nil : $0 }
                 return try await Content(
-                    transactions: Array(read.transactions.prefix(5)), balances: account.balances(before: read, since: today.adding(months: -3), today: today), valuation: valuation)
+                    transactions: Array(read.transactions.prefix(5)), balances: account.balances(before: read, since: today.adding(months: -3), today: today), valuation: valuation,
+                    projection: projection)
             } content: { content in
                 BareSection {
                     Headline(caption: String(localized: .accountBalance(currency: account.currency)), money: account.balance) {
@@ -43,6 +57,7 @@ struct AccountView: View {
                         .listRowBackground(Color.card)
                     }
                 }
+                BankBalanceSection(account: account) { align(account) }
                 if let valuation = content.valuation, !valuation.positions.isEmpty {
                     Section {
                         ForEach(valuation.positions, id: \.security.id) { position in
@@ -64,34 +79,64 @@ struct AccountView: View {
                     }
                 }
                 .listRowBackground(Color.card)
+                if let projection = content.projection { ProjectionSection(projection: projection) }
                 Section {
                     LabeledContent {
                         Text(owner(account))
                     } label: {
                         Text(.accountOwners)
-                    }.listRowBackground(Color.card)
+                    }
+                    if directory.canMove(account) {
+                        Button {
+                            sheet = .move
+                        } label: {
+                            Text(account.householdId == nil ? .accountsMoveStartIn : .accountsMoveStartOut)
+                        }
+                    }
+                    Button {
+                        sheet = .history
+                    } label: {
+                        FieldRow(title: .detailHistory, value: "")
+                    }.foregroundStyle(.primary)
                 }
+                .listRowBackground(Color.card)
             }
             .navigationTitle(account.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !account.isInvestment, !account.archived { ToolbarItem(placement: .topBarTrailing) { AddTransactionButton(accountID: account.id) } }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        isEditing = true
-                    } label: {
-                        Label {
-                            Text(.actionEdit)
-                        } icon: {
-                            Image(systemName: "pencil")
+                if directory.canEdit(account) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            sheet = .edit
+                        } label: {
+                            Label {
+                                Text(.actionEdit)
+                            } icon: {
+                                Image(systemName: "pencil")
+                            }
                         }
                     }
                 }
             }
-            .sheet(isPresented: $isEditing) { AccountForm(account: account).environment(directory) }
+            .sheet(item: $sheet) { sheet in
+                Group {
+                    switch sheet {
+                    case .edit: AccountForm(account: account)
+                    case .move: AccountMoveSheet(account: account)
+                    case .history: HistoryView { [accountID] in try await $0.getAccountHistory(path: .init(accountId: accountID)).ok.body.json }
+                    }
+                }
+                .environment(directory)
+            }
+            .failureAlert(submitter)
         } else {
             MessageState(look: .noCategory, title: .errorNotFound)
         }
+    }
+
+    private func align(_ account: API.Account) {
+        Task { await submitter.run { _ = try await connection.write { [id = account.id] in try await $0.alignAccountBalance(path: .init(accountId: id)).ok } } }
     }
 
     private func origin(_ account: API.Account) -> LocalizedStringResource {

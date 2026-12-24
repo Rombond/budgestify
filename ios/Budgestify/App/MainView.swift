@@ -161,8 +161,7 @@ struct Columns: View {
     let tab: AppTab
     @Environment(Router.self) private var router
     @Environment(\.horizontalSizeClass) private var horizontal
-    @Environment(\.verticalSizeClass) private var vertical
-    @State private var width = 0.0
+    @State private var size = CGSize.zero
     /// The hinge of a partly folded iPhone Duo, across the width: nothing is laid out on it.
     @State private var hinge: Hinge?
 
@@ -177,7 +176,7 @@ struct Columns: View {
         }
     }
 
-    private var isWide: Bool { horizontal == .regular && vertical == .regular && width >= 780 && tab.hasSecondColumn }
+    private var isWide: Bool { horizontal == .regular && size.width >= 780 && size.height >= 600 && tab.hasSecondColumn }
 
     var body: some View {
         let path = Binding {
@@ -189,7 +188,7 @@ struct Columns: View {
             if isWide {
                 HStack(spacing: 0) {
                     NavigationStack { FirstScreen(tab: tab) }
-                        .frame(width: hinge?.start ?? min(max(width * 0.42, 360), 480))
+                        .frame(width: hinge?.start ?? min(max(size.width * 0.42, 360), 480))
                         .environment(\.place, Place(tab: tab, column: .first))
                     if let hinge {
                         Color.clear.frame(width: hinge.width)
@@ -240,10 +239,10 @@ struct Columns: View {
             }
         }
         .background {
-            Color.appBackground.ignoresSafeArea().onGeometryChange(for: Double.self) {
-                $0.size.width
+            Color.appBackground.ignoresSafeArea().onGeometryChange(for: CGSize.self) {
+                $0.size
             } action: {
-                width = $0
+                size = $0
             }
         }
     }
