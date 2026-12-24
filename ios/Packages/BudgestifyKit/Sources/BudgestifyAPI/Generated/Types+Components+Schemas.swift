@@ -196,7 +196,7 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/BankConnection/skipped`.
             public var skipped: Swift.Int
-            /// Their most common reason: currency_mismatch, deleted_by_user, zero_amount, bad_date, unmapped_account,
+            /// Their most common reason: currency_mismatch, deleted_by_user, zero_amount, amount_too_large, bad_date, unmapped_account,
             /// adopted_deleted.
             ///
             ///
@@ -222,7 +222,7 @@ extension Components {
             ///   - errorCode: The provider's code of the last failure.
             ///   - lastSyncAt: Absent before the first successful sync.
             ///   - skipped: Lines the last successful sync left out.
-            ///   - skipReason: Their most common reason: currency_mismatch, deleted_by_user, zero_amount, bad_date, unmapped_account,
+            ///   - skipReason: Their most common reason: currency_mismatch, deleted_by_user, zero_amount, amount_too_large, bad_date, unmapped_account,
             ///   - resyncing: A full re-sync of the history is under way (see `refreshConnection`).
             ///   - investments:
             ///   - createdAt:
@@ -689,7 +689,7 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/NotificationChannel/lastSuccessAt`.
             public var lastSuccessAt: Foundation.Date?
-            /// Short reason the last send failed (absent when it worked).
+            /// Short reason the last send failed (absent when it worked), or `sessions ended` when ending sessions turned the channel off.
             ///
             /// - Remark: Generated from `#/components/schemas/NotificationChannel/lastError`.
             public var lastError: Swift.String?
@@ -707,7 +707,7 @@ extension Components {
             ///   - hasSecret: A token is stored (ntfy access token, Telegram bot token); it is never returned.
             ///   - locale: The language alerts are written in.
             ///   - lastSuccessAt: Absent until a send worked.
-            ///   - lastError: Short reason the last send failed (absent when it worked).
+            ///   - lastError: Short reason the last send failed (absent when it worked), or `sessions ended` when ending sessions turned the channel off.
             ///   - createdAt:
             public init(
                 id: Swift.String,
@@ -965,7 +965,7 @@ extension Components {
         /// - Remark: Generated from `#/components/schemas/Error`.
         public struct _Error: Codable, Hashable, Sendable {
             /// Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
-            /// forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
+            /// forbidden, csrf, too_large, invalid_credentials, rate_limited, server_busy, login_taken, invitation_required,
             /// invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items, login_required,
             /// connector_unavailable, connector_failed, sync_in_progress, relink_required, investments_unavailable,
             /// account_already_linked, sync_timeout, positions_from_connector, channels_unavailable, relay_unavailable, channel_failed.
@@ -1141,6 +1141,45 @@ extension Components {
                 case userAgent
                 case current
                 case deviceName
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LinkedIdentity`.
+        public struct LinkedIdentity: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LinkedIdentity/id`.
+            public var id: Swift.String
+            /// What the provider calls it (username, else email or name); absent until it logs in again if it was linked before this field.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LinkedIdentity/name`.
+            public var name: Swift.String?
+            /// The identity provider.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LinkedIdentity/issuer`.
+            public var issuer: Swift.String
+            /// - Remark: Generated from `#/components/schemas/LinkedIdentity/createdAt`.
+            public var createdAt: Foundation.Date
+            /// Creates a new `LinkedIdentity`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - name: What the provider calls it (username, else email or name); absent until it logs in again if it was linked before this field.
+            ///   - issuer: The identity provider.
+            ///   - createdAt:
+            public init(
+                id: Swift.String,
+                name: Swift.String? = nil,
+                issuer: Swift.String,
+                createdAt: Foundation.Date
+            ) {
+                self.id = id
+                self.name = name
+                self.issuer = issuer
+                self.createdAt = createdAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case issuer
+                case createdAt
             }
         }
         /// A User as an Admin sees them in the server's user list.
@@ -2478,7 +2517,9 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Account/balance`.
             public var balance: Components.Schemas.Money
-            /// True when a Position of the investment Account has no Price or exchange rate, so `balance` is partial.
+            /// True when `balance` is partial: a Position of the investment Account has no Price or exchange rate, or the
+            /// Account's lines add up to more than an amount can hold (`balance` is then 0).
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/Account/balanceIncomplete`.
             public var balanceIncomplete: Swift.Bool
@@ -2548,7 +2589,7 @@ extension Components {
             ///   - currency:
             ///   - openingBalance:
             ///   - balance: The balance today, in the Account's currency: the opening balance plus the live Transactions the reader
-            ///   - balanceIncomplete: True when a Position of the investment Account has no Price or exchange rate, so `balance` is partial.
+            ///   - balanceIncomplete: True when `balance` is partial: a Position of the investment Account has no Price or exchange rate, or the
             ///   - bankBalance: What the bank reported at the last sync (ADR 0018), in the Account's sign (a card's debt is negative).
             ///   - bankBalanceAsOf: When the bank says `bankBalance` is from (the sync time when it does not say).
             ///   - drift: The balance of every live line minus `bankBalance`; present with `bankBalance`. Zero when the Account

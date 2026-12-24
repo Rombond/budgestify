@@ -35,7 +35,9 @@ public import BudgestifyValues
 ///
 /// Money: an amount is `{minor, currency}` (schema `Money`): `minor` is the integer count of the currency's minor
 /// unit (cents; yen; fils for BHD) sent as a decimal string, because JSON numbers lose precision past 2^53 in
-/// JavaScript. Servers also accept a JSON integer on input. Never a float.
+/// JavaScript. Servers also accept a JSON integer on input. Never a float. An amount written to a Transaction, a
+/// Transfer, a Recurring charge, a Settlement, an opening balance or a Cap is at most 10^15 minor units, either way
+/// (`bad_request` beyond).
 ///
 public struct Client: APIProtocol {
     /// The underlying HTTP client.
@@ -235,7 +237,8 @@ public struct Client: APIProtocol {
     ///
     /// Starts a new session (any session cookie sent along is ended). Failed attempts are limited per client IP
     /// and per login: past the limit the answer is 429 `rate_limited` with `Retry-After`. Wrong login and wrong
-    /// password both answer 401 `invalid_credentials`.
+    /// password both answer 401 `invalid_credentials`. 503 `server_busy` with `Retry-After` when too many
+    /// passwords are being checked at once.
     ///
     ///
     /// - Remark: HTTP `POST /auth/login`.
@@ -505,8 +508,9 @@ public struct Client: APIProtocol {
     ///
     /// 1. The app makes a random `verifier` and opens /auth/oidc/login?appChallenge=<BASE64URL(SHA256(verifier))> in the system's
     ///    login browser (ASWebAuthenticationSession, Custom Tabs), never in a web view.
-    /// 2. The server comes back to `budgestify://auth?code=<code>`, or `budgestify://auth?error=<code>` with the errors of
-    ///    /auth/oidc/callback.
+    /// 2. Once the User has logged in at the provider, a page of the web app asks them to confirm (see
+    ///    /auth/oidc/app); the browser then comes back to `budgestify://auth?code=<code>`. A failure comes back at once to
+    ///    `budgestify://auth?error=<code>` with the errors of /auth/oidc/callback.
     /// 3. The app sends the code and its `verifier` here. The code works once, for two minutes: 403 `app_code_invalid` otherwise.
     ///
     ///
@@ -734,7 +738,8 @@ public struct Client: APIProtocol {
     ///
     /// Redirects to the identity provider (authorization code flow with PKCE, state and nonce). Never links an
     /// identity, even with a session (see /auth/oidc/link). 404 `not_found` when OIDC is not configured; a
-    /// redirect to `/login?error=oidc_unavailable` when the provider cannot be reached. With `appChallenge` the flow is a
+    /// redirect to `/login?error=oidc_unavailable` when the provider cannot be reached, to
+    /// `/login?error=rate_limited` past 30 logins started by one client in 15 minutes. With `appChallenge` the flow is a
     /// native app's: it ends in the app, not in the web app, and leaves the browser's session alone (see /auth/app/oidc).
     ///
     ///
@@ -809,7 +814,12 @@ public struct Client: APIProtocol {
     ///
     /// For the web app only: the browser must be logged in when it comes back (403 `forbidden` with an App session).
     /// Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
-    /// provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached.
+    /// provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached. 429
+    /// `rate_limited` past 10 links in 15 minutes.
+    ///
+    /// An identity is a way to log in, so linking one asks for what changing the password does: 403 `invalid_credentials` for
+    /// a missing or wrong `currentPassword` (429 `rate_limited` after too many). A User without password sends none and needs
+    /// a session opened less than 15 minutes ago, else 403 `recent_login_required`.
     ///
     ///
     /// - Remark: HTTP `POST /auth/oidc/link`.
@@ -832,13 +842,116 @@ public struct Client: APIProtocol {
                     in: &request.headerFields,
                     contentTypes: input.headers.accept
                 )
-                return (request, nil)
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case .none:
+                    body = nil
+                case let .json(value):
+                    body = try converter.setOptionalRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
             },
             deserializer: { response, responseBody in
                 switch response.status.code {
                 case 200:
                     let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
                     let body: Operations.OidcLink.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.OIDCRedirect.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses._Error.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas._Error.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Confirm a native app's OIDC login (login browser)
+    ///
+    /// Called by the page /app-login where the callback of an app's flow ends. Any app on the device can start such a flow, so no
+    /// code is issued until the person confirms in the browser that logged in: `state` must be that browser's, from its
+    /// cookie. Works once, within 10 minutes of the start: 403 `app_code_invalid` otherwise. Returns the `budgestify://auth`
+    /// address to navigate to.
+    ///
+    ///
+    /// - Remark: HTTP `POST /auth/oidc/app`.
+    /// - Remark: Generated from `#/paths//auth/oidc/app/post(confirmAppOidcLogin)`.
+    public func confirmAppOidcLogin(_ input: Operations.ConfirmAppOidcLogin.Input) async throws -> Operations.ConfirmAppOidcLogin.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.ConfirmAppOidcLogin.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/auth/oidc/app",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.ConfirmAppOidcLogin.Output.Ok.Body
                     let chosenContentType = try converter.bestContentType(
                         received: contentType,
                         options: [
@@ -894,7 +1007,8 @@ public struct Client: APIProtocol {
     /// A login flow redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`,
     /// `oidc_no_account`, `oidc_unavailable`). A flow started by /auth/oidc/link redirects to
     /// `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise. A native app's flow
-    /// redirects to `budgestify://auth` (see /auth/app/oidc).
+    /// redirects to the confirmation page `/app-login?state=<state>`, or to `budgestify://auth?error=<code>` (see
+    /// /auth/app/oidc).
     ///
     ///
     /// - Remark: HTTP `GET /auth/oidc/callback`.
@@ -1143,7 +1257,8 @@ public struct Client: APIProtocol {
     }
     /// Change the current User's password
     ///
-    /// Ends every other session of the User, with its push subscriptions and devices. 403 `invalid_credentials` for a wrong
+    /// Ends every other session of the User, with its push subscriptions and devices, and turns off the notification
+    /// channels that this session did not add or last change (`lastError` is then `sessions ended`). 403 `invalid_credentials` for a wrong
     /// `currentPassword` (429 `rate_limited` after too many). A User without password (OIDC) sends none and needs a session
     /// opened less than 15 minutes ago, else 403 `recent_login_required`.
     ///
@@ -1291,7 +1406,8 @@ public struct Client: APIProtocol {
     }
     /// End every session of the current User but this one
     ///
-    /// Their push subscriptions and devices are deleted too.
+    /// Their push subscriptions and devices are deleted too, and the notification channels that this session did not add or
+    /// last change are turned off, as by a password change.
     ///
     ///
     /// - Remark: HTTP `DELETE /me/sessions`.
@@ -1351,6 +1467,9 @@ public struct Client: APIProtocol {
     }
     /// End one session of the current User
     ///
+    /// Its push subscriptions and devices are deleted, and the notification channels it added or last changed are turned off.
+    ///
+    ///
     /// - Remark: HTTP `DELETE /me/sessions/{sessionId}`.
     /// - Remark: Generated from `#/paths//me/sessions/{sessionId}/delete(endSession)`.
     public func endSession(_ input: Operations.EndSession.Input) async throws -> Operations.EndSession.Output {
@@ -1408,9 +1527,149 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// The Linked identities the current User can log in with, oldest first
+    ///
+    /// - Remark: HTTP `GET /me/identities`.
+    /// - Remark: Generated from `#/paths//me/identities/get(listIdentities)`.
+    public func listIdentities(_ input: Operations.ListIdentities.Input) async throws -> Operations.ListIdentities.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.ListIdentities.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/me/identities",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.ListIdentities.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            [Components.Schemas.LinkedIdentity].self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses._Error.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas._Error.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Remove a Linked identity of the current User
+    ///
+    /// It can no longer log in as this User; the sessions already open stay. 409 `last_login_method` when the User has no
+    /// password and no other identity of the configured provider: they could not log in any more.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /me/identities/{identityId}`.
+    /// - Remark: Generated from `#/paths//me/identities/{identityId}/delete(unlinkIdentity)`.
+    public func unlinkIdentity(_ input: Operations.UnlinkIdentity.Input) async throws -> Operations.UnlinkIdentity.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.UnlinkIdentity.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/me/identities/{}",
+                    parameters: [
+                        input.path.identityId
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .delete
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses._Error.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas._Error.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// Set a new password with an Admin's reset link
     ///
-    /// The link works once; every session of the User ends. 403 `reset_invalid` for an unknown, used or expired one.
+    /// The link works once; every session of the User ends and their notification channels are turned off. 403 `reset_invalid` for an unknown, used or expired one.
     ///
     ///
     /// - Remark: HTTP `POST /auth/password-reset`.
@@ -1556,8 +1815,9 @@ public struct Client: APIProtocol {
     }
     /// Disable a User, or enable them again (admin)
     ///
-    /// A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted, and their bank
-    /// connections keep feeding the Accounts. 409 `conflict` for oneself.
+    /// A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted. Their bank
+    /// connections keep feeding the joint Accounts only: the personal ones wait, and catch up if the User is enabled
+    /// again. 409 `conflict` for oneself.
     ///
     ///
     /// - Remark: HTTP `PUT /users/{userId}`.
@@ -1617,6 +1877,71 @@ public struct Client: APIProtocol {
                         preconditionFailure("bestContentType chose an invalid content type.")
                     }
                     return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses._Error.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas._Error.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Unlink every bank of a disabled User (admin)
+    ///
+    /// For a User who can no longer do it. As `DELETE /connections/{connectionId}` for each of their Bank connections,
+    /// without telling which or how many: the same 204 when there is none. Imported Transactions stay; the joint
+    /// Accounts they fed stop receiving any. 409 `conflict` for a User who is not disabled, 409 `sync_in_progress`
+    /// while one is syncing (the others are unlinked), 503 `connector_unavailable` as for /connections.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /users/{userId}/connections`.
+    /// - Remark: Generated from `#/paths//users/{userId}/connections/delete(unlinkUserConnections)`.
+    public func unlinkUserConnections(_ input: Operations.UnlinkUserConnections.Input) async throws -> Operations.UnlinkUserConnections.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.UnlinkUserConnections.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/users/{}/connections",
+                    parameters: [
+                        input.path.userId
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .delete
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
                 default:
                     let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
                     let body: Components.Responses._Error.Body
@@ -5795,7 +6120,7 @@ public struct Client: APIProtocol {
     }
     /// What deleting a category would change (its subcategories not included)
     ///
-    /// Other Members' private Transactions and charges are not counted.
+    /// Other Members' private Transactions, charges and personal rules are not counted. Those rules are deleted with the category all the same.
     ///
     /// - Remark: HTTP `GET /categories/{categoryId}/usage`.
     /// - Remark: Generated from `#/paths//categories/{categoryId}/usage/get(getCategoryUsage)`.
@@ -12862,7 +13187,7 @@ public struct Client: APIProtocol {
     /// mapped yet: map them with `PUT /connections/{connectionId}/accounts` before the first sync. 400
     /// `bad_request` for an invalid or expired public token, 409 `conflict` past 20 connections, 503
     /// `connector_unavailable` when the server has no Plaid configuration, 502 `connector_failed`
-    /// when the provider fails.
+    /// when the provider fails. At most 10 per User in 10 minutes (429 `rate_limited`).
     ///
     ///
     /// - Remark: HTTP `POST /connections`.
@@ -13543,7 +13868,8 @@ public struct Client: APIProtocol {
     /// nothing is imported twice, the regular sync cursor is not moved. 409 `conflict` while an account is not
     /// mapped, 409 `relink_required`, same ownership rules as a sync. The first step runs on the next 15-minute
     /// tick of the background loop (at most 15 minutes later), not immediately, and does not wait for the
-    /// connection to be idle: `resyncing` is true from the 202 on.
+    /// connection to be idle: `resyncing` is true from the 202 on. At most 6 per User in 10 minutes
+    /// (429 `rate_limited`).
     ///
     ///
     /// - Remark: HTTP `POST /connections/{connectionId}/refresh`.
@@ -13603,9 +13929,10 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Search the shared catalogue of Securities
+    /// Search the Securities of the User and of their Households
     ///
-    /// Securities are shared by every User. `q` matches the start of a symbol or any part of a name, ignoring
+    /// A Security belongs to a User or to a Household, whose Accounts use it: nobody else's is ever listed. One that
+    /// both the User and a Household have is listed once. `q` matches the start of a symbol or any part of a name, ignoring
     /// case (wildcards are literal); without it the first 50 by symbol are listed. At most 50.
     ///
     ///
@@ -13691,9 +14018,12 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Add a Security to the catalogue
+    /// Add a Security of the User's own
     ///
-    /// 409 `conflict` when the symbol already exists in that currency. The symbol is stored upper-case.
+    /// 409 `conflict` when the User already has this symbol, currency and kind. The symbol is stored upper-case. An
+    /// Operation on a joint Account uses the Household's Security of the same symbol, currency and kind instead, created
+    /// then if needed: its `securityId` may differ from the one sent.
+    ///
     ///
     /// - Remark: HTTP `POST /securities`.
     /// - Remark: Generated from `#/paths//securities/post(createSecurity)`.

@@ -914,7 +914,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saisis le solde d'ouverture comme un montant, sans plus de décimales que la devise n'en permet."
+            "value" : "Saisis le solde d’ouverture comme un montant, sans plus de décimales que la devise n’en permet."
           }
         }
       }
@@ -1084,7 +1084,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solde d'ouverture"
+            "value" : "Solde d’ouverture"
           }
         }
       }
@@ -2993,6 +2993,74 @@
         }
       }
     },
+    "appLogin.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log in to the app"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Me connecter à l’app"
+          }
+        }
+      }
+    },
+    "appLogin.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the app"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir l’app"
+          }
+        }
+      }
+    },
+    "appLogin.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Budgestify app will open logged in as you. Continue only if you have just asked for it in the app: otherwise another app may be trying to get in."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’app Budgestify va s’ouvrir, connectée à ton compte. Continue seulement si tu viens de le demander dans l’app : sinon, une autre app essaie peut-être d’entrer."
+          }
+        }
+      }
+    },
+    "appLogin.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log in to the app?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te connecter à l’app ?"
+          }
+        }
+      }
+    },
     "auth.field.displayName" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3998,7 +4066,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette banque n'est plus lisible, sa connexion ne peut donc pas être révoquée d'ici. La délier et se reconnecter ? Les transactions importées restent. Tu devras peut-être aussi retirer l'ancienne connexion de la liste des applications connectées de ta banque ou de Plaid."
+            "value" : "Cette banque n’est plus lisible, sa connexion ne peut donc pas être révoquée d’ici. La délier et se reconnecter ? Les transactions importées restent. Tu devras peut-être aussi retirer l’ancienne connexion de la liste des applications connectées de ta banque ou de Plaid."
           }
         }
       }
@@ -4083,7 +4151,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce serveur n'utilise pas Plaid : aucune fenêtre bancaire ne s'ouvre. Saisis le jeton public d'une banque de test."
+            "value" : "Ce serveur n’utilise pas Plaid : aucune fenêtre bancaire ne s’ouvre. Saisis le jeton public d’une banque de test."
           }
         }
       }
@@ -4287,7 +4355,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pour afficher tes placements, ta connexion bancaire doit aussi autoriser l'accès aux placements. Plaid te demandera de confirmer. Aucune nouvelle connexion n'est créée."
+            "value" : "Pour afficher tes placements, ta connexion bancaire doit aussi autoriser l’accès aux placements. Plaid te demandera de confirmer. Aucune nouvelle connexion n’est créée."
           }
         }
       }
@@ -4338,7 +4406,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plaid ne signale aucune donnée de placement pour cette connexion. Si tu en attendais, essaie d'ajouter le consentement aux placements."
+            "value" : "Plaid ne signale aucune donnée de placement pour cette connexion. Si tu en attendais, essaie d’ajouter le consentement aux placements."
           }
         }
       }
@@ -4617,7 +4685,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un de ces comptes reçoit déjà les transactions d'une autre connexion bancaire (par exemple celle d'un autre administrateur du foyer) : %1$(names)@. Choisis un autre compte ou un nouveau."
+            "value" : "Un de ces comptes reçoit déjà les transactions d’une autre connexion bancaire (par exemple celle d’un autre administrateur du foyer) : %1$(names)@. Choisis un autre compte ou un nouveau."
           }
         }
       }
@@ -4651,7 +4719,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choisis où vont les transactions de chaque compte bancaire. Un changement ne s'applique qu'aux synchronisations suivantes."
+            "value" : "Choisis où vont les transactions de chaque compte bancaire. Un changement ne s’applique qu’aux synchronisations suivantes."
           }
         }
       }
@@ -4770,7 +4838,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La banque ne donne pas de devise pour ce compte : il ne peut qu'être ignoré."
+            "value" : "La banque ne donne pas de devise pour ce compte : il ne peut qu’être ignoré."
           }
         }
       }
@@ -4991,7 +5059,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Relire tout l'historique"
+            "value" : "Relire tout l’historique"
           }
         }
       }
@@ -5008,7 +5076,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Relit tout l'historique de la banque pour remplir le commerçant, la catégorie Plaid et la description bancaire des transactions déjà importées. N'ajoute ni ne modifie aucune transaction."
+            "value" : "Relit tout l’historique de la banque pour remplir le commerçant, la catégorie Plaid et la description bancaire des transactions déjà importées. N’ajoute ni ne modifie aucune transaction."
           }
         }
       }
@@ -5387,7 +5455,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld compte bancaire n'est pas encore associé. Choisis où ils vont avant de synchroniser."
+                  "value" : "%1$(count)lld compte bancaire n’est pas encore associé. Choisis où ils vont avant de synchroniser."
                 }
               },
               "other" : {
@@ -9308,6 +9376,23 @@
         }
       }
     },
+    "categories.usage.otherRules" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules other members may keep for themselves in this category are deleted too."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les règles que d’autres membres ont pu créer pour eux dans cette catégorie seront supprimées aussi."
+          }
+        }
+      }
+    },
     "categories.usage.rules" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13153,7 +13238,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce compte reçoit déjà les transactions d'une autre connexion bancaire."
+            "value" : "Ce compte reçoit déjà les transactions d’une autre connexion bancaire."
           }
         }
       }
@@ -13188,6 +13273,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le serveur a reçu cette saisie, sans ta dernière modification. Corrige-la dans Transactions."
+          }
+        }
+      }
+    },
+    "error.app_code_invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This login has expired or was replaced by another one. Start again from the app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette connexion a expiré ou a été remplacée par une autre. Recommence depuis l’app."
           }
         }
       }
@@ -13289,7 +13391,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce changement est en conflit avec l'état actuel."
+            "value" : "Ce changement est en conflit avec l’état actuel."
           }
         }
       }
@@ -13459,7 +13561,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plaid Investments n'est pas activé pour le client Plaid de ce serveur : impossible d'ajouter les placements."
+            "value" : "Plaid Investments n’est pas activé pour le client Plaid de ce serveur : impossible d’ajouter les placements."
           }
         }
       }
@@ -13494,6 +13596,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’inscription nécessite une invitation."
+          }
+        }
+      }
+    },
+    "error.last_login_method" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is your only way to log in. Set a password first, then remove it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est ton seul moyen de te connecter. Choisis d’abord un mot de passe, puis retire-la."
           }
         }
       }
@@ -13595,7 +13714,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introuvable, ou tu n'y as pas accès."
+            "value" : "Introuvable, ou tu n’y as pas accès."
           }
         }
       }
@@ -13766,13 +13885,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Log out and log in again, then set your first password within 15 minutes."
+            "value" : "Log out and log in again, then try again within 15 minutes."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Déconnecte-toi et reconnecte-toi, puis choisis ton premier mot de passe dans les 15 minutes."
+            "value" : "Déconnecte-toi et reconnecte-toi, puis réessaie dans les 15 minutes."
           }
         }
       }
@@ -13806,7 +13925,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette connexion bancaire n'est plus lisible. Supprime-la puis reconnecte la banque."
+            "value" : "Cette connexion bancaire n’est plus lisible. Supprime-la puis reconnecte la banque."
           }
         }
       }
@@ -13879,6 +13998,23 @@
         }
       }
     },
+    "error.server_busy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server is busy. Try again in a moment."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur est occupé. Réessaie dans un instant."
+          }
+        }
+      }
+    },
     "error.sync_in_progress" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13908,7 +14044,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La synchronisation a pris trop de temps. Elle se terminera en arrière-plan d'ici 15 minutes."
+            "value" : "La synchronisation a pris trop de temps. Elle se terminera en arrière-plan d’ici 15 minutes."
           }
         }
       }
@@ -15479,7 +15615,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solde d'ouverture"
+            "value" : "Solde d’ouverture"
           }
         }
       }
@@ -15683,7 +15819,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Afficher l'historique"
+            "value" : "Afficher l’historique"
           }
         }
       }
@@ -16006,7 +16142,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chargement de l'historique des prix…"
+            "value" : "Chargement de l’historique des prix…"
           }
         }
       }
@@ -16023,7 +16159,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L'historique quotidien des prix est désactivé : seuls les prix donnés par ta banque et par tes transactions sont conservés. L'administrateur du serveur peut l'activer avec BUDGESTIFY_PRICES=yahoo, ce qui envoie les symboles détenus à Yahoo Finance."
+            "value" : "L’historique quotidien des prix est désactivé : seuls les prix donnés par ta banque et par tes transactions sont conservés. L’administrateur du serveur peut l’activer avec BUDGESTIFY_PRICES=yahoo, ce qui envoie les symboles détenus à Yahoo Finance."
           }
         }
       }
@@ -16074,7 +16210,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le fournisseur de prix n'a pas pu donner l'historique de ce titre. Il sera réessayé plus tard."
+            "value" : "Le fournisseur de prix n’a pas pu donner l’historique de ce titre. Il sera réessayé plus tard."
           }
         }
       }
@@ -16431,7 +16567,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les positions de ta banque sont remplacées à chaque synchronisation : seuls leurs prix sont conservés dans l'historique, pas les quantités passées."
+            "value" : "Les positions de ta banque sont remplacées à chaque synchronisation : seuls leurs prix sont conservés dans l’historique, pas les quantités passées."
           }
         }
       }
@@ -18624,7 +18760,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accepter l'invitation à %1$(household)@"
+            "value" : "Accepter l’invitation à %1$(household)@"
           }
         }
       }
@@ -18658,7 +18794,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Refuser l'invitation à %1$(household)@"
+            "value" : "Refuser l’invitation à %1$(household)@"
           }
         }
       }
@@ -18726,7 +18862,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La personne ne rejoint le foyer qu'après avoir accepté."
+            "value" : "La personne ne rejoint le foyer qu’après avoir accepté."
           }
         }
       }
@@ -18743,7 +18879,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si cet identifiant peut être invité, l'invitation est envoyée."
+            "value" : "Si cet identifiant peut être invité, l’invitation est envoyée."
           }
         }
       }
@@ -18760,7 +18896,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Envoyer l'invitation"
+            "value" : "Envoyer l’invitation"
           }
         }
       }
@@ -19457,7 +19593,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Coût d'acquisition"
+            "value" : "Coût d’acquisition"
           }
         }
       }
@@ -19678,7 +19814,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le compte ou l'opération a changé, ou cela entre en conflit avec l'état actuel. Recharge et réessaie."
+            "value" : "Le compte ou l’opération a changé, ou cela entre en conflit avec l’état actuel. Recharge et réessaie."
           }
         }
       }
@@ -19695,7 +19831,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choisis une date qui n'est pas dans le futur."
+            "value" : "Choisis une date qui n’est pas dans le futur."
           }
         }
       }
@@ -20067,7 +20203,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld position n'est pas valorisée et est exclue des totaux."
+                  "value" : "%1$(count)lld position n’est pas valorisée et est exclue des totaux."
                 }
               },
               "other" : {
@@ -20093,7 +20229,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun prix ou taux de change n'est connu pour cette position : elle est exclue des totaux."
+            "value" : "Aucun prix ou taux de change n’est connu pour cette position : elle est exclue des totaux."
           }
         }
       }
@@ -20246,7 +20382,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Modifier l'opération"
+            "value" : "Modifier l’opération"
           }
         }
       }
@@ -20807,7 +20943,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rendement simple : gain divisé par le coût d'acquisition. Une performance pondérée dans le temps demanderait un rapport serveur dédié, qui n'existe pas encore."
+            "value" : "Rendement simple : gain divisé par le coût d’acquisition. Une performance pondérée dans le temps demanderait un rapport serveur dédié, qui n’existe pas encore."
           }
         }
       }
@@ -20892,7 +21028,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La dernière synchronisation de ces positions date de plus d'une semaine : les valeurs peuvent être périmées."
+            "value" : "La dernière synchronisation de ces positions date de plus d’une semaine : les valeurs peuvent être périmées."
           }
         }
       }
@@ -22514,7 +22650,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les chiffres personnels et communs sont séparés : choisis le foyer dans l'en-tête pour voir ses comptes communs."
+            "value" : "Les chiffres personnels et communs sont séparés : choisis le foyer dans l’en-tête pour voir ses comptes communs."
           }
         }
       }
@@ -22580,13 +22716,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld compte n'a pas de prix ou de taux de change et pourrait être sous-évalué."
+                  "value" : "%1$(count)lld compte n’a pas de prix ou de taux de change et pourrait être sous-évalué."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld comptes n'ont pas de prix ou de taux de change et pourrait être sous-évalué."
+                  "value" : "%1$(count)lld comptes n’ont pas de prix ou de taux de change et pourraient être sous-évalués."
                 }
               }
             }
@@ -23427,6 +23563,23 @@
         }
       }
     },
+    "notifications.channels.sessionsEnded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turned off when your sessions were closed. Turn it back on if it is yours, or delete it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactivé quand tes sessions ont été fermées. Réactive-le s’il est à toi, sinon supprime-le."
+          }
+        }
+      }
+    },
     "notifications.channels.telegram" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23894,13 +24047,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Devices of the Budgestify app that receive alerts through this server's push relay."
+            "value" : "Devices of the Budgestify app that receive alerts through this server’s push relay. Their text also passes through Apple or Google; it never holds an amount."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appareils de l’app Budgestify qui reçoivent les alertes par le relais push de ce serveur."
+            "value" : "Appareils de l’app Budgestify qui reçoivent les alertes par le relais push de ce serveur. Leur texte passe aussi par Apple ou Google ; il ne contient jamais de montant."
           }
         }
       }
@@ -24631,7 +24784,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Coût d'acquisition"
+            "value" : "Coût d’acquisition"
           }
         }
       }
@@ -27247,7 +27400,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choisis une période de 1 à 60 mois, le premier mois n'étant pas après le dernier."
+            "value" : "Choisis une période de 1 à 60 mois, le premier mois n’étant pas après le dernier."
           }
         }
       }
@@ -27536,7 +27689,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Taux d'épargne"
+            "value" : "Taux d’épargne"
           }
         }
       }
@@ -27653,13 +27806,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld ligne commune n'a pas pu être répartie entre les membres : comptée pour le foyer seulement."
+                  "value" : "%1$(count)lld ligne commune n’a pas pu être répartie entre les membres : comptée pour le foyer seulement."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld lignes communes n'ont pas pu être répartie entre les membres : comptée pour le foyer seulement."
+                  "value" : "%1$(count)lld lignes communes n’ont pas pu être répartie entre les membres : comptée pour le foyer seulement."
                 }
               }
             }
@@ -27707,13 +27860,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Password saved. Log in with it."
+            "value" : "Password saved. Log in with it, then check your linked identities under Security and turn your own channels back on under Notifications."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mot de passe enregistré. Connecte-toi avec."
+            "value" : "Mot de passe enregistré. Connecte-toi avec, puis vérifie tes identités liées dans Sécurité et réactive tes propres canaux dans Notifications."
           }
         }
       }
@@ -27741,13 +27894,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose the password you will log in with. Your open sessions will be closed."
+            "value" : "Choose the password you will log in with. Your open sessions will be closed, and your ntfy and Telegram channels turned off."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choisis le mot de passe avec lequel tu te connecteras. Tes sessions ouvertes seront fermées."
+            "value" : "Choisis le mot de passe avec lequel tu te connecteras. Tes sessions ouvertes seront fermées, et tes canaux ntfy et Telegram désactivés."
           }
         }
       }
@@ -29602,7 +29755,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les plafonds sont saisis à la main : Budgestify ne les lit pas auprès de l'administration fiscale. « Utilisé » compte les cotisations de l'année sur tes comptes personnels. Les retraits ne redonnent pas de droits."
+            "value" : "Les plafonds sont saisis à la main : Budgestify ne les lit pas auprès de l’administration fiscale. « Utilisé » compte les cotisations de l’année sur tes comptes personnels. Les retraits ne redonnent pas de droits."
           }
         }
       }
@@ -32459,19 +32612,36 @@
         }
       }
     },
+    "security.oidc.confirmUnlink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm removal"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmer le retrait"
+          }
+        }
+      }
+    },
     "security.oidc.description" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Link an identity from your provider so you can log in with OIDC."
+            "value" : "The identities of your provider that can log in as you. Changing your password keeps them: remove any you do not recognise, then log out everywhere else."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lie une identité de ton fournisseur pour te connecter avec OIDC."
+            "value" : "Les identités de ton fournisseur qui peuvent se connecter à ta place. Changer ton mot de passe les garde : retire celles que tu ne reconnais pas, puis déconnecte-toi partout ailleurs."
           }
         }
       }
@@ -32489,6 +32659,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OIDC n’est pas configuré sur ce serveur."
+          }
+        }
+      }
+    },
+    "security.oidc.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No identity is linked."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune identité liée."
           }
         }
       }
@@ -32527,6 +32714,23 @@
         }
       }
     },
+    "security.oidc.since" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(issuer)@, linked %2$(date)@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(issuer)@, liée le %2$(date)@"
+          }
+        }
+      }
+    },
     "security.oidc.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32544,19 +32748,70 @@
         }
       }
     },
+    "security.oidc.unlink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer"
+          }
+        }
+      }
+    },
+    "security.oidc.unlinked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identity removed. It can no longer log in as you."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identité retirée. Elle ne peut plus se connecter à ta place."
+          }
+        }
+      }
+    },
+    "security.oidc.unnamed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unnamed identity"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identité sans nom"
+          }
+        }
+      }
+    },
     "security.password.changed" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Password changed. Your other sessions are closed."
+            "value" : "Password changed. Your other sessions are closed. Check your channels under Notifications."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mot de passe changé. Tes autres sessions sont fermées."
+            "value" : "Mot de passe changé. Tes autres sessions sont fermées. Vérifie tes canaux dans Notifications."
           }
         }
       }
@@ -32584,13 +32839,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Changing it logs you out everywhere else."
+            "value" : "Changing it logs you out everywhere else and turns off the ntfy and Telegram channels added from elsewhere."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le changer te déconnecte partout ailleurs."
+            "value" : "Le changer te déconnecte partout ailleurs et désactive les canaux ntfy et Telegram ajoutés depuis ailleurs."
           }
         }
       }
@@ -32686,13 +32941,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Where you are logged in. End one you do not recognise, then change your password."
+            "value" : "Where you are logged in. End one you do not recognise, then change your password. The ntfy and Telegram channels added from a session you end are turned off."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Là où tu es connecté. Ferme celle que tu ne reconnais pas, puis change ton mot de passe."
+            "value" : "Là où tu es connecté. Ferme celle que tu ne reconnais pas, puis change ton mot de passe. Les canaux ntfy et Telegram ajoutés depuis une session que tu fermes sont désactivés."
           }
         }
       }
@@ -36967,7 +37222,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Catégorie d'une autre arborescence"
+            "value" : "Catégorie d’une autre arborescence"
           }
         }
       }
@@ -37239,7 +37494,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune transaction pour l'instant."
+            "value" : "Aucune transaction pour l’instant."
           }
         }
       }
@@ -37290,7 +37545,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saisis un montant positif, sans plus de décimales que la devise n'en permet."
+            "value" : "Saisis un montant positif, sans plus de décimales que la devise n’en permet."
           }
         }
       }
@@ -37307,7 +37562,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette catégorie appartient à l'arborescence d'un autre foyer : choisis-en une dans la liste."
+            "value" : "Cette catégorie appartient à l’arborescence d’un autre foyer : choisis-en une dans la liste."
           }
         }
       }
@@ -38021,7 +38276,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Crée d'abord un compte."
+            "value" : "Crée d’abord un compte."
           }
         }
       }
@@ -38157,7 +38412,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compte d'un autre membre"
+            "value" : "Compte d’un autre membre"
           }
         }
       }
@@ -38378,7 +38633,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le compte demandé n'est pas disponible ; choisis-en un autre."
+            "value" : "Le compte demandé n’est pas disponible ; choisis-en un autre."
           }
         }
       }
@@ -38996,7 +39251,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mouvement d'un transfert (%1$(amount)@). Un transfert ne se modifie pas : supprime-le et saisis-le à nouveau."
+            "value" : "Mouvement d’un transfert (%1$(amount)@). Un transfert ne se modifie pas : supprime-le et saisis-le à nouveau."
           }
         }
       }
@@ -39304,19 +39559,53 @@
         }
       }
     },
+    "users.banksUnlinked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No bank of %1$(name)@ is linked any more."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus aucune banque de %1$(name)@ n’est liée."
+          }
+        }
+      }
+    },
     "users.confirmDisable" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Disable %1$(name)@? Their sessions end at once and they can no longer log in. Their accounts, expenses and bank connections stay."
+            "value" : "Disable %1$(name)@? Their sessions end at once and they can no longer log in. Their accounts and expenses stay; their banks only keep feeding the joint accounts."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Désactiver %1$(name)@ ? Ses sessions se ferment tout de suite et la connexion est refusée. Ses comptes, dépenses et connexions bancaires restent."
+            "value" : "Désactiver %1$(name)@ ? Ses sessions se ferment tout de suite et la connexion est refusée. Ses comptes et dépenses restent ; ses banques n’alimentent plus que les comptes communs."
+          }
+        }
+      }
+    },
+    "users.confirmUnlinkBanks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlink every bank %1$(name)@ connected? Joint accounts fed by them stop updating too. Imported expenses stay. Only %1$(name)@ can link them again, once enabled."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Délier toutes les banques connectées par %1$(name)@ ? Les comptes communs qu’elles alimentent ne seront plus mis à jour non plus. Les dépenses importées restent. Seule cette personne pourra les relier, une fois réactivée."
           }
         }
       }
@@ -39657,6 +39946,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utilisateurs"
+          }
+        }
+      }
+    },
+    "users.unlinkBanks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlink their banks"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Délier ses banques"
           }
         }
       }

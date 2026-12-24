@@ -31,7 +31,8 @@ public protocol APIProtocol: Sendable {
     ///
     /// Starts a new session (any session cookie sent along is ended). Failed attempts are limited per client IP
     /// and per login: past the limit the answer is 429 `rate_limited` with `Retry-After`. Wrong login and wrong
-    /// password both answer 401 `invalid_credentials`.
+    /// password both answer 401 `invalid_credentials`. 503 `server_busy` with `Retry-After` when too many
+    /// passwords are being checked at once.
     ///
     ///
     /// - Remark: HTTP `POST /auth/login`.
@@ -58,8 +59,9 @@ public protocol APIProtocol: Sendable {
     ///
     /// 1. The app makes a random `verifier` and opens /auth/oidc/login?appChallenge=<BASE64URL(SHA256(verifier))> in the system's
     ///    login browser (ASWebAuthenticationSession, Custom Tabs), never in a web view.
-    /// 2. The server comes back to `budgestify://auth?code=<code>`, or `budgestify://auth?error=<code>` with the errors of
-    ///    /auth/oidc/callback.
+    /// 2. Once the User has logged in at the provider, a page of the web app asks them to confirm (see
+    ///    /auth/oidc/app); the browser then comes back to `budgestify://auth?code=<code>`. A failure comes back at once to
+    ///    `budgestify://auth?error=<code>` with the errors of /auth/oidc/callback.
     /// 3. The app sends the code and its `verifier` here. The code works once, for two minutes: 403 `app_code_invalid` otherwise.
     ///
     ///
@@ -82,7 +84,8 @@ public protocol APIProtocol: Sendable {
     ///
     /// Redirects to the identity provider (authorization code flow with PKCE, state and nonce). Never links an
     /// identity, even with a session (see /auth/oidc/link). 404 `not_found` when OIDC is not configured; a
-    /// redirect to `/login?error=oidc_unavailable` when the provider cannot be reached. With `appChallenge` the flow is a
+    /// redirect to `/login?error=oidc_unavailable` when the provider cannot be reached, to
+    /// `/login?error=rate_limited` past 30 logins started by one client in 15 minutes. With `appChallenge` the flow is a
     /// native app's: it ends in the app, not in the web app, and leaves the browser's session alone (see /auth/app/oidc).
     ///
     ///
@@ -93,12 +96,28 @@ public protocol APIProtocol: Sendable {
     ///
     /// For the web app only: the browser must be logged in when it comes back (403 `forbidden` with an App session).
     /// Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
-    /// provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached.
+    /// provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached. 429
+    /// `rate_limited` past 10 links in 15 minutes.
+    ///
+    /// An identity is a way to log in, so linking one asks for what changing the password does: 403 `invalid_credentials` for
+    /// a missing or wrong `currentPassword` (429 `rate_limited` after too many). A User without password sends none and needs
+    /// a session opened less than 15 minutes ago, else 403 `recent_login_required`.
     ///
     ///
     /// - Remark: HTTP `POST /auth/oidc/link`.
     /// - Remark: Generated from `#/paths//auth/oidc/link/post(oidcLink)`.
     func oidcLink(_ input: Operations.OidcLink.Input) async throws -> Operations.OidcLink.Output
+    /// Confirm a native app's OIDC login (login browser)
+    ///
+    /// Called by the page /app-login where the callback of an app's flow ends. Any app on the device can start such a flow, so no
+    /// code is issued until the person confirms in the browser that logged in: `state` must be that browser's, from its
+    /// cookie. Works once, within 10 minutes of the start: 403 `app_code_invalid` otherwise. Returns the `budgestify://auth`
+    /// address to navigate to.
+    ///
+    ///
+    /// - Remark: HTTP `POST /auth/oidc/app`.
+    /// - Remark: Generated from `#/paths//auth/oidc/app/post(confirmAppOidcLogin)`.
+    func confirmAppOidcLogin(_ input: Operations.ConfirmAppOidcLogin.Input) async throws -> Operations.ConfirmAppOidcLogin.Output
     /// OIDC redirect target (browser navigation)
     ///
     /// Exchanges the code, verifies the ID token, and logs in the User linked to its subject. An unknown subject
@@ -106,7 +125,8 @@ public protocol APIProtocol: Sendable {
     /// A login flow redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`,
     /// `oidc_no_account`, `oidc_unavailable`). A flow started by /auth/oidc/link redirects to
     /// `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise. A native app's flow
-    /// redirects to `budgestify://auth` (see /auth/app/oidc).
+    /// redirects to the confirmation page `/app-login?state=<state>`, or to `budgestify://auth?error=<code>` (see
+    /// /auth/app/oidc).
     ///
     ///
     /// - Remark: HTTP `GET /auth/oidc/callback`.
@@ -124,7 +144,8 @@ public protocol APIProtocol: Sendable {
     func updateMe(_ input: Operations.UpdateMe.Input) async throws -> Operations.UpdateMe.Output
     /// Change the current User's password
     ///
-    /// Ends every other session of the User, with its push subscriptions and devices. 403 `invalid_credentials` for a wrong
+    /// Ends every other session of the User, with its push subscriptions and devices, and turns off the notification
+    /// channels that this session did not add or last change (`lastError` is then `sessions ended`). 403 `invalid_credentials` for a wrong
     /// `currentPassword` (429 `rate_limited` after too many). A User without password (OIDC) sends none and needs a session
     /// opened less than 15 minutes ago, else 403 `recent_login_required`.
     ///
@@ -139,7 +160,8 @@ public protocol APIProtocol: Sendable {
     func listSessions(_ input: Operations.ListSessions.Input) async throws -> Operations.ListSessions.Output
     /// End every session of the current User but this one
     ///
-    /// Their push subscriptions and devices are deleted too.
+    /// Their push subscriptions and devices are deleted too, and the notification channels that this session did not add or
+    /// last change are turned off, as by a password change.
     ///
     ///
     /// - Remark: HTTP `DELETE /me/sessions`.
@@ -147,12 +169,29 @@ public protocol APIProtocol: Sendable {
     func endOtherSessions(_ input: Operations.EndOtherSessions.Input) async throws -> Operations.EndOtherSessions.Output
     /// End one session of the current User
     ///
+    /// Its push subscriptions and devices are deleted, and the notification channels it added or last changed are turned off.
+    ///
+    ///
     /// - Remark: HTTP `DELETE /me/sessions/{sessionId}`.
     /// - Remark: Generated from `#/paths//me/sessions/{sessionId}/delete(endSession)`.
     func endSession(_ input: Operations.EndSession.Input) async throws -> Operations.EndSession.Output
+    /// The Linked identities the current User can log in with, oldest first
+    ///
+    /// - Remark: HTTP `GET /me/identities`.
+    /// - Remark: Generated from `#/paths//me/identities/get(listIdentities)`.
+    func listIdentities(_ input: Operations.ListIdentities.Input) async throws -> Operations.ListIdentities.Output
+    /// Remove a Linked identity of the current User
+    ///
+    /// It can no longer log in as this User; the sessions already open stay. 409 `last_login_method` when the User has no
+    /// password and no other identity of the configured provider: they could not log in any more.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /me/identities/{identityId}`.
+    /// - Remark: Generated from `#/paths//me/identities/{identityId}/delete(unlinkIdentity)`.
+    func unlinkIdentity(_ input: Operations.UnlinkIdentity.Input) async throws -> Operations.UnlinkIdentity.Output
     /// Set a new password with an Admin's reset link
     ///
-    /// The link works once; every session of the User ends. 403 `reset_invalid` for an unknown, used or expired one.
+    /// The link works once; every session of the User ends and their notification channels are turned off. 403 `reset_invalid` for an unknown, used or expired one.
     ///
     ///
     /// - Remark: HTTP `POST /auth/password-reset`.
@@ -165,13 +204,25 @@ public protocol APIProtocol: Sendable {
     func listUsers(_ input: Operations.ListUsers.Input) async throws -> Operations.ListUsers.Output
     /// Disable a User, or enable them again (admin)
     ///
-    /// A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted, and their bank
-    /// connections keep feeding the Accounts. 409 `conflict` for oneself.
+    /// A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted. Their bank
+    /// connections keep feeding the joint Accounts only: the personal ones wait, and catch up if the User is enabled
+    /// again. 409 `conflict` for oneself.
     ///
     ///
     /// - Remark: HTTP `PUT /users/{userId}`.
     /// - Remark: Generated from `#/paths//users/{userId}/put(updateUser)`.
     func updateUser(_ input: Operations.UpdateUser.Input) async throws -> Operations.UpdateUser.Output
+    /// Unlink every bank of a disabled User (admin)
+    ///
+    /// For a User who can no longer do it. As `DELETE /connections/{connectionId}` for each of their Bank connections,
+    /// without telling which or how many: the same 204 when there is none. Imported Transactions stay; the joint
+    /// Accounts they fed stop receiving any. 409 `conflict` for a User who is not disabled, 409 `sync_in_progress`
+    /// while one is syncing (the others are unlinked), 503 `connector_unavailable` as for /connections.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /users/{userId}/connections`.
+    /// - Remark: Generated from `#/paths//users/{userId}/connections/delete(unlinkUserConnections)`.
+    func unlinkUserConnections(_ input: Operations.UnlinkUserConnections.Input) async throws -> Operations.UnlinkUserConnections.Output
     /// Make a single-use link with which a User sets a new password (admin)
     ///
     /// Valid 24 hours; replaces their previous one. The token is only ever shown here. 404 for a disabled User.
@@ -569,7 +620,7 @@ public protocol APIProtocol: Sendable {
     func deleteCategory(_ input: Operations.DeleteCategory.Input) async throws -> Operations.DeleteCategory.Output
     /// What deleting a category would change (its subcategories not included)
     ///
-    /// Other Members' private Transactions and charges are not counted.
+    /// Other Members' private Transactions, charges and personal rules are not counted. Those rules are deleted with the category all the same.
     ///
     /// - Remark: HTTP `GET /categories/{categoryId}/usage`.
     /// - Remark: Generated from `#/paths//categories/{categoryId}/usage/get(getCategoryUsage)`.
@@ -1312,7 +1363,7 @@ public protocol APIProtocol: Sendable {
     /// mapped yet: map them with `PUT /connections/{connectionId}/accounts` before the first sync. 400
     /// `bad_request` for an invalid or expired public token, 409 `conflict` past 20 connections, 503
     /// `connector_unavailable` when the server has no Plaid configuration, 502 `connector_failed`
-    /// when the provider fails.
+    /// when the provider fails. At most 10 per User in 10 minutes (429 `rate_limited`).
     ///
     ///
     /// - Remark: HTTP `POST /connections`.
@@ -1396,24 +1447,29 @@ public protocol APIProtocol: Sendable {
     /// nothing is imported twice, the regular sync cursor is not moved. 409 `conflict` while an account is not
     /// mapped, 409 `relink_required`, same ownership rules as a sync. The first step runs on the next 15-minute
     /// tick of the background loop (at most 15 minutes later), not immediately, and does not wait for the
-    /// connection to be idle: `resyncing` is true from the 202 on.
+    /// connection to be idle: `resyncing` is true from the 202 on. At most 6 per User in 10 minutes
+    /// (429 `rate_limited`).
     ///
     ///
     /// - Remark: HTTP `POST /connections/{connectionId}/refresh`.
     /// - Remark: Generated from `#/paths//connections/{connectionId}/refresh/post(refreshConnection)`.
     func refreshConnection(_ input: Operations.RefreshConnection.Input) async throws -> Operations.RefreshConnection.Output
-    /// Search the shared catalogue of Securities
+    /// Search the Securities of the User and of their Households
     ///
-    /// Securities are shared by every User. `q` matches the start of a symbol or any part of a name, ignoring
+    /// A Security belongs to a User or to a Household, whose Accounts use it: nobody else's is ever listed. One that
+    /// both the User and a Household have is listed once. `q` matches the start of a symbol or any part of a name, ignoring
     /// case (wildcards are literal); without it the first 50 by symbol are listed. At most 50.
     ///
     ///
     /// - Remark: HTTP `GET /securities`.
     /// - Remark: Generated from `#/paths//securities/get(listSecurities)`.
     func listSecurities(_ input: Operations.ListSecurities.Input) async throws -> Operations.ListSecurities.Output
-    /// Add a Security to the catalogue
+    /// Add a Security of the User's own
     ///
-    /// 409 `conflict` when the symbol already exists in that currency. The symbol is stored upper-case.
+    /// 409 `conflict` when the User already has this symbol, currency and kind. The symbol is stored upper-case. An
+    /// Operation on a joint Account uses the Household's Security of the same symbol, currency and kind instead, created
+    /// then if needed: its `securityId` may differ from the one sent.
+    ///
     ///
     /// - Remark: HTTP `POST /securities`.
     /// - Remark: Generated from `#/paths//securities/post(createSecurity)`.
@@ -1586,7 +1642,8 @@ extension APIProtocol {
     ///
     /// Starts a new session (any session cookie sent along is ended). Failed attempts are limited per client IP
     /// and per login: past the limit the answer is 429 `rate_limited` with `Retry-After`. Wrong login and wrong
-    /// password both answer 401 `invalid_credentials`.
+    /// password both answer 401 `invalid_credentials`. 503 `server_busy` with `Retry-After` when too many
+    /// passwords are being checked at once.
     ///
     ///
     /// - Remark: HTTP `POST /auth/login`.
@@ -1637,8 +1694,9 @@ extension APIProtocol {
     ///
     /// 1. The app makes a random `verifier` and opens /auth/oidc/login?appChallenge=<BASE64URL(SHA256(verifier))> in the system's
     ///    login browser (ASWebAuthenticationSession, Custom Tabs), never in a web view.
-    /// 2. The server comes back to `budgestify://auth?code=<code>`, or `budgestify://auth?error=<code>` with the errors of
-    ///    /auth/oidc/callback.
+    /// 2. Once the User has logged in at the provider, a page of the web app asks them to confirm (see
+    ///    /auth/oidc/app); the browser then comes back to `budgestify://auth?code=<code>`. A failure comes back at once to
+    ///    `budgestify://auth?error=<code>` with the errors of /auth/oidc/callback.
     /// 3. The app sends the code and its `verifier` here. The code works once, for two minutes: 403 `app_code_invalid` otherwise.
     ///
     ///
@@ -1673,7 +1731,8 @@ extension APIProtocol {
     ///
     /// Redirects to the identity provider (authorization code flow with PKCE, state and nonce). Never links an
     /// identity, even with a session (see /auth/oidc/link). 404 `not_found` when OIDC is not configured; a
-    /// redirect to `/login?error=oidc_unavailable` when the provider cannot be reached. With `appChallenge` the flow is a
+    /// redirect to `/login?error=oidc_unavailable` when the provider cannot be reached, to
+    /// `/login?error=rate_limited` past 30 logins started by one client in 15 minutes. With `appChallenge` the flow is a
     /// native app's: it ends in the app, not in the web app, and leaves the browser's session alone (see /auth/app/oidc).
     ///
     ///
@@ -1692,13 +1751,43 @@ extension APIProtocol {
     ///
     /// For the web app only: the browser must be logged in when it comes back (403 `forbidden` with an App session).
     /// Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
-    /// provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached.
+    /// provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached. 429
+    /// `rate_limited` past 10 links in 15 minutes.
+    ///
+    /// An identity is a way to log in, so linking one asks for what changing the password does: 403 `invalid_credentials` for
+    /// a missing or wrong `currentPassword` (429 `rate_limited` after too many). A User without password sends none and needs
+    /// a session opened less than 15 minutes ago, else 403 `recent_login_required`.
     ///
     ///
     /// - Remark: HTTP `POST /auth/oidc/link`.
     /// - Remark: Generated from `#/paths//auth/oidc/link/post(oidcLink)`.
-    public func oidcLink(headers: Operations.OidcLink.Input.Headers = .init()) async throws -> Operations.OidcLink.Output {
-        try await oidcLink(Operations.OidcLink.Input(headers: headers))
+    public func oidcLink(
+        headers: Operations.OidcLink.Input.Headers = .init(),
+        body: Operations.OidcLink.Input.Body? = nil
+    ) async throws -> Operations.OidcLink.Output {
+        try await oidcLink(Operations.OidcLink.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Confirm a native app's OIDC login (login browser)
+    ///
+    /// Called by the page /app-login where the callback of an app's flow ends. Any app on the device can start such a flow, so no
+    /// code is issued until the person confirms in the browser that logged in: `state` must be that browser's, from its
+    /// cookie. Works once, within 10 minutes of the start: 403 `app_code_invalid` otherwise. Returns the `budgestify://auth`
+    /// address to navigate to.
+    ///
+    ///
+    /// - Remark: HTTP `POST /auth/oidc/app`.
+    /// - Remark: Generated from `#/paths//auth/oidc/app/post(confirmAppOidcLogin)`.
+    public func confirmAppOidcLogin(
+        headers: Operations.ConfirmAppOidcLogin.Input.Headers = .init(),
+        body: Operations.ConfirmAppOidcLogin.Input.Body
+    ) async throws -> Operations.ConfirmAppOidcLogin.Output {
+        try await confirmAppOidcLogin(Operations.ConfirmAppOidcLogin.Input(
+            headers: headers,
+            body: body
+        ))
     }
     /// OIDC redirect target (browser navigation)
     ///
@@ -1707,7 +1796,8 @@ extension APIProtocol {
     /// A login flow redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`,
     /// `oidc_no_account`, `oidc_unavailable`). A flow started by /auth/oidc/link redirects to
     /// `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise. A native app's flow
-    /// redirects to `budgestify://auth` (see /auth/app/oidc).
+    /// redirects to the confirmation page `/app-login?state=<state>`, or to `budgestify://auth?error=<code>` (see
+    /// /auth/app/oidc).
     ///
     ///
     /// - Remark: HTTP `GET /auth/oidc/callback`.
@@ -1743,7 +1833,8 @@ extension APIProtocol {
     }
     /// Change the current User's password
     ///
-    /// Ends every other session of the User, with its push subscriptions and devices. 403 `invalid_credentials` for a wrong
+    /// Ends every other session of the User, with its push subscriptions and devices, and turns off the notification
+    /// channels that this session did not add or last change (`lastError` is then `sessions ended`). 403 `invalid_credentials` for a wrong
     /// `currentPassword` (429 `rate_limited` after too many). A User without password (OIDC) sends none and needs a session
     /// opened less than 15 minutes ago, else 403 `recent_login_required`.
     ///
@@ -1768,7 +1859,8 @@ extension APIProtocol {
     }
     /// End every session of the current User but this one
     ///
-    /// Their push subscriptions and devices are deleted too.
+    /// Their push subscriptions and devices are deleted too, and the notification channels that this session did not add or
+    /// last change are turned off, as by a password change.
     ///
     ///
     /// - Remark: HTTP `DELETE /me/sessions`.
@@ -1777,6 +1869,9 @@ extension APIProtocol {
         try await endOtherSessions(Operations.EndOtherSessions.Input(headers: headers))
     }
     /// End one session of the current User
+    ///
+    /// Its push subscriptions and devices are deleted, and the notification channels it added or last changed are turned off.
+    ///
     ///
     /// - Remark: HTTP `DELETE /me/sessions/{sessionId}`.
     /// - Remark: Generated from `#/paths//me/sessions/{sessionId}/delete(endSession)`.
@@ -1789,9 +1884,33 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// The Linked identities the current User can log in with, oldest first
+    ///
+    /// - Remark: HTTP `GET /me/identities`.
+    /// - Remark: Generated from `#/paths//me/identities/get(listIdentities)`.
+    public func listIdentities(headers: Operations.ListIdentities.Input.Headers = .init()) async throws -> Operations.ListIdentities.Output {
+        try await listIdentities(Operations.ListIdentities.Input(headers: headers))
+    }
+    /// Remove a Linked identity of the current User
+    ///
+    /// It can no longer log in as this User; the sessions already open stay. 409 `last_login_method` when the User has no
+    /// password and no other identity of the configured provider: they could not log in any more.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /me/identities/{identityId}`.
+    /// - Remark: Generated from `#/paths//me/identities/{identityId}/delete(unlinkIdentity)`.
+    public func unlinkIdentity(
+        path: Operations.UnlinkIdentity.Input.Path,
+        headers: Operations.UnlinkIdentity.Input.Headers = .init()
+    ) async throws -> Operations.UnlinkIdentity.Output {
+        try await unlinkIdentity(Operations.UnlinkIdentity.Input(
+            path: path,
+            headers: headers
+        ))
+    }
     /// Set a new password with an Admin's reset link
     ///
-    /// The link works once; every session of the User ends. 403 `reset_invalid` for an unknown, used or expired one.
+    /// The link works once; every session of the User ends and their notification channels are turned off. 403 `reset_invalid` for an unknown, used or expired one.
     ///
     ///
     /// - Remark: HTTP `POST /auth/password-reset`.
@@ -1814,8 +1933,9 @@ extension APIProtocol {
     }
     /// Disable a User, or enable them again (admin)
     ///
-    /// A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted, and their bank
-    /// connections keep feeding the Accounts. 409 `conflict` for oneself.
+    /// A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted. Their bank
+    /// connections keep feeding the joint Accounts only: the personal ones wait, and catch up if the User is enabled
+    /// again. 409 `conflict` for oneself.
     ///
     ///
     /// - Remark: HTTP `PUT /users/{userId}`.
@@ -1829,6 +1949,25 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// Unlink every bank of a disabled User (admin)
+    ///
+    /// For a User who can no longer do it. As `DELETE /connections/{connectionId}` for each of their Bank connections,
+    /// without telling which or how many: the same 204 when there is none. Imported Transactions stay; the joint
+    /// Accounts they fed stop receiving any. 409 `conflict` for a User who is not disabled, 409 `sync_in_progress`
+    /// while one is syncing (the others are unlinked), 503 `connector_unavailable` as for /connections.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /users/{userId}/connections`.
+    /// - Remark: Generated from `#/paths//users/{userId}/connections/delete(unlinkUserConnections)`.
+    public func unlinkUserConnections(
+        path: Operations.UnlinkUserConnections.Input.Path,
+        headers: Operations.UnlinkUserConnections.Input.Headers = .init()
+    ) async throws -> Operations.UnlinkUserConnections.Output {
+        try await unlinkUserConnections(Operations.UnlinkUserConnections.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// Make a single-use link with which a User sets a new password (admin)
@@ -2650,7 +2789,7 @@ extension APIProtocol {
     }
     /// What deleting a category would change (its subcategories not included)
     ///
-    /// Other Members' private Transactions and charges are not counted.
+    /// Other Members' private Transactions, charges and personal rules are not counted. Those rules are deleted with the category all the same.
     ///
     /// - Remark: HTTP `GET /categories/{categoryId}/usage`.
     /// - Remark: Generated from `#/paths//categories/{categoryId}/usage/get(getCategoryUsage)`.
@@ -4017,7 +4156,7 @@ extension APIProtocol {
     /// mapped yet: map them with `PUT /connections/{connectionId}/accounts` before the first sync. 400
     /// `bad_request` for an invalid or expired public token, 409 `conflict` past 20 connections, 503
     /// `connector_unavailable` when the server has no Plaid configuration, 502 `connector_failed`
-    /// when the provider fails.
+    /// when the provider fails. At most 10 per User in 10 minutes (429 `rate_limited`).
     ///
     ///
     /// - Remark: HTTP `POST /connections`.
@@ -4163,7 +4302,8 @@ extension APIProtocol {
     /// nothing is imported twice, the regular sync cursor is not moved. 409 `conflict` while an account is not
     /// mapped, 409 `relink_required`, same ownership rules as a sync. The first step runs on the next 15-minute
     /// tick of the background loop (at most 15 minutes later), not immediately, and does not wait for the
-    /// connection to be idle: `resyncing` is true from the 202 on.
+    /// connection to be idle: `resyncing` is true from the 202 on. At most 6 per User in 10 minutes
+    /// (429 `rate_limited`).
     ///
     ///
     /// - Remark: HTTP `POST /connections/{connectionId}/refresh`.
@@ -4177,9 +4317,10 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Search the shared catalogue of Securities
+    /// Search the Securities of the User and of their Households
     ///
-    /// Securities are shared by every User. `q` matches the start of a symbol or any part of a name, ignoring
+    /// A Security belongs to a User or to a Household, whose Accounts use it: nobody else's is ever listed. One that
+    /// both the User and a Household have is listed once. `q` matches the start of a symbol or any part of a name, ignoring
     /// case (wildcards are literal); without it the first 50 by symbol are listed. At most 50.
     ///
     ///
@@ -4194,9 +4335,12 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Add a Security to the catalogue
+    /// Add a Security of the User's own
     ///
-    /// 409 `conflict` when the symbol already exists in that currency. The symbol is stored upper-case.
+    /// 409 `conflict` when the User already has this symbol, currency and kind. The symbol is stored upper-case. An
+    /// Operation on a joint Account uses the Household's Security of the same symbol, currency and kind instead, created
+    /// then if needed: its `securityId` may differ from the one sent.
+    ///
     ///
     /// - Remark: HTTP `POST /securities`.
     /// - Remark: Generated from `#/paths//securities/post(createSecurity)`.

@@ -290,7 +290,8 @@ public enum Operations {
     ///
     /// Starts a new session (any session cookie sent along is ended). Failed attempts are limited per client IP
     /// and per login: past the limit the answer is 429 `rate_limited` with `Retry-After`. Wrong login and wrong
-    /// password both answer 401 `invalid_credentials`.
+    /// password both answer 401 `invalid_credentials`. 503 `server_busy` with `Retry-After` when too many
+    /// passwords are being checked at once.
     ///
     ///
     /// - Remark: HTTP `POST /auth/login`.
@@ -722,8 +723,9 @@ public enum Operations {
     ///
     /// 1. The app makes a random `verifier` and opens /auth/oidc/login?appChallenge=<BASE64URL(SHA256(verifier))> in the system's
     ///    login browser (ASWebAuthenticationSession, Custom Tabs), never in a web view.
-    /// 2. The server comes back to `budgestify://auth?code=<code>`, or `budgestify://auth?error=<code>` with the errors of
-    ///    /auth/oidc/callback.
+    /// 2. Once the User has logged in at the provider, a page of the web app asks them to confirm (see
+    ///    /auth/oidc/app); the browser then comes back to `budgestify://auth?code=<code>`. A failure comes back at once to
+    ///    `budgestify://auth?error=<code>` with the errors of /auth/oidc/callback.
     /// 3. The app sends the code and its `verifier` here. The code works once, for two minutes: 403 `app_code_invalid` otherwise.
     ///
     ///
@@ -1113,7 +1115,8 @@ public enum Operations {
     ///
     /// Redirects to the identity provider (authorization code flow with PKCE, state and nonce). Never links an
     /// identity, even with a session (see /auth/oidc/link). 404 `not_found` when OIDC is not configured; a
-    /// redirect to `/login?error=oidc_unavailable` when the provider cannot be reached. With `appChallenge` the flow is a
+    /// redirect to `/login?error=oidc_unavailable` when the provider cannot be reached, to
+    /// `/login?error=rate_limited` past 30 logins started by one client in 15 minutes. With `appChallenge` the flow is a
     /// native app's: it ends in the app, not in the web app, and leaves the browser's session alone (see /auth/app/oidc).
     ///
     ///
@@ -1263,7 +1266,12 @@ public enum Operations {
     ///
     /// For the web app only: the browser must be logged in when it comes back (403 `forbidden` with an App session).
     /// Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
-    /// provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached.
+    /// provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached. 429
+    /// `rate_limited` past 10 links in 15 minutes.
+    ///
+    /// An identity is a way to log in, so linking one asks for what changing the password does: 403 `invalid_credentials` for
+    /// a missing or wrong `currentPassword` (429 `rate_limited` after too many). A User without password sends none and needs
+    /// a session opened less than 15 minutes ago, else 403 `recent_login_required`.
     ///
     ///
     /// - Remark: HTTP `POST /auth/oidc/link`.
@@ -1283,12 +1291,38 @@ public enum Operations {
                 }
             }
             public var headers: Operations.OidcLink.Input.Headers
+            /// - Remark: Generated from `#/paths/auth/oidc/link/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/oidc/link/POST/requestBody/json`.
+                public struct JsonPayload: Codable, Hashable, Sendable {
+                    /// - Remark: Generated from `#/paths/auth/oidc/link/POST/requestBody/json/currentPassword`.
+                    public var currentPassword: Swift.String?
+                    /// Creates a new `JsonPayload`.
+                    ///
+                    /// - Parameters:
+                    ///   - currentPassword:
+                    public init(currentPassword: Swift.String? = nil) {
+                        self.currentPassword = currentPassword
+                    }
+                    public enum CodingKeys: String, CodingKey {
+                        case currentPassword
+                    }
+                }
+                /// - Remark: Generated from `#/paths/auth/oidc/link/POST/requestBody/content/application\/json`.
+                case json(Operations.OidcLink.Input.Body.JsonPayload)
+            }
+            public var body: Operations.OidcLink.Input.Body?
             /// Creates a new `Input`.
             ///
             /// - Parameters:
             ///   - headers:
-            public init(headers: Operations.OidcLink.Input.Headers = .init()) {
+            ///   - body:
+            public init(
+                headers: Operations.OidcLink.Input.Headers = .init(),
+                body: Operations.OidcLink.Input.Body? = nil
+            ) {
                 self.headers = headers
+                self.body = body
             }
         }
         @frozen public enum Output: Sendable, Hashable {
@@ -1393,6 +1427,167 @@ public enum Operations {
             }
         }
     }
+    /// Confirm a native app's OIDC login (login browser)
+    ///
+    /// Called by the page /app-login where the callback of an app's flow ends. Any app on the device can start such a flow, so no
+    /// code is issued until the person confirms in the browser that logged in: `state` must be that browser's, from its
+    /// cookie. Works once, within 10 minutes of the start: 403 `app_code_invalid` otherwise. Returns the `budgestify://auth`
+    /// address to navigate to.
+    ///
+    ///
+    /// - Remark: HTTP `POST /auth/oidc/app`.
+    /// - Remark: Generated from `#/paths//auth/oidc/app/post(confirmAppOidcLogin)`.
+    public enum ConfirmAppOidcLogin {
+        public static let id: Swift.String = "confirmAppOidcLogin"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/auth/oidc/app/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ConfirmAppOidcLogin.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ConfirmAppOidcLogin.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ConfirmAppOidcLogin.Input.Headers
+            /// - Remark: Generated from `#/paths/auth/oidc/app/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/oidc/app/POST/requestBody/json`.
+                public struct JsonPayload: Codable, Hashable, Sendable {
+                    /// - Remark: Generated from `#/paths/auth/oidc/app/POST/requestBody/json/state`.
+                    public var state: Swift.String
+                    /// Creates a new `JsonPayload`.
+                    ///
+                    /// - Parameters:
+                    ///   - state:
+                    public init(state: Swift.String) {
+                        self.state = state
+                    }
+                    public enum CodingKeys: String, CodingKey {
+                        case state
+                    }
+                }
+                /// - Remark: Generated from `#/paths/auth/oidc/app/POST/requestBody/content/application\/json`.
+                case json(Operations.ConfirmAppOidcLogin.Input.Body.JsonPayload)
+            }
+            public var body: Operations.ConfirmAppOidcLogin.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            ///   - body:
+            public init(
+                headers: Operations.ConfirmAppOidcLogin.Input.Headers = .init(),
+                body: Operations.ConfirmAppOidcLogin.Input.Body
+            ) {
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/auth/oidc/app/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/auth/oidc/app/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.OIDCRedirect)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.OIDCRedirect {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ConfirmAppOidcLogin.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ConfirmAppOidcLogin.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Navigate to `url`.
+            ///
+            /// - Remark: Generated from `#/paths//auth/oidc/app/post(confirmAppOidcLogin)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ConfirmAppOidcLogin.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ConfirmAppOidcLogin.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. Clients branch on `code`; `message` is for logs and is never localised.
+            ///
+            /// - Remark: Generated from `#/paths//auth/oidc/app/post(confirmAppOidcLogin)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses._Error)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses._Error {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
     /// OIDC redirect target (browser navigation)
     ///
     /// Exchanges the code, verifies the ID token, and logs in the User linked to its subject. An unknown subject
@@ -1400,7 +1595,8 @@ public enum Operations {
     /// A login flow redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`,
     /// `oidc_no_account`, `oidc_unavailable`). A flow started by /auth/oidc/link redirects to
     /// `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise. A native app's flow
-    /// redirects to `budgestify://auth` (see /auth/app/oidc).
+    /// redirects to the confirmation page `/app-login?state=<state>`, or to `budgestify://auth?error=<code>` (see
+    /// /auth/app/oidc).
     ///
     ///
     /// - Remark: HTTP `GET /auth/oidc/callback`.
@@ -1865,7 +2061,8 @@ public enum Operations {
     }
     /// Change the current User's password
     ///
-    /// Ends every other session of the User, with its push subscriptions and devices. 403 `invalid_credentials` for a wrong
+    /// Ends every other session of the User, with its push subscriptions and devices, and turns off the notification
+    /// channels that this session did not add or last change (`lastError` is then `sessions ended`). 403 `invalid_credentials` for a wrong
     /// `currentPassword` (429 `rate_limited` after too many). A User without password (OIDC) sends none and needs a session
     /// opened less than 15 minutes ago, else 403 `recent_login_required`.
     ///
@@ -2146,7 +2343,8 @@ public enum Operations {
     }
     /// End every session of the current User but this one
     ///
-    /// Their push subscriptions and devices are deleted too.
+    /// Their push subscriptions and devices are deleted too, and the notification channels that this session did not add or
+    /// last change are turned off, as by a password change.
     ///
     ///
     /// - Remark: HTTP `DELETE /me/sessions`.
@@ -2261,6 +2459,9 @@ public enum Operations {
         }
     }
     /// End one session of the current User
+    ///
+    /// Its push subscriptions and devices are deleted, and the notification channels it added or last changed are turned off.
+    ///
     ///
     /// - Remark: HTTP `DELETE /me/sessions/{sessionId}`.
     /// - Remark: Generated from `#/paths//me/sessions/{sessionId}/delete(endSession)`.
@@ -2391,9 +2592,273 @@ public enum Operations {
             }
         }
     }
+    /// The Linked identities the current User can log in with, oldest first
+    ///
+    /// - Remark: HTTP `GET /me/identities`.
+    /// - Remark: Generated from `#/paths//me/identities/get(listIdentities)`.
+    public enum ListIdentities {
+        public static let id: Swift.String = "listIdentities"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/me/identities/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListIdentities.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListIdentities.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListIdentities.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            public init(headers: Operations.ListIdentities.Input.Headers = .init()) {
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/me/identities/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/me/identities/GET/responses/200/content/application\/json`.
+                    case json([Components.Schemas.LinkedIdentity])
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: [Components.Schemas.LinkedIdentity] {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListIdentities.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListIdentities.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The identities.
+            ///
+            /// - Remark: Generated from `#/paths//me/identities/get(listIdentities)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListIdentities.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListIdentities.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. Clients branch on `code`; `message` is for logs and is never localised.
+            ///
+            /// - Remark: Generated from `#/paths//me/identities/get(listIdentities)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses._Error)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses._Error {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Remove a Linked identity of the current User
+    ///
+    /// It can no longer log in as this User; the sessions already open stay. 409 `last_login_method` when the User has no
+    /// password and no other identity of the configured provider: they could not log in any more.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /me/identities/{identityId}`.
+    /// - Remark: Generated from `#/paths//me/identities/{identityId}/delete(unlinkIdentity)`.
+    public enum UnlinkIdentity {
+        public static let id: Swift.String = "unlinkIdentity"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/me/identities/{identityId}/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/me/identities/{identityId}/DELETE/path/identityId`.
+                public var identityId: Swift.String
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - identityId:
+                public init(identityId: Swift.String) {
+                    self.identityId = identityId
+                }
+            }
+            public var path: Operations.UnlinkIdentity.Input.Path
+            /// - Remark: Generated from `#/paths/me/identities/{identityId}/DELETE/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UnlinkIdentity.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UnlinkIdentity.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.UnlinkIdentity.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.UnlinkIdentity.Input.Path,
+                headers: Operations.UnlinkIdentity.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct NoContent: Sendable, Hashable {
+                /// Creates a new `NoContent`.
+                public init() {}
+            }
+            /// Done.
+            ///
+            /// - Remark: Generated from `#/paths//me/identities/{identityId}/delete(unlinkIdentity)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            case noContent(Operations.UnlinkIdentity.Output.NoContent)
+            /// Done.
+            ///
+            /// - Remark: Generated from `#/paths//me/identities/{identityId}/delete(unlinkIdentity)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            public static var noContent: Self {
+                .noContent(.init())
+            }
+            /// The associated value of the enum case if `self` is `.noContent`.
+            ///
+            /// - Throws: An error if `self` is not `.noContent`.
+            /// - SeeAlso: `.noContent`.
+            public var noContent: Operations.UnlinkIdentity.Output.NoContent {
+                get throws {
+                    switch self {
+                    case let .noContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "noContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. Clients branch on `code`; `message` is for logs and is never localised.
+            ///
+            /// - Remark: Generated from `#/paths//me/identities/{identityId}/delete(unlinkIdentity)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses._Error)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses._Error {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
     /// Set a new password with an Admin's reset link
     ///
-    /// The link works once; every session of the User ends. 403 `reset_invalid` for an unknown, used or expired one.
+    /// The link works once; every session of the User ends and their notification channels are turned off. 403 `reset_invalid` for an unknown, used or expired one.
     ///
     ///
     /// - Remark: HTTP `POST /auth/password-reset`.
@@ -2672,8 +3137,9 @@ public enum Operations {
     }
     /// Disable a User, or enable them again (admin)
     ///
-    /// A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted, and their bank
-    /// connections keep feeding the Accounts. 409 `conflict` for oneself.
+    /// A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted. Their bank
+    /// connections keep feeding the joint Accounts only: the personal ones wait, and catch up if the User is enabled
+    /// again. 409 `conflict` for oneself.
     ///
     ///
     /// - Remark: HTTP `PUT /users/{userId}`.
@@ -2798,6 +3264,143 @@ public enum Operations {
             /// Any error. Clients branch on `code`; `message` is for logs and is never localised.
             ///
             /// - Remark: Generated from `#/paths//users/{userId}/put(updateUser)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses._Error)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses._Error {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Unlink every bank of a disabled User (admin)
+    ///
+    /// For a User who can no longer do it. As `DELETE /connections/{connectionId}` for each of their Bank connections,
+    /// without telling which or how many: the same 204 when there is none. Imported Transactions stay; the joint
+    /// Accounts they fed stop receiving any. 409 `conflict` for a User who is not disabled, 409 `sync_in_progress`
+    /// while one is syncing (the others are unlinked), 503 `connector_unavailable` as for /connections.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /users/{userId}/connections`.
+    /// - Remark: Generated from `#/paths//users/{userId}/connections/delete(unlinkUserConnections)`.
+    public enum UnlinkUserConnections {
+        public static let id: Swift.String = "unlinkUserConnections"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/users/{userId}/connections/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/users/{userId}/connections/DELETE/path/userId`.
+                public var userId: Swift.String
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - userId:
+                public init(userId: Swift.String) {
+                    self.userId = userId
+                }
+            }
+            public var path: Operations.UnlinkUserConnections.Input.Path
+            /// - Remark: Generated from `#/paths/users/{userId}/connections/DELETE/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UnlinkUserConnections.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UnlinkUserConnections.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.UnlinkUserConnections.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.UnlinkUserConnections.Input.Path,
+                headers: Operations.UnlinkUserConnections.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct NoContent: Sendable, Hashable {
+                /// Creates a new `NoContent`.
+                public init() {}
+            }
+            /// No bank is linked any more.
+            ///
+            /// - Remark: Generated from `#/paths//users/{userId}/connections/delete(unlinkUserConnections)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            case noContent(Operations.UnlinkUserConnections.Output.NoContent)
+            /// No bank is linked any more.
+            ///
+            /// - Remark: Generated from `#/paths//users/{userId}/connections/delete(unlinkUserConnections)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            public static var noContent: Self {
+                .noContent(.init())
+            }
+            /// The associated value of the enum case if `self` is `.noContent`.
+            ///
+            /// - Throws: An error if `self` is not `.noContent`.
+            /// - SeeAlso: `.noContent`.
+            public var noContent: Operations.UnlinkUserConnections.Output.NoContent {
+                get throws {
+                    switch self {
+                    case let .noContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "noContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. Clients branch on `code`; `message` is for logs and is never localised.
+            ///
+            /// - Remark: Generated from `#/paths//users/{userId}/connections/delete(unlinkUserConnections)/responses/default`.
             ///
             /// HTTP response code: `default`.
             case `default`(statusCode: Swift.Int, Components.Responses._Error)
@@ -10536,7 +11139,7 @@ public enum Operations {
     }
     /// What deleting a category would change (its subcategories not included)
     ///
-    /// Other Members' private Transactions and charges are not counted.
+    /// Other Members' private Transactions, charges and personal rules are not counted. Those rules are deleted with the category all the same.
     ///
     /// - Remark: HTTP `GET /categories/{categoryId}/usage`.
     /// - Remark: Generated from `#/paths//categories/{categoryId}/usage/get(getCategoryUsage)`.
@@ -10595,7 +11198,7 @@ public enum Operations {
                         ///
                         /// - Remark: Generated from `#/paths/categories/{categoryId}/usage/GET/responses/200/content/json/recurringCharges`.
                         public var recurringCharges: Swift.Int
-                        /// Categorisation rules that are deleted.
+                        /// Categorisation rules the User sees that are deleted.
                         ///
                         /// - Remark: Generated from `#/paths/categories/{categoryId}/usage/GET/responses/200/content/json/rules`.
                         public var rules: Swift.Int
@@ -10608,7 +11211,7 @@ public enum Operations {
                         /// - Parameters:
                         ///   - transactions: Transactions that become uncategorised.
                         ///   - recurringCharges: Recurring charges that become uncategorised.
-                        ///   - rules: Categorisation rules that are deleted.
+                        ///   - rules: Categorisation rules the User sees that are deleted.
                         ///   - capped: Its Cap is deleted.
                         public init(
                             transactions: Swift.Int,
@@ -22919,7 +23522,7 @@ public enum Operations {
     /// mapped yet: map them with `PUT /connections/{connectionId}/accounts` before the first sync. 400
     /// `bad_request` for an invalid or expired public token, 409 `conflict` past 20 connections, 503
     /// `connector_unavailable` when the server has no Plaid configuration, 502 `connector_failed`
-    /// when the provider fails.
+    /// when the provider fails. At most 10 per User in 10 minutes (429 `rate_limited`).
     ///
     ///
     /// - Remark: HTTP `POST /connections`.
@@ -24116,7 +24719,8 @@ public enum Operations {
     /// nothing is imported twice, the regular sync cursor is not moved. 409 `conflict` while an account is not
     /// mapped, 409 `relink_required`, same ownership rules as a sync. The first step runs on the next 15-minute
     /// tick of the background loop (at most 15 minutes later), not immediately, and does not wait for the
-    /// connection to be idle: `resyncing` is true from the 202 on.
+    /// connection to be idle: `resyncing` is true from the 202 on. At most 6 per User in 10 minutes
+    /// (429 `rate_limited`).
     ///
     ///
     /// - Remark: HTTP `POST /connections/{connectionId}/refresh`.
@@ -24248,9 +24852,10 @@ public enum Operations {
             }
         }
     }
-    /// Search the shared catalogue of Securities
+    /// Search the Securities of the User and of their Households
     ///
-    /// Securities are shared by every User. `q` matches the start of a symbol or any part of a name, ignoring
+    /// A Security belongs to a User or to a Household, whose Accounts use it: nobody else's is ever listed. One that
+    /// both the User and a Household have is listed once. `q` matches the start of a symbol or any part of a name, ignoring
     /// case (wildcards are literal); without it the first 50 by symbol are listed. At most 50.
     ///
     ///
@@ -24399,9 +25004,12 @@ public enum Operations {
             }
         }
     }
-    /// Add a Security to the catalogue
+    /// Add a Security of the User's own
     ///
-    /// 409 `conflict` when the symbol already exists in that currency. The symbol is stored upper-case.
+    /// 409 `conflict` when the User already has this symbol, currency and kind. The symbol is stored upper-case. An
+    /// Operation on a joint Account uses the Household's Security of the same symbol, currency and kind instead, created
+    /// then if needed: its `securityId` may differ from the one sent.
+    ///
     ///
     /// - Remark: HTTP `POST /securities`.
     /// - Remark: Generated from `#/paths//securities/post(createSecurity)`.
