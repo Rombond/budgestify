@@ -121,6 +121,9 @@ The Human Interface Guidelines can be read as JSON:
 - Figures that leave amounts out (no exchange rate) say so in reports, Caps, cash flow, room and scenarios. The admins of a Household can force a rate.
 - Amounts carry the full currency symbol ("400,00 $ US"), as on the web: the short one wrote the same "$" for two currencies.
 - Net worth says that joint Accounts are not in it; hidden and archived Accounts are listed under it. Deleting a category says what changes.
+- A review of the older code (2026-12-24): figures are read again when the app comes back after five minutes or on another day; a widget no longer closes
+  a form being typed; only admins are offered a Household's Caps; ignored Merchants can be brought back; the room says which inflows may be
+  contributions; a Scenario compares each currency.
 - The screens of the second pass in dark mode, at the largest text size, and on iPad in both orientations, in French and English.
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
