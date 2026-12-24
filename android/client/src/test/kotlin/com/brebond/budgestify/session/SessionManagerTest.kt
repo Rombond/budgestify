@@ -75,6 +75,18 @@ class SessionManagerTest {
         assertNull(SessionManager.normalise("a b"))
     }
 
+    @Test fun `reads an invitation, its code after a # or, in an older link, after a question mark`() {
+        for (mark in listOf("#", "?")) {
+            val invitation = Invitation.of(" exemple.org/budget/register${mark}invite=a%2Bb ")!!
+            assertEquals("a+b", invitation.code)
+            assertEquals("https://exemple.org/budget", SessionManager.normalise(invitation.link.toString()))
+            assertNull(Invitation.of("https://exemple.org/register${mark}invite="))
+        }
+        assertEquals("the-code", Invitation.of("the-code")!!.code)
+        assertNull(Invitation.of("the-code")!!.link)
+        assertNull(Invitation.of("https://exemple.org/register"))
+    }
+
     @Test fun `logs in, sends the token, and finds the session again`() = runTest {
         val manager = signedIn()
         assertEquals("Camille", (manager.session.value as Session.SignedIn).user.displayName)

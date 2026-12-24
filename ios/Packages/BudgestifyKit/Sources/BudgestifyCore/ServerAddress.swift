@@ -48,16 +48,19 @@ public struct ServerAddress: Hashable, Sendable, Codable {
     }
 }
 
-/// The link an Admin gives so that someone can register: "https://budget.exemple.org/register?invite=…".
+/// The link an Admin gives so that someone can register: "https://budget.exemple.org/register#invite=…".
+/// After the "#", the token is never sent to a server or written in its logs. Older links have it after a "?".
 public struct InvitationLink: Hashable, Sendable {
     public let address: ServerAddress
     public let token: String
 
     public init?(typed: String) {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let address = ServerAddress(typed: text),
-            let token = URLComponents(string: text)?.queryItems?.first(where: { $0.name == "invite" })?.value, !token.isEmpty
-        else { return nil }
+        guard let address = ServerAddress(typed: text), let link = URLComponents(string: text) else { return nil }
+        // read like a query
+        let fragment = link.percentEncodedFragment.flatMap { URLComponents(string: "?" + $0) }
+        let items = (fragment?.queryItems ?? []) + (link.queryItems ?? [])
+        guard let token = items.first(where: { $0.name == "invite" })?.value, !token.isEmpty else { return nil }
         self.address = address
         self.token = token
     }

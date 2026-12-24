@@ -21,10 +21,13 @@ struct ServerAddressTests {
         #expect(ServerAddress(typed: "192.168.1.20:8080")?.isLocal == true && ServerAddress(typed: "exemple.org")?.isLocal == false)
     }
 
-    @Test func readsAnInvitationLink() {
-        let link = InvitationLink(typed: " https://exemple.org/budget/register?invite=a%2Bb ")
+    /// The token is after a "#", or after a "?" in the older links.
+    @Test(arguments: ["#", "?"])
+    func readsAnInvitationLink(mark: String) {
+        let link = InvitationLink(typed: " https://exemple.org/budget/register\(mark)invite=a%2Bb ")
         #expect(link?.address.url.absoluteString == "https://exemple.org/budget" && link?.token == "a+b")
         #expect(InvitationLink(typed: "https://exemple.org/register") == nil)
+        #expect(InvitationLink(typed: "https://exemple.org/register\(mark)invite=") == nil)
     }
 
     @Test(arguments: ["", "   ", "ftp://exemple.org", "http://exemple.org", "http://8.8.8.8", "https://", "a b", "https://user:pw@exemple.org"])
