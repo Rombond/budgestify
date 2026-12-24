@@ -93,19 +93,27 @@ The Human Interface Guidelines can be read as JSON:
 - The main session runs on Opus with high effort. It may start subagents on Opus with low effort for well-defined pieces of work.
 - The main session reads everything a subagent wrote (the diff, not its summary) before committing it. Building and running the checks does not replace that reading.
 - **Never more than one simulator running**, all agents together. Only the main session starts and drives it; shut it down before booting another device.
-- Watch the context limit, with a threshold at 75 %. Before reaching it: finish or undo the current step, commit what works, and write under
+- Watch the context limit, with a threshold at 75 %: start a monitor at the beginning of the session that reads the last `usage` in the session's transcript
+  (compaction came near 375,000 tokens, so stop at 280,000). Before reaching it: finish or undo the current step, commit what works, and write under
   "Progress" below what is done, what is next and what is blocked. A new session starts by reading this page.
 
 ## Progress
 
 ### Done
 
-Steps 1 to 5: the project, sign-in and lock, the five tabs, writing, settings, notifications, widgets.
+- Steps 1 to 5: the project, sign-in and lock, the five tabs, writing, settings, notifications, widgets.
+- Step 6, looked at in the simulator: iPhone in landscape (tabs, entry form, settings, À catégoriser), iPad Air 11" in landscape with the sidebar (tabs,
+  shortcuts, sheets) and in portrait (sidebar, and Accueil with the top bar), iPhone Duo closed (tabs, À venir, entry form, settings, À catégoriser).
+- Also looked at: the five tabs and the settings in dark mode; tabs and main forms at the largest text size, in English.
 
 ### Next
 
-Step 6: iPad (sidebar and top bar, both orientations), iPhone in landscape, iPhone Duo. Then the largest text size, VoiceOver and the offline and error states
-on every screen.
+- iPhone Duo open and partly folded: never seen. `simctl` and `devicectl` cannot unfold it; do it by hand in Device Hub, then capture with
+  `simctl io booted screenshot --display=3`. Nothing places the two equal panes around the hinge yet (`Columns` in `App/MainView.swift`).
+- iPad: the other tabs with the top bar, in both orientations.
+- Not looked at: VoiceOver, offline, error and empty states, calendar mode, registration, invitation and lock screens, category picker, filters,
+  split, matching a due item, swipe actions, rule, category and password forms; the other screens in dark mode.
+- An alert has never been received: that needs a real device and the relay below.
 
 ### For the owner
 
@@ -119,6 +127,8 @@ on every screen.
 Because of the system or its guidelines:
 
 - Switches keep the system's green: iOS 27 ignores a tint on them. Amounts use the system's minus sign.
+- iPad in portrait: the system lays the sidebar over the screen, which it dims, instead of beside it; closing it leaves the top bar and two columns.
+  `UITabBarController.sidebar.preferredLayout = .tile` changes nothing there. The top bar shows three tabs, then an arrow.
 - Transactions: the title is small above the fixed search field, and filters are a button of the toolbar.
 - Tab icons are the system's filled ones; Budget is a pie chart.
 - The lock opens by itself, with a button to try again. Language opens the system's settings. There is one app icon, no choice.
