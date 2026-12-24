@@ -44,6 +44,12 @@ class AppLock(private val settings: AppSettings) {
             })
     }
 
+    /** Once signed out there is nothing left to hide. */
+    fun off() {
+        settings.update { it.copy(lock = false) }
+        state.value = false
+    }
+
     fun unlock(activity: Activity) = ask(activity) { state.value = false }
 
     private companion object {

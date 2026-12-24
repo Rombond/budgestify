@@ -56,6 +56,20 @@ class MoneyTest {
         assertEquals("$92,233,720,368,547,758.07", Money(Long.MAX_VALUE, "USD").format(Locale.US))
     }
 
+    @Test fun `without its minor units an amount never says more than there is`() {
+        fun whole(minor: Long, currency: String = "CAD") = Money(minor, currency).format(Locale.CANADA_FRENCH, whole = true).plainSpaces()
+        assertEquals("2 674 $", whole(267402))
+        assertEquals("2 674 $", whole(267499))
+        assertEquals("\u22122 675 $", whole(-267402))
+        assertEquals("0 $", whole(99))
+        assertEquals("500 \u00a5", Money(500, "JPY").format(Locale.CANADA_FRENCH, whole = true).plainSpaces())
+    }
+
+    @Test fun `splits per day without giving more than there is`() {
+        assertEquals(Money(333, "CAD"), Money(1000, "CAD").per(3))
+        assertEquals(Money(-334, "CAD"), Money(-1000, "CAD").per(3))
+    }
+
     @Test fun `adds and refuses to mix or overflow`() {
         assertEquals(Money(300, "CAD"), Money(100, "CAD") + Money(200, "CAD"))
         assertEquals(Money(-100, "CAD"), Money(100, "CAD") - Money(200, "CAD"))

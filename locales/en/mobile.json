@@ -145,6 +145,8 @@
   "m.invited.joined": "You joined the Household.",
   "m.invited.title": "Join {name}?",
   "m.lock.body": "Your figures stay hidden until you unlock.",
+  "m.lock.noCode": "This device no longer has a screen lock. Sign in again to see your figures.",
+  "m.lock.signIn": "Sign in again",
   "m.lock.title": "Budgestify is locked",
   "m.lock.unlock": "Unlock",
   "m.login.changeServer": "Change server",

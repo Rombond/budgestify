@@ -4,6 +4,9 @@ import android.content.Context
 import android.os.Build
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,6 +74,8 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 private val INK = ColorProvider(day = Color(0xFF16231D), night = Color(0xFFE6EEE9))
 private val SOFT = ColorProvider(day = Color(0xFF5C6B63), night = Color(0xFFA9B8B0))
@@ -88,9 +93,9 @@ private val Hue.bar get() = ColorProvider(day = light.solid, night = dark.solid)
 private fun cad(minor: Long) = Money(minor, "CAD")
 
 /** Amounts stay hidden here when they are in the app, and when the app is locked: anyone holding the phone sees this. */
-private fun Money.shown(context: Context, graph: AppGraph, plus: Boolean = false): String {
+private fun Money.shown(context: Context, graph: AppGraph, plus: Boolean = false, whole: Boolean = false): String {
     val settings = graph.settings.values.value
-    return if (settings.hideAmounts || settings.lock) HIDDEN_AMOUNT else format(context.locale(), plus)
+    return if (settings.hideAmounts || settings.lock) HIDDEN_AMOUNT else format(context.locale(), plus, whole)
 }
 
 /**
@@ -108,18 +113,27 @@ abstract class Widget<T> : GlanceAppWidget() {
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent { Show(example(context)) }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val first = refreshes.value
+        val found = tryRead(context)
+        provideContent {
+            // An update while this session lives only composes again: the figures are read again here.
+            val refresh by refreshes.collectAsState()
+            val data by produceState(found, refresh) { if (refresh != first) value = tryRead(context) }
+            data?.let { Show(it) } ?: Frame("") { Text(context.text(R.string.m_widget_open), style = TextStyle(SOFT, 14.sp)) }
+        }
+    }
+
+    private suspend fun tryRead(context: Context): T? {
         val graph = (context.applicationContext as BudgestifyApp).graph
-        val data = if (graph.signedIn == null) null else try {
+        return if (graph.signedIn == null) null else try {
             read(context, graph)
         } catch (_: IOException) {
             null
         }
-        provideContent {
-            if (data != null) Show(data)
-            else Frame("") { Text(context.text(R.string.m_widget_open), style = TextStyle(SOFT, 14.sp)) }
-        }
     }
 }
+
+private val refreshes = MutableStateFlow(0)
 
 @Composable
 private fun Frame(event: String, background: GlanceModifier = GlanceModifier.background(CARD), content: @Composable ColumnScope.() -> Unit) =
@@ -133,14 +147,15 @@ class LeftToLiveWidget : Widget<LeftText>() {
         val answer = graph.api.budget.getLeftToLive("$month")
         val left = (answer.together ?: answer.totals).firstOrNull()?.leftToLive ?: return null
         val days = month.lengthOfMonth() - LocalDate.now().dayOfMonth + 1
-        return LeftText(left.shown(context, graph), if (left.isNegative) null else context.text(R.string.m_widget_perDay, "amount" to left.per(days).shown(context, graph)))
+        return LeftText(left.shown(context, graph, whole = true), if (left.isNegative) null else context.text(R.string.m_widget_perDay, "amount" to left.per(days).shown(context, graph, whole = true)))
     }
 
-    override fun example(context: Context) = cad(269200).let { LeftText(it.format(context.locale()), context.text(R.string.m_widget_perDay, "amount" to it.per(9).format(context.locale()))) }
+    override fun example(context: Context) = cad(269200).let { LeftText(it.format(context.locale(), whole = true), context.text(R.string.m_widget_perDay, "amount" to it.per(9).format(context.locale(), whole = true))) }
 
     @Composable override fun Show(data: LeftText) = Frame(Opened.LEFT_TO_LIVE, GlanceModifier.background(ImageProvider(R.drawable.widget_house), ContentScale.Crop)) {
         Text(LocalContext.current.text(R.string.home_ltl_heading), style = TextStyle(INK, 14.sp, FontWeight.Medium), maxLines = 1)
-        Text(data.amount, style = TextStyle(INK, 22.sp, FontWeight.Bold), maxLines = 1)
+        // Two lines rather than a cut amount, which would be a wrong one.
+        Text(data.amount, style = TextStyle(INK, 22.sp, FontWeight.Bold), maxLines = 2)
         if (data.perDay != null) Text(data.perDay, style = TextStyle(INK, 13.sp), maxLines = 2)
     }
 }
@@ -235,6 +250,7 @@ private val ALL = listOf(LeftToLiveWidget(), CapWidget(), UpcomingWidget())
 /** Draws again the widgets that are on the home screen; without one this reads nothing. Says whether there was one. */
 suspend fun refreshWidgets(context: Context): Boolean {
     val placed = ALL.filter { GlanceAppWidgetManager(context).getGlanceIds(it.javaClass).isNotEmpty() }
+    refreshes.update { it + 1 }
     for (widget in placed) widget.updateAll(context)
     return placed.isNotEmpty()
 }

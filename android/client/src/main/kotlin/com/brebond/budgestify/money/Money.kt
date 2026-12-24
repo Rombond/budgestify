@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.jsonPrimitive
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Currency
 import java.util.Locale
@@ -54,16 +55,17 @@ data class Money(
     /** The amount for a text field: no grouping, no symbol. */
     fun input(decimal: Char): String = decimal().toPlainString().replace('.', decimal)
 
-    /** The amount to show. [plus] writes the sign of an inflow too. */
-    fun format(locale: Locale, plus: Boolean = false): String {
-        val digits = digits(currency) ?: 2
+    /** The amount to show. [plus] writes the sign of an inflow too. [whole] leaves the minor units out, rounded down. */
+    fun format(locale: Locale, plus: Boolean = false, whole: Boolean = false): String {
+        val digits = if (whole) 0 else digits(currency) ?: 2
+        val shown = if (whole) decimal().setScale(0, RoundingMode.FLOOR) else decimal()
         val format = NumberFormat.getCurrencyInstance(locale).apply {
             currencyOf(this@Money.currency)?.let { currency = it }
             minimumFractionDigits = digits
             maximumFractionDigits = digits
         }
         // The sign goes in front in every language, as a real minus sign.
-        val text = format.format(decimal().abs())
+        val text = format.format(shown.abs())
         return when {
             minor < 0 -> "\u2212$text"
             plus && minor > 0 -> "+$text"

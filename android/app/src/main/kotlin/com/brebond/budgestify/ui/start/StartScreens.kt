@@ -332,13 +332,23 @@ fun LockScreen() {
     val lock = graph().lock
     val activity: Activity? = LocalActivity.current
     val unlock = { activity?.let(lock::unlock); Unit }
-    LaunchedEffect(Unit) { unlock() }
+    val graph = graph()
+    // The device's own code was removed: nothing can unlock any more, only the password proves who this is.
+    val stuck = activity != null && !lock.available(activity)
+    val signInAgain: () -> Unit = {
+        graph.push.signedOut()
+        graph.scope.launch {
+            graph.sessions.logout()
+            lock.off()
+        }
+    }
+    LaunchedEffect(Unit) { if (!stuck) unlock() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        StartPage(actions = { MainButton(text(R.string.m_lock_unlock), unlock) }) {
+        StartPage(actions = { if (stuck) MainButton(text(R.string.m_lock_signIn), signInAgain) else MainButton(text(R.string.m_lock_unlock), unlock) }) {
             Spacer(Modifier.height(160.dp))
             Emblem()
             Spacer(Modifier.height(24.dp))
-            Title(text(R.string.m_lock_title), text(R.string.m_lock_body))
+            Title(text(R.string.m_lock_title), text(if (stuck) R.string.m_lock_noCode else R.string.m_lock_body))
             Spacer(Modifier.height(48.dp))
             Box(Modifier.size(88.dp).clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_fingerprint), null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
