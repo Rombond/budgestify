@@ -150,6 +150,7 @@ class Navigator private constructor(private val shown: Shown, val stacks: Map<Ta
         event.startsWith("cap") || event == "coherence_alert" -> go(Tab.BUDGET, null)
         event.startsWith("due_item") -> go(Tab.HOME, Route.Upcoming)
         event.startsWith("connection") -> go(Tab.HOME, Route.Banks)
+        event == Opened.NEW_TRANSACTION -> go(Tab.HOME, Route.NewTransaction())
         event == Opened.LEFT_TO_LIVE -> go(Tab.HOME, Route.LeftToLive)
         else -> {}
     }
@@ -180,12 +181,13 @@ class Navigator private constructor(private val shown: Shown, val stacks: Map<Ta
     }
 }
 
-/** The extra of the intent that opens the app from a notification (the server's event) or from a widget. */
+/** The extra of the intent that opens the app from a notification (the server's event), a widget or a shortcut. */
 object Opened {
     const val EXTRA = "event"
     const val LEFT_TO_LIVE = "left_to_live"
     const val CAPS = "caps"
     const val DUE_ITEMS = "due_items"
+    const val NEW_TRANSACTION = "new_transaction"
 }
 
 @Composable

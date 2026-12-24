@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         if (savedInstanceState == null) read(intent)
+        setShortcuts(this)
         setContent {
             val settings by graph.settings.values.collectAsStateWithLifecycle()
             val session by graph.sessions.session.collectAsStateWithLifecycle()

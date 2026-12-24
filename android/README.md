@@ -146,7 +146,7 @@ Because Android does it differently:
 - Wide windows show a list with its detail; forms are full screen on a phone and a window on a tablet.
 - Roboto and Material Symbols. The system's keyboard, not a drawn one. The system's own sheet for fingerprint or code, and its settings for the language.
 - One swipe action per direction, the others on a long press.
-- A themed icon and dynamic colour instead of a choice of icons. Widgets: Left to live, the Cap closest to its limit, Upcoming; they hide amounts when the app does or is locked.
+- A themed icon and dynamic colour instead of a choice of icons. A long press on the icon offers a new Transaction and Upcoming. Widgets: Left to live, the Cap closest to its limit, Upcoming; they hide amounts when the app does or is locked.
 - "Continuer" waits for the server to be found; the invitation is a field of the registration form.
 
 Because the API has no such thing (nothing was added to it):
