@@ -2,6 +2,11 @@
 
 package com.brebond.budgestify.ui.nav
 
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.brebond.budgestify.ui.household.home
@@ -139,6 +144,7 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
         graph.scope.launch { graph.sendWaiting() }
         onStopOrDispose {}
     }
+    val shown = if (navigator.current is Form && !wide) NavigationSuiteType.None else layout
     CompositionLocalProvider(LocalNavigator provides navigator, LocalBook provides book) {
         NavigationSuiteScaffold(
             navigationSuiteItems = {
@@ -164,9 +170,11 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
                 navigationRailContainerColor = MaterialTheme.colorScheme.background,
             ),
             containerColor = MaterialTheme.colorScheme.background,
-            layoutType = if (navigator.current is Form && !wide) NavigationSuiteType.None else layout,
+            layoutType = shown,
         ) {
             NavDisplay(
+                // The bar already stands above the system's own.
+                modifier = if (shown in BARS) Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else Modifier,
                 entries = navigator.entries(directive.maxHorizontalPartitions > 1, wide),
                 onBack = navigator::back,
                 sceneStrategies = listOfNotNull(
@@ -178,6 +186,8 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
         SimilarQuestion()
     }
 }
+
+private val BARS = setOf(NavigationSuiteType.NavigationBar, NavigationSuiteType.ShortNavigationBarCompact, NavigationSuiteType.ShortNavigationBarMedium)
 
 /** The screens of the current destination above those of Accueil. Every destination keeps its state while hidden. */
 @Composable

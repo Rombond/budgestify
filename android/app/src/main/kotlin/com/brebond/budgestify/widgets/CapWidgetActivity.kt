@@ -71,7 +71,7 @@ class CapWidgetActivity : ComponentActivity() {
             val locked by graph.lock.locked.collectAsStateWithLifecycle()
             LifecycleStartEffect(settings.lock) {
                 if (settings.lock) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                graph.lock.returned()
+                graph.lock.returned(graph.signedIn != null)
                 onStopOrDispose { if (!isChangingConfigurations) graph.lock.left() }
             }
             val dark = settings.theme == ThemeChoice.DARK || settings.theme == ThemeChoice.SYSTEM && isSystemInDarkTheme()
