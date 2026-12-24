@@ -53,6 +53,12 @@ struct MoneyTests {
         #expect(Money(minor: 0, currency: "CAD").formatted(sign: .always, locale: english) == "$0.00")
     }
 
+    @Test func tellsTheDollarsApart() {
+        let american = Money(minor: 40_000, currency: "USD")
+        #expect(american.formatted(locale: french).hasSuffix("$ US") || american.formatted(locale: french).hasSuffix("$\u{A0}US"))
+        #expect(american.formatted(locale: english) == "US$400.00")
+    }
+
     @Test func travelsAsAStringOfMinorUnits() throws {
         let money = Money(minor: Int64.max, currency: "CAD")
         let json = try JSONEncoder().encode(money)

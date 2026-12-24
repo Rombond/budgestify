@@ -21,6 +21,8 @@ struct AmountText: View {
         Text(amounts(money, sign: sign))
             .lineLimit(1)
             .minimumScaleFactor(0.6)
+            // smaller only when the width lacks, never for the height of its row
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(sign == .always && isIncomeGreen && money.minor > 0 ? AnyShapeStyle(.income) : AnyShapeStyle(.primary))
             .accessibilityLabel(amounts.isHidden ? Text(.amountHidden) : Text(amounts(money, sign: sign)))
     }

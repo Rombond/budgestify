@@ -96,7 +96,8 @@ extension Money {
     public func formatted(sign: SignDisplay = .negative, locale: Locale = .autoupdatingCurrent) -> String {
         let style = Decimal.FormatStyle.Currency(code: currency, locale: locale)
             .precision(.fractionLength(digits))
-            .presentation(.narrow)
+            // not the narrow symbol: "$" alone for two currencies
+            .presentation(.standard)
         return switch sign {
         case .negative: decimal.formatted(style)
         case .always: decimal.formatted(style.sign(strategy: .always(showZero: false)))
