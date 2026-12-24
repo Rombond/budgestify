@@ -79,7 +79,10 @@ fun AccountScreen(id: String) {
             AccountData(account.await(), lines.await(), projection.await(), operations.await())
         }
     }
-    LoadedPage(data.state.value?.account?.name ?: text(R.string.tx_field_account), data, actions = { if (manage) ActionIcon(R.drawable.ic_edit, text(R.string.accounts_edit)) { navigator.open(Route.EditAccount(id)) } }) { (account, lines, projection, operations) ->
+    val invested = data.state.value?.account?.type == AccountType.INVESTMENT
+    LoadedPage(data.state.value?.account?.name ?: text(R.string.tx_field_account), data, actions = {
+        if (invested && data.state.value?.account?.archived == false) ActionIcon(R.drawable.ic_add, text(R.string.m_op_new)) { navigator.open(Route.NewOperation(id)) }
+        if (manage) ActionIcon(R.drawable.ic_edit, text(R.string.accounts_edit)) { navigator.open(Route.EditAccount(id)) } }) { (account, lines, projection, operations) ->
         block("balance") {
             Column(Modifier.padding(horizontal = 4.dp)) {
                 Text("${text(R.string.accounts_balance)} · ${account.currency}", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -113,9 +116,11 @@ fun AccountScreen(id: String) {
                 Rows(if (all) operations else operations.take(5)) { operation -> OperationRow(operation, named = true) { navigator.open(Route.NewOperation(id, operationId = operation.id)) } }
             }
         }
+        if (lines.isEmpty() && operations.isEmpty()) block("empty") { Footnote(text(if (invested) R.string.m_account_noOperation else R.string.tx_empty)) }
+        if (invested && account.archived && operations.isNotEmpty()) block("archived") { Footnote(text(R.string.invest_op_archived)) }
         block("owner") {
             GroupCard {
-                if (manage && account.type != AccountType.INVESTMENT) {
+                if (manage && !account.archived && account.type != AccountType.INVESTMENT) {
                     ListRow(text(R.string.m_account_read), chevron = true, onClick = { reading = true })
                     RowDivider()
                 }

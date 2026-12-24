@@ -35,6 +35,7 @@ import com.brebond.budgestify.session.ApiException
 import com.brebond.budgestify.ui.HIDDEN_AMOUNT
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.LocalHideAmounts
+import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.Amount
 import com.brebond.budgestify.ui.components.Avatar
@@ -246,7 +247,9 @@ fun OperationKind.label() = text(
 
 @Composable
 fun OperationRow(operation: Operation, named: Boolean = false, onClick: () -> Unit) {
+    // Those of an archived Account can only be read.
+    val open = book.account(operation.accountId)?.archived == false
     val out = operation.kind == OperationKind.SELL || operation.kind == OperationKind.WITHDRAWAL || operation.kind == OperationKind.DIVIDEND
     val units = operation.quantity?.let { text(R.string.m_holding_units, "count" to number(it)) }
-    ListRow(operation.kind.label(), subtitle = listOfNotNull(operation.security?.symbol.takeIf { named }, shortDate(LocalDate.parse(operation.date)), units).joinToString(" · "), leading = { MenuTile(if (out) R.drawable.ic_arrow_upward else R.drawable.ic_arrow_downward, if (out) Hue.ORANGE else Hue.GREEN) }, onClick = onClick) { Amount(operation.amount) }
+    ListRow(operation.kind.label(), subtitle = listOfNotNull(operation.security?.symbol.takeIf { named }, shortDate(LocalDate.parse(operation.date)), units).joinToString(" · "), leading = { MenuTile(if (out) R.drawable.ic_arrow_upward else R.drawable.ic_arrow_downward, if (out) Hue.ORANGE else Hue.GREEN) }, onClick = onClick.takeIf { open }) { Amount(operation.amount) }
 }
