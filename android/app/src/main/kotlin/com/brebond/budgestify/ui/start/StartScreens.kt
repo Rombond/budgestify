@@ -313,7 +313,11 @@ private fun RegisterScreen(session: Session, onBack: () -> Unit) {
     var password by remember { mutableStateOf("") }
     val ready = login.isNotBlank() && name.isNotBlank() && password.length >= 8 && (first || invitation.isNotBlank())
     val submit = { if (ready) attempt { sessions.register(login.trim(), name.trim(), password, language, if (first) null else invitationCode(invitation)) } }
-    StartPage(actions = { MainButton(text(R.string.auth_register_submit), submit, enabled = ready && !attempt.busy) }) {
+    StartPage(actions = {
+        // By the button: in the page it would be hidden under the keyboard.
+        Problem(attempt.problem)
+        MainButton(text(R.string.auth_register_submit), submit, enabled = ready && !attempt.busy)
+    }) {
         IconButton(onBack, Modifier.align(Alignment.Start)) { Icon(painterResource(R.drawable.ic_arrow_back), text(R.string.m_back)) }
         Spacer(Modifier.height(8.dp))
         Emblem(R.drawable.ic_group)
@@ -326,7 +330,6 @@ private fun RegisterScreen(session: Session, onBack: () -> Unit) {
             Field(text(R.string.auth_field_displayName), name, { name = it }, ContentType.PersonFullName, words = true)
             Field(text(R.string.auth_field_password), password, { password = it }, ContentType.NewPassword, secret = true, last = true, hint = text(R.string.auth_field_passwordHint), onDone = submit)
         }
-        Problem(attempt.problem)
     }
 }
 
