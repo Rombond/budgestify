@@ -7,20 +7,22 @@ as text, on GitHub if you like, and no code changes for a new language.
 |---|---|
 | `languages.json` | the languages people can choose |
 | `<code>/web.json` | the web app, and the texts the mobile apps share with it |
-| `<code>/mobile.json` | what only the mobile apps say (keys start with `m.`) |
+| `<code>/app.json` | what only the iOS app says, or says otherwise |
+| `<code>/mobile.json` | what only the Android app says (keys start with `m.`) |
 
 English (`en`) is the source: it decides which texts exist.
 
 ## Correct a text
 
-Find it in `<code>/web.json` or `<code>/mobile.json`, change what is on the right of the `:`, and open a pull request against `develop`.
+Find it in the files of `<code>/`, change what is on the right of the `:`, and open a pull request against `develop`.
 
 ## Add a language
 
 1. Add a line to `languages.json`: its `code` (`es`, or `pt-BR` when the region matters), its `name` in that language, and its
    `tag`, the code with a usual region (`es-ES`).
-2. Create `<code>/web.json` and `<code>/mobile.json`. Start small if you want, even with `{}`: a text you leave out is shown in English.
-3. Open a pull request against `develop`. The web app then offers the language in its menu, and Android in the settings of the app.
+2. Create `<code>/web.json`, `<code>/app.json` and `<code>/mobile.json`. Start small if you want, even with `{}`: a text you leave out is shown in English.
+3. Open a pull request against `develop`. The web app then offers the language in its menu, and Android in the settings of the app; for iOS, a maintainer with Xcode
+   runs `make generate-ios`.
 
 ## Rules
 
@@ -32,6 +34,7 @@ Find it in `<code>/web.json` or `<code>/mobile.json`, change what is on the righ
 - Do not write dates, amounts or currencies yourself: the app writes them the way of the language.
 - Use one word for one thing. [`GLOSSARY.md`](../GLOSSARY.md) says what Household, Cap, Due item or Left to live mean. Choose your word
   for each and keep it everywhere.
+- Keys starting with `Siri.` are sentences said to Siri, separated by `;`: as many as people would say, each with `{app}`.
 - Speak to one person, simply. French says "tu". Keep buttons short: phones are narrow.
 
 ## Check
@@ -41,7 +44,7 @@ GitHub checks every pull request: valid files, known keys, the same names betwee
 ```sh
 cd frontend && npm ci
 npm run check:i18n                # what is wrong, and how much is not translated yet
-npm run check:i18n -- --missing   # the texts still to translate, ready to copy
+npm run check:i18n -- --missing   # the texts still to translate, ready to copy; "-- de" for one language
 ```
 
 ## Not here yet

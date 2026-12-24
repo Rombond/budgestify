@@ -3291,6 +3291,8 @@ export interface components {
             token: string;
             /** @description Language of the alerts (default en). */
             locale?: string;
+            /** @description The token comes from an iOS app signed for development, reached through Apple's sandbox push service (default false: App Store, TestFlight, Android). */
+            sandbox?: boolean;
         };
         TestNotificationResult: {
             sent: number;

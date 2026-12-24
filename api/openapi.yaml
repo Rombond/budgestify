@@ -4550,6 +4550,11 @@ components:
           type: string
           maxLength: 16
           description: Language of the alerts (default en).
+        sandbox:
+          type: boolean
+          description: >-
+            The token comes from an iOS app signed for development, reached through Apple's sandbox push service
+            (default false: App Store, TestFlight, Android).
     TestNotificationResult:
       type: object
       additionalProperties: false

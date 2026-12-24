@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "lineLength": 180,
+  "indentation": { "spaces": 4 },
+  "indentConditionalCompilationBlocks": true,
+  "respectsExistingLineBreaks": true,
+  "lineBreakBeforeEachArgument": false,
+  "maximumBlankLines": 1
+}
