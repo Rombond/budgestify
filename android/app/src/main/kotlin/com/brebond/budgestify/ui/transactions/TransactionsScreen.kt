@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.apis.LedgerApi.OwnerListTransactions
@@ -154,7 +155,7 @@ private fun Search(value: String, onChange: (String) -> Unit, onFilters: () -> U
         val field = LocalPalette.current.card
         OutlinedTextField(
             value, onChange, Modifier.weight(1f),
-            placeholder = { Text(text(R.string.m_tx_search), maxLines = 1) },
+            placeholder = { Text(text(R.string.m_tx_search), softWrap = false, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
             trailingIcon = if (value.isEmpty()) null else ({ ActionIcon(R.drawable.ic_cancel, text(R.string.tx_filter_clear)) { onChange("") } }),
             singleLine = true, shape = CircleShape,

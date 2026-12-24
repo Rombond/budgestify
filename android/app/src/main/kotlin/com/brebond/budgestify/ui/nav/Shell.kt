@@ -141,7 +141,7 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
                     label = {
                         // Five names side by side: past this size they would be cut, as in the system's own bars.
                         val density = LocalDensity.current
-                        val largest = if (LocalConfiguration.current.screenWidthDp < 400) 1f else 1.15f
+                        val largest = if (LocalConfiguration.current.screenWidthDp < 480) 1f else 1.15f
                         CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(largest))) { Text(text(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     },
                 )
