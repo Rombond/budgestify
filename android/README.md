@@ -158,8 +158,9 @@ Because it was clearer or missing in the images:
 - Hidden amounts are "••••". The parts of Left to live go under the house when there are more than two or the text is large. Dates have their own row.
 - Caps are grouped, yours then each Household's. A pencil instead of "…". "Le montant varie" is a switch. Suggested charges are accepted, ignored, or changed first.
 - "À catégoriser" can ignore a Merchant, offers up to four categories, and warns of a possible Transfer.
-- Settling up shows who pays whom, with the action in the top bar. A trip can add guests and be ended.
+- Settling up shows who pays whom, with the action in the top bar. A trip can add guests and be ended; someone new shares since its start or from a chosen day.
 - The portfolio is broken down by kind; it and cash flow choose between you and the Household; reports are per Household, exported as CSV. Scenarios have a list.
+- A Member opens their role, "Retirer" or "Quitter". An investment Account lists its Operations, and one can be corrected.
 - "Relever le solde" on an Account. Rules can be turned off, ordered and suggested. "Empreinte et code" opens Sécurité. Users: reset a password, disable.
 - Invitations received show on Home too: someone new has no Household to open. Pages with nothing to show say what to do first.
 - "Sans catégorie" counts the lines its filter shows (up to "50+"); "À catégoriser" on Home leaves out Merchants seen once, as the server does.

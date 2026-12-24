@@ -93,6 +93,7 @@ fun HouseholdScreen() {
             Home(HouseholdData(household.await(), balances.await(), rule.await(), recent.await()))
         }
     }
+    var opened by remember { mutableStateOf<Member?>(null) }
     val value = data.state.value
     if (value != null && value.data == null && book != null) return NoHousehold(data.state.loading)
     LoadedPage(value?.data?.household?.name ?: text(R.string.nav_group_household), data, root = true, actions = {
@@ -120,7 +121,7 @@ fun HouseholdScreen() {
                         if (index > 0) RowDivider(72.dp)
                         val role = text(if (member.role == Role.ADMIN) R.string.m_household_admin else R.string.m_household_member)
                         val me = member.userId == com.brebond.budgestify.ui.book.me.id
-                        ListRow(member.displayName, subtitle = if (me) "$role · ${text(R.string.m_household_you)}" else role, leading = { Avatar(member.displayName, index) }) {
+                        ListRow(member.displayName, subtitle = if (me) "$role · ${text(R.string.m_household_you)}" else role, leading = { Avatar(member.displayName, index) }, onClick = if (mayManage(household.id, member)) ({ opened = member }) else null) {
                             home.rule.shareOf(member, members.size)?.let { Value(percent(it)) }
                         }
                     }
@@ -137,6 +138,7 @@ fun HouseholdScreen() {
             }
         }
     }
+    if (id != null) opened?.let { MemberSheet(id, it, { opened = null }) }
 }
 
 @Composable private fun members(householdId: String): List<Member> = book.members[householdId].orEmpty()

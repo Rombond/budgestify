@@ -29,6 +29,7 @@ import com.brebond.budgestify.api.models.GuestInput
 import com.brebond.budgestify.api.models.Household
 import com.brebond.budgestify.api.models.HouseholdInput
 import com.brebond.budgestify.api.models.HouseholdKind
+import com.brebond.budgestify.api.models.Member
 import com.brebond.budgestify.api.models.SettlementStatus
 import com.brebond.budgestify.api.models.Transaction
 import com.brebond.budgestify.money.Money
@@ -133,6 +134,7 @@ fun TripScreen(householdId: String) {
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Sharer?>(null) }
     var ending by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf<Member?>(null) }
     val admin = LocalBook.current.state.value?.canManage(householdId) == true
     val data = load("trip/$householdId") { api ->
         coroutineScope {
@@ -191,7 +193,8 @@ fun TripScreen(householdId: String) {
                     trip.sharers.forEachIndexed { index, sharer ->
                         if (index > 0) RowDivider(72.dp)
                         val guest = sharer.id in trip.guests
-                        ListRow(sharer.name, subtitle = if (guest) text(R.string.split_guest) else null, leading = { Avatar(sharer.name, index) }) {
+                        val member = book.members[householdId]?.firstOrNull { it.userId == sharer.id }
+                        ListRow(sharer.name, subtitle = if (guest) text(R.string.split_guest) else null, leading = { Avatar(sharer.name, index) }, onClick = if (member != null && mayManage(householdId, member)) ({ opened = member }) else null) {
                             if (guest && admin) TextButton({ removing = sharer }) { Text(text(R.string.m_remove), color = MaterialTheme.colorScheme.error) }
                         }
                     }
@@ -221,6 +224,7 @@ fun TripScreen(householdId: String) {
         SharesFrom(householdId, from) { from = it }
         MainButton(text(R.string.guests_add), { act(R.string.m_trip_guestAdded, then = { adding = false }) { it.sharing.createGuest(householdId, GuestInput(name.trim(), from)) } }, enabled = name.isNotBlank() && !act.busy)
     }
+    opened?.let { MemberSheet(householdId, it, { opened = null }, navigator.closing()) }
     removing?.let { guest -> Confirm(text(R.string.m_trip_removeGuest, "name" to guest.name), null, text(R.string.m_remove), { removing = null }) { act(R.string.m_trip_guestRemoved) { it.sharing.removeGuest(householdId, guest.id) } } }
     if (ending && household != null) {
         val archive = { act(R.string.m_household_saved) { it.ledger.updateHousehold(householdId, HouseholdInput(household.name, household.referenceCurrency, timezone = household.timezone, archived = !household.archived)) } }
