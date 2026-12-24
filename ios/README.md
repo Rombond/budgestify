@@ -66,6 +66,8 @@ The Human Interface Guidelines can be read as JSON:
 - Open `Budgestify.xcodeproj`. `Budgestify/`, `Shared/` (app and widgets) and `Widgets/` are synced folders: a new file needs no project change.
 - `make generate-ios` after changing `api/openapi.yaml` or `locales/`: client, String Catalog, currency table. Nobody edits those by hand, and CI does not
   check them yet. Texts of the apps are in `locales/<lang>/app.json`, which wins over `web.json`.
+- A new language needs no change here: `languages.json` and two files, see "Translations" in `CONTRIBUTING.md`, then `make generate-ios`. No text in
+  the Swift code, no sentence built from pieces, `chevron.forward` rather than `chevron.right`: Arabic was tried too.
 - `make test-ios`: no simulator needed.
 - `python3 ios/Tools/demo/demo.py`: a throwaway server on port 8090 with invented data. A Debug build started with
   `-demoServer 127.0.0.1:8090 -demoScreen budget` signs in and opens that screen; `home/!settings` opens a sheet. The names are in `App/DemoLaunch.swift`.
@@ -93,7 +95,7 @@ The Human Interface Guidelines can be read as JSON:
 - The main session runs on Opus with high effort. It may start subagents on Opus with low effort for well-defined pieces of work.
 - The main session reads everything a subagent wrote (the diff, not its summary) before committing it. Building and running the checks does not replace that reading.
 - **Never more than one simulator running**, all agents together. Only the main session starts and drives it; shut it down before booting another device.
-- Watch the owner's five-hour usage limit, the one in the status line, with a threshold at 75 %: start a monitor on it at the beginning of the session. Before reaching it: finish or undo the current step, commit what works, and write under
+- Watch the owner's five-hour usage limit, the one in the status line, with a threshold at 95 %: start a monitor on it at the beginning of the session. Before reaching it: finish or undo the current step, commit what works, and write under
   "Progress" below what is done, what is next and what is blocked. A new session starts by reading this page.
 
 ## Progress
@@ -101,23 +103,27 @@ The Human Interface Guidelines can be read as JSON:
 ### Done
 
 - Steps 1 to 5: the project, sign-in and lock, the five tabs, writing, settings, notifications, widgets.
-- Step 6, looked at in the simulator: iPhone in landscape (tabs, entry form, settings, À catégoriser), iPad Air 11" in landscape with the sidebar (tabs,
-  shortcuts, sheets) and in portrait (sidebar, and Accueil with the top bar), iPhone Duo closed (tabs, À venir, entry form, settings, À catégoriser).
-- Also looked at: the five tabs and the settings in dark mode; tabs and main forms at the largest text size, in English.
+- Step 6, looked at in the simulator: iPhone in landscape (tabs, entry form, settings, À catégoriser), iPad Air 11" with the sidebar and with the top
+  bar, in both orientations, iPhone Duo closed (tabs, À venir, entry form, settings, À catégoriser).
+- iPhone Duo partly folded: two equal panes with nothing on the hinge (`Columns` in `App/MainView.swift`, from the system's reserved region, iOS 27.1).
+  Only seen on an iPad with a hinge simulated in the code.
+- States: empty (a User with nothing: `-demoLogin sam`), no result, server down, offline entry sent when the server is back.
+- Sign-in, wrong password, invitation link and registration, lock with Face ID (refused, cancelled, accepted).
+- Calendar, category picker, filters, swipe and long-press actions, split, matching a Due item, rule, category and password forms, invitation link.
+- Dark mode on every screen; the largest text size on the tabs, main forms and a dozen other screens.
+- Languages: German and Arabic were tried as incomplete languages (English fills in, right-to-left layout), then removed.
+- What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
 ### Next
 
-- iPhone Duo open and partly folded: never seen. `simctl` and `devicectl` cannot unfold it; do it by hand in Device Hub, then capture with
-  `simctl io booted screenshot --display=3`. Nothing places the two equal panes around the hinge yet (`Columns` in `App/MainView.swift`).
-- iPad: the other tabs with the top bar, in both orientations.
-- Not looked at: VoiceOver, offline, error and empty states, calendar mode, registration, invitation and lock screens, category picker, filters,
-  split, matching a due item, swipe actions, rule, category and password forms; the other screens in dark mode.
-- An alert has never been received: that needs a real device and the relay below.
+- iPhone Duo open and really folded: never seen. `simctl` and `devicectl` cannot unfold it; do it by hand in Device Hub, then capture with
+  `simctl io booted screenshot --display=3`. To check there: that the inner display in landscape has a regular height (two columns need it), and that
+  the panes move when the device is folded while the app is open.
+- VoiceOver on a real device, from sign-in to a new Transaction.
 
 ### For the owner
 
-- **Relay**: it needs a `budgestify` app with bundle id `com.brebond.budgestify`, `free_text: true`, and templates for the events in ADR 0009; then
-  `BUDGESTIFY_PUSH_RELAY_URL` and `_KEY` on the server. Its payload holds no address, so tapping an alert only opens the app.
+- **Notifications** are set aside (2026-12-23): what is left is in issue #175. Tapping an alert only opens the app for now.
 - **Connecting a bank** opens the server's page: Plaid's native SDK is closed source, a licence question for an AGPL app.
 - No CI job builds the app or checks that its generated code is up to date.
 
@@ -137,7 +143,8 @@ Because the API does not give it:
 - "Rejoindre" asks for the invitation link and names neither the inviter nor the Household. The server check shows its version.
 - Members are invited by login; a link exists for new Users only, made by a server admin in Utilisateurs.
 - An Account's curve is computed from its Transactions over three months. Allocation is by kind of security, without bonds. Reports are for a Household.
-- Filters: no "Catégorie automatique", no count of what matches. Tags: names only. Users: login instead of last seen.
+- Filters: no "Catégorie automatique", no count of what matches. "Sans catégorie" has no number: the server only counts Merchants that come back,
+  the filter lists every line. Tags: names only. Users: login instead of last seen.
 - Notifications: no "Cacher les montants". ntfy and Telegram are set in the web app. Investment operations are not typed in the app.
 
 Choices to confirm:
