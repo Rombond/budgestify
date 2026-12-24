@@ -29,7 +29,6 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("boolean", "PUSH", "$hasFirebase")
     }
     signingConfigs {
         if (signing.getProperty("storeFile") != null) {
@@ -95,7 +94,12 @@ abstract class GenerateTexts : DefaultTask() {
 }
 
 val generateTexts by tasks.registering(GenerateTexts::class) { locales = rootProject.file("../locales") }
-androidComponents.onVariants { it.sources.res?.addGeneratedSourceDirectory(generateTexts, GenerateTexts::output) }
+androidComponents.onVariants {
+    it.sources.res?.addGeneratedSourceDirectory(generateTexts, GenerateTexts::output)
+    // Firebase is proprietary: a build without its file has neither the library nor the code that calls it.
+    it.sources.kotlin?.addStaticSourceDirectory(if (hasFirebase) "src/push/kotlin" else "src/nopush/kotlin")
+    if (hasFirebase) it.sources.manifests.addStaticManifestFile("src/push/AndroidManifest.xml")
+}
 
 dependencies {
     implementation(project(":client"))
@@ -118,5 +122,9 @@ dependencies {
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.android)
+    if (hasFirebase) {
+        implementation(platform(libs.firebase.bom))
+        implementation(libs.firebase.messaging)
+    }
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -16,8 +16,10 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -55,7 +57,17 @@ import com.brebond.budgestify.ui.household.SplitScreen
 import com.brebond.budgestify.ui.household.TripScreen
 import com.brebond.budgestify.ui.household.TripsScreen
 import com.brebond.budgestify.ui.load
+import com.brebond.budgestify.ui.settings.AppearanceScreen
+import com.brebond.budgestify.ui.settings.BanksScreen
+import com.brebond.budgestify.ui.settings.CategoriesScreen
+import com.brebond.budgestify.ui.settings.EditRuleScreen
+import com.brebond.budgestify.ui.settings.NotificationsScreen
+import com.brebond.budgestify.ui.settings.RulesScreen
+import com.brebond.budgestify.ui.settings.SecurityScreen
 import com.brebond.budgestify.ui.settings.SettingsScreen
+import com.brebond.budgestify.ui.settings.TagLinesScreen
+import com.brebond.budgestify.ui.settings.TagsScreen
+import com.brebond.budgestify.ui.settings.UsersScreen
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.LocalPalette
 import com.brebond.budgestify.ui.transactions.NewTransactionScreen
@@ -93,7 +105,11 @@ fun Shell() {
                     selected = navigator.tab == tab,
                     onClick = { navigator.select(tab) },
                     icon = { Icon(painterResource(if (navigator.tab == tab) tab.selected else tab.icon), null) },
-                    label = { Text(text(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = {
+                        // Five names side by side: past this size they would be cut, as in the system's own bars.
+                        val density = LocalDensity.current
+                        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) { Text(text(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    },
                 )
             },
             navigationSuiteColors = NavigationSuiteDefaults.colors(
@@ -165,4 +181,14 @@ private val screens = entryProvider<NavKey> {
     entry<Route.Trip>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOUSEHOLD)) { TripScreen(it.householdId) }
     entry<Route.Split>(metadata = FORM) { SplitScreen(it) }
     entry<Route.Settings> { SettingsScreen() }
+    entry<Route.Banks> { BanksScreen() }
+    entry<Route.CategorySettings> { CategoriesScreen() }
+    entry<Route.Rules> { RulesScreen() }
+    entry<Route.EditRule>(metadata = FORM) { EditRuleScreen(it) }
+    entry<Route.Tags> { TagsScreen() }
+    entry<Route.TagLines> { TagLinesScreen(it.tag) }
+    entry<Route.NotificationSettings> { NotificationsScreen() }
+    entry<Route.Appearance> { AppearanceScreen() }
+    entry<Route.Security> { SecurityScreen() }
+    entry<Route.Users> { UsersScreen() }
 }

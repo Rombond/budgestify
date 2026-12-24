@@ -51,6 +51,7 @@ import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.SwitchRow
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.components.largeText
+import com.brebond.budgestify.ui.day
 import com.brebond.budgestify.ui.explanation
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
@@ -182,7 +183,7 @@ private fun RunsSheet(onClose: () -> Unit) {
                     run.mode == CategorisationRun.Mode.SUGGESTIONS -> R.string.review_runs_mode_suggestions
                     else -> R.string.review_runs_mode_lines
                 }
-                ListRow(text(title), subtitle = "${shortDate(run.createdAt.toLocalDate())} · ${text(R.string.review_group_lines, "count" to run.categorised)}") {
+                ListRow(text(title), subtitle = "${shortDate(run.createdAt.day())} · ${text(R.string.review_group_lines, "count" to run.categorised)}") {
                     if (run.undoneAt != null) Text(text(R.string.review_runs_undone), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else TextButton({ act(R.string.m_review_undone) { it.rules.undoCategorisationRun(run.id) } }) { Text(text(R.string.review_undo)) }
                 }

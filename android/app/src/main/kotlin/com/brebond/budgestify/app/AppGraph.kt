@@ -10,6 +10,7 @@ import com.brebond.budgestify.session.Api
 import com.brebond.budgestify.session.SavedAnswers
 import com.brebond.budgestify.session.Session
 import com.brebond.budgestify.session.SessionManager
+import com.brebond.budgestify.push.Push
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +31,7 @@ class AppGraph(context: Context) {
     val sessions = SessionManager(KeystoreSecrets(context), http, savedAnswers, deviceName(context))
     val outbox = Outbox(context.noBackupFilesDir.resolve("outbox.json"), CoroutineScope(SupervisorJob() + Dispatchers.IO))
     val lock = AppLock(settings)
+    val push = Push(context, this)
 
     private val revision = MutableStateFlow(0)
     /** Goes up after every change made in the app, so what is on screen is read again. */

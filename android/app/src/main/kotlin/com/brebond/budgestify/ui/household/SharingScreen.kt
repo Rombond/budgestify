@@ -49,6 +49,7 @@ import com.brebond.budgestify.ui.components.PickRow
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.day
 import com.brebond.budgestify.ui.dayShort
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.load
@@ -121,7 +122,7 @@ fun InviteScreen(householdId: String) {
             Column {
                 GroupTitle(text(R.string.m_invite_waiting))
                 Rows(sent, inset = 16.dp) { invitation ->
-                    ListRow(invitation.inviteeLogin, subtitle = text(R.string.m_invite_until, "date" to shortDate(invitation.expiresAt.toLocalDate()))) {
+                    ListRow(invitation.inviteeLogin, subtitle = text(R.string.m_invite_until, "date" to shortDate(invitation.expiresAt.day()))) {
                         TextButton({ act(R.string.m_invite_revoked) { it.ledger.revokeHouseholdInvitation(householdId, invitation.id) } }) { Text(text(R.string.common_cancel), color = MaterialTheme.colorScheme.error) }
                     }
                 }

@@ -14,6 +14,8 @@ class AppSettings(context: Context) {
         val dynamicColor: Boolean = false,
         val hideAmounts: Boolean = false,
         val lock: Boolean = false,
+        /** Seconds away from the app before it locks again. */
+        val lockAfter: Int = 60,
         /** The Household the "Foyer" tab opens on. */
         val householdId: String? = null,
         /** The Account of the last entry typed here: the next one most likely goes there too. */
@@ -27,6 +29,7 @@ class AppSettings(context: Context) {
             dynamicColor = prefs.getBoolean("dynamicColor", false),
             hideAmounts = prefs.getBoolean("hideAmounts", false),
             lock = prefs.getBoolean("lock", false),
+            lockAfter = prefs.getInt("lockAfter", 60),
             householdId = prefs.getString("householdId", null),
             accountId = prefs.getString("accountId", null),
         ),
@@ -36,7 +39,7 @@ class AppSettings(context: Context) {
     fun update(change: (Values) -> Values) {
         val next = change(current.value)
         prefs.edit().putString("theme", next.theme.name).putBoolean("dynamicColor", next.dynamicColor)
-            .putBoolean("hideAmounts", next.hideAmounts).putBoolean("lock", next.lock).putString("householdId", next.householdId).putString("accountId", next.accountId).apply()
+            .putBoolean("hideAmounts", next.hideAmounts).putBoolean("lock", next.lock).putInt("lockAfter", next.lockAfter).putString("householdId", next.householdId).putString("accountId", next.accountId).apply()
         current.value = next
     }
 }

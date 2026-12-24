@@ -32,9 +32,8 @@ private val Night = SceneColors(
 
 val sceneSky: Color @Composable get() = if (LocalPalette.current.dark) Night.sky else Sunset.sky
 
-private val STARS = listOf(
-    -820 to 26, -560 to 18, -330 to 30, -90 to 16, 110 to 28, 250 to 70, 330 to 40, 420 to 92, 478 to 34, 505 to 120, 640 to 46, 690 to 96, 700 to 28, 905 to 92,
-)
+/** None on the left of the house: the figures of Left to live are written there. */
+private val STARS = listOf(560 to 20, 640 to 46, 690 to 96, 700 to 28, 770 to 40, 850 to 24, 905 to 60, 975 to 40)
 
 private object Shapes {
     private fun path(data: String): Path = PathParser().parsePathString(data).toPath()

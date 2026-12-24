@@ -16,7 +16,9 @@ import java.math.BigDecimal
 import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAccessor
@@ -72,6 +74,9 @@ fun price(price: String, currency: String, plus: Boolean = false): String {
 @Composable
 @ReadOnlyComposable
 fun number(value: String): String = NumberFormat.getNumberInstance(locale()).apply { maximumFractionDigits = 8 }.format(BigDecimal(value)).replace('-', '\u2212')
+
+/** The day it was here at that instant: the server says it in UTC. */
+fun OffsetDateTime.day(): LocalDate = atZoneSameInstant(ZoneId.systemDefault()).toLocalDate()
 
 // Dates: the API's civil dates are "2026-12-22", its months "2026-12".
 

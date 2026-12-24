@@ -23,11 +23,11 @@ class AppLock(private val settings: AppSettings) {
     /** The app is no longer on screen. */
     fun left() { leftAt = SystemClock.elapsedRealtime() }
 
-    /** Back on screen: locked again after a minute away, not after a glance at another app. */
+    /** Back on screen: locked again after the time the User chose. */
     fun returned() {
         val away = leftAt?.let { SystemClock.elapsedRealtime() - it } ?: return
         leftAt = null
-        if (settings.values.value.lock && away > GRACE_MS) state.value = true
+        if (settings.values.value.lock && away >= settings.values.value.lockAfter * 1000L) state.value = true
     }
 
     fun available(context: Context) =
@@ -48,6 +48,5 @@ class AppLock(private val settings: AppSettings) {
 
     private companion object {
         const val ALLOWED = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
-        const val GRACE_MS = 60_000L
     }
 }

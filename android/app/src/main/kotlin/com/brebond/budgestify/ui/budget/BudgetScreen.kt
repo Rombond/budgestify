@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.CapReport
 import com.brebond.budgestify.api.models.ForecastTotals
+import com.brebond.budgestify.api.models.HouseholdKind
 import com.brebond.budgestify.api.models.LeftToLive
 import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.ui.book
@@ -195,7 +196,7 @@ fun LeftToLiveScreen() {
                     leftToLive.totals.forEach { ListRow(text(R.string.home_ltl_own), leading = { MenuTile(R.drawable.ic_person, Hue.GREEN) }) { Amount(it.leftToLive) } }
                     for (part in parts) for (total in part.totals) {
                         RowDivider(64.dp)
-                        ListRow(text(R.string.home_ltl_part, "household" to book.household(part.householdId)?.name.orEmpty()), leading = { MenuTile(R.drawable.ic_home, Hue.BLUE) }) { Amount(total.leftToLive) }
+                        ListRow(text(R.string.home_ltl_part, "household" to book.household(part.householdId)?.name.orEmpty()), leading = { if (book.household(part.householdId)?.kind == HouseholdKind.TRIP) MenuTile(R.drawable.ic_flight, Hue.TEAL) else MenuTile(R.drawable.ic_home, Hue.BLUE) }) { Amount(total.leftToLive) }
                     }
                 }
                 Footnote(text(R.string.m_ltl_how))

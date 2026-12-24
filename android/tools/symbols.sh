@@ -18,7 +18,7 @@ for name in \
 	bolt wifi restaurant shopping_basket directions_car local_gas_station directions_bus cardiology verified_user \
 	movie tv shopping_bag paid payments chair content_cut pets redeem receipt_long more_horiz school local_cafe build \
 	fitness_center checkroom child_care fastfood credit_card account_balance_wallet handshake shopping_cart favorite \
-	currency_bitcoin apartment storefront backspace inbox undo upload mail schedule send tag calendar_month done_all; do
+	currency_bitcoin apartment storefront backspace inbox undo upload mail schedule send tag calendar_month done_all smartphone computer; do
 	fetch "$name" default "ic_$name.xml" &
 done
 wait

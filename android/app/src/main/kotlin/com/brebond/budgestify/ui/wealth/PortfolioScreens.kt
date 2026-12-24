@@ -156,7 +156,7 @@ fun PortfolioScreen() {
 }
 
 @Composable
-private fun SymbolAvatar(security: Security) = Avatar(security.symbol.take(2), security.symbol.sumOf { it.code })
+private fun SymbolAvatar(security: Security) = Avatar(security.symbol, security.symbol.sumOf { it.code }, letters = 2)
 
 private enum class Range(val months: Long?, val label: Int) {
     M1(1, R.string.holding_range_1m), M3(3, R.string.holding_range_3m), M6(6, R.string.holding_range_6m), Y1(12, R.string.holding_range_1y), Y5(60, R.string.holding_range_5y), ALL(null, R.string.holding_range_all)
