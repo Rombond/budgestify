@@ -1,13 +1,15 @@
 # Self-hosting
 
-Budgestify is one container and one directory. No image is published yet: build it from the repository.
+Budgestify is one container and one directory. The image is `ghcr.io/rombond/budgestify`, for amd64 and arm64.
 
 ```sh
-git clone https://github.com/Rombond/budgestify.git && cd budgestify
-docker build -f deployments/Dockerfile --build-arg VERSION=$(git rev-parse --short HEAD) -t budgestify:local .
+curl -o docker-compose.yml https://raw.githubusercontent.com/Rombond/budgestify/master/deployments/docker-compose.example.yml
 install -d -m 700 -o 65532 -g 65532 /srv/budgestify   # as root
-docker compose -f deployments/docker-compose.example.yml up -d
+docker compose up -d
 ```
+
+To build it yourself: `docker build -f deployments/Dockerfile -t budgestify:local .` from the repository. [SECURITY.md](../SECURITY.md)
+tells how to check the signature of the published one.
 
 [`deployments/docker-compose.example.yml`](../deployments/docker-compose.example.yml) is a starting point; every setting is
 in [configuration](configuration.md). The directory holds every User's data and the key of the bank tokens: only the container's
@@ -56,7 +58,7 @@ would sync the same logins.
 ## Upgrade
 
 1. Set `BUDGESTIFY_BACKUP_DIR`, or copy the database first (below).
-2. Build the new image and run `docker compose up -d`. Migrations run at start; the log says `database ready schema_version=…`.
+2. Read the [release notes](https://github.com/Rombond/budgestify/releases), then `docker compose pull && docker compose up -d`. Migrations run at start; the log says `database ready schema_version=…`.
 
 Going back to an older version is not possible on an upgraded database: the old version refuses to start. Restore the copy
 made before the upgrade.
