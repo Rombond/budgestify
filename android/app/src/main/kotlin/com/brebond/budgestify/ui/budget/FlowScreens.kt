@@ -1,4 +1,4 @@
-package com.brebond.budgestify.ui.wealth
+package com.brebond.budgestify.ui.budget
 
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +31,6 @@ import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.NO_CATEGORY
 import com.brebond.budgestify.ui.book
-import com.brebond.budgestify.ui.budget.MonthPicker
 import com.brebond.budgestify.ui.components.Bar
 import com.brebond.budgestify.ui.components.BarChart
 import com.brebond.budgestify.ui.components.Choice

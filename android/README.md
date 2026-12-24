@@ -168,6 +168,7 @@ Because it was clearer or missing in the images:
 - A Member opens their role, "Retirer" or "Quitter". An investment Account lists its Operations: one can be added or corrected there, and only read once the Account is archived.
 - Said where the server says it: a balance that drifted from the bank's, Accounts without a Price, contributions the bank does not report, how many lines a rule would catch,
   and from when a new amount of a Recurring charge holds.
+- Cash flow and Reports are in Budget, under "Comprendre"; "Patrimoine" keeps the portfolio and the contribution room, under "Placements".
 - "Patrimoine" chooses between your Accounts and the joint ones of a Household when there are some: the server never adds the two. A filter shows the categories of every Household.
 - "Relever le solde" on an Account. Rules can be turned off, ordered and suggested. "Empreinte et code" opens Sécurité. Users: reset a password, disable.
 - Invitations received show on Home too: someone new has no Household to open. Pages with nothing to show say what to do first.

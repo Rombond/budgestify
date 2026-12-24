@@ -67,11 +67,13 @@ import com.brebond.budgestify.ui.home.HomeScreen
 import com.brebond.budgestify.ui.home.UpcomingScreen
 import com.brebond.budgestify.ui.budget.BudgetScreen
 import com.brebond.budgestify.ui.budget.CapScreen
+import com.brebond.budgestify.ui.budget.CashflowScreen
 import com.brebond.budgestify.ui.budget.ChargeSuggestionsScreen
 import com.brebond.budgestify.ui.budget.ChargesScreen
 import com.brebond.budgestify.ui.budget.EditChargeScreen
 import com.brebond.budgestify.ui.budget.LeftToLiveScreen
 import com.brebond.budgestify.ui.budget.NewCapScreen
+import com.brebond.budgestify.ui.budget.ReportsScreen
 import com.brebond.budgestify.ui.household.BalancesScreen
 import com.brebond.budgestify.ui.household.HouseholdScreen
 import com.brebond.budgestify.ui.household.InviteScreen
@@ -100,12 +102,10 @@ import com.brebond.budgestify.ui.transactions.ReviewScreen
 import com.brebond.budgestify.ui.transactions.TransactionScreen
 import com.brebond.budgestify.ui.transactions.TransactionsScreen
 import com.brebond.budgestify.ui.wealth.AccountScreen
-import com.brebond.budgestify.ui.wealth.CashflowScreen
 import com.brebond.budgestify.ui.wealth.EditAccountScreen
 import com.brebond.budgestify.ui.wealth.HoldingScreen
 import com.brebond.budgestify.ui.wealth.NewOperationScreen
 import com.brebond.budgestify.ui.wealth.PortfolioScreen
-import com.brebond.budgestify.ui.wealth.ReportsScreen
 import com.brebond.budgestify.ui.wealth.RoomScreen
 import com.brebond.budgestify.ui.wealth.WealthScreen
 import com.brebond.budgestify.ui.windowSize

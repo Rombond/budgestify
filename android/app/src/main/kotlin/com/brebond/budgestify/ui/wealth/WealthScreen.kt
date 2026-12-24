@@ -93,7 +93,6 @@ fun WealthScreen() {
     }, choices = {
         if (sharing.isNotEmpty()) block("scope") { Choice(listOf(null to text(R.string.balances_you)) + sharing.map { it.id to it.name }, scope) { householdId = it } }
     }) { wealth ->
-        // Someone with no Account still has the reports of their Household.
         if (accounts.isEmpty()) block("none") { NoAccount() }
         else {
             block("total") {
@@ -129,17 +128,13 @@ fun WealthScreen() {
             // Without this an archived Account could never be brought back.
             if (accounts.any { it.archived || it.hidden }) block("all") { GroupCard { SwitchRow(text(R.string.m_wealth_showAll), all) { all = it } } }
         }
-        block("understand") {
+        block("placements") {
             Column {
-                SectionTitle(text(R.string.m_wealth_understand))
+                SectionTitle(text(R.string.m_wealth_placements))
                 GroupCard {
                     MenuRow(R.drawable.ic_work, Hue.BLUE, text(R.string.m_wealth_portfolio), Route.Portfolio)
                     RowDivider(64.dp)
                     MenuRow(R.drawable.ic_speed, Hue.TEAL, text(R.string.room_title), Route.ContributionRoom)
-                    RowDivider(64.dp)
-                    MenuRow(R.drawable.ic_account_tree, Hue.GREEN, text(R.string.nav_cashflow), Route.Cashflow)
-                    RowDivider(64.dp)
-                    MenuRow(R.drawable.ic_bar_chart, Hue.PINK, text(R.string.reports_title), Route.Reports)
                 }
             }
         }

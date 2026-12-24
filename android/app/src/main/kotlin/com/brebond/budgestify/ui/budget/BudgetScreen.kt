@@ -91,6 +91,16 @@ fun BudgetScreen() {
                 Caps(householdId, report, fix = index == 0) { navigator.open(Route.NewCap(picked)) }
             }
         }
+        block("understand") {
+            Column {
+                SectionTitle(text(R.string.m_budget_understand))
+                GroupCard {
+                    MenuRow(R.drawable.ic_account_tree, Hue.TEAL, text(R.string.nav_cashflow), Route.Cashflow)
+                    RowDivider(64.dp)
+                    MenuRow(R.drawable.ic_bar_chart, Hue.PINK, text(R.string.reports_title), Route.Reports)
+                }
+            }
+        }
         block("more") {
             GroupCard {
                 MenuRow(R.drawable.ic_event_repeat, Hue.GREEN, text(R.string.budget_ltl_charges), Route.Charges, "${book.charges.size}")
