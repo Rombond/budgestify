@@ -18,6 +18,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.brebond.budgestify.R
 import com.brebond.budgestify.ui.transactions.Filters
+import java.time.YearMonth
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.serialization.Serializable
@@ -72,10 +73,14 @@ sealed interface Route : NavKey {
     /** [toId]: who is paid, when the suggested payment is not the one meant. */
     @Serializable data class SettleUp(val householdId: String, val fromId: String? = null, val toId: String? = null) : Route, Form
     @Serializable data class Sharing(val householdId: String) : Route
+    @Serializable data class SharingHistory(val householdId: String) : Route
     /** The Split rule of one Transaction or one Recurring charge. */
     @Serializable data class Split(val householdId: String, val transactionId: String? = null, val chargeId: String? = null) : Route, Form
     @Serializable data class Invite(val householdId: String) : Route
     @Serializable data class NewHousehold(val trip: Boolean) : Route, Form
+    @Serializable data class EditHousehold(val householdId: String) : Route, Form
+    /** What converts the other currencies into the Household's. */
+    @Serializable data class Rates(val householdId: String) : Route
     @Serializable data object Trips : Route
     @Serializable data class Trip(val householdId: String) : Route
 
@@ -152,6 +157,7 @@ class Navigator private constructor(private val shown: Shown, val stacks: Map<Ta
 
     /** What a notification or a widget was about: its event, see [Opened]. */
     fun openEvent(event: String) = when {
+        event.startsWith(Opened.CAP) -> go(Tab.BUDGET, Route.CapDetail(event.removePrefix(Opened.CAP), YearMonth.now().toString()))
         event.startsWith("cap") || event == "coherence_alert" -> go(Tab.BUDGET, null)
         event.startsWith("due_item") -> go(Tab.HOME, Route.Upcoming)
         event.startsWith("connection") -> go(Tab.HOME, Route.Banks)
@@ -159,6 +165,9 @@ class Navigator private constructor(private val shown: Shown, val stacks: Map<Ta
         event == Opened.LEFT_TO_LIVE -> go(Tab.HOME, Route.LeftToLive)
         else -> {}
     }
+
+    /** Shows what the User just joined: their home, or the trip [tripId]. */
+    fun showJoined(tripId: String?) = shown.navigator.go(Tab.HOUSEHOLD, tripId?.let(Route::Trip))
 
     private fun go(tab: Tab, route: Route?) {
         this.tab = tab
@@ -191,6 +200,8 @@ object Opened {
     const val EXTRA = "event"
     const val LEFT_TO_LIVE = "left_to_live"
     const val CAPS = "caps"
+    /** Followed by the category of the Cap. */
+    const val CAP = "one_cap:"
     const val DUE_ITEMS = "due_items"
     const val NEW_TRANSACTION = "new_transaction"
 }

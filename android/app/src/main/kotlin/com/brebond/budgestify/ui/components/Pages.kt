@@ -68,15 +68,13 @@ import com.brebond.budgestify.app.graph
 import com.brebond.budgestify.ui.Loading
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.explanation
-import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.LocalSnackbar
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
+import com.brebond.budgestify.ui.wealth.agoInside
 import com.brebond.budgestify.ui.windowSize
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import java.time.ZoneOffset
 import kotlinx.coroutines.launch
 
 /** Text and rows are no longer comfortable to read past this width. */
@@ -201,8 +199,7 @@ fun <T> LoadedPage(
     }
     Page(title, root, actions, refresh, state.loading && state.value != null, listState, bar, bottomBar) {
         if (offlineSince != null && state.value != null) block("offline") {
-            val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale()).withZone(ZoneId.systemDefault()).format(offlineSince)
-            Notice(R.drawable.ic_cloud_off, text(R.string.m_offline_title), text(R.string.m_offline_since, "time" to time))
+            offlineSince?.let { Notice(R.drawable.ic_cloud_off, text(R.string.m_offline_title), text(R.string.m_offline_since, "when" to agoInside(it.atOffset(ZoneOffset.UTC)))) }
         }
         if (book.state.value != null) choices()
         val value = state.value

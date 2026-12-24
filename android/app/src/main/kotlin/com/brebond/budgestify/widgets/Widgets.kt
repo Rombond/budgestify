@@ -8,14 +8,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
@@ -24,6 +27,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LinearProgressIndicator
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
@@ -61,6 +65,7 @@ import com.brebond.budgestify.api.models.CapStatus
 import com.brebond.budgestify.api.models.DueItem
 import com.brebond.budgestify.app.AppGraph
 import com.brebond.budgestify.money.Money
+import com.brebond.budgestify.session.Api
 import com.brebond.budgestify.ui.Book
 import com.brebond.budgestify.ui.HIDDEN_AMOUNT
 import com.brebond.budgestify.ui.Look
@@ -103,7 +108,8 @@ private fun Money.shown(context: Context, graph: AppGraph, plus: Boolean = false
  * nothing saved, it says to open the app.
  */
 abstract class Widget<T> : GlanceAppWidget() {
-    abstract suspend fun read(context: Context, graph: AppGraph): T?
+    /** [widget] is its number on the home screen. */
+    abstract suspend fun read(context: Context, graph: AppGraph, widget: Int): T?
 
     /** Invented figures, for the list of widgets of the home screen. */
     abstract fun example(context: Context): T
@@ -114,19 +120,20 @@ abstract class Widget<T> : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val first = refreshes.value
-        val found = tryRead(context)
+        val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val found = tryRead(context, widget)
         provideContent {
             // An update while this session lives only composes again: the figures are read again here.
             val refresh by refreshes.collectAsState()
-            val data by produceState(found, refresh) { if (refresh != first) value = tryRead(context) }
+            val data by produceState(found, refresh) { if (refresh != first) value = tryRead(context, widget) }
             data?.let { Show(it) } ?: Frame("") { Text(context.text(R.string.m_widget_open), style = TextStyle(SOFT, 14.sp)) }
         }
     }
 
-    private suspend fun tryRead(context: Context): T? {
+    private suspend fun tryRead(context: Context, widget: Int): T? {
         val graph = (context.applicationContext as BudgestifyApp).graph
         return if (graph.signedIn == null) null else try {
-            read(context, graph)
+            read(context, graph, widget)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -144,10 +151,12 @@ private fun Frame(event: String, background: GlanceModifier = GlanceModifier.bac
 class LeftText(val amount: String, val perDay: String?)
 
 class LeftToLiveWidget : Widget<LeftText>() {
-    override suspend fun read(context: Context, graph: AppGraph): LeftText? {
+    override suspend fun read(context: Context, graph: AppGraph, widget: Int): LeftText? {
         val month = YearMonth.now()
         val answer = graph.api.budget.getLeftToLive("$month")
-        val left = (answer.together ?: answer.totals).firstOrNull()?.leftToLive ?: return null
+        val totals = answer.together ?: answer.totals
+        val usual = if (totals.size > 1) Book.read(graph.api, context).currency else null
+        val left = (totals.firstOrNull { it.currency == usual } ?: totals.firstOrNull())?.leftToLive ?: return null
         val days = month.lengthOfMonth() - LocalDate.now().dayOfMonth + 1
         return LeftText(left.shown(context, graph, whole = true), if (left.isNegative) null else context.text(R.string.m_widget_perDay, "amount" to left.per(days).shown(context, graph, whole = true)))
     }
@@ -162,24 +171,48 @@ class LeftToLiveWidget : Widget<LeftText>() {
     }
 }
 
-class CapText(val name: String, val look: Look, val left: String, val over: Boolean, val share: Float)
+/** The Cap each widget shows, by the category it is on; none: the closest to its limit. */
+class CapChoices(context: Context) {
+    private val prefs = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
 
-/** The Cap closest to its end, or furthest past it. */
-class CapWidget : Widget<CapText>() {
-    override suspend fun read(context: Context, graph: AppGraph): CapText? {
+    operator fun get(widget: Int): String? = prefs.getString("cap/$widget", null)
+    operator fun set(widget: Int, categoryId: String?) = prefs.edit { putString("cap/$widget", categoryId) }
+}
+
+/** This month's, the User's own and those of their Households. The first is the closest to its limit, or furthest past it. */
+suspend fun capsClosestFirst(api: Api, book: Book): List<CapStatus> {
+    val scopes = listOf(null) + book.households.filterNot { it.archived }.map { it.id }
+    return scopes.flatMap { api.budget.getCapStatus("${YearMonth.now()}", it).statuses }.filter { it.cap.minor > 0 }.sortedByDescending { it.share }
+}
+
+private val CapStatus.share get() = spent.minor / cap.minor.toFloat()
+
+sealed interface CapShown
+class CapText(val categoryId: String, val name: String, val look: Look, val left: String, val over: Boolean, val share: Float) : CapShown
+/** No Cap to show, and why. */
+class NoCap(val why: String) : CapShown
+
+/** The Cap chosen for it, else the closest to its limit. */
+class CapWidget : Widget<CapShown>() {
+    override suspend fun read(context: Context, graph: AppGraph, widget: Int): CapShown {
         val book = Book.read(graph.api, context)
-        val month = "${YearMonth.now()}"
-        val scopes = listOf(null) + book.households.filterNot { it.archived }.map { it.id }
-        val worst = scopes.flatMap { graph.api.budget.getCapStatus(month, it).statuses }.filter { it.cap.minor > 0 }.maxByOrNull(::share) ?: return null
-        val words = if (worst.over) R.string.budget_caps_overBy else R.string.budget_caps_remaining
-        return CapText(book.category(worst.categoryId)?.name.orEmpty(), book.look(worst.categoryId), context.text(words, "amount" to worst.remaining.abs().shown(context, graph)), worst.over, share(worst))
+        val chosen = CapChoices(context)[widget]
+        val caps = capsClosestFirst(graph.api, book)
+        // Another Cap in place of one that is gone would pass for the one chosen.
+        val cap = (if (chosen == null) caps.firstOrNull() else caps.firstOrNull { it.categoryId == chosen })
+            ?: return NoCap(context.text(if (chosen == null) R.string.m_widget_capNone else R.string.m_widget_capGone))
+        val words = if (cap.over) R.string.budget_caps_overBy else R.string.budget_caps_remaining
+        return CapText(cap.categoryId, book.category(cap.categoryId)?.name.orEmpty(), book.look(cap.categoryId), context.text(words, "amount" to cap.remaining.abs().shown(context, graph)), cap.over, cap.share)
     }
 
-    private fun share(status: CapStatus) = status.spent.minor / status.cap.minor.toFloat()
+    override fun example(context: Context) = Look(R.drawable.ic_shopping_bag, Hue.YELLOW).let { CapText("", context.text(R.string.m_widget_shopping), it, context.text(R.string.budget_caps_remaining, "amount" to cad(1000).format(context.locale())), false, 0.92f) }
 
-    override fun example(context: Context) = Look(R.drawable.ic_shopping_bag, Hue.YELLOW).let { CapText(context.text(R.string.m_widget_shopping), it, context.text(R.string.budget_caps_remaining, "amount" to cad(1000).format(context.locale())), false, 0.92f) }
+    @Composable override fun Show(data: CapShown) = when (data) {
+        is CapText -> Show(data)
+        is NoCap -> Frame(Opened.CAPS) { Text(data.why, style = TextStyle(SOFT, 13.sp)) }
+    }
 
-    @Composable override fun Show(data: CapText) = Frame(Opened.CAPS) {
+    @Composable private fun Show(data: CapText) = Frame(Opened.CAP + data.categoryId) {
         Tile(data.look)
         Spacer(GlanceModifier.defaultWeight())
         Text(data.name, style = TextStyle(SOFT, 13.sp), maxLines = 1)
@@ -191,17 +224,23 @@ class CapWidget : Widget<CapText>() {
 
 class DueText(val name: String, val look: Look, val day: String, val amount: String, val income: Boolean)
 
+/** As many as its height holds. */
 class UpcomingWidget : Widget<List<DueText>>() {
-    override suspend fun read(context: Context, graph: AppGraph): List<DueText> {
+    override val sizeMode = SizeMode.Exact
+    override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(250.dp, 180.dp)))
+
+    override suspend fun read(context: Context, graph: AppGraph, widget: Int): List<DueText> {
         val book = Book.read(graph.api, context)
         val today = LocalDate.now()
         val open = setOf(DueItem.State.OVERDUE, DueItem.State.DUE, DueItem.State.UPCOMING)
-        return graph.api.recurring.listDueItems("${today.minusDays(30)}", "${today.plusDays(30)}").filter { it.state in open }.sortedBy { it.date }.take(3).map {
+        return graph.api.recurring.listDueItems("${today.minusDays(30)}", "${today.plusDays(30)}").filter { it.state in open }.sortedBy { it.date }.take(MOST).map {
             DueText(it.chargeName, book.look(book.charge(it.chargeId)?.categoryId), day(context, LocalDate.parse(it.date), today), it.amount.shown(context, graph, plus = true), !it.amount.isNegative)
         }
     }
 
     private fun day(context: Context, date: LocalDate, today: LocalDate): String {
+        if (date == today) return context.text(R.string.m_day_today)
+        if (date == today.plusDays(1)) return context.text(R.string.m_day_tomorrow)
         val flags = if (ChronoUnit.DAYS.between(today, date) in 0..6) DateUtils.FORMAT_SHOW_WEEKDAY else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
         return DateUtils.formatDateTime(context, date.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), flags).replaceFirstChar(Char::titlecase)
     }
@@ -217,7 +256,10 @@ class UpcomingWidget : Widget<List<DueText>>() {
         val context = LocalContext.current
         Text(context.text(R.string.due_title), style = TextStyle(SOFT, 13.sp, FontWeight.Medium))
         if (data.isEmpty()) Text(context.text(R.string.m_widget_nothing), style = TextStyle(INK, 14.sp))
-        for (item in data) Row(GlanceModifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // The margins and the title, then a row each, which grow with the size of the text.
+        val scale = context.resources.configuration.fontScale.coerceAtLeast(1f)
+        val room = ((LocalSize.current.height.value - 32 - 18 * scale) / (8 + 36 * scale)).toInt()
+        for (item in data.take(room.coerceAtLeast(1))) Row(GlanceModifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Tile(item.look)
             Spacer(GlanceModifier.width(12.dp))
             Column(GlanceModifier.defaultWeight()) {
@@ -226,6 +268,10 @@ class UpcomingWidget : Widget<List<DueText>>() {
             }
             Text(item.amount, style = TextStyle(if (item.income) INCOME else INK, 14.sp, FontWeight.Medium), maxLines = 1)
         }
+    }
+
+    private companion object {
+        const val MOST = 6
     }
 }
 
@@ -244,7 +290,13 @@ abstract class Receiver(override val glanceAppWidget: GlanceAppWidget) : GlanceA
 }
 
 class LeftToLiveReceiver : Receiver(LeftToLiveWidget())
-class CapReceiver : Receiver(CapWidget())
+class CapReceiver : Receiver(CapWidget()) {
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        val choices = CapChoices(context)
+        appWidgetIds.forEach { choices[it] = null }
+    }
+}
 class UpcomingReceiver : Receiver(UpcomingWidget())
 
 private val ALL = listOf(LeftToLiveWidget(), CapWidget(), UpcomingWidget())

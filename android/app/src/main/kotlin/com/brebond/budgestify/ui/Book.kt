@@ -49,6 +49,8 @@ class Book(
     /** The Households a line can be shared with: those in use, and [current] whatever it is. */
     fun shareable(current: String? = null) = households.filter { !it.archived || it.id == current }
     val trips get() = households.filter { it.kind == HouseholdKind.TRIP }
+    /** The one new amounts are in when nothing else decides. */
+    val currency get() = me.currencyIn(households) ?: accounts.firstOrNull()?.currency ?: "CAD"
 
     companion object {
         suspend fun read(api: Api, context: Context): Book = coroutineScope {
@@ -63,6 +65,10 @@ class Book(
         }
     }
 }
+
+/** The currency of the User's own figures: the one they chose, else that of their oldest home, as for the server. */
+fun User.currencyIn(households: List<Household>): String? =
+    currency ?: households.filter { it.kind == HouseholdKind.HOME && !it.archived }.minWithOrNull(compareBy({ it.createdAt }, { it.id }))?.referenceCurrency
 
 /** What only the admins of a Household can change; a User's own things are theirs. */
 fun Book.canManage(householdId: String?) = householdId == null || members[householdId].orEmpty().any { it.userId == me.id && it.role == Role.ADMIN }

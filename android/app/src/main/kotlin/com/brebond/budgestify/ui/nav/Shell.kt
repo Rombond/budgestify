@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +44,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.DialogProperties
@@ -75,10 +78,13 @@ import com.brebond.budgestify.ui.budget.LeftToLiveScreen
 import com.brebond.budgestify.ui.budget.NewCapScreen
 import com.brebond.budgestify.ui.budget.ReportsScreen
 import com.brebond.budgestify.ui.household.BalancesScreen
+import com.brebond.budgestify.ui.household.EditHouseholdScreen
 import com.brebond.budgestify.ui.household.HouseholdScreen
 import com.brebond.budgestify.ui.household.InviteScreen
 import com.brebond.budgestify.ui.household.NewHouseholdScreen
+import com.brebond.budgestify.ui.household.RatesScreen
 import com.brebond.budgestify.ui.household.SettleUpScreen
+import com.brebond.budgestify.ui.household.SharingHistoryScreen
 import com.brebond.budgestify.ui.household.SharingScreen
 import com.brebond.budgestify.ui.household.SplitScreen
 import com.brebond.budgestify.ui.household.TripScreen
@@ -123,6 +129,7 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
     val context = LocalContext.current
     val book = load("book/${locale().language}") { Book.read(it, context) }
     val graph = graph()
+    val invitations = load("my-invitations") { it.ledger.listMyHouseholdInvitations() }.state.value.orEmpty().size
     // A phone on its side is wide, but too low for a window over another.
     val wide = windowSize().run { isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) && isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND) }
     val layout = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
@@ -146,6 +153,10 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
                         val largest = if (width < 480) (width / 411f).coerceAtMost(1f) else 1.15f
                         CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(largest))) { Text(text(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     },
+                    badge = if (tab != Tab.HOUSEHOLD || invitations == 0) null else ({
+                        val label = text(R.string.m_household_invitations, "count" to invitations)
+                        Badge { Text("$invitations", Modifier.semantics { contentDescription = label }) }
+                    }),
                 )
             },
             navigationSuiteColors = NavigationSuiteDefaults.colors(
@@ -275,6 +286,9 @@ private val screens = entryProvider<NavKey> {
     entry<Route.Sharing> { SharingScreen(it.householdId) }
     entry<Route.Invite> { InviteScreen(it.householdId) }
     entry<Route.NewHousehold> { NewHouseholdScreen(it) }
+    entry<Route.EditHousehold> { EditHouseholdScreen(it.householdId) }
+    entry<Route.Rates> { RatesScreen(it.householdId) }
+    entry<Route.SharingHistory> { SharingHistoryScreen(it.householdId) }
     entry<Route.Trips> { TripsScreen() }
     entry<Route.Trip> { TripScreen(it.householdId) }
     entry<Route.Split> { SplitScreen(it) }
