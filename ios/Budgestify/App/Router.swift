@@ -59,6 +59,7 @@ enum Route: Hashable {
     case leftToLive(month: Day? = nil)
     case cap(categoryID: String, month: Day? = nil)
     case scenario(id: String)
+    case comparison(scenarioID: String, month: Day)
     case transaction(id: String)
     case transactions(TransactionFilter)
     case account(id: String)

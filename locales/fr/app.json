@@ -703,5 +703,15 @@
   "widgets.capChoice": "Plafond",
   "widgets.capClosest": "Le plus près de sa limite",
   "widgets.capGone": "Ce plafond n’existe plus. Modifie le widget pour en choisir un autre.",
-  "widgets.capConfiguration": "Choisir le plafond"
+  "widgets.capConfiguration": "Choisir le plafond",
+  "whatIf.byCategory": "Par catégorie",
+  "whatIf.byCategoryHint": "Ce qui est payé ou échoit dans le mois. Le reste à vivre, lui, répartit les charges sur l’année.",
+  "whatIf.base": "Sans : {amount}",
+  "whatIf.baseSet": "Sans : {amount} · fixé par toi",
+  "whatIf.setAmount": "Fixer le montant d’une catégorie",
+  "whatIf.setAmountTitle": "Montant d’une catégorie",
+  "whatIf.unsetAmount": "Ne plus fixer ce montant",
+  "whatIf.lookBack": "Mois type calculé sur",
+  "whatIf.lookBackMonths": "{count, plural, one {# mois} other {# mois}}",
+  "whatIf.ignored": "{count, plural, one {# changement est ignoré : sa charge ou sa catégorie n’est plus dans le plan.} other {# changements sont ignorés : leur charge ou leur catégorie n’est plus dans le plan.}}"
 }

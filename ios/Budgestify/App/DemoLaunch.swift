@@ -1,6 +1,7 @@
 #if DEBUG
     import BudgestifyAPI
     import BudgestifyCore
+    import BudgestifyValues
     import SwiftUI
 
     /// Development only: starts signed in to the demo server (ios/Tools/demo) and on a given screen, to look at it without tapping.
@@ -65,6 +66,7 @@
             case "suggestions": .chargeSuggestions
             case "scenarios": .scenarios
             case "scenario": UserDefaults.standard.string(forKey: "demoID").map { .scenario(id: $0) }
+            case "comparison": UserDefaults.standard.string(forKey: "demoID").map { .comparison(scenarioID: $0, month: directory.today.firstOfMonth) }
             case "cashflow": .cashflow
             case "cap": category.map { .cap(categoryID: $0.id) }
             case "transaction": UserDefaults.standard.string(forKey: "demoID").map { .transaction(id: $0) }

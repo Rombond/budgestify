@@ -703,5 +703,15 @@
   "widgets.capChoice": "Cap",
   "widgets.capClosest": "Closest to its limit",
   "widgets.capGone": "This cap no longer exists. Edit the widget to choose another one.",
-  "widgets.capConfiguration": "Choose the cap"
+  "widgets.capConfiguration": "Choose the cap",
+  "whatIf.byCategory": "By category",
+  "whatIf.byCategoryHint": "What is paid or falls due in the month. Left to live spreads the charges over the year.",
+  "whatIf.base": "Without: {amount}",
+  "whatIf.baseSet": "Without: {amount} · set by you",
+  "whatIf.setAmount": "Set a category’s amount",
+  "whatIf.setAmountTitle": "Amount of a category",
+  "whatIf.unsetAmount": "No longer set this amount",
+  "whatIf.lookBack": "Typical month over",
+  "whatIf.lookBackMonths": "{count, plural, one {# month} other {# months}}",
+  "whatIf.ignored": "{count, plural, one {# change is ignored: its charge or category is no longer in the plan.} other {# changes are ignored: their charge or category is no longer in the plan.}}"
 }

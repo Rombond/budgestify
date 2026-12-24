@@ -311,6 +311,7 @@ private struct RouteView: View {
         case .charge(let id): ChargeView(chargeID: id)
         case .scenarios: ScenariosView()
         case .scenario(let id): ScenarioView(scenarioID: id)
+        case .comparison(let id, let month): ComparisonView(scenarioID: id, month: month)
         case .transaction(let id): TransactionView(transactionID: id)
         case .cashflow: CashflowView()
         case .cap(let id, let month): CapView(categoryID: id, month: month)

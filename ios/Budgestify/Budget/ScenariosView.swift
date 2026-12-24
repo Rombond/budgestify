@@ -216,6 +216,16 @@ struct ScenarioView: View {
                 }
             }
             .listRowBackground(Color.card)
+            Section {
+                RouteLink(.comparison(scenarioID: scenarioID, month: shown.firstOfMonth)) {
+                    Row(title: Text(.whatIfByCategory)) {
+                        SolidTile("chart.bar.xaxis", .hueVioletSolid)
+                    } trailing: {
+                        if !scenario.categories.isEmpty { Text(scenario.categories.count, format: .number).foregroundStyle(.secondaryInk) }
+                    }
+                }
+            }
+            .listRowBackground(Color.card)
             BareSection {
                 VStack(spacing: 10) {
                     Button {
@@ -350,7 +360,7 @@ extension API.Scenario {
     }
 
     /// An update replaces all of it, and the server refuses one that names what no longer counts.
-    fileprivate func input(_ directory: Directory, keeping isKept: (API.ScenarioLine) -> Bool = { _ in true }) async throws -> API.ScenarioInput {
+    func input(_ directory: Directory, keeping isKept: (API.ScenarioLine) -> Bool = { _ in true }) async throws -> API.ScenarioInput {
         let isAllKnown =
             removeChargeIds.allSatisfy { directory.charge($0).map(covers) == true } && lines.allSatisfy { isUsable($0, directory) }
             && categories.allSatisfy { isUsable($0, directory) }
@@ -366,7 +376,7 @@ extension API.Scenario {
 }
 
 extension Connection {
-    fileprivate func update(_ scenario: API.Scenario, _ input: API.ScenarioInput) async throws -> API.Scenario {
+    func update(_ scenario: API.Scenario, _ input: API.ScenarioInput) async throws -> API.Scenario {
         try await write { try await $0.updateScenario(path: .init(scenarioId: scenario.id), body: .json(input)).ok.body.json }
     }
 }

@@ -39739,6 +39739,74 @@
         }
       }
     },
+    "whatIf.base" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without: %1$(amount)@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans : %1$(amount)@"
+          }
+        }
+      }
+    },
+    "whatIf.baseSet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without: %1$(amount)@ · set by you"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans : %1$(amount)@ · fixé par toi"
+          }
+        }
+      }
+    },
+    "whatIf.byCategory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By category"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par catégorie"
+          }
+        }
+      }
+    },
+    "whatIf.byCategoryHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What is paid or falls due in the month. Left to live spreads the charges over the year."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qui est payé ou échoit dans le mois. Le reste à vivre, lui, répartit les charges sur l’année."
+          }
+        }
+      }
+    },
     "whatIf.changes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39790,6 +39858,47 @@
         }
       }
     },
+    "whatIf.ignored" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld change is ignored: its charge or category is no longer in the plan."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld changes are ignored: their charge or category is no longer in the plan."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld changement est ignoré : sa charge ou sa catégorie n’est plus dans le plan."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld changements sont ignorés : leur charge ou leur catégorie n’est plus dans le plan."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "whatIf.less" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39820,6 +39929,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ligne"
+          }
+        }
+      }
+    },
+    "whatIf.lookBack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Typical month over"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mois type calculé sur"
+          }
+        }
+      }
+    },
+    "whatIf.lookBackMonths" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld month"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld months"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld mois"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld mois"
+                }
+              }
+            }
           }
         }
       }
@@ -39977,6 +40144,40 @@
         }
       }
     },
+    "whatIf.setAmount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set a category’s amount"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixer le montant d’une catégorie"
+          }
+        }
+      }
+    },
+    "whatIf.setAmountTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amount of a category"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Montant d’une catégorie"
+          }
+        }
+      }
+    },
     "whatIf.stop" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -40041,6 +40242,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sans ce scénario"
+          }
+        }
+      }
+    },
+    "whatIf.unsetAmount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No longer set this amount"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne plus fixer ce montant"
           }
         }
       }
