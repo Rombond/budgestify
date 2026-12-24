@@ -1,5 +1,8 @@
 package com.brebond.budgestify.ui.components
 
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import androidx.compose.ui.semantics.selected
@@ -60,6 +63,9 @@ val CardShape = RoundedCornerShape(24.dp)
 
 /** Text is large enough that an amount no longer fits beside its title. */
 val largeText: Boolean @Composable get() = LocalDensity.current.fontScale >= 1.5f
+
+/** The title of a row: in large text a word longer than the line is hyphenated, not cut anywhere. */
+val rowTitle: TextStyle @Composable get() = MaterialTheme.typography.bodyLarge.let { if (largeText) it.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph) else it }
 
 @Composable
 fun GroupCard(modifier: Modifier = Modifier, shape: Shape = CardShape, color: Color = LocalPalette.current.card, content: @Composable ColumnScope.() -> Unit) {
@@ -137,8 +143,8 @@ fun ListRow(
             leading()
             Spacer(Modifier.width(16.dp))
         }
-        Column(if (label && !large) Modifier else Modifier.weight(1f)) {
-            Text(title, color = titleColor, style = MaterialTheme.typography.bodyLarge, maxLines = if (large) 3 else 1, overflow = TextOverflow.Ellipsis)
+        Column(if (label && !large && trailing != null) Modifier else Modifier.weight(1f)) {
+            Text(title, color = titleColor, style = rowTitle, maxLines = if (large) 3 else 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = subtitleColor, maxLines = if (large) 3 else 1, overflow = TextOverflow.Ellipsis)
             }

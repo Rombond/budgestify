@@ -171,7 +171,7 @@ fun SwitchRow(title: String, checked: Boolean, enabled: Boolean = true, subtitle
     ) {
         leading?.invoke()
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = rowTitle)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked, null, enabled = enabled)
