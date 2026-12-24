@@ -1,6 +1,6 @@
 # Budgestify for Android
 
-Nothing is built yet. This page is the brief for whoever starts, person or agent.
+The app covers every screen of the brief below; "Progress" says what is left. This page is for whoever works on it, person or agent.
 
 ## The task
 
@@ -67,11 +67,31 @@ Run one on your machine with `make dev-backend` (Go needed; http://10.0.2.2:8080
 data. The owner's own server holds a real budget: use it only to check a connection, never to create, change or delete anything.
 Android blocks clear-text HTTP: allow it for local addresses in the debug build only.
 
-## Decide with the owner before coding
+## Build and check
 
-- **Mockups**: draw the main screens in Material 3 first, or build straight from the table above.
-- **Oldest Android version**, application id, and how it is distributed (Play Store, F-Droid, APK).
-- **Test seams**: see the TDD rule in `CLAUDE.md`.
+`make test-android`, `make lint-android` and `make build-android` from the root; `.github/workflows/android.yml` runs the same three on a pull request
+that touches the app. `client/` holds money, the API client (generated from `openapi.yaml` at build time), the session and the offline queue, with their
+tests; `app/` holds the rest. Texts come from `../locales/*/web.json` and `mobile.json` (key `m.home.hello` is `R.string.m_home_hello`).
+`tools/seed.py` fills a test server with invented data, `tools/symbols.sh` downloads an icon.
+
+A signed release needs `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), never committed; without it the APK is unsigned.
+
+### Notifications
+
+The server sends them to the owner's [push-relay](https://github.com/Rombond/push-relay), which forwards them to Firebase ([ADR 0009](../docs/adr/0009-notification-channels.md)).
+Everything about Firebase is in `app/src/push/`, compiled only when `app/google-services.json` exists (never committed); without it the app builds from
+`app/src/nopush/` and says that it has no notifications, which is what F-Droid needs. To turn them on:
+
+1. In a Firebase project, add the Android apps `com.brebond.budgestify` and `com.brebond.budgestify.debug`; put `google-services.json` in `android/app/`.
+2. On the relay, add the app `budgestify` with the project's service account and [`push-relay-budgestify.yaml`](../deployments/push-relay-budgestify.yaml), then create a key.
+3. On the server, set `BUDGESTIFY_PUSH_RELAY_URL` and `BUDGESTIFY_PUSH_RELAY_KEY`.
+
+## Decided with the owner
+
+- **Mockups**: none, built straight from the iOS images and the table above.
+- **Android 12 (API 31)** and later, application id `com.brebond.budgestify`. A signed APK on GitHub releases; F-Droid later, so nothing proprietary outside `app/src/push/`.
+- **Test seams**: money, the offline queue, the API client with its session. No screenshot tests.
+- **Dynamic colour**: a switch in Apparence, off by default. The hues of the categories never change.
 
 ## Order of work
 
@@ -101,4 +121,41 @@ Android blocks clear-text HTTP: allow it for local addresses in the debug build 
 
 ## Progress
 
-Nothing started.
+Branch `feat/android-app`. The six steps of "Order of work" are done and were looked at in the emulator (phone, tablet, foldable) against a local server.
+
+**Left to do**
+
+- Notifications were never received for real: they wait for the Firebase project and the relay's configuration (see "Notifications"). The code compiles with a dummy file.
+- Never tried: OIDC login, the bank's own page (Plaid) in the browser, registering from an invitation, a real fingerprint (the device's PIN was), TalkBack by ear
+  (names and sizes of touch targets were checked by script on the main screens), Android 12 to 15 (the emulators run API 36), the workflow `android.yml`.
+- Largest text and dark were looked at on the five destinations, settings and banks, not on every form.
+- No release yet: the signing key is the owner's to create.
+
+**Differences from the images**
+
+Because Android does it differently:
+
+- A large top bar that shrinks, with the avatar as an action; a floating "+" button; a navigation bar, or a rail instead of the sidebar and its shortcuts; a back arrow.
+- Wide windows show a list with its detail; forms are full screen on a phone and a window on a tablet.
+- Roboto and Material Symbols. The system's keyboard, not a drawn one. The system's own sheet for fingerprint or code, and its settings for the language.
+- One swipe action per direction, the others on a long press.
+- A themed icon and dynamic colour instead of a choice of icons. Widgets: Left to live, the Cap closest to its limit, Upcoming; they hide amounts when the app does or is locked.
+- "Continuer" waits for the server to be found; the invitation is a field of the registration form.
+
+Because the API has no such thing (nothing was added to it):
+
+- No "Catégorie automatique" filter nor number of matches; "Revenus" and "Tout" instead. Tags have no count and no "+". A trip does not say "ta part".
+- Sharing has a start date, a save button and a history, not "Partager tout seul". Invite by login, plus a link to open an account for the server's admins, not a link with a role.
+- Notifications are chosen per Household; no "Cacher les montants", they never say one.
+
+Because it was clearer or missing in the images:
+
+- Hidden amounts are "••••". The parts of Left to live go under the house when there are more than two or the text is large. Dates have their own row.
+- Caps are grouped, yours then each Household's. A pencil instead of "…". "Le montant varie" is a switch. Suggested charges are accepted, ignored, or changed first.
+- "À catégoriser" can ignore a Merchant, offers up to four categories, and warns of a possible Transfer.
+- Settling up shows who pays whom, with the action in the top bar. A trip can add guests and be ended.
+- The portfolio is broken down by kind; it and cash flow choose between you and the Household; reports are per Household, exported as CSV. Scenarios have a list.
+- "Relever le solde" on an Account. Rules can be turned off, ordered and suggested. "Empreinte et code" opens Sécurité. Users: reset a password, disable.
+- A lock whose device code was removed asks to sign in again.
+
+**Changed outside `android/`**: the `off` of `autoApply` is quoted in `openapi.yaml` (YAML read it as false), the texts in `locales/`, their check, the Makefile, and the relay's texts in `deployments/`.
