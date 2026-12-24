@@ -96,7 +96,7 @@ type fedPosition struct {
 
 // ApplyHoldings makes the Positions of accountID (an investment Account of actor that is not archived) exactly the
 // snapshot's holdings for it, in one transaction, and marks the Account as fed by connectionID. Securities are
-// created or found by (symbol, currency); prices become connector Prices. An Account that was not fed yet has
+// created or found among the Account owner's (reported); prices become connector Prices. An Account that was not fed yet has
 // its Operation-derived Positions replaced: the Operations are kept but ignored for Positions from now on.
 func (s *Service) ApplyHoldings(ctx context.Context, actor, connectionID, accountID string, hs []connector.Holding) (HoldingsResult, error) {
 	a, err := s.writableAccount(ctx, actor, accountID)
@@ -196,22 +196,9 @@ func (s *Service) ApplyHoldings(ctx context.Context, actor, connectionID, accoun
 		asOf := ""
 		for _, k := range order {
 			p := by[k]
-			sec, err := l.SecurityBySymbol(ctx, p.sec.Symbol, p.sec.Currency)
-			switch {
-			case errors.Is(err, store.ErrNotFound):
-				sec = p.sec
-				sec.ID, sec.CreatedBy, sec.CreatedAt, sec.Source = newID(), actor, now, "connector"
-				if err := l.InsertSecurity(ctx, sec); err != nil {
-					return err
-				}
-			case err != nil:
+			sec, err := reported(ctx, l, a, actor, p.sec, now)
+			if err != nil {
 				return err
-			default:
-				if (p.sec.ISIN != "" && sec.ISIN == "") || (p.sec.CUSIP != "" && sec.CUSIP == "") {
-					if err := l.FillSecurityIDs(ctx, sec.ID, p.sec.ISIN, p.sec.CUSIP); err != nil {
-						return err
-					}
-				}
 			}
 			cost := p.cost
 			if p.unknown {
@@ -244,6 +231,40 @@ func (s *Service) ApplyHoldings(ctx context.Context, actor, connectionID, accoun
 		return l.PutFeed(ctx, store.FeedRow{AccountID: a.ID, ConnectionID: connectionID, AsOf: asOf, SyncedAt: now, FedSince: today})
 	})
 	return res, err
+}
+
+// reported is the Security of a's owner for what a Connector reports, created when they have none. What it says of the
+// kind wins over what was typed, and so does its name when another Member typed it: the value depends on it (cash is worth 1).
+func reported(ctx context.Context, l store.Ledger, a acct, actor string, in store.SecurityRow, now int64) (store.SecurityRow, error) {
+	have, err := l.SecuritiesBySymbol(ctx, a.OwnerUserID, a.HouseholdID, in.Symbol, in.Currency)
+	if err != nil {
+		return in, err
+	}
+	if len(have) == 0 {
+		in.ID, in.OwnerUserID, in.HouseholdID = newID(), a.OwnerUserID, a.HouseholdID
+		in.CreatedBy, in.CreatedAt, in.Source = actor, now, "connector"
+		return in, l.InsertSecurity(ctx, in)
+	}
+	// that kind, else one a Connector reported as another (two banks may not agree on stock or ETF), else a typed one
+	sec := have[0]
+	for _, s := range have {
+		if s.Kind == in.Kind || (s.Source == "connector" && sec.Kind != in.Kind) {
+			sec = s
+		}
+	}
+	if sec.Source != "connector" && (sec.Kind != in.Kind || sec.CreatedBy != actor) {
+		if sec.CreatedBy != actor {
+			sec.Name = in.Name
+		}
+		sec.Kind, sec.Source = in.Kind, "connector"
+		if err := l.SetSecurityFromConnector(ctx, sec.ID, sec.Name, sec.Kind); err != nil {
+			return sec, err
+		}
+	}
+	if (in.ISIN != "" && sec.ISIN == "") || (in.CUSIP != "" && sec.CUSIP == "") {
+		return sec, l.FillSecurityIDs(ctx, sec.ID, in.ISIN, in.CUSIP)
+	}
+	return sec, nil
 }
 
 // validID keeps an ISIN or CUSIP only when it is alphanumeric and at most n characters.

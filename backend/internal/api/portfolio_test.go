@@ -51,6 +51,10 @@ func TestPortfolioFlowAndVisibility(t *testing.T) {
 	e.expect(e.do(h.ann, "POST", v1+"/securities", map[string]any{"symbol": "AAPL", "name": "x", "currency": "USD", "kind": "stock"}), 409, "conflict")
 	r := e.do(h.bob, "GET", v1+"/securities?q=aa", nil)
 	e.expect(r, 200, "")
+	if len(r.list) != 0 {
+		t.Fatalf("bob sees ann's security: %v", r.list)
+	}
+	r = e.do(h.ann, "GET", v1+"/securities?q=aa", nil)
 	if len(r.list) != 1 || r.list[0].(map[string]any)["symbol"] != "AAPL" {
 		t.Fatalf("search = %v", r.list)
 	}
@@ -106,8 +110,14 @@ func TestPortfolioFlowAndVisibility(t *testing.T) {
 	e.expect(e.do(h.bob, "GET", v1+"/accounts/"+annInv+"/operations", nil), 404, "not_found")
 	e.expect(op(h.bob, annInv, map[string]any{"kind": "contribution", "date": "2026-11-03", "amount": eurJSON("1")}), 404, "not_found")
 	e.expect(e.do(h.bob, "DELETE", v1+"/accounts/"+annInv+"/operations/"+buy.body["id"].(string), nil), 404, "not_found")
-	e.expect(op(h.bob, jointInv, map[string]any{"kind": "buy", "date": "2026-11-02", "securityId": aapl, "quantity": "1", "price": "10"}), 201, "")
-	e.expect(e.do(h.bob, "GET", v1+"/securities/"+aapl+"/prices", nil), 200, "") // now bob holds it too
+	e.expect(op(h.bob, jointInv, map[string]any{"kind": "buy", "date": "2026-11-02", "securityId": aapl, "quantity": "1", "price": "10"}), 400, "bad_request") // ann's own
+	bobs := e.do(h.bob, "POST", v1+"/securities", map[string]any{"symbol": "AAPL", "name": "Apple", "currency": "USD", "kind": "stock"})
+	e.expect(bobs, 201, "")
+	joint := op(h.bob, jointInv, map[string]any{"kind": "buy", "date": "2026-11-02", "securityId": bobs.body["id"], "quantity": "1", "price": "10"})
+	e.expect(joint, 201, "")
+	shared := joint.body["securityId"].(string) // the Household's: ann's own pick below ends up on the same one
+	e.expect(e.do(h.bob, "GET", v1+"/securities/"+shared+"/prices", nil), 200, "")
+	e.expect(e.do(h.bob, "GET", v1+"/securities/"+aapl+"/prices", nil), 404, "not_found")
 	hp := e.do(h.bob, "GET", v1+"/portfolio?householdId="+h.hh, nil)
 	e.expect(hp, 200, "")
 	if len(hp.body["accounts"].([]any)) != 1 || hp.body["accounts"].([]any)[0].(map[string]any)["accountId"] != jointInv {
@@ -136,7 +146,7 @@ func TestPortfolioFlowAndVisibility(t *testing.T) {
 	up := e.do(h.ann, "PUT", v1+"/accounts/"+jointInv+"/operations/"+id, map[string]any{"kind": "buy", "date": "2026-11-02",
 		"securityId": aapl, "quantity": "2", "price": "10"})
 	e.expect(up, 200, "")
-	if moneyIn(t, up.body["amount"], "USD") != "2000" {
+	if moneyIn(t, up.body["amount"], "USD") != "2000" || up.body["securityId"] != shared {
 		t.Errorf("updated = %v", up.body)
 	}
 	e.expect(e.do(h.ann, "PUT", v1+"/accounts/"+annInv+"/operations/"+id, map[string]any{"kind": "buy", "date": "2026-11-02",

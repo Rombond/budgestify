@@ -198,6 +198,9 @@ func (s *Service) MoveAccount(ctx context.Context, actor, id, householdID string
 		if err := sc.l.SetAccountOwner(ctx, id, row.OwnerUserID, row.HouseholdID, now); err != nil {
 			return err
 		}
+		if err := sc.l.RescopeSecurities(ctx, id, row.OwnerUserID, row.HouseholdID, newID); err != nil {
+			return err
+		}
 		if err := s.audit(ctx, sc, "account", id, "update", accountSnap(before), accountSnap(row)); err != nil {
 			return err
 		}

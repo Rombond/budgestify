@@ -12,7 +12,7 @@
 	import type { Security } from '#lib/portfolio/operation.js';
 
 	/**
-	 * Picks a Security of the shared catalogue (search by symbol or name) or adds one. `known` collects every
+	 * Picks a Security of the User's or their Households' (search by symbol or name) or adds one. `known` collects every
 	 * Security seen, so the screen can name them later.
 	 */
 	let {
@@ -123,7 +123,9 @@
 	<select id="op-security" class={SELECT_CLASS} aria-label={t('invest.field.security')} bind:value>
 		<option value="" disabled>{t('invest.field.pickSecurity')}</option>
 		{#each options as s (s.id)}
-			<option value={s.id}>{s.symbol} · {s.name} ({s.currency})</option>
+			<option value={s.id}>
+				{s.symbol} · {s.name} ({s.currency}, {t(`invest.security.kind.${s.kind}` as Key)})
+			</option>
 		{/each}
 	</select>
 	{#if results.length === 0 && query.trim()}

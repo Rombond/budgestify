@@ -192,6 +192,14 @@ func TestTwinsStayTwoLinesAndAnAccountTakesOneLiveConnection(t *testing.T) {
 	if got := ok[connections.Connection](t)(f.svc.Connection(ctx, "ann", c1.ID)); got.Skipped != 1 || got.SkipReason != connector.SkipNoCurrency {
 		t.Fatalf("connection skip count = %+v", got)
 	}
+	// one absurd amount is skipped, the rest of the sync goes on (issue #209)
+	f.bank.Added("item-1", tx("a4", "chq", 9_000_000_000_000_000_000, "2026-11-02", "GLITCH"), tx("a5", "chq", -100, "2026-11-02", "TEA"))
+	r = ok[connections.SyncResult](t)(f.sync("ann", c1.ID))
+	if r.Added != 1 || r.ImportResult.Skipped[ledger.SkipTooLarge] != 1 {
+		t.Fatalf("sync with an absurd amount = %+v", r.ImportResult)
+	}
+	f.bank.RemovedTx("item-1", "a5")
+	ok[connections.SyncResult](t)(f.sync("ann", c1.ID))
 	// a second live connection onto the same Account would import every line twice: refused
 	f.bank.AddItem("public-item-2", "item-2", "Other", connector.Account{ID: "chq", Name: "Everyday", Type: "depository", Currency: "CAD"})
 	c2 := ok[connections.Connection](t)(f.svc.Create(ctx, "ann", "public-item-2"))

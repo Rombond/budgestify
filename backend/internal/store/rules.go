@@ -178,9 +178,7 @@ func (l Ledger) SetTransferID(ctx context.Context, id, transferID string, now in
 	return affected(l.q.ExecContext(ctx, `UPDATE transactions SET transfer_id = ?, updated_at = ? WHERE id = ?`, transferID, now, id))
 }
 
-// CountRulesInCategory counts the Categorisation rules that give a category.
-func (l Ledger) CountRulesInCategory(ctx context.Context, categoryID string) (int, error) {
-	var n int
-	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM categorisation_rules WHERE category_id = ?`, categoryID).Scan(&n)
-	return n, err
+// RulesInCategory lists every Categorisation rule that gives a category, whoever owns it.
+func (l Ledger) RulesInCategory(ctx context.Context, categoryID string) ([]RuleRow, error) {
+	return l.queryRules(ctx, `category_id = ?`, categoryID)
 }

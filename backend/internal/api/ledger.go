@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/Rombond/budgestify/backend/internal/ledger"
+	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/portfolio"
 )
 
@@ -49,6 +50,8 @@ func ledgerError(err error) (int, Error, error) {
 		return http.StatusBadRequest, Error{Code: "too_many_items", Message: "too many items: narrow the request"}, nil
 	case errors.Is(err, ledger.ErrInvalid):
 		return http.StatusBadRequest, Error{Code: "bad_request", Message: err.Error()}, nil
+	case errors.Is(err, money.ErrOverflow): // lines recorded before money.MaxEntry, on a screen with no "incomplete" mark
+		return http.StatusBadRequest, Error{Code: "bad_request", Message: "the amounts are too large to add up"}, nil
 	case errors.Is(err, ledger.ErrKeyReused):
 		return http.StatusConflict, Error{Code: "key_reused", Message: err.Error()}, nil
 	case errors.Is(err, ledger.ErrAlreadyRecorded):
@@ -362,7 +365,7 @@ func (s Server) accountsJSON(ctx context.Context, as []ledger.Account) ([]Accoun
 	}
 	out := make([]Account, 0, len(as))
 	for _, a := range as {
-		incomplete := false
+		incomplete := a.BalanceIncomplete
 		if v, ok := vals[a.ID]; ok {
 			a.Balance, incomplete = v.Value, v.Incomplete
 		}

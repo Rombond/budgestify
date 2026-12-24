@@ -199,6 +199,13 @@ func Split(total Amount, weights []int64) ([]Amount, error) {
 	return out, nil
 }
 
+// MaxEntry bounds an amount someone or a bank writes, in minor units (10,000 billion in cents): far enough from int64
+// that thousands of them add up (ADR 0001).
+const MaxEntry = 1_000_000_000_000_000
+
+// TooLarge reports whether a is beyond MaxEntry, either way.
+func (a Amount) TooLarge() bool { return a.minor > MaxEntry || a.minor < -MaxEntry }
+
 // wire is the API form of an Amount: minor units as a decimal string (JSON numbers lose precision past 2^53 in
 // JavaScript), currency as the ISO 4217 code. On input, minor may also be a JSON integer.
 type wire struct {

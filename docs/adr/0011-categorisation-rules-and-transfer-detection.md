@@ -31,7 +31,8 @@ unrelated lines, which then count as income and spending.
   open Due item within the charge's grace window, if the line is `matchable` to it (owner, sign, currency). Nothing
   happens, silently, otherwise. The History actor is the User, or `system:connector` for an import.
 - **Rules are config, not financial rows**: hard-deleted, no audit trail of their own. The effects (category,
-  match) are in the lines' and charges' History. Deleting a category deletes its rules (`ON DELETE CASCADE`).
+  match) are in the lines' and charges' History. Deleting a category deletes its rules (`ON DELETE CASCADE`), other Members'
+  personal ones that share into it included: `GET /categories/{id}/usage` counts only the rules the actor sees (#195).
 - **Deduplication** of imports already exists (ADR 0008: the provider id is unique, adoption of unlinked lines);
   nothing was added.
 - **Transfer detection** runs on new imported lines only. Both lines must be on Accounts the connection's User

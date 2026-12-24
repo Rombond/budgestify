@@ -371,3 +371,39 @@ func TestDeletingACategorySkipsDeletedLines(t *testing.T) {
 		t.Errorf("history of the deleted line = %v, want [delete create]", acts)
 	}
 }
+
+// #184: whoever left a Household writes nothing into it any more, but keeps editing their own private lines.
+func TestAFormerMemberPutsNothingBackIntoTheHousehold(t *testing.T) {
+	f := newFixture(t)
+	h := f.household()
+	card := f.account("bob", "", "Bob's card", "EUR")
+	yes, no := true, false
+	private := ledger.TransactionInput{AccountID: card.ID, HouseholdID: h.ID, Shared: &no, Amount: eur(t, -100), Date: "2026-11-10", Description: "mine"}
+	line := f.record("bob", private)
+	charge := ledger.RecurringChargeInput{Name: "Gym", HouseholdID: h.ID, Shared: &no, Amount: eur(t, -100), Rule: monthly(1)}
+	gym := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "bob", charge))
+	was := f.record("bob", ledger.TransactionInput{AccountID: card.ID, HouseholdID: h.ID, Shared: &yes, Amount: eur(t, -300000), Date: "2026-11-10"})
+	run := must[ledger.RunResult](t)(f.l.Run(ctx, "bob", ledger.RunInput{Mode: ledger.RunShare, TransactionIDs: []string{was.ID}}))
+	if err := f.l.RemoveMember(ctx, "ann", h.ID, "bob"); err != nil {
+		t.Fatal(err)
+	}
+
+	shared, sharedCharge := private, charge
+	shared.Shared, sharedCharge.Shared = &yes, &yes
+	if _, err := f.l.Update(ctx, "bob", line.ID, shared); !errors.Is(err, ledger.ErrNotFound) {
+		t.Errorf("sharing an old line: %v", err)
+	}
+	if _, err := f.l.UpdateRecurringCharge(ctx, "bob", gym.ID, sharedCharge); !errors.Is(err, ledger.ErrNotFound) {
+		t.Errorf("sharing an old charge: %v", err)
+	}
+	if u := must[ledger.UndoResult](t)(f.l.UndoRun(ctx, "bob", run.RunID)); u != (ledger.UndoResult{KeptChanged: 1}) {
+		t.Errorf("undo = %+v", u)
+	}
+	if got := f.line(was.ID, "bob"); got.OwnerUserID != "bob" {
+		t.Errorf("the undone line went back into the household: %+v", got)
+	}
+
+	private.Description, charge.Name = "still mine", "Gym 2"
+	must[ledger.Transaction](t)(f.l.Update(ctx, "bob", line.ID, private))
+	must[ledger.RecurringCharge](t)(f.l.UpdateRecurringCharge(ctx, "bob", gym.ID, charge))
+}

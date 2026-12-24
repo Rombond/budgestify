@@ -167,6 +167,8 @@ func (s *Service) row(ctx context.Context, sc scope, in TransactionInput, before
 	switch {
 	case in.Amount.Minor() == 0:
 		return r, invalid("amount: must not be zero")
+	case in.Amount.TooLarge():
+		return r, errTooLarge
 	case !in.Date.valid():
 		return r, invalid("date")
 	case !validText(in.Description, 500):
@@ -205,7 +207,8 @@ func (s *Service) row(ctx context.Context, sc scope, in TransactionInput, before
 		}
 	}
 	if household != "" {
-		if err := sc.member(household); err != nil && (before == nil || household != before.HouseholdID) {
+		// a former Member still edits their own private lines recorded there, but shares nothing with it any more
+		if err := sc.member(household); err != nil && (before == nil || shared || household != before.HouseholdID) {
 			return r, err
 		}
 	}

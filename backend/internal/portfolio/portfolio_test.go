@@ -275,12 +275,81 @@ func TestOperationValidation(t *testing.T) {
 		"not an investment account": {chq, portfolio.OperationInput{Kind: portfolio.Contribution, Date: "2026-01-05", Amount: &cad}, ledger.ErrInvalid},
 		"unknown account":           {"nope", portfolio.OperationInput{Kind: portfolio.Contribution, Date: "2026-01-05", Amount: &cad}, ledger.ErrNotFound},
 		"too many decimals":         {acc, portfolio.OperationInput{Kind: portfolio.Buy, Date: "2026-01-05", SecurityID: s.ID, Quantity: "1.0000000000001", Price: "1"}, ledger.ErrInvalid},
+		"split beyond any real one": {acc, portfolio.OperationInput{Kind: portfolio.Split, Date: "2026-01-05", SecurityID: s.ID, Quantity: "999999999999999"}, ledger.ErrInvalid},
+		"fees that cannot add up":   {acc, portfolio.OperationInput{Kind: portfolio.Buy, Date: "2026-01-05", SecurityID: s.ID, Quantity: "1", Price: "1", Fees: ptrAmt(amt(t, 9e18, "USD"))}, ledger.ErrInvalid},
 	}
 	for name, c := range cases {
 		if _, err := f.p.RecordOperation(ctx, "ann", c.acc, c.in); !errors.Is(err, c.is) {
 			t.Errorf("%s: err = %v, want %v", name, err, c.is)
 		}
 	}
+}
+
+// #187: an Operation whose result cannot be valued is refused, and one stored before that rule leaves its Account
+// incomplete instead of failing every list it is in; deleting it is the way back.
+func TestAPositionTooLargeToValueFailsNothingElse(t *testing.T) {
+	f := newFixture(t)
+	h, err := f.led.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "CAD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joint := f.account("ann", h.ID, "Joint", ledger.Investment, ledger.NonRegistered, "CAD", 0)
+	other := f.account("ann", h.ID, "Other", ledger.Investment, ledger.NonRegistered, "CAD", 0)
+	bad, good := f.security("BAD", "CAD", "stock"), f.security("GOOD", "CAD", "stock")
+	bad.ID = f.buy("ann", joint, bad.ID, "2026-11-01", "1", "1", 0).SecurityID // the Household's from here on
+	good.ID = f.buy("ann", joint, good.ID, "2026-11-01", "10", "1", 0).SecurityID
+	f.buy("ann", other, good.ID, "2026-11-01", "5", "1", 0)
+	split := portfolio.OperationInput{Kind: portfolio.Split, Date: "2026-11-02", SecurityID: bad.ID, Quantity: "1000000"}
+	var n int
+	for ; n < 5; n++ {
+		if _, err = f.p.RecordOperation(ctx, "ann", joint, split); err != nil {
+			break
+		}
+	}
+	if n != 2 || !errors.Is(err, ledger.ErrInvalid) { // the third makes 10^18 units
+		t.Fatalf("%d splits accepted, then %v", n, err)
+	}
+
+	row := store.OperationRow{ID: "old", AccountID: joint, SecurityID: bad.ID, Kind: "split", Date: "2026-11-03", Quantity: "999999999999999", Currency: "CAD"}
+	if err := f.st.LedgerWrite(ctx, func(l store.Ledger) error {
+		if err := l.InsertOperation(ctx, row); err != nil {
+			return err
+		}
+		return l.ReplacePositions(ctx, joint, []store.PositionRow{
+			{AccountID: joint, SecurityID: bad.ID, Quantity: "999999999999999000000000000", CostBasisMinor: 100, Currency: "CAD"},
+			{AccountID: joint, SecurityID: good.ID, Quantity: "10", CostBasisMinor: 1000, Currency: "CAD"}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(incomplete bool, worth int64) {
+		t.Helper()
+		as, err := f.led.Accounts(ctx, "ann")
+		if err != nil {
+			t.Fatal(err)
+		}
+		vals, err := f.p.AccountValues(ctx, as)
+		if err != nil || vals[joint].Incomplete != incomplete || vals[joint].Value.Minor() != worth || vals[other].Incomplete || vals[other].Value.Minor() != 500 {
+			t.Errorf("account values = %+v, %v", vals, err)
+		}
+		if p, err := f.p.Portfolio(ctx, "ann", h.ID, "", ""); err != nil || (p.Incomplete > 0) != incomplete || p.Value.Minor() != worth+500 {
+			t.Errorf("portfolio = %+v, %v", p, err)
+		}
+		if nw, err := f.p.NetWorth(ctx, "ann", h.ID, "", ""); err != nil || (len(nw.Incomplete) > 0) != incomplete || nw.Total.Minor() != worth+500 {
+			t.Errorf("net worth = %+v, %v", nw, err)
+		}
+		if _, err := f.p.NetWorthHistory(ctx, "ann", h.ID, "2026-10-01", "", portfolio.IntervalDay, ""); err != nil {
+			t.Errorf("history: %v", err)
+		}
+		if _, err := f.p.HoldingDetail(ctx, "ann", bad.ID, "", h.ID, ""); err != nil {
+			t.Errorf("holding: %v", err)
+		}
+	}
+	check(true, 1000)
+	f.buy("ann", joint, good.ID, "2026-11-04", "1", "1", 0) // the rest of the Account stays usable
+	if err := f.p.DeleteOperation(ctx, "ann", joint, "old"); err != nil {
+		t.Fatal(err)
+	}
+	check(false, 1100+100_000_000_000_000)
 }
 
 func ptrAmt(a money.Amount) *money.Amount { return &a }
@@ -304,8 +373,16 @@ func TestVisibilityFollowsAccounts(t *testing.T) {
 	joint := f.account("ann", h.ID, "Joint", ledger.Investment, ledger.NonRegistered, "EUR", 0)
 	s := f.security("VTI", "USD", "etf")
 	f.buy("ann", personal, s.ID, "2026-01-05", "1", "10", 0)
-	if _, err := f.p.RecordOperation(ctx, "bob", joint, portfolio.OperationInput{Kind: portfolio.Buy, Date: "2026-01-05",
-		SecurityID: s.ID, Quantity: "1", Price: "10"}); err != nil {
+	buy := portfolio.OperationInput{Kind: portfolio.Buy, Date: "2026-01-05", SecurityID: s.ID, Quantity: "1", Price: "10"}
+	if _, err := f.p.RecordOperation(ctx, "bob", joint, buy); !errors.Is(err, ledger.ErrInvalid) {
+		t.Errorf("bob used ann's own Security: %v", err)
+	}
+	bobs, err := f.p.CreateSecurity(ctx, "bob", portfolio.SecurityInput{Symbol: "VTI", Name: "VTI", Currency: "USD", Kind: "etf"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	buy.SecurityID = bobs.ID
+	if _, err := f.p.RecordOperation(ctx, "bob", joint, buy); err != nil {
 		t.Fatalf("a Member records on a joint Account: %v", err)
 	}
 	// bob and cid never see ann's personal Account; cid sees nothing of the Household either
@@ -560,8 +637,11 @@ func TestSecurities(t *testing.T) {
 	f.security("vfv.to", "CAD", "etf")
 	f.security("VFV", "USD", "etf")
 	f.security("BTC", "CAD", "crypto")
-	if _, err := f.p.CreateSecurity(ctx, "bob", portfolio.SecurityInput{Symbol: "VFV", Name: "dup", Currency: "USD", Kind: "etf"}); !errors.Is(err, ledger.ErrConflict) {
+	if _, err := f.p.CreateSecurity(ctx, "ann", portfolio.SecurityInput{Symbol: "VFV", Name: "dup", Currency: "USD", Kind: "etf"}); !errors.Is(err, ledger.ErrConflict) {
 		t.Errorf("duplicate: %v", err)
+	}
+	if got, err := f.p.SearchSecurities(ctx, "bob", ""); err != nil || len(got) != 0 {
+		t.Errorf("bob sees ann's securities: %+v %v", got, err)
 	}
 	for _, in := range []portfolio.SecurityInput{{Symbol: "A B", Name: "x", Currency: "USD", Kind: "etf"}, {Symbol: "A/../B", Name: "x", Currency: "USD", Kind: "etf"},
 		{Symbol: "", Name: "x", Currency: "USD", Kind: "etf"},
@@ -570,15 +650,82 @@ func TestSecurities(t *testing.T) {
 			t.Errorf("%+v: %v", in, err)
 		}
 	}
-	got, err := f.p.SearchSecurities(ctx, "vf")
+	got, err := f.p.SearchSecurities(ctx, "ann", "vf")
 	if err != nil || len(got) != 2 || got[0].Symbol != "VFV" || got[1].Symbol != "VFV.TO" {
 		t.Errorf("search vf = %+v %v", got, err)
 	}
-	if got, _ := f.p.SearchSecurities(ctx, "inc"); len(got) != 3 { // names are "<symbol> Inc"
+	if got, _ := f.p.SearchSecurities(ctx, "ann", "inc"); len(got) != 3 { // names are "<symbol> Inc"
 		t.Errorf("search by name = %+v", got)
 	}
-	if got, _ := f.p.SearchSecurities(ctx, "%"); len(got) != 0 {
+	if got, _ := f.p.SearchSecurities(ctx, "ann", "%"); len(got) != 0 {
 		t.Errorf("wildcards are literal: %+v", got)
+	}
+}
+
+// #186: a joint Account uses its Household's Securities, one per kind: Members share them, nobody's typed kind changes what
+// another holds, and an Account that changes owner keeps its Operations, Prices and value.
+func TestSecuritiesBelongToTheOwnerOfTheAccount(t *testing.T) {
+	f := newFixture(t)
+	h, err := f.led.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "CAD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.led.InviteMember(ctx, "ann", h.ID, "bob", ledger.RoleMember, ""); err != nil {
+		t.Fatal(err)
+	}
+	invs, _ := f.led.HouseholdInvitations(ctx, "bob")
+	if _, err := f.led.AcceptHouseholdInvitation(ctx, "bob", invs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	joint := f.account("ann", h.ID, "Joint", ledger.Investment, ledger.NonRegistered, "CAD", 0)
+	own := f.account("ann", "", "Own", ledger.Investment, ledger.NonRegistered, "CAD", 0)
+	typed := func(who, kind string) portfolio.Security {
+		t.Helper()
+		sec, err := f.p.CreateSecurity(ctx, who, portfolio.SecurityInput{Symbol: "VFV", Name: who + "'s", Currency: "CAD", Kind: kind})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sec
+	}
+	anns, bobsCash, bobs := typed("ann", "etf"), typed("bob", "cash"), typed("bob", "etf")
+
+	f.buy("bob", joint, bobsCash.ID, "2026-11-01", "1", "1", 0)
+	a, b := f.buy("ann", joint, anns.ID, "2026-11-01", "1", "150", 0), f.buy("bob", joint, bobs.ID, "2026-11-02", "1", "150", 0)
+	if a.SecurityID != b.SecurityID || a.SecurityID == anns.ID || a.Security.Kind != "etf" || a.Security.Name != "ann's" {
+		t.Errorf("the joint account holds %+v and %+v", a.Security, b.Security)
+	}
+	// ann's own list: hers, and the cash bob put on the joint Account
+	if got, err := f.p.SearchSecurities(ctx, "ann", "vfv"); err != nil || len(got) != 2 || got[1].ID != anns.ID {
+		t.Errorf("search = %+v %v", got, err)
+	}
+
+	f.buy("ann", own, anns.ID, "2026-11-01", "10", "150", 0)
+	f.prices.Set("VFV", "2026-11-17", "160")
+	if err := f.p.RefreshPrices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	usd := f.security("AAPL", "USD", "stock")
+	f.buy("ann", own, usd.ID, "2026-11-01", "1", "100", 0)
+	f.prices.Set("AAPL", "2026-11-17", "200")
+	if err := f.p.RefreshPrices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, to := range []string{h.ID, ""} {
+		if _, err := f.led.MoveAccount(ctx, "ann", own, to); err != nil {
+			t.Fatal(err)
+		}
+		v, err := f.p.AccountPortfolio(ctx, "ann", own, "", "")
+		if err != nil || v.Value.Minor() != 160000+27000 || v.Incomplete != 0 {
+			t.Errorf("moved to %q: %+v %v", to, v, err)
+		}
+		for _, p := range v.Positions {
+			if (p.Security.ID == anns.ID || p.Security.ID == usd.ID) != (to == "") {
+				t.Errorf("moved to %q, it holds %+v", to, p.Security)
+			}
+		}
+		if ops, err := f.p.Operations(ctx, "ann", own, portfolio.OperationQuery{}); err != nil || len(ops) != 2 {
+			t.Errorf("operations = %+v %v", ops, err)
+		}
 	}
 }
 
@@ -843,7 +990,7 @@ func TestRefreshAsksAtMostMaxFetchPerRefreshAndRotates(t *testing.T) {
 	err := f.st.LedgerWrite(ctx, func(l store.Ledger) error {
 		for i := 0; i < n; i++ {
 			id := fmt.Sprintf("sec%03d", i)
-			if err := l.InsertSecurity(ctx, store.SecurityRow{ID: id, Symbol: fmt.Sprintf("T%03d", i), Name: "x", Currency: "USD", Kind: "stock", CreatedAt: 1}); err != nil {
+			if err := l.InsertSecurity(ctx, store.SecurityRow{ID: id, OwnerUserID: "ann", Symbol: fmt.Sprintf("T%03d", i), Name: "x", Currency: "USD", Kind: "stock", CreatedAt: 1}); err != nil {
 				return err
 			}
 			if err := l.InsertOperation(ctx, store.OperationRow{ID: "op" + id, AccountID: acc, SecurityID: id, Kind: "buy", Date: "2026-11-01",

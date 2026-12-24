@@ -57,10 +57,11 @@ func TestTradingCurrencyReplacesConnectorPricesAndAListingChangeRefetches(t *tes
 		}
 	}
 	snapshot("2026-11-16")
-	sec, err := f.st.LedgerRead().SecurityBySymbol(ctx, "AMZN", "CAD")
-	if err != nil {
-		t.Fatal(err)
+	secs, err := f.st.LedgerRead().SecuritiesBySymbol(ctx, "ann", "", "AMZN", "CAD")
+	if err != nil || len(secs) != 1 {
+		t.Fatal(secs, err)
 	}
+	sec := secs[0]
 
 	prov.pts = []portfolio.PricePoint{
 		{Date: "2026-11-16", Price: "207", TradingPrice: "150", TradingCurrency: "USD"},

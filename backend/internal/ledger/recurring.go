@@ -289,6 +289,8 @@ func (s *Service) chargeRow(ctx context.Context, sc scope, in RecurringChargeInp
 		return r, invalid("name")
 	case in.Amount.Minor() == 0:
 		return r, invalid("amount: must not be zero")
+	case in.Amount.TooLarge():
+		return r, errTooLarge
 	case grace < 0 || grace > MaxGraceDays:
 		return r, invalid("graceDays: between 0 and 90")
 	}
@@ -329,7 +331,8 @@ func (s *Service) chargeRow(ctx context.Context, sc scope, in RecurringChargeInp
 		}
 	}
 	if household != "" {
-		if err := sc.member(household); err != nil && (before == nil || household != before.HouseholdID) {
+		// as for lines: a former Member only keeps their own private charges
+		if err := sc.member(household); err != nil && (before == nil || shared || household != before.HouseholdID) {
 			return r, err
 		}
 	}

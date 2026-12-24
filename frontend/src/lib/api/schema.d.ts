@@ -1276,7 +1276,7 @@ export interface paths {
         };
         /**
          * What deleting a category would change (its subcategories not included)
-         * @description Other Members' private Transactions and charges are not counted.
+         * @description Other Members' private Transactions, charges and personal rules are not counted. Those rules are deleted with the category all the same.
          */
         get: operations["getCategoryUsage"];
         put?: never;
@@ -2860,15 +2860,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search the shared catalogue of Securities
-         * @description Securities are shared by every User. `q` matches the start of a symbol or any part of a name, ignoring
+         * Search the Securities of the User and of their Households
+         * @description A Security belongs to a User or to a Household, whose Accounts use it: nobody else's is ever listed. One that
+         *     both the User and a Household have is listed once. `q` matches the start of a symbol or any part of a name, ignoring
          *     case (wildcards are literal); without it the first 50 by symbol are listed. At most 50.
          */
         get: operations["listSecurities"];
         put?: never;
         /**
-         * Add a Security to the catalogue
-         * @description 409 `conflict` when the symbol already exists in that currency. The symbol is stored upper-case.
+         * Add a Security of the User's own
+         * @description 409 `conflict` when the User already has this symbol, currency and kind. The symbol is stored upper-case. An
+         *     Operation on a joint Account uses the Household's Security of the same symbol, currency and kind instead, created
+         *     then if needed: its `securityId` may differ from the one sent.
          */
         post: operations["createSecurity"];
         delete?: never;
@@ -3238,7 +3241,7 @@ export interface components {
             /** @description Lines the last successful sync left out. */
             skipped: number;
             /**
-             * @description Their most common reason: currency_mismatch, deleted_by_user, zero_amount, bad_date, unmapped_account,
+             * @description Their most common reason: currency_mismatch, deleted_by_user, zero_amount, amount_too_large, bad_date, unmapped_account,
              *     adopted_deleted.
              */
             skipReason?: string;
@@ -3777,7 +3780,10 @@ export interface components {
              *     everything is sold), as in the Net worth.
              */
             balance: components["schemas"]["Money"];
-            /** @description True when a Position of the investment Account has no Price or exchange rate, so `balance` is partial. */
+            /**
+             * @description True when `balance` is partial: a Position of the investment Account has no Price or exchange rate, or the
+             *     Account's lines add up to more than an amount can hold (`balance` is then 0).
+             */
             balanceIncomplete: boolean;
             /**
              * @description What the bank reported at the last sync (ADR 0018), in the Account's sign (a card's debt is negative).
@@ -6931,7 +6937,7 @@ export interface operations {
                         transactions: number;
                         /** @description Recurring charges that become uncategorised. */
                         recurringCharges: number;
-                        /** @description Categorisation rules that are deleted. */
+                        /** @description Categorisation rules the User sees that are deleted. */
                         rules: number;
                         /** @description Its Cap is deleted. */
                         capped: boolean;

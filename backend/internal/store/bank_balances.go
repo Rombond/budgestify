@@ -126,18 +126,22 @@ func (l Ledger) ClearBankBalance(ctx context.Context, accountID string) error {
 
 // AccountAnchorSum is AccountLiveSum without the lines typed by hand (no connection) dated after cutoff
 // (YYYY-MM-DD): the bank may not have posted those yet, so they must not be baked into an opening balance.
-func (l Ledger) AccountAnchorSum(ctx context.Context, accountID, date, cutoff string) (int64, error) {
-	var n int64
-	err := l.q.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_minor), 0) FROM transactions
+// false: the sum does not fit.
+func (l Ledger) AccountAnchorSum(ctx context.Context, accountID, date, cutoff string) (int64, bool, error) {
+	var hi, lo int64
+	err := l.q.QueryRowContext(ctx, `SELECT `+sumHalves("amount_minor")+` FROM transactions
 		WHERE account_id = ? AND deleted_at IS NULL AND date <= ?
-			AND NOT ((connection_id IS NULL OR connection_id = '') AND date > ?)`, accountID, date, cutoff).Scan(&n)
-	return n, err
+			AND NOT ((connection_id IS NULL OR connection_id = '') AND date > ?)`, accountID, date, cutoff).Scan(&hi, &lo)
+	n, ok := joinSum(0, hi, lo)
+	return n, ok, err
 }
 
 // AccountLiveSum is the sum of an Account's live Transactions dated on or before date (every line, whoever sees it).
-func (l Ledger) AccountLiveSum(ctx context.Context, accountID, date string) (int64, error) {
-	var n int64
-	err := l.q.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount_minor), 0) FROM transactions
-		WHERE account_id = ? AND deleted_at IS NULL AND date <= ?`, accountID, date).Scan(&n)
-	return n, err
+// false: the sum does not fit.
+func (l Ledger) AccountLiveSum(ctx context.Context, accountID, date string) (int64, bool, error) {
+	var hi, lo int64
+	err := l.q.QueryRowContext(ctx, `SELECT `+sumHalves("amount_minor")+` FROM transactions
+		WHERE account_id = ? AND deleted_at IS NULL AND date <= ?`, accountID, date).Scan(&hi, &lo)
+	n, ok := joinSum(0, hi, lo)
+	return n, ok, err
 }

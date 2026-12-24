@@ -170,8 +170,13 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 		}
 		gross := hd.Quantity.Mul(pd)
 		val, err := amountOf(gross, sec.Currency)
-		if err != nil {
-			return v, wrapMoney(err)
+		if err != nil && !errors.Is(err, money.ErrOverflow) {
+			return v, err
+		}
+		if err != nil || tooLarge(val.Minor()) || tooLarge(hd.CostBasis.Minor()) { // recorded before the limits: one line must not fail the rest
+			v.Incomplete++
+			v.Positions = append(v.Positions, pv)
+			continue
 		}
 		pv.Price, pv.Value = &price, &val
 		if hist == nil {
@@ -184,7 +189,7 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 		if !noCost {
 			gain, err := val.Sub(hd.CostBasis)
 			if err != nil {
-				return v, wrapMoney(err)
+				return v, err
 			}
 			pv.Gain, pv.Return = &gain, ratio(gain, hd.CostBasis)
 		}
@@ -197,20 +202,18 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 			v.Positions = append(v.Positions, pv)
 			continue
 		}
-		minor, err := roundMinor(gross.Mul(rate), conv.ref)
-		if err != nil {
-			return v, wrapMoney(err)
+		valRef, err := amountOf(gross.Mul(rate), conv.ref)
+		costRef, cerr := hd.CostBasis.Convert(rate, conv.ref)
+		if err = errors.Join(err, cerr); err != nil && !errors.Is(err, money.ErrOverflow) {
+			return v, err
 		}
-		valRef, _ := money.New(minor, conv.ref)
+		if err != nil || tooLarge(valRef.Minor()) || tooLarge(costRef.Minor()) || !plus(&v.Value, valRef) {
+			v.Incomplete++
+			v.Positions = append(v.Positions, pv)
+			continue
+		}
 		pv.ValueRef = &valRef
-		if v.Value, err = v.Value.Add(valRef); err != nil {
-			return v, wrapMoney(err)
-		}
 		if !noCost { // a position with no known cost (or Connector cash) adds to the value, never to the cost or the gain
-			costRef, err := hd.CostBasis.Convert(rate, conv.ref)
-			if err != nil {
-				return v, wrapMoney(err)
-			}
 			gainRef, err := valRef.Sub(costRef)
 			if err != nil {
 				return v, wrapMoney(err)
@@ -256,8 +259,11 @@ func dayChange(ctx context.Context, l store.Ledger, pv *PositionValue, sec store
 		return nil
 	}
 	chg, err := amountOf(qty.Mul(pd.Sub(pp)), sec.Currency)
+	if errors.Is(err, money.ErrOverflow) || (err == nil && tooLarge(chg.Minor())) {
+		return nil
+	}
 	if err != nil {
-		return wrapMoney(err)
+		return err
 	}
 	r := pd.Sub(pp).Div(pp).Round(4).String()
 	pv.PrevPrice, pv.DayChange, pv.DayChangeRatio = &Price{Date: prev.Date, Price: prev.Price, Source: prev.Source, TradingPrice: prev.TradingPrice}, &chg, &r
@@ -324,14 +330,8 @@ func (s *Service) portfolioOf(ctx context.Context, l store.Ledger, t tree, asOf 
 		}
 		p.Accounts = append(p.Accounts, v)
 		p.Incomplete += v.Incomplete
-		if p.Value, err = p.Value.Add(v.Value); err != nil {
-			return p, wrapMoney(err)
-		}
-		if p.Cost, err = p.Cost.Add(v.Cost); err != nil {
-			return p, wrapMoney(err)
-		}
-		if p.Gain, err = p.Gain.Add(v.Gain); err != nil {
-			return p, wrapMoney(err)
+		if !plus(&p.Value, v.Value) || !plus(&p.Cost, v.Cost) || !plus(&p.Gain, v.Gain) {
+			return p, errTooLarge // thousands of Positions at the limit: never a single Account
 		}
 	}
 	p.Return = ratio(p.Gain, p.Cost)

@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 
 	"github.com/Rombond/budgestify/backend/internal/forecast"
@@ -19,7 +20,7 @@ import (
 const (
 	ReasonNoRate      = "no_rate"      // no exchange rate (of the line, or of a Member's income)
 	ReasonNoIncome    = "no_income"    // income_proportional and nobody earns anything
-	ReasonInvalidRule = "invalid_rule" // the rule no longer fits (a Member left, an exact amount that no longer sums…)
+	ReasonInvalidRule = "invalid_rule" // the rule no longer fits (a Member left, an exact amount that no longer sums…), or the amount is too large to add up
 )
 
 // BalanceIssue is a line or Settlement left out of the balances (one of TransactionID and SettlementID is set).
@@ -292,6 +293,17 @@ func (sc scope) balances(ctx context.Context, householdID string) (Balances, err
 	conv := sc.converter(ctx, tree{householdID: householdID, currency: ref})
 	inc := &incomes{sc: sc, conv: conv, ref: ref, cache: map[[2]string]money.Amount{}, err: map[[2]string]error{}}
 
+	// room is what the balances can still add up without leaving 64 bits: a line or Settlement beyond it, or absurd on
+	// its own (recorded before money.MaxEntry was enforced), is left out rather than failing everyone's balances.
+	room := int64(math.MaxInt64)
+	fits := func(a money.Amount) bool {
+		if a.TooLarge() || a.Minor() > room {
+			return false
+		}
+		room -= a.Minor()
+		return true
+	}
+
 	var moves []split.Movement
 	for _, l := range lines {
 		amt, err := money.New(l.AmountMinor, l.Currency)
@@ -343,6 +355,11 @@ func (sc scope) balances(ctx context.Context, householdID string) (Balances, err
 			out.Unresolved = append(out.Unresolved, issue)
 			continue
 		}
+		if !fits(total) {
+			issue.Reason = ReasonInvalidRule
+			out.Unresolved = append(out.Unresolved, issue)
+			continue
+		}
 		if l.AmountMinor > 0 || l.Reimbursed != "" {
 			mv = mv.Reversed() // a refund, or money taken back from the joint Account
 		}
@@ -369,6 +386,10 @@ func (sc scope) balances(ctx context.Context, householdID string) (Balances, err
 		}
 		if !ok {
 			out.Unconverted = append(out.Unconverted, BalanceIssue{SettlementID: st.ID, Amount: a, Reason: ReasonNoRate, Involved: []string{st.From, st.To}})
+			continue
+		}
+		if !fits(c) {
+			out.Unresolved = append(out.Unresolved, BalanceIssue{SettlementID: st.ID, Amount: a, Reason: ReasonInvalidRule, Involved: []string{st.From, st.To}})
 			continue
 		}
 		paid = append(paid, split.Settlement{From: split.MemberID(st.From), To: split.MemberID(st.To), Amount: c.Minor()})

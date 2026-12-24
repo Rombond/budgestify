@@ -29,7 +29,9 @@ info:
 
     Money: an amount is `{minor, currency}` (schema `Money`): `minor` is the integer count of the currency's minor
     unit (cents; yen; fils for BHD) sent as a decimal string, because JSON numbers lose precision past 2^53 in
-    JavaScript. Servers also accept a JSON integer on input. Never a float.
+    JavaScript. Servers also accept a JSON integer on input. Never a float. An amount written to a Transaction, a
+    Transfer, a Recurring charge, a Settlement, an opening balance or a Cap is at most 10^15 minor units, either way
+    (`bad_request` beyond).
 servers:
   - url: /api/v1
 security:
@@ -1615,7 +1617,9 @@ paths:
     get:
       operationId: getCategoryUsage
       summary: What deleting a category would change (its subcategories not included)
-      description: Other Members' private Transactions and charges are not counted.
+      description: >-
+        Other Members' private Transactions, charges and personal rules are not counted. Those rules are deleted with
+        the category all the same.
       tags: [ledger]
       responses:
         '200':
@@ -1635,7 +1639,7 @@ paths:
                     description: Recurring charges that become uncategorised.
                   rules:
                     type: integer
-                    description: Categorisation rules that are deleted.
+                    description: Categorisation rules the User sees that are deleted.
                   capped:
                     type: boolean
                     description: Its Cap is deleted.
@@ -3647,9 +3651,10 @@ paths:
   /securities:
     get:
       operationId: listSecurities
-      summary: Search the shared catalogue of Securities
+      summary: Search the Securities of the User and of their Households
       description: |
-        Securities are shared by every User. `q` matches the start of a symbol or any part of a name, ignoring
+        A Security belongs to a User or to a Household, whose Accounts use it: nobody else's is ever listed. One that
+        both the User and a Household have is listed once. `q` matches the start of a symbol or any part of a name, ignoring
         case (wildcards are literal); without it the first 50 by symbol are listed. At most 50.
       tags: [portfolio]
       parameters:
@@ -3671,8 +3676,11 @@ paths:
           $ref: '#/components/responses/Error'
     post:
       operationId: createSecurity
-      summary: Add a Security to the catalogue
-      description: 409 `conflict` when the symbol already exists in that currency. The symbol is stored upper-case.
+      summary: Add a Security of the User's own
+      description: |
+        409 `conflict` when the User already has this symbol, currency and kind. The symbol is stored upper-case. An
+        Operation on a joint Account uses the Household's Security of the same symbol, currency and kind instead, created
+        then if needed: its `securityId` may differ from the one sent.
       tags: [portfolio]
       requestBody:
         required: true
@@ -4370,7 +4378,7 @@ components:
         skipReason:
           type: string
           description: |
-            Their most common reason: currency_mismatch, deleted_by_user, zero_amount, bad_date, unmapped_account,
+            Their most common reason: currency_mismatch, deleted_by_user, zero_amount, amount_too_large, bad_date, unmapped_account,
             adopted_deleted.
         resyncing:
           type: boolean
@@ -5400,7 +5408,9 @@ components:
           $ref: '#/components/schemas/Money'
         balanceIncomplete:
           type: boolean
-          description: True when a Position of the investment Account has no Price or exchange rate, so `balance` is partial.
+          description: |
+            True when `balance` is partial: a Position of the investment Account has no Price or exchange rate, or the
+            Account's lines add up to more than an amount can hold (`balance` is then 0).
         bankBalance:
           description: |
             What the bank reported at the last sync (ADR 0018), in the Account's sign (a card's debt is negative).

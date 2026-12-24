@@ -235,6 +235,22 @@ const maxDecimals = 12
 
 var maxMagnitude = decimal.New(1, 15)
 
+// maxSplitRatio bounds a split either way: no real one comes near a million for one.
+var maxSplitRatio = decimal.New(1, 6)
+
+// tooLarge bounds an amount, a Position's value and its Cost basis by money.MaxEntry. Beyond it an Operation is
+// refused, and a stored Position is not valued.
+func tooLarge(minor int64) bool { return minor > money.MaxEntry || minor < -money.MaxEntry }
+
+// plus adds a to total; false, total unchanged, when it does not fit.
+func plus(total *money.Amount, a money.Amount) bool {
+	sum, err := total.Add(a)
+	if err == nil {
+		*total = sum
+	}
+	return err == nil
+}
+
 // parsePositive reads a strictly positive decimal with at most maxDecimals decimals.
 func parsePositive(name, s string) (decimal.Decimal, error) {
 	d, err := decimal.NewFromString(s)
