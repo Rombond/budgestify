@@ -15,7 +15,7 @@ enum WidgetFeed {
         guard let left = try? await leftToLive, let items = try? await due, let sets = try? await caps, !Task.isCancelled else { return }
         let snapshot = WidgetSnapshot(
             month: today.firstOfMonth, leftToLive: (left.together ?? left.totals).main(directory.currency)?.leftToLive,
-            caps: sets.flatMap(\.report.statuses).sorted { $0.spent.ratio(to: $0.cap) > $1.spent.ratio(to: $1.cap) }.prefix(6).map { status in
+            caps: sets.flatMap(\.report.statuses).sorted { ($0.over ? 1 : 0, $0.spent.ratio(to: $0.cap)) > ($1.over ? 1 : 0, $1.spent.ratio(to: $1.cap)) }.prefix(6).map { status in
                 let category = directory.category(status.categoryId)
                 return .init(
                     categoryID: status.categoryId, name: category?.name ?? "", look: category?.look ?? .noCategory, left: status.remaining, cap: status.cap, spent: status.spent)

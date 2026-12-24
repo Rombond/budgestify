@@ -318,6 +318,7 @@ private struct LinkSheet: View {
             .background(.appBackground)
             .screenTitle(link.isReset ? .usersResetPassword : .inviteTitle)
             .interactiveDismissDisabled(!isTaken)
+            .holdsTyping()
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
         }
         .presentationDetents([.medium, .large])

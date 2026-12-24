@@ -7,14 +7,20 @@ struct BudgestifyApp: App {
     @State private var session: Session
     @State private var preferences = Preferences()
     @State private var lock = AppLock()
+    /// Of the whole app: on iPad, leaving one window does not lock the other.
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var leftAt: ContinuousClock.Instant?
 
     init() {
         let folder = URL.applicationSupportDirectory.appending(path: "Budgestify")
         let vault = KeychainVault(service: Bundle.main.bundleIdentifier ?? "budgestify")
         // the Keychain outlives the app: a new installation starts signed out
-        if !UserDefaults.standard.bool(forKey: "installed") {
+        // a file and not a preference: preferences read as empty when the system starts the app before the first unlock
+        let mark = folder.appending(path: "installed")
+        if !FileManager.default.fileExists(atPath: mark.path) {
             vault.delete()
-            UserDefaults.standard.set(true, forKey: "installed")
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: mark.path, contents: nil, attributes: [.protectionKey: FileProtectionType.none])
         }
         session = Session(vault: vault, transport: ServerTransport(), folder: folder, deviceName: UIDevice.current.name)
     }
@@ -31,6 +37,18 @@ struct BudgestifyApp: App {
                 #endif
         }
         .commands { AppCommands(isLocked: preferences.isLockOn && lock.isLocked) }
+        .onChange(of: scenePhase, initial: true) {
+            switch scenePhase {
+            case .background:
+                leftAt = .now
+                if preferences.lockDelay == 0 { lock.lock() }
+            case .active:
+                session.readAgain()
+                if let leftAt, leftAt.duration(to: .now) >= .seconds(preferences.lockDelay) { lock.lock() }
+                leftAt = nil
+            default: break
+            }
+        }
     }
 }
 
@@ -40,7 +58,6 @@ struct RootView: View {
     @Environment(Preferences.self) private var preferences
     @Environment(AppLock.self) private var lock
     @Environment(\.scenePhase) private var scenePhase
-    @State private var leftAt: ContinuousClock.Instant?
 
     var body: some View {
         content
@@ -53,17 +70,6 @@ struct RootView: View {
                     if lock.isLocked { LockView(scenePhase: scenePhase) } else { PrivacyCover() }
                 }
                 .environment(lock)
-            }
-            .onChange(of: scenePhase) {
-                switch scenePhase {
-                case .background:
-                    leftAt = .now
-                    if preferences.lockDelay == 0 { lock.lock() }
-                case .active:
-                    if let leftAt, leftAt.duration(to: .now) >= .seconds(preferences.lockDelay) { lock.lock() }
-                    leftAt = nil
-                default: break
-                }
             }
             .onChange(of: session.connection == nil) { _, isSignedOut in
                 // a password was just typed: no need for Face ID on top of it

@@ -307,7 +307,13 @@ struct NotificationsView: View {
     }
 
     private func save(_ choices: API.NotificationPreferences) {
-        Task { await submitter.run { _ = try await connection.write { try await $0.putNotificationPreferences(body: .json(choices)).ok } } }
+        guard let hasRelay = loader.value?.hasRelay else { return }
+        Task {
+            await submitter.run {
+                let kept = try await connection.client.putNotificationPreferences(body: .json(choices)).ok.body.json
+                loader.replace(Content(choices: kept, hasRelay: hasRelay))
+            }
+        }
     }
 
     private func turn(_ isOn: Bool) async throws {

@@ -45,7 +45,7 @@
   "error.title": "That did not work",
   "error.retry": "Try again",
   "offline.title": "Server unreachable",
-  "offline.subtitle": "You are seeing data from {when}",
+  "offline.subtitle": "Last data: {when}",
   "shortcuts.title": "Shortcuts",
   "shortcuts.toCategorise": "To categorise",
   "shortcuts.upcoming": "Upcoming",
@@ -533,7 +533,7 @@
   "bank.finish": "Choose the accounts",
   "bank.needsLogin": "Your bank asks you to sign in again",
   "bank.needsMap": "Some accounts are waiting for a choice",
-  "bank.stale": "Not up to date since {when}",
+  "bank.stale": "Not up to date (last sync: {when})",
   "bank.updated": "Updated {when}",
   "bank.never": "Not synced yet",
   "bank.failed": "The last sync failed",
@@ -692,5 +692,10 @@
   "charge.amountFrom": "From {date}",
   "tx.select.full": "500 at most",
   "tx.personalCharge.recorderOnly": "Only the person who recorded this transaction, or an admin of the household, can set it.",
-  "chargeForm.replacedHint": "With another currency or direction, the former amounts and the payments already matched are not kept."
+  "chargeForm.replacedHint": "With another currency or direction, the former amounts and the payments already matched are not kept.",
+  "entry.gone": "The server has this entry now: correct it in Transactions.",
+  "error.already_sent": "The server has received this entry, without your last change. Correct it in Transactions.",
+  "tx.waitingElsewhere": "{count, plural, one {# entry waits for {address}} other {# entries wait for {address}}}",
+  "tx.waitingElsewhereHint": "You typed them when your server had this address.",
+  "tx.waitingBring": "Send here"
 }

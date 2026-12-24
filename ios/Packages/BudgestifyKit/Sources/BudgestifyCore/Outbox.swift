@@ -11,7 +11,7 @@ public struct Entry: Identifiable, Hashable, Sendable, Codable {
 
     /// Its Idempotency-Key: the server records it once, however many times it is sent.
     public let id: UUID
-    public let server: ServerAddress
+    public fileprivate(set) var server: ServerAddress
     public let userID: String
     public let typedAt: Date
     public fileprivate(set) var content: Content
@@ -37,17 +37,22 @@ public final class Outbox {
     }
 
     public struct MayBeRecorded: Error {}
+    /// The server has it: there is nothing left to change here.
+    public struct AlreadySent: Error {}
 
     public private(set) var entries: [Entry]
     @ObservationIgnored private let file: URL
     /// False when the file is there but cannot be read: writing it again would lose what it holds.
-    @ObservationIgnored private let canSave: Bool
+    @ObservationIgnored private var canSave: Bool
     @ObservationIgnored private var sending: Task<Void, Never>?
 
     init(file: URL) {
         self.file = file
         (entries, canSave) = Self.read(file)
     }
+
+    /// Before the first unlock of the device, the file is there and cannot be read.
+    func readAgain() { if !canSave { (entries, canSave) = Self.read(file) } }
 
     private static func read(_ file: URL) -> ([Entry], canSave: Bool) {
         guard FileManager.default.fileExists(atPath: file.path) else { return ([], true) }
@@ -72,6 +77,17 @@ public final class Outbox {
         entries.filter { $0.server == connection.server && $0.userID == connection.userID }
     }
 
+    /// What the same User typed when this server, or a copy of it, was reached at another address.
+    public func entriesElsewhere(than connection: Connection) -> [Entry] {
+        entries.filter { $0.server != connection.server && $0.userID == connection.userID }
+    }
+
+    /// Sends them here from now on, under the same keys: a line the server has is not recorded twice.
+    public func bring(to connection: Connection) throws {
+        for i in entries.indices where entries[i].userID == connection.userID { entries[i].server = connection.server }
+        try save()
+    }
+
     /// Keeps an entry, then sends it. Throws only when the device could not keep it.
     public func submit(_ content: Entry.Content, on connection: Connection) async throws -> Result {
         let entry = Entry(id: UUID(), server: connection.server, userID: connection.userID, typedAt: .now, content: content)
@@ -88,7 +104,7 @@ public final class Outbox {
     }
 
     public func replace(_ id: Entry.ID, with content: Entry.Content) throws {
-        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
+        guard let i = entries.firstIndex(where: { $0.id == id }) else { throw AlreadySent() }
         guard entries[i].canChange else { throw MayBeRecorded() }
         entries[i].content = content
         entries[i].refusal = nil

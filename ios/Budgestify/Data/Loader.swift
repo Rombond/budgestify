@@ -19,6 +19,12 @@ final class Loader<Value: Sendable> {
         await load(client, key: key, read)
     }
 
+    /// What a write answered is what is there now: a change made right after starts from it, not from the last reading.
+    func replace(_ answer: Value) {
+        latest += 1
+        value = answer
+    }
+
     /// Reads again. The answer is dropped when the screen went on to something else, or asked again since.
     func load(_ client: Client, key: AnyHashable = 0, _ read: (Client) async throws -> Value) async {
         guard wanted ?? key == key else { return }

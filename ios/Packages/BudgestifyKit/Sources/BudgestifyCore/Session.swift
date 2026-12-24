@@ -33,6 +33,13 @@ public final class Session {
         if let credentials = vault.read() { connect(credentials) }
     }
 
+    /// The system may start the app before the device was unlocked: nothing could be read then.
+    public func readAgain() {
+        outbox.readAgain()
+        guard connection == nil, let credentials = vault.read() else { return }
+        connect(credentials)
+    }
+
     public struct Found: Sendable {
         public let address: ServerAddress
         public let version: String
@@ -74,11 +81,11 @@ public final class Session {
     /// Signs out here even when the server cannot be told; it then ends the session by itself after 90 days.
     public func signOut() async {
         guard let connection else { return }
-        _ = try? await connection.client.logout()
-        guard self.connection === connection else { return }
+        // first here: without network, the server takes long not to answer
         disconnect()
         hasExpired = false
         AnswerCache.deleteAll(root: folder)
+        _ = try? await connection.client.logout()
     }
 
     /// Remembers the server to sign in to.
@@ -95,6 +102,7 @@ public final class Session {
         server = nil
         hasExpired = false
         try? FileManager.default.removeItem(at: serverFile)
+        AnswerCache.deleteAll(root: folder)
     }
 
     // MARK: -

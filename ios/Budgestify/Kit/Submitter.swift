@@ -90,6 +90,7 @@ struct FormSheet<Content: View>: View {
         }
         .failureAlert(submitter)
         .interactiveDismissDisabled(submitter.isBusy || hasChanged)
+        .holdsTyping()
         .onChange(of: typed) { before, _ in if isFilled, original == nil { original = before } }
         .task {
             // a form fills itself in as it appears: only what comes after is typed

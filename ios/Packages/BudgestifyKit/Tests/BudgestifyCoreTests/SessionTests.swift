@@ -92,6 +92,18 @@ struct SessionTests {
         #expect(server.calls.first?.operation == "logout" && server.calls.first?.header("Authorization") == "Bearer old")
     }
 
+    @Test func changingServerAfterTheSessionEndedForgetsTheAnswers() async throws {
+        vault.save(Credentials(server: address, token: "t", userID: "u1"))
+        server.answer("getMe", .json(200, Sample.user()), .json(401, Sample.error("unauthorized")))
+        let session = session()
+        let connection = try #require(session.connection)
+        for _ in 1...2 { _ = try? await connection.client.getMe() }
+        #expect(session.connection == nil && session.hasExpired)
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "Answers").path))
+        session.forgetServer()
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "Answers").path))
+    }
+
     @Test func showsTheLastKnownAnswerOffline() async throws {
         vault.save(Credentials(server: address, token: "t", userID: "u1"))
         server.answer("getMe", .json(200, Sample.user()), .none, .html(502), .json(200, Sample.user()))

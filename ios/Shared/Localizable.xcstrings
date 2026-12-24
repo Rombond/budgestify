@@ -5213,13 +5213,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not up to date since %1$(when)@"
+            "value" : "Not up to date (last sync: %1$(when)@)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pas à jour depuis %1$(when)@"
+            "value" : "Pas à jour (dernière synchronisation : %1$(when)@)"
           }
         }
       }
@@ -12675,6 +12675,23 @@
         }
       }
     },
+    "entry.gone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server has this entry now: correct it in Transactions."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur a reçu cette saisie : corrige-la dans Transactions."
+          }
+        }
+      }
+    },
     "entry.income" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12994,6 +13011,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce compte ne peut pas être déplacé maintenant."
+          }
+        }
+      }
+    },
+    "error.already_sent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server has received this entry, without your last change. Correct it in Transactions."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur a reçu cette saisie, sans ta dernière modification. Corrige-la dans Transactions."
           }
         }
       }
@@ -23751,13 +23785,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You are seeing data from %1$(when)@"
+            "value" : "Last data: %1$(when)@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu vois les données d’%1$(when)@"
+            "value" : "Dernières données : %1$(when)@"
           }
         }
       }
@@ -38752,6 +38786,81 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En attente d’envoi"
+          }
+        }
+      }
+    },
+    "tx.waitingBring" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send here"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer ici"
+          }
+        }
+      }
+    },
+    "tx.waitingElsewhere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld entry waits for %2$(address)@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld entries wait for %2$(address)@"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld saisie attend %2$(address)@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld saisies attendent %2$(address)@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tx.waitingElsewhereHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You typed them when your server had this address."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu les as tapées quand ton serveur avait cette adresse."
           }
         }
       }

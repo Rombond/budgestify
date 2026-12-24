@@ -338,9 +338,31 @@ private struct WaitingEntries: View {
     @Environment(Session.self) private var session
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
+    @State private var submitter = Submitter()
 
     var body: some View {
         let entries = session.outbox.entries(of: connection)
+        let elsewhere = session.outbox.entriesElsewhere(than: connection)
+        if let first = elsewhere.first {
+            Section {
+                Reflow {
+                    Row(title: Text(.txWaitingElsewhere(count: elsewhere.count, address: first.server.name)), subtitle: Text(.txWaitingElsewhereHint)) {
+                        SolidTile("tray.full", .hueOrangeSolid)
+                    } trailing: {
+                        EmptyView()
+                    }
+                    Button {
+                        bring()
+                    } label: {
+                        Text(.txWaitingBring)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            .listRowBackground(Color.card)
+            .disabled(submitter.isBusy)
+            .failureAlert(submitter)
+        }
         if !entries.isEmpty {
             Section {
                 ForEach(entries) { entry in
@@ -354,6 +376,16 @@ private struct WaitingEntries: View {
                 GroupTitle(title: String(localized: .txWaiting))
             }
             .listRowBackground(Color.card)
+        }
+    }
+
+    private func bring() {
+        Task {
+            await submitter.run {
+                try session.outbox.bring(to: connection)
+                await session.outbox.send(on: connection)
+                connection.changed()
+            }
         }
     }
 

@@ -137,4 +137,42 @@ struct OutboxTests {
         _ = await (a, b)
         #expect(keys.count == 2)
     }
+
+    @Test func correctingAnEntryThatLeftMeanwhileIsNotSilent() async throws {
+        server.answer("createTransaction", .none, .json(201, Sample.transaction))
+        _ = try await session.outbox.submit(coffee, on: session.connection!)
+        let second = try #require(session.outbox.entries.first)
+        await session.outbox.send(on: session.connection!)
+        #expect(throws: Outbox.AlreadySent.self) { try session.outbox.replace(second.id, with: coffee) }
+    }
+
+    @Test func entriesOfTheSameUserUnderAnotherAddressWaitForThePersonToSay() async throws {
+        #expect(try await session.outbox.submit(coffee, on: session.connection!) == .waiting)
+        await session.signOut()
+        server.answer("appLogin", .json(200, Sample.session("t2")))
+        server.answer("createTransaction", .json(201, Sample.transaction))
+        let other = ServerAddress(typed: "http://192.168.1.10")!
+        try await session.signIn(to: other, login: "camille", password: "pw")
+        let connection = session.connection!
+        await session.outbox.send(on: connection)
+        #expect(session.outbox.entries(of: connection).isEmpty && keys.count == 1)
+        #expect(session.outbox.entriesElsewhere(than: connection).map(\.server) == [address])
+        try session.outbox.bring(to: connection)
+        await session.outbox.send(on: connection)
+        #expect(session.outbox.entries.isEmpty && Set(keys).count == 1 && server.calls.last?.baseURL == other.api)
+    }
+
+    @Test func entriesThatCouldNotBeReadAtLaunchComeBack() async throws {
+        #expect(try await session.outbox.submit(coffee, on: session.connection!) == .waiting)
+        // before the first unlock, neither the file nor the Keychain can be read
+        let file = folder.appending(path: "Outbox.json").path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)
+        let late = MemoryVault()
+        let again = Session(vault: late, transport: server, folder: folder, deviceName: "iPhone")
+        #expect(again.connection == nil && again.outbox.entries.isEmpty)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file)
+        late.save(Credentials(server: address, token: "t", userID: "u1"))
+        again.readAgain()
+        #expect(again.connection?.userID == "u1" && again.outbox.entries.count == 1)
+    }
 }

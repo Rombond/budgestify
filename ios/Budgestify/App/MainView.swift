@@ -50,8 +50,9 @@ struct MainView: View {
             router.sheet = .newTransaction()
         }
         .onOpenURL { url in
-            // the widgets; what is being typed stays, over the screen asked for
-            if !router.mayHoldTyping { router.sheet = nil }
+            // the widgets; what is being typed stays, and so does the screen it was opened from
+            guard !router.mayHoldTyping else { return }
+            router.sheet = nil
             switch url.host() {
             case "upcoming":
                 router.tab = .home

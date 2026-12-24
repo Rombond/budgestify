@@ -80,9 +80,13 @@ final class Router {
     /// The first Account of the list, which Patrimoine opens with.
     var firstAccountID: String?
 
-    /// Whether closing the sheet could lose something: only the settings and the review keep nothing typed.
+    /// The forms on screen, wherever they were opened from.
+    var openForms = 0
+
+    /// Whether going elsewhere could lose something: only the settings and the review keep nothing typed.
     var mayHoldTyping: Bool {
-        switch sheet {
+        if openForms > 0 { return true }
+        return switch sheet {
         case nil, .settings, .categorise: false
         default: true
         }
@@ -116,6 +120,19 @@ final class Router {
         case .second:
             paths[place.tab] = (detail(of: place.tab).map { [$0] } ?? []) + (paths[place.tab] ?? []).dropFirst() + [route]
         }
+    }
+}
+
+extension View {
+    /// Something is typed here, or shown only once: a widget, Siri or the control must not take it away.
+    func holdsTyping() -> some View { modifier(HoldsTyping()) }
+}
+
+private struct HoldsTyping: ViewModifier {
+    @Environment(Router.self) private var router: Router?
+
+    func body(content: Content) -> some View {
+        content.onAppear { router?.openForms += 1 }.onDisappear { router?.openForms -= 1 }
     }
 }
 

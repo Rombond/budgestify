@@ -45,7 +45,7 @@
   "error.title": "Ça n’a pas marché",
   "error.retry": "Réessayer",
   "offline.title": "Serveur injoignable",
-  "offline.subtitle": "Tu vois les données d’{when}",
+  "offline.subtitle": "Dernières données : {when}",
   "shortcuts.title": "Raccourcis",
   "shortcuts.toCategorise": "À catégoriser",
   "shortcuts.upcoming": "À venir",
@@ -533,7 +533,7 @@
   "bank.finish": "Choisir les comptes",
   "bank.needsLogin": "Ta banque te demande de te reconnecter",
   "bank.needsMap": "Des comptes attendent ton choix",
-  "bank.stale": "Pas à jour depuis {when}",
+  "bank.stale": "Pas à jour (dernière synchronisation : {when})",
   "bank.updated": "À jour {when}",
   "bank.never": "Pas encore synchronisée",
   "bank.failed": "La dernière synchronisation a échoué",
@@ -692,5 +692,10 @@
   "charge.amountFrom": "À partir du {date}",
   "tx.select.full": "500 au maximum",
   "tx.personalCharge.recorderOnly": "Seule la personne qui a saisi cette transaction, ou un admin du foyer, peut l’indiquer.",
-  "chargeForm.replacedHint": "Avec une autre devise ou un autre sens, les anciens montants et les paiements déjà rattachés ne sont pas gardés."
+  "chargeForm.replacedHint": "Avec une autre devise ou un autre sens, les anciens montants et les paiements déjà rattachés ne sont pas gardés.",
+  "entry.gone": "Le serveur a reçu cette saisie : corrige-la dans Transactions.",
+  "error.already_sent": "Le serveur a reçu cette saisie, sans ta dernière modification. Corrige-la dans Transactions.",
+  "tx.waitingElsewhere": "{count, plural, one {# saisie attend {address}} other {# saisies attendent {address}}}",
+  "tx.waitingElsewhereHint": "Tu les as tapées quand ton serveur avait cette adresse.",
+  "tx.waitingBring": "Envoyer ici"
 }

@@ -71,6 +71,7 @@ struct TransactionForm: View {
     @State private var suggestion = Loader<API.CategorySuggestResult>()
     @State private var picksCategory = false
     @State private var asksToDiscard = false
+    @State private var isSaving = false
     @FocusState private var isAmountFocused: Bool
 
     init(_ subject: Subject, _ directory: Directory) {
@@ -91,7 +92,7 @@ struct TransactionForm: View {
     var body: some View {
         let account = directory.account(draft.accountID)
         FormSheet(.entryTitle, canSave: content != nil && !isLocked, typed: [draft.amount, draft.received, draft.description, draft.note], save: save) {
-            if isLocked { Section { Text(.entryLocked).foregroundStyle(.secondaryInk).listRowBackground(Color.card) } }
+            if isLocked { Section { Text(isGone ? .entryGone : .entryLocked).foregroundStyle(.secondaryInk).listRowBackground(Color.card) } }
             if directory.usableAccounts.isEmpty, case .new = subject {
                 Section {
                     Text(.entryNoAccount).foregroundStyle(.secondaryInk)
@@ -127,7 +128,7 @@ struct TransactionForm: View {
                 TextField(text: $draft.note, prompt: Text(.entryNote), axis: .vertical) { Text(.entryNote) }.accessibilityLabel(Text(.entryNote))
             }
             .listRowBackground(Color.card)
-            if case .waiting(let entry) = subject {
+            if case .waiting(let entry) = subject, !isGone {
                 Section {
                     Button(role: .destructive) {
                         asksToDiscard = true
@@ -179,7 +180,10 @@ struct TransactionForm: View {
     }
     private var isChange: Bool { if case .change = subject { true } else { false } }
     /// It may have reached the server: another content under the same key is refused there.
-    private var isLocked: Bool { if case .waiting(let entry) = subject { !entry.canChange } else { false } }
+    private var isLocked: Bool { if case .waiting = subject, !isSaving { isGone || waiting?.canChange == false } else { false } }
+    /// The entry as it is now: it may leave while its form is open.
+    private var waiting: Entry? { if case .waiting(let entry) = subject { session.outbox.entries.first { $0.id == entry.id } } else { nil } }
+    private var isGone: Bool { if case .waiting = subject { waiting == nil } else { false } }
 
     /// The set of categories: the joint Account's Household, the one it is shared with, or the User's own.
     private var treeID: String? { directory.account(draft.accountID)?.householdId ?? draft.householdID ?? changed?.householdId }
@@ -348,7 +352,11 @@ struct TransactionForm: View {
             if case .refused(let refusal) = try await session.outbox.submit(content, on: connection) { throw Failure.refused(refusal) }
             connection.changed()
         case .waiting(let entry):
-            try session.outbox.replace(entry.id, with: content)
+            isSaving = true
+            defer { isSaving = false }
+            do { try session.outbox.replace(entry.id, with: content) } catch is Outbox.AlreadySent {
+                throw Failure.refused(APIRefusal(status: 409, code: "already_sent"))
+            }
             await session.outbox.send(on: connection)
             connection.changed()
             if let refusal = session.outbox.entries(of: connection).first(where: { $0.id == entry.id })?.refusal { throw Failure.refused(refusal) }
