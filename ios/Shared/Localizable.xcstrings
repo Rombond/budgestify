@@ -16270,7 +16270,7 @@
         "en" : {
           "variations" : {
             "plural" : {
-              "=1" : {
+              "one" : {
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "tomorrow"
@@ -16294,7 +16294,7 @@
         "fr" : {
           "variations" : {
             "plural" : {
-              "=1" : {
+              "one" : {
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "demain"

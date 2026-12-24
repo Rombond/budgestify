@@ -87,7 +87,8 @@ struct Parser {
             let category = word()
             if category.isEmpty { break }
             try take("{")
-            branches.append((category == "=0" ? "zero" : category, try parse(insideBraces: true)))
+            // a catalog has no exact cases: "=1" is the nearest, and right in English and French
+            branches.append((["=0": "zero", "=1": "one"][category] ?? category, try parse(insideBraces: true)))
             try take("}")
         }
         try take("}")

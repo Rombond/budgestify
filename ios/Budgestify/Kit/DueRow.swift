@@ -9,8 +9,15 @@ enum DueDate {
     static func near(_ date: Day, today: Day) -> String {
         let days = today.days(to: date)
         let name = (2..<7).contains(days) ? capitalizedFirst(date.formatted(.dateTime.weekday(.wide))) : date.short
-        return days < 0 ? "\(name) · \(String(localized: .homeDueLate))" : "\(name) · \(String(localized: .homeDueInDays(days: days)))"
+        return "\(name) · \(days < 0 ? String(localized: .homeDueLate) : inDays.localizedString(from: DateComponents(day: days)))"
     }
+
+    /// "Demain", "dans 3 jours", as the system says them in each language.
+    private static let inDays = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.dateTimeStyle = .named
+        return formatter
+    }()
 }
 
 /// A Due item: what it is for, when, and how much.
