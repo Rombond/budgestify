@@ -30,14 +30,14 @@ public final class Session {
         self.deviceName = String(deviceName.prefix(100))
         outbox = Outbox(file: folder.appending(path: "Outbox.json"))
         server = (try? Data(contentsOf: serverFile)).flatMap { try? JSONDecoder().decode(ServerAddress.self, from: $0) }
-        if let credentials = vault.read() { connect(credentials) }
+        if let credentials = vault.read() { connect(credentials, isRestored: true) }
     }
 
     /// The system may start the app before the device was unlocked: nothing could be read then.
     public func readAgain() {
         outbox.readAgain()
         guard connection == nil, let credentials = vault.read() else { return }
-        connect(credentials)
+        connect(credentials, isRestored: true)
     }
 
     public struct Found: Sendable {
@@ -114,14 +114,14 @@ public final class Session {
     private func accept(_ session: Components.Schemas.AppSession, from address: ServerAddress) {
         let credentials = Credentials(server: address, token: session.token, userID: session.user.id)
         vault.save(credentials)
-        connect(credentials)
+        connect(credentials, isRestored: false)
         connection?.cache.deleteOthers()
     }
 
-    private func connect(_ credentials: Credentials) {
+    private func connect(_ credentials: Credentials, isRestored: Bool) {
         hasExpired = false
         if server != credentials.server { choose(credentials.server) }
-        connection = Connection(credentials: credentials, transport: transport, folder: folder) { [weak self] ended in
+        connection = Connection(credentials: credentials, isRestored: isRestored, transport: transport, folder: folder) { [weak self] ended in
             // a late answer to an older token says nothing about the current one
             guard let self, connection === ended else { return }
             disconnect()
@@ -141,6 +141,8 @@ public final class Session {
 public final class Connection: Identifiable {
     public let server: ServerAddress
     public let userID: String
+    /// Read from the Keychain: nobody has just shown who they are.
+    public let isRestored: Bool
     public private(set) var client: Client
     /// When the data on screen was last fresh, nil while the server answers.
     public private(set) var offlineSince: Date?
@@ -149,9 +151,10 @@ public final class Connection: Identifiable {
 
     @ObservationIgnored let cache: AnswerCache
 
-    init(credentials: Credentials, transport: any ClientTransport, folder: URL, onEnd: @escaping @MainActor (Connection) -> Void) {
+    init(credentials: Credentials, isRestored: Bool, transport: any ClientTransport, folder: URL, onEnd: @escaping @MainActor (Connection) -> Void) {
         server = credentials.server
         userID = credentials.userID
+        self.isRestored = isRestored
         cache = AnswerCache(root: folder, credentials: credentials)
         client = Client(serverURL: credentials.server.api, transport: transport)
         let middleware = ServerMiddleware(

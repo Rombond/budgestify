@@ -38,4 +38,13 @@ final class Preferences {
         lockDelay = defaults.integer(forKey: "lockDelay")
         hidesAmounts = defaults.bool(forKey: "hidesAmounts")
     }
+
+    /// They read as empty when the system starts the app before the device was unlocked: the lock would be off for as long as the app runs.
+    func readAgain() {
+        let now = Preferences(defaults: defaults)
+        if appearance != now.appearance { appearance = now.appearance }
+        if isLockOn != now.isLockOn { isLockOn = now.isLockOn }
+        if lockDelay != now.lockDelay { lockDelay = now.lockDelay }
+        if hidesAmounts != now.hidesAmounts { hidesAmounts = now.hidesAmounts }
+    }
 }

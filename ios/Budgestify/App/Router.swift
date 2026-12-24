@@ -79,6 +79,8 @@ final class Router {
     var sheet: AppSheet?
     /// The first Account of the list, which Patrimoine opens with.
     var firstAccountID: String?
+    /// Without one there are no balances to show, but there may be trips.
+    var hasHousehold = true
 
     /// The forms on screen, wherever they were opened from.
     var openForms = 0
@@ -99,7 +101,7 @@ final class Router {
         case .home: .upcoming
         case .budget: .leftToLive()
         case .wealth: firstAccountID.map { .account(id: $0) }
-        case .household: .balances
+        case .household: hasHousehold ? .balances : .trips
         default: nil
         }
     }

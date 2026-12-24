@@ -43,6 +43,7 @@ struct BudgestifyApp: App {
                 leftAt = .now
                 if preferences.lockDelay == 0 { lock.lock() }
             case .active:
+                preferences.readAgain()
                 session.readAgain()
                 if let leftAt, leftAt.duration(to: .now) >= .seconds(preferences.lockDelay) { lock.lock() }
                 leftAt = nil
@@ -72,11 +73,11 @@ struct RootView: View {
                 .environment(lock)
             }
             .onChange(of: session.connection == nil) { _, isSignedOut in
-                // a password was just typed: no need for Face ID on top of it
                 if isSignedOut {
                     PushRegistration.shared.forget()
                     WidgetFeed.clear()
-                } else {
+                } else if session.connection?.isRestored == false {
+                    // a password was just typed: no need for Face ID on top of it
                     lock.open()
                 }
             }

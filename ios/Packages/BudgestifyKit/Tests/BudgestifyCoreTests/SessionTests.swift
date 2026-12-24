@@ -54,6 +54,19 @@ struct SessionTests {
         #expect(self.session().connection?.userID == "u1", "a new launch is still signed in")
     }
 
+    /// The app opens its lock after a password, never because the token could be read again.
+    @Test func aSessionFoundAgainIsNotASignIn() async throws {
+        let session = session()
+        vault.save(Credentials(server: address, token: "kept", userID: "u1"))
+        #expect(session.connection == nil, "started before the device was unlocked")
+        session.readAgain()
+        #expect(session.connection?.isRestored == true)
+        await session.signOut()
+        server.answer("appLogin", .json(200, Sample.session("new")))
+        try await session.signIn(to: address, login: "camille", password: "pw")
+        #expect(session.connection?.isRestored == false)
+    }
+
     @Test func saysWhyALoginIsRefused() async {
         server.answer("appLogin", .json(401, Sample.error("invalid_credentials")))
         let session = session()

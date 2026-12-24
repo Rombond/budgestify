@@ -38,6 +38,7 @@ struct MainView: View {
             await directory.load()
             lastRead = (.now, directory.today)
             router.firstAccountID = (directory.everydayAccounts.first ?? directory.investmentAccounts.first)?.id
+            router.hasHousehold = directory.household != nil
             await WidgetFeed.update(connection, directory, preferences)
         }
         .onChange(of: preferences.hidesAmounts) { WidgetFeed.hideAmounts(preferences.hidesAmounts) }
@@ -59,7 +60,9 @@ struct MainView: View {
                 router.paths[.home] = [.upcoming]
             case "cap":
                 router.tab = .budget
-                router.paths[.budget] = directory.category(url.lastPathComponent).map { [.cap(categoryID: $0.id)] } ?? []
+                // nothing is known yet when the tap starts the app
+                let id = url.lastPathComponent
+                router.paths[.budget] = !directory.isLoaded || directory.category(id) != nil ? [.cap(categoryID: id)] : []
             case "budget", "left-to-live":
                 router.tab = .budget
                 router.paths[.budget] = url.host() == "budget" ? [] : [.leftToLive()]
@@ -183,7 +186,6 @@ private struct AccountRow: View {
 struct Columns: View {
     let tab: AppTab
     @Environment(Router.self) private var router
-    @Environment(Directory.self) private var directory
     @Environment(\.horizontalSizeClass) private var horizontal
     @State private var size = CGSize.zero
     /// The hinge of a partly folded iPhone Duo, across the width: nothing is laid out on it.
@@ -228,8 +230,7 @@ struct Columns: View {
                         }
                     ) {
                         Group {
-                            // without a Household there are no balances, but there may be trips
-                            if let route = tab == .household && path.wrappedValue.isEmpty && directory.household == nil ? .trips : router.detail(of: tab) {
+                            if let route = router.detail(of: tab) {
                                 RouteView(route: route).id(route)
                             } else {
                                 ContentUnavailableView {
