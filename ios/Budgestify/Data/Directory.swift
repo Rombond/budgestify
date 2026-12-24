@@ -78,8 +78,9 @@ final class Directory {
     /// The Households and trips that wait for the User's answer.
     private(set) var invitations: [API.HouseholdInvitation] = []
 
-    func load() async {
-        let client = connection.client
+    /// `isStrict`: a failure rather than the last known data.
+    func load(isStrict: Bool = false) async {
+        let client = isStrict ? connection.serverClient : connection.client
         do {
             try await Failure.unwrapping {
                 async let me = client.getMe().ok.body.json

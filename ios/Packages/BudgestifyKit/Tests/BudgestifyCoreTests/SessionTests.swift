@@ -154,6 +154,32 @@ struct SessionTests {
         #expect(connection.offlineSince == nil, "it answers again")
     }
 
+    @Test func aLateAnswerThatDiffersIsShown() async throws {
+        vault.save(Credentials(server: address, token: "t", userID: "u1"))
+        let changed = Sample.user().replacing("\"displayName\":\"Camille\"", with: "\"displayName\":\"Cam\"")
+        server.answer("getMe", .json(200, Sample.user()), .after(.milliseconds(200)), .json(200, changed))
+        let session = Session(vault: vault, transport: server, folder: folder, deviceName: "iPhone de Camille", patience: .milliseconds(30))
+        let connection = try #require(session.connection)
+        for name in ["Camille", "Camille"] { #expect(try await connection.client.getMe().ok.body.json.displayName == name) }
+        while connection.revision == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(connection.offlineSince == nil)
+        #expect(try await connection.client.getMe().ok.body.json.displayName == "Cam")
+        try await Task.sleep(for: .milliseconds(1200))
+        #expect(connection.revision == 1, "read again once, not for ever")
+    }
+
+    @Test func afterAWriteTheOldAnswerIsNotShownInAHurry() async throws {
+        vault.save(Credentials(server: address, token: "t", userID: "u1"))
+        let changed = Sample.user().replacing("\"displayName\":\"Camille\"", with: "\"displayName\":\"Cam\"")
+        server.answer("getMe", .json(200, Sample.user()), .after(.milliseconds(300)), .json(200, changed))
+        server.answer("changePassword", .json(204, ""))
+        let session = Session(vault: vault, transport: server, folder: folder, deviceName: "iPhone de Camille", patience: .milliseconds(30))
+        let connection = try #require(session.connection)
+        _ = try await connection.client.getMe().ok.body.json
+        try await connection.write { _ = try await $0.changePassword(body: .json(.init(currentPassword: "a", newPassword: "b"))) }
+        #expect(try await connection.client.getMe().ok.body.json.displayName == "Cam")
+    }
+
     @Test func waitsForASlowServerWhenNothingIsKnown() async throws {
         vault.save(Credentials(server: address, token: "t", userID: "u1"))
         server.answer("getMe", .after(.milliseconds(300)), .json(200, Sample.user()))

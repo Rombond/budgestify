@@ -96,7 +96,7 @@ public final class Outbox {
             entries.removeAll { $0.id == entry.id }
             throw error
         }
-        await send(on: connection)
+        await sendForAWhile(on: connection)
         guard let left = entries.first(where: { $0.id == entry.id }) else { return .recorded }
         guard let refusal = left.refusal else { return .waiting }
         remove(entry.id)
@@ -114,6 +114,11 @@ public final class Outbox {
     public func remove(_ id: Entry.ID) {
         entries.removeAll { $0.id == id }
         try? save()
+    }
+
+    /// Sends what waits, but does not hold a form for a server that never answers: the entries are kept, and still on their way.
+    public func sendForAWhile(on connection: Connection) async {
+        _ = await connection.patience.isEnough(for: Task { await send(on: connection) })
     }
 
     /// Sends what waits, one by one in the order it was typed, until the server stops answering.

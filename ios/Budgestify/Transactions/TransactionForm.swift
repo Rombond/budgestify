@@ -357,7 +357,7 @@ struct TransactionForm: View {
             do { try session.outbox.replace(entry.id, with: content) } catch is Outbox.AlreadySent {
                 throw Failure.refused(APIRefusal(status: 409, code: "already_sent"))
             }
-            await session.outbox.send(on: connection)
+            await session.outbox.sendForAWhile(on: connection)
             connection.changed()
             if let refusal = session.outbox.entries(of: connection).first(where: { $0.id == entry.id })?.refusal { throw Failure.refused(refusal) }
         case .change(let transaction, _):

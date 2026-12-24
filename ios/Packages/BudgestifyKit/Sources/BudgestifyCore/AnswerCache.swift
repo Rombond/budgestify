@@ -25,10 +25,11 @@ struct AnswerCache: Sendable {
         return try? PropertyListDecoder().decode(Answer.self, from: data)
     }
 
-    func save(_ body: Data, for path: String) {
-        guard let data = try? PropertyListEncoder().encode(Answer(date: .now, body: body)) else { return }
+    /// `date` is when it was asked: an answer that took longer than a newer one does not replace it.
+    func save(_ body: Data, for path: String, askedAt date: Date) {
+        guard let data = try? PropertyListEncoder().encode(Answer(date: date, body: body)) else { return }
         gate.isClosed.withLock { isClosed in
-            guard !isClosed else { return }
+            guard !isClosed, read(path).map({ $0.date <= date }) ?? true else { return }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? data.write(to: file(path), options: .protected)
         }

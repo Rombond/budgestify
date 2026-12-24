@@ -12,6 +12,8 @@ struct ServerMiddleware: ClientMiddleware {
     var readings: Readings?
     /// The server refused the token.
     var onSessionEnded: @Sendable () async -> Void = {}
+    /// An answer came after the last known one was shown, and differs from it.
+    var onLateAnswer: @Sendable () async -> Void = {}
     /// Whether the data on screen comes from the server (nil) or is the last known, and since when.
     var onAnswer: @Sendable (_ offlineSince: Date?) async -> Void = { _ in }
 
@@ -32,6 +34,7 @@ struct ServerMiddleware: ClientMiddleware {
             do {
                 let (response, body) = try await next(request, body, baseURL)
                 guard response.status.kind == .successful else { throw try await failure(response, body) }
+                if request.method != .get { readings?.patience.wrote() }
                 return (response, body)
             } catch {
                 if token != nil, Failure(error) == .sessionEnded { await onSessionEnded() }
@@ -41,22 +44,34 @@ struct ServerMiddleware: ClientMiddleware {
         let (cache, patience) = (readings.cache, readings.patience)
         // on its own: an answer that comes after the last known one was shown is kept for the next reading
         let call = Task { [request] in
+            let start = Date.now
             let (response, body) = try await readings.transport.send(request, body: nil, baseURL: baseURL, operationID: operationID)
-            guard response.status.kind == .successful else { throw try await failure(response, body) }
+            guard response.status.kind == .successful else {
+                let failure = try await failure(response, body)
+                if failure == .sessionEnded { await onSessionEnded() }
+                throw failure
+            }
             let data = if let body { try await Data(collecting: body, upTo: .max) } else { Data() }
             try Task.checkCancellation()
-            cache.save(data, for: path)
+            cache.save(data, for: path, askedAt: start)
+            patience.restore()
             return (response, data)
         }
         return try await withTaskCancellationHandler {
-            if await !patience.isEnough(for: call), let known = cache.read(path) { return await answer(known) }
+            if await !patience.isEnough(for: call), let known = cache.read(path), patience.trusts(known.date) {
+                let shown = await answer(known)
+                Task {
+                    guard let (_, data) = try? await call.value else { return }
+                    await onAnswer(nil)
+                    if data != known.body { await onLateAnswer() }
+                }
+                return shown
+            }
             do {
                 let (response, data) = try await call.value
-                patience.restore()
                 await onAnswer(nil)
                 return (response, HTTPBody(data))
             } catch {
-                if token != nil, Failure(error) == .sessionEnded { await onSessionEnded() }
                 guard Failure(error) == .unreachable, let known = cache.read(path) else { throw error }
                 return await answer(known)
             }
@@ -90,10 +105,19 @@ struct ServerMiddleware: ClientMiddleware {
 final class Patience: Sendable {
     private let limit: Duration
     private let lostAt = Mutex<ContinuousClock.Instant?>(nil)
+    private let wroteAt = Mutex(Date.distantPast)
 
     init(_ limit: Duration) { self.limit = limit }
 
     func restore() { lostAt.withLock { $0 = nil } }
+
+    func wrote() {
+        restore()
+        wroteAt.withLock { $0 = .now }
+    }
+
+    /// An answer from before a write would undo it on screen: the server is worth waiting for.
+    func trusts(_ date: Date) -> Bool { wroteAt.withLock { $0 < date } }
 
     /// Whether the call ended in time, well or not.
     func isEnough<Value: Sendable>(for call: Task<Value, any Error>) async -> Bool {
@@ -113,7 +137,7 @@ final class Patience: Sendable {
         }
         // nothing comes when the reading was given up: the call says so itself
         for await isInTime in ends {
-            if !isInTime { lostAt.withLock { $0 = .now } }
+            if !isInTime, !isShort { lostAt.withLock { $0 = .now } }
             return isInTime
         }
         return true

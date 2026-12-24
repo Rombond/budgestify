@@ -147,27 +147,48 @@ public final class Connection: Identifiable {
     /// Read from the Keychain: nobody has just shown who they are.
     public let isRestored: Bool
     public private(set) var client: Client
+    /// Never answers with the last known data: for what an update is built on.
+    public private(set) var serverClient: Client
+    @ObservationIgnored private var isReadingAgain = false
     /// When the data on screen was last fresh, nil while the server answers.
     public private(set) var offlineSince: Date?
     /// Changes with each write: screens read again what they show.
     public private(set) var revision = 0
 
     @ObservationIgnored let cache: AnswerCache
+    @ObservationIgnored let patience: Patience
 
     init(credentials: Credentials, isRestored: Bool, transport: any ClientTransport, folder: URL, patience: Duration, onEnd: @escaping @MainActor (Connection) -> Void) {
         server = credentials.server
         userID = credentials.userID
         self.isRestored = isRestored
         cache = AnswerCache(root: folder, credentials: credentials)
+        self.patience = Patience(patience)
         client = Client(serverURL: credentials.server.api, transport: transport)
+        serverClient = Client(serverURL: credentials.server.api, transport: transport)
         let middleware = ServerMiddleware(
-            token: credentials.token, readings: .init(cache: cache, patience: Patience(patience), transport: transport),
+            token: credentials.token, readings: .init(cache: cache, patience: self.patience, transport: transport),
             onSessionEnded: { [weak self] in if let self { await onEnd(self) } },
+            onLateAnswer: { [weak self] in await self?.readAgainSoon() },
             onAnswer: { [weak self] date in await self?.answered(date) })
         client = Client(serverURL: credentials.server.api, transport: transport, middlewares: [middleware])
+        var strict = middleware
+        strict.readings = nil
+        serverClient = Client(serverURL: credentials.server.api, transport: transport, middlewares: [strict])
     }
 
     public func changed() { revision += 1 }
+
+    /// A slow server gives its answers one after the other: once for all of them.
+    private func readAgainSoon() {
+        guard !isReadingAgain else { return }
+        isReadingAgain = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            isReadingAgain = false
+            changed()
+        }
+    }
 
     /// Runs a write, then has the screens read again.
     @discardableResult

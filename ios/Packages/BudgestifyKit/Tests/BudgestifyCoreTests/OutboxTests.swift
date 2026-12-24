@@ -40,6 +40,19 @@ struct OutboxTests {
         #expect(keys.count == 4 && Set(keys).count == 1)
     }
 
+    @Test func theFormDoesNotWaitForAServerThatDoesNotAnswer() async throws {
+        let session = Session(vault: vault, transport: server, folder: folder, deviceName: "iPhone", patience: .milliseconds(50))
+        let connection = try #require(session.connection)
+        server.answer("createTransaction", .after(.seconds(1)), .json(201, Sample.transaction))
+        let start = ContinuousClock.now
+        #expect(try await session.outbox.submit(coffee, on: connection) == .waiting)
+        #expect(start.duration(to: .now) < .milliseconds(900) && session.outbox.entries(of: connection).count == 1)
+        // it is still on its way: nothing is sent twice
+        await session.outbox.send(on: connection)
+        #expect(session.outbox.entries.isEmpty && Set(keys).count == 1)
+        #expect(connection.revision == 1, "the screens read the line that came in the meantime")
+    }
+
     @Test func survivesTheAppBeingClosed() async throws {
         #expect(try await session.outbox.submit(coffee, on: session.connection!) == .waiting)
         let again = Session(vault: vault, transport: server, folder: folder, deviceName: "iPhone")
