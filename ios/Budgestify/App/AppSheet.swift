@@ -9,6 +9,7 @@ enum AppSheet: Identifiable, Hashable {
     case categorise
     case newTransaction(accountID: String? = nil, householdID: String? = nil)
     case waiting(Entry)
+    case pending(API.PendingLine)
     /// Nil category: a new Cap.
     case cap(householdID: String?, categoryID: String?, amount: Money?)
     case newCharge, newAccount
@@ -33,6 +34,7 @@ struct SheetView: View {
             NavigationStack { ReviewView().toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } } }
         case .newTransaction(let account, let household):
             TransactionForm(.new(TransactionDraft(today: directory.today, accountID: account ?? directory.defaultAccountID, householdID: household)), directory)
+        case .pending(let line): PendingSheet(line: line)
         case .cap(let household, let category, let amount): CapForm(householdID: household, categoryID: category, cap: amount)
         case .newCharge: ChargeForm(.new, today: directory.today)
         case .newAccount: AccountForm(account: nil)

@@ -417,17 +417,23 @@ private struct WaitingEntries: View {
 private struct PendingLines: View {
     let lines: [API.PendingLine]
     @Environment(Directory.self) private var directory
+    @Environment(Router.self) private var router
 
     var body: some View {
         if !lines.isEmpty {
             Section {
                 ForEach(lines, id: \.id) { line in
                     let category = directory.category(line.categoryId)
-                    Row(
-                        category?.look ?? .noCategory, line.description,
-                        [line.date.brief(today: directory.today), directory.account(line.accountId)?.name].compactMap(\.self).joined(separator: " · "), movement: line.amount
-                    )
-                    .opacity(0.7)
+                    Button {
+                        router.sheet = .pending(line)
+                    } label: {
+                        Row(
+                            category?.look ?? .noCategory, line.description,
+                            [line.date.brief(today: directory.today), directory.account(line.accountId)?.name].compactMap(\.self).joined(separator: " · "), movement: line.amount
+                        )
+                        .opacity(0.7)
+                    }
+                    .foregroundStyle(.primary)
                 }
             } header: {
                 GroupTitle(title: String(localized: .txPendingTitle))

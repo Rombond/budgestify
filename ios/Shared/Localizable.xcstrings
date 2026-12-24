@@ -38019,6 +38019,40 @@
         }
       }
     },
+    "tx.pendingAbout" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your bank announced this movement but has not posted it yet. No figure counts it, and its amount may still change. Once posted, it becomes a Transaction you can categorise and share. If the bank says nothing more, it disappears after 10 days."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta banque a annoncé ce mouvement, mais ne l’a pas encore comptabilisé. Aucun chiffre ne le compte et son montant peut encore changer. Une fois comptabilisé, il devient une transaction que tu peux classer et partager. Si la banque n’en dit plus rien, il disparaît après 10 jours."
+          }
+        }
+      }
+    },
+    "tx.pendingCategory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expected category"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catégorie prévue"
+          }
+        }
+      }
+    },
     "tx.personalCharge" : {
       "extractionState" : "manual",
       "localizations" : {

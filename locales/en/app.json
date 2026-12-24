@@ -714,5 +714,7 @@
   "whatIf.lookBack": "Typical month over",
   "whatIf.lookBackMonths": "{count, plural, one {# month} other {# months}}",
   "whatIf.ignored": "{count, plural, one {# change is ignored: its charge or category is no longer in the plan.} other {# changes are ignored: their charge or category is no longer in the plan.}}",
-  "error.scenario_changed": "This scenario has changed since you opened it. Look at it again, then redo your change."
+  "error.scenario_changed": "This scenario has changed since you opened it. Look at it again, then redo your change.",
+  "tx.pendingCategory": "Expected category",
+  "tx.pendingAbout": "Your bank announced this movement but has not posted it yet. No figure counts it, and its amount may still change. Once posted, it becomes a Transaction you can categorise and share. If the bank says nothing more, it disappears after 10 days."
 }
