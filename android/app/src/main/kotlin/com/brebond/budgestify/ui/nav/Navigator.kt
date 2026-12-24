@@ -17,6 +17,7 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.brebond.budgestify.R
+import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.ui.transactions.Filters
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -43,20 +44,23 @@ sealed interface Route : NavKey {
     @Serializable data class Due(val chargeId: String, val date: String) : Route
     @Serializable data object Review : Route
     @Serializable data class TransactionDetail(val id: String) : Route
-    /** [waiting]: the key of an entry typed offline, to correct it; [transactionId]: a recorded one, to change it. */
-    @Serializable data class NewTransaction(val accountId: String? = null, val waiting: String? = null, val transactionId: String? = null, val householdId: String? = null) : Route, Form
+    /** [waiting]: the key of an entry typed offline, to correct it; [transactionId]: a recorded one, to change it. [description] to [categoryId]: what is already known of a new one. */
+    @Serializable data class NewTransaction(val accountId: String? = null, val waiting: String? = null, val transactionId: String? = null, val householdId: String? = null, val description: String? = null, val amount: Money? = null, val date: String? = null, val categoryId: String? = null) : Route, Form
 
     /** Of [month], this one when null. */
     @Serializable data class LeftToLive(val month: String? = null) : Route
     @Serializable data class CapDetail(val categoryId: String, val month: String) : Route
     @Serializable data class NewCap(val month: String, val categoryId: String? = null) : Route, Form
     @Serializable data object Charges : Route
+    @Serializable data class ChargeDetail(val id: String) : Route
     @Serializable data class EditCharge(val id: String? = null, val transactionId: String? = null, val suggestion: String? = null) : Route, Form
     @Serializable data object ChargeSuggestions : Route
     @Serializable data object Scenarios : Route
     @Serializable data class Scenario(val id: String) : Route
     /** Changes [chargeId] or the line [lineId] in the Scenario; neither: a new line. */
     @Serializable data class ScenarioLine(val scenarioId: String, val chargeId: String? = null, val lineId: String? = null) : Route, Form
+    /** What a Scenario changes in each category of [month]. */
+    @Serializable data class Comparison(val scenarioId: String, val month: String) : Route
 
     @Serializable data class AccountDetail(val id: String) : Route
     @Serializable data class EditAccount(val id: String? = null) : Route, Form

@@ -13,15 +13,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.AcceptChargeSuggestionInput
+import com.brebond.budgestify.api.models.AcceptChargeSuggestionResult
 import com.brebond.budgestify.api.models.ChargeSuggestion
 import com.brebond.budgestify.api.models.DismissChargeSuggestionInput
 import com.brebond.budgestify.api.models.RecurringCharge
 import com.brebond.budgestify.api.models.RecurringChargeInput
+import com.brebond.budgestify.ui.Act
 import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.byName
 import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.Amount
-import com.brebond.budgestify.ui.components.ChoiceSheet
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.GroupTitle
@@ -37,11 +38,9 @@ import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
-import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
 import com.brebond.budgestify.ui.transactions.GoodOrChange
-import java.time.LocalDate
 
 private class ChargesData(val charges: List<RecurringCharge>, val suggestions: Int)
 
@@ -50,7 +49,6 @@ fun ChargesScreen() {
     val navigator = LocalNavigator.current
     val act = rememberAct()
     var archived by rememberSaveable { mutableStateOf(false) }
-    var changed by rememberSaveable { mutableStateOf<String?>(null) }
     val data = load("charges") { ChargesData(it.recurring.listRecurringCharges(includeArchived = true).byName { charge -> charge.name }, it.recurring.listChargeSuggestions().size) }
     LoadedPage(text(R.string.recurring_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.recurring_new)) { navigator.open(Route.EditCharge()) } }) { (charges, suggestions) ->
         if (suggestions > 0) block("suggestions") {
@@ -68,33 +66,22 @@ fun ChargesScreen() {
                 Rows(lines) { charge ->
                     val price = charge.priceChange
                     val about = when {
-                        price != null -> text(R.string.recurring_price_now, "amount" to price.amount.text())
+                        // First what there is to know: on a narrow screen the end is cut.
+                        price != null -> "${text(R.string.recurring_price_now, "amount" to price.amount.text())} · ${charge.schedule.text()}"
                         charge.archived -> text(R.string.recurring_archived)
-                        charge.monthlySetAside != null -> text(R.string.recurring_setAside_monthly, "amount" to charge.monthlySetAside!!.abs().text())
+                        charge.monthlySetAside != null -> "${text(R.string.m_charges_setAside, "amount" to charge.monthlySetAside!!.abs().text())} · ${charge.schedule.text()}"
                         charge.shared -> "${charge.schedule.text()} · ${text(R.string.tx_shared)}"
                         else -> charge.schedule.text()
                     }
                     ListRow(
                         charge.name, subtitle = about, chevron = true, leading = { IconTile(book.look(charge.categoryId)) },
                         subtitleColor = if (price != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        onClick = { if (price != null) changed = charge.id else navigator.open(Route.EditCharge(charge.id)) },
+                        onClick = { navigator.open(Route.ChargeDetail(charge.id)) },
                     ) { Amount(charge.currentAmount, plus = true) }
                 }
             }
         }
         if (charges.any { it.archived }) block("archived") { GroupCard { SwitchRow(text(R.string.recurring_showArchived), archived) { archived = it } } }
-    }
-    val charge = data.state.value?.charges?.firstOrNull { it.id == changed }
-    val price = charge?.priceChange
-    if (charge != null && price != null) ChoiceSheet(charge.name, { changed = null }) {
-        Footnote(text(R.string.recurring_price_changed, "now" to price.amount.text(), "before" to charge.currentAmount.text(), "date" to shortDate(LocalDate.parse(price.since))))
-        GroupCard {
-            ListRow(text(R.string.recurring_price_update), onClick = { changed = null; act(R.string.recurring_saved) { it.recurring.acceptPriceChange(charge.id) } })
-            RowDivider()
-            ListRow(text(R.string.recurring_price_ignore), onClick = { changed = null; act(R.string.recurring_price_ignored) { it.recurring.ignorePriceChange(charge.id) } })
-            RowDivider()
-            ListRow(text(R.string.accounts_edit), chevron = true, onClick = { changed = null; navigator.open(Route.EditCharge(charge.id)) })
-        }
     }
 }
 
@@ -117,7 +104,7 @@ fun ChargeSuggestionsScreen() {
                     subtitle = if (found.amountFixed) found.schedule.text() else "${found.schedule.text()} · ${text(R.string.m_suggestions_varies)}",
                 ) { Amount(found.amount, plus = true) }
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(4.dp)) {
-                    GoodOrChange({ act(R.string.recurring_suggested_accepted) { it.recurring.acceptChargeSuggestion(found.accept()) } }, !act.busy, text(R.string.recurring_suggested_ignore)) {
+                    GoodOrChange({ act.accept(found.accept()) }, !act.busy, text(R.string.recurring_suggested_ignore)) {
                         act(R.string.m_suggestions_ignored) { it.recurring.dismissChargeSuggestion(DismissChargeSuggestionInput(found.scope, found.merchantKey, DismissChargeSuggestionInput.Sign.valueOf(found.sign.name), found.accountId)) }
                     }
                 }
@@ -130,8 +117,22 @@ fun ChargeSuggestionsScreen() {
 
 val ChargeSuggestion.key get() = "$scope/$merchantKey/$sign/$accountId"
 
-/** The charge as proposed, its past Transactions settled with it. */
-fun ChargeSuggestion.input() = RecurringChargeInput(merchant, amount, schedule, amountVaries = !amountFixed, accountId = accountId, householdId = householdId, shared = shared, categoryId = categoryId, graceDays = graceDays)
+/** The charge as proposed. Without past lines to link, it starts with what comes next. */
+fun ChargeSuggestion.input() = RecurringChargeInput(merchant, amount, if (pastLines > 0) schedule else schedule.copy(start = nextStart), amountVaries = !amountFixed, accountId = accountId, householdId = householdId, shared = shared, categoryId = categoryId, graceDays = graceDays)
 
-fun ChargeSuggestion.accept(charge: RecurringChargeInput = input()) =
-    AcceptChargeSuggestionInput(scope, merchantKey, AcceptChargeSuggestionInput.Sign.valueOf(sign.name), accountId, charge, matchPast = pastLines > 0, createRule = charge.categoryId != null && (charge.householdId == null || charge.shared == true))
+fun ChargeSuggestion.accept(charge: RecurringChargeInput = input(), matchPast: Boolean = true, createRule: Boolean = false) =
+    AcceptChargeSuggestionInput(scope, merchantKey, AcceptChargeSuggestionInput.Sign.valueOf(sign.name), accountId, charge, matchPast = matchPast && pastLines > 0, createRule = createRule)
+
+/** The charge can be there while its past Transactions were not linked: that is said, they are then to link by hand. */
+fun Act.accept(input: AcceptChargeSuggestionInput, then: () -> Unit = {}) {
+    var result: AcceptChargeSuggestionResult? = null
+    invoke(then = {
+        then()
+        val matched = result?.matched ?: 0
+        when {
+            result?.matchFailed == true -> say(R.string.recurring_suggested_accepted_matchFailed)
+            matched > 0 -> say(R.string.recurring_suggested_accepted_matched, "count" to matched)
+            else -> say(R.string.recurring_suggested_accepted)
+        }
+    }) { result = it.recurring.acceptChargeSuggestion(input) }
+}

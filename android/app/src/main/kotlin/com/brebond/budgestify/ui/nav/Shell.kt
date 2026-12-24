@@ -68,8 +68,10 @@ import com.brebond.budgestify.ui.home.UpcomingScreen
 import com.brebond.budgestify.ui.budget.BudgetScreen
 import com.brebond.budgestify.ui.budget.CapScreen
 import com.brebond.budgestify.ui.budget.CashflowScreen
+import com.brebond.budgestify.ui.budget.ChargeScreen
 import com.brebond.budgestify.ui.budget.ChargeSuggestionsScreen
 import com.brebond.budgestify.ui.budget.ChargesScreen
+import com.brebond.budgestify.ui.budget.ComparisonScreen
 import com.brebond.budgestify.ui.budget.EditChargeScreen
 import com.brebond.budgestify.ui.budget.LeftToLiveScreen
 import com.brebond.budgestify.ui.budget.NewCapScreen
@@ -254,6 +256,7 @@ private val screens = entryProvider<NavKey> {
     entry<Route.CapDetail> { CapScreen(it) }
     entry<Route.NewCap> { NewCapScreen(it) }
     entry<Route.Charges> { ChargesScreen() }
+    entry<Route.ChargeDetail> { ChargeScreen(it.id) }
     entry<Route.ChargeSuggestions> { ChargeSuggestionsScreen() }
     entry<Route.EditCharge> { EditChargeScreen(it) }
     entry<Route.Wealth> { WealthScreen() }
@@ -269,6 +272,7 @@ private val screens = entryProvider<NavKey> {
     entry<Route.Scenarios> { ScenariosScreen() }
     entry<Route.Scenario> { ScenarioScreen(it.id) }
     entry<Route.ScenarioLine> { ScenarioLineScreen(it) }
+    entry<Route.Comparison> { ComparisonScreen(it) }
     entry<Route.Household> { HouseholdScreen() }
     entry<Route.Balances> { BalancesScreen(it.householdId) }
     entry<Route.SettleUp> { SettleUpScreen(it) }

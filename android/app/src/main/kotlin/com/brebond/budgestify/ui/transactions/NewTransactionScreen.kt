@@ -111,17 +111,18 @@ private fun Form(route: Route.NewTransaction, start: Start) {
     val line = start.recorded
     val typed = start.waiting?.transaction
     val transfer = start.waiting?.transfer
-    val amountBefore = (line?.amount ?: typed?.amount ?: transfer?.amount)
 
     val last = remember { graph.settings.values.value.accountId }
     val usual = (accounts.firstOrNull { it.id == last } ?: accounts.firstOrNull { it.type == AccountType.CHECKING && it.householdId == null } ?: accounts.firstOrNull())?.id
+    // In another currency than the Account's, its figures would be wrong.
+    val amountBefore = line?.amount ?: typed?.amount ?: transfer?.amount ?: route.amount?.takeIf { it.currency == book.account(route.accountId ?: usual)?.currency }
     var kind by rememberTyped("kind") { mutableStateOf(if (transfer != null) Kind.TRANSFER else if (amountBefore != null && !amountBefore.isNegative) Kind.INCOME else Kind.SPENDING) }
     var amountText by rememberTyped("amountText") { mutableStateOf(amountBefore?.abs()?.input(decimal).orEmpty()) }
     var accountId by rememberTyped("accountId") { mutableStateOf(line?.accountId ?: typed?.accountId ?: transfer?.fromAccountId ?: route.accountId ?: usual) }
     var toAccountId by rememberTyped("toAccountId") { mutableStateOf(transfer?.toAccountId) }
-    var day by rememberTyped("day") { mutableStateOf(line?.date ?: typed?.date ?: transfer?.date ?: LocalDate.now().toString()) }
-    var description by rememberTyped("description") { mutableStateOf(line?.description ?: typed?.description ?: transfer?.description ?: "") }
-    var categoryId by rememberTyped("categoryId") { mutableStateOf(line?.categoryId ?: typed?.categoryId) }
+    var day by rememberTyped("day") { mutableStateOf(line?.date ?: typed?.date ?: transfer?.date ?: route.date ?: LocalDate.now().toString()) }
+    var description by rememberTyped("description") { mutableStateOf(line?.description ?: typed?.description ?: transfer?.description ?: route.description.orEmpty()) }
+    var categoryId by rememberTyped("categoryId") { mutableStateOf(line?.categoryId ?: typed?.categoryId ?: route.categoryId) }
     var chosen by rememberTyped("chosen") { mutableStateOf(categoryId != null) }
     var sharedWith by rememberTyped("sharedWith") { mutableStateOf(line?.householdId?.takeIf { line.shared } ?: typed?.householdId?.takeIf { typed.shared == true } ?: route.householdId) }
     var asking by rememberTyped("asking") { mutableStateOf<Picking?>(null) }
