@@ -52,7 +52,13 @@ struct ReportsView: View {
 
     @Environment(Directory.self) private var directory
     @Environment(\.amounts) private var amounts
-    @State private var loader = Loader<API.SpendingReport>()
+    @State private var loader = Loader<Content>()
+
+    struct Content: Sendable {
+        let spending: API.SpendingReport
+        /// Of the last period; nil when it could not be read.
+        let savings: API.SavingsReport?
+    }
     @State private var span = Span.month
 
     private struct Key: Hashable {
@@ -74,8 +80,11 @@ struct ReportsView: View {
     private func report(_ household: API.Household, today: Day) -> some View {
         let last = span.start(today)
         let first = last.adding(months: -span.months * (span.count - 1))
-        return AppList(loader, key: Key(household: household.id, span: span)) {
-            try await $0.getSpendingByCategory(query: .init(householdId: household.id, from: first.monthText, to: today.monthText)).ok.body.json
+        return AppList(loader, key: Key(household: household.id, span: span)) { client in
+            async let spending = client.getSpendingByCategory(query: .init(householdId: household.id, from: first.monthText, to: today.monthText)).ok.body.json
+            async let savings = client.getSavings(query: .init(householdId: household.id, from: last.monthText, to: today.monthText)).ok.body.json
+            let saved = try? await savings
+            return try await Content(spending: spending, savings: saved)
         } header: {
             BareSection {
                 Picker(selection: $span) {
@@ -85,8 +94,8 @@ struct ReportsView: View {
                 }
                 .pickerStyle(.segmented)
             }
-        } content: { report in
-            let totals = totals(report, first: first)
+        } content: { content in
+            let totals = totals(content.spending, first: first)
             if let now = totals.last {
                 let before = totals.dropLast().last
                 Section {
@@ -118,6 +127,53 @@ struct ReportsView: View {
                     }
                 }
             }
+            if let savings = content.savings { self.savings(savings, household) }
+            Section {
+                RouteLink(.planned) {
+                    Row(title: Text(.reportsTabPlan), subtitle: Text(.plannedHint)) {
+                        IconTile(Look("checklist", .blue))
+                    } trailing: {
+                        EmptyView()
+                    }
+                }
+            }
+            .listRowBackground(Color.card)
+        }
+    }
+
+    /// What the User kept of their income: their own lines and their share of the common ones.
+    @ViewBuilder private func savings(_ report: API.SavingsReport, _ household: API.Household) -> some View {
+        let mine = report.months.flatMap(\.members).filter { $0.memberId == directory.me?.id }.map(\.total)
+        if let income = Money.sum(mine.map(\.income)), let expenses = Money.sum(mine.map(\.expenses)), let saved = Money.sum(mine.map(\.savings)),
+            !income.isZero || !expenses.isZero
+        {
+            Section {
+                figure(.reportsSectionIncome, income)
+                figure(.reportsColExpenses, expenses)
+                LabeledContent {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        AmountText(saved).fontWeight(.semibold).foregroundStyle(saved.isNegative ? .danger : .income)
+                        if income.minor > 0 {
+                            Text(.savingsRate(percent: saved.ratio(to: income).formatted(.percent.precision(.fractionLength(0))))).font(.footnote).foregroundStyle(.secondaryInk)
+                        }
+                    }
+                } label: {
+                    Text(.reportsColSavings)
+                }
+            } header: {
+                SectionTitle(.savingsYours)
+            } footer: {
+                Text(.savingsScope(household: household.name))
+            }
+            .listRowBackground(Color.card)
+        }
+    }
+
+    private func figure(_ title: LocalizedStringResource, _ amount: Money) -> some View {
+        LabeledContent {
+            AmountText(amount).foregroundStyle(.ink)
+        } label: {
+            Text(title)
         }
     }
 

@@ -592,5 +592,11 @@
   "invest.operation": "Opération",
   "invest.ratio": "Ratio",
   "invest.ratioHint": "2 pour un fractionnement 2 pour 1.",
-  "rule.previewWithout": "{count, plural, =0 {Toutes ont déjà une catégorie.} one {# n’a pas encore de catégorie.} other {# n’ont pas encore de catégorie.}}"
+  "rule.previewWithout": "{count, plural, =0 {Toutes ont déjà une catégorie.} one {# n’a pas encore de catégorie.} other {# n’ont pas encore de catégorie.}}",
+  "planned.hint": "Ce que tes charges et plafonds prévoyaient",
+  "planned.of": "{amount} prévus",
+  "planned.nothing": "Rien de prévu",
+  "savings.yours": "Ton épargne",
+  "savings.rate": "{percent} de tes revenus",
+  "savings.scope": "Tes lignes à toi et ta part de {household}. Les autres ne voient que leur part."
 }

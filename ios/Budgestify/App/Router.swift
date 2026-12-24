@@ -64,6 +64,7 @@ enum Route: Hashable {
     case account(id: String)
     case portfolio, room, reports
     case operations(accountID: String)
+    case planned
     case holding(securityID: String, accountID: String?)
     case balances, sharing, trips
     case trip(id: String)

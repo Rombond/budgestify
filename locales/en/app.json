@@ -592,5 +592,11 @@
   "invest.operation": "Operation",
   "invest.ratio": "Ratio",
   "invest.ratioHint": "2 for a 2-for-1 split.",
-  "rule.previewWithout": "{count, plural, =0 {All of them already have a category.} one {# has no category yet.} other {# have no category yet.}}"
+  "rule.previewWithout": "{count, plural, =0 {All of them already have a category.} one {# has no category yet.} other {# have no category yet.}}",
+  "planned.hint": "What your charges and caps expected",
+  "planned.of": "{amount} planned",
+  "planned.nothing": "Nothing planned",
+  "savings.yours": "Your savings",
+  "savings.rate": "{percent} of your income",
+  "savings.scope": "Your own lines and your share of {household}. The others only see their share."
 }

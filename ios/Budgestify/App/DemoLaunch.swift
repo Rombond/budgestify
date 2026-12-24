@@ -70,6 +70,7 @@
             case "transaction": UserDefaults.standard.string(forKey: "demoID").map { .transaction(id: $0) }
             case "account": (UserDefaults.standard.string(forKey: "demoID") ?? directory.accounts.first?.id).map { .account(id: $0) }
             case "portfolio": .portfolio
+            case "planned": .planned
             case "operations": UserDefaults.standard.string(forKey: "demoID").map { .operations(accountID: $0) }
             case "room": .room
             case "reports": .reports
