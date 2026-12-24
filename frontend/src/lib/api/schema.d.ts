@@ -55,7 +55,8 @@ export interface paths {
          * Log in with a login and password
          * @description Starts a new session (any session cookie sent along is ended). Failed attempts are limited per client IP
          *     and per login: past the limit the answer is 429 `rate_limited` with `Retry-After`. Wrong login and wrong
-         *     password both answer 401 `invalid_credentials`.
+         *     password both answer 401 `invalid_credentials`. 503 `server_busy` with `Retry-After` when too many
+         *     passwords are being checked at once.
          */
         post: operations["login"];
         delete?: never;
@@ -177,7 +178,8 @@ export interface paths {
          * Start an OIDC login (browser navigation)
          * @description Redirects to the identity provider (authorization code flow with PKCE, state and nonce). Never links an
          *     identity, even with a session (see /auth/oidc/link). 404 `not_found` when OIDC is not configured; a
-         *     redirect to `/login?error=oidc_unavailable` when the provider cannot be reached. With `appChallenge` the flow is a
+         *     redirect to `/login?error=oidc_unavailable` when the provider cannot be reached, to
+         *     `/login?error=rate_limited` past 30 logins started by one client in 15 minutes. With `appChallenge` the flow is a
          *     native app's: it ends in the app, not in the web app, and leaves the browser's session alone (see /auth/app/oidc).
          */
         get: operations["oidcLogin"];
@@ -202,7 +204,8 @@ export interface paths {
          * Start linking an OIDC identity to the current User
          * @description For the web app only: the browser must be logged in when it comes back (403 `forbidden` with an App session).
          *     Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
-         *     provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached.
+         *     provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached. 429
+         *     `rate_limited` past 10 links in 15 minutes.
          */
         post: operations["oidcLink"];
         delete?: never;
@@ -365,12 +368,38 @@ export interface paths {
         get?: never;
         /**
          * Disable a User, or enable them again (admin)
-         * @description A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted, and their bank
-         *     connections keep feeding the Accounts. 409 `conflict` for oneself.
+         * @description A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted. Their bank
+         *     connections keep feeding the joint Accounts only: the personal ones wait, and catch up if the User is enabled
+         *     again. 409 `conflict` for oneself.
          */
         put: operations["updateUser"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink every bank of a disabled User (admin)
+         * @description For a User who can no longer do it. As `DELETE /connections/{connectionId}` for each of their Bank connections,
+         *     without telling which or how many: the same 204 when there is none. Imported Transactions stay; the joint
+         *     Accounts they fed stop receiving any. 409 `conflict` for a User who is not disabled, 409 `sync_in_progress`
+         *     while one is syncing (the others are unlinked), 503 `connector_unavailable` as for /connections.
+         */
+        delete: operations["unlinkUserConnections"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2562,7 +2591,7 @@ export interface paths {
          *     mapped yet: map them with `PUT /connections/{connectionId}/accounts` before the first sync. 400
          *     `bad_request` for an invalid or expired public token, 409 `conflict` past 20 connections, 503
          *     `connector_unavailable` when the server has no Plaid configuration, 502 `connector_failed`
-         *     when the provider fails.
+         *     when the provider fails. At most 10 per User in 10 minutes (429 `rate_limited`).
          */
         post: operations["createConnection"];
         delete?: never;
@@ -2739,7 +2768,8 @@ export interface paths {
          *     nothing is imported twice, the regular sync cursor is not moved. 409 `conflict` while an account is not
          *     mapped, 409 `relink_required`, same ownership rules as a sync. The first step runs on the next 15-minute
          *     tick of the background loop (at most 15 minutes later), not immediately, and does not wait for the
-         *     connection to be idle: `resyncing` is true from the 202 on.
+         *     connection to be idle: `resyncing` is true from the 202 on. At most 6 per User in 10 minutes
+         *     (429 `rate_limited`).
          */
         post: operations["refreshConnection"];
         delete?: never;
@@ -3306,7 +3336,7 @@ export interface components {
         Error: {
             /**
              * @description Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
-             *     forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
+             *     forbidden, csrf, too_large, invalid_credentials, rate_limited, server_busy, login_taken, invitation_required,
              *     invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items, login_required,
              *     connector_unavailable, connector_failed, sync_in_progress, relink_required, investments_unavailable,
              *     account_already_linked, sync_timeout, positions_from_connector, channels_unavailable, relay_unavailable, channel_failed.
@@ -5458,6 +5488,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ManagedUser"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unlinkUserConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No bank is linked any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

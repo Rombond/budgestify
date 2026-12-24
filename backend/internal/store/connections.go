@@ -25,6 +25,7 @@ type BankConnectionRow struct {
 	HoldingsSkipped                         int
 	HoldingsSkipReason                      string
 	CreatedAt, UpdatedAt                    int64
+	UserDisabled                            bool // its User is disabled (read only)
 	Accounts                                []BankAccountRow
 }
 
@@ -32,6 +33,7 @@ type BankConnectionRow struct {
 type BankAccountRow struct {
 	ExternalID, Name, Mask, Type, Subtype, Currency string
 	AccountID                                       string
+	Joint                                           bool // AccountID is a joint Account (read only)
 	Ignored                                         bool
 	ImportHistory                                   bool // its past is still to be imported by the re-sync
 }
@@ -116,6 +118,19 @@ func (l Ledger) MapBankAccounts(ctx context.Context, connID string, accs []BankA
 	return affected(l.q.ExecContext(ctx, `UPDATE bank_connections SET updated_at = ? WHERE id = ?`, now, connID))
 }
 
+// PostponeBankAccounts marks provider accounts whose lines a sync left behind while moving the cursor past them: the full
+// re-sync it schedules (over again if one was under way) brings them.
+func (l Ledger) PostponeBankAccounts(ctx context.Context, connID string, externalIDs []string, now int64) error {
+	if len(externalIDs) == 0 {
+		return nil
+	}
+	if _, err := l.q.ExecContext(ctx, `UPDATE bank_connection_accounts SET import_history = ? WHERE connection_id = ?
+		AND external_id IN (`+placeholders(len(externalIDs))+`)`, append([]any{true, connID}, anys(externalIDs)...)...); err != nil {
+		return err
+	}
+	return l.ScheduleFullResync(ctx, connID, now)
+}
+
 // UnmapBankAccounts makes the connection's accounts that go to accountIDs undecided again.
 func (l Ledger) UnmapBankAccounts(ctx context.Context, connID string, accountIDs []string) error {
 	if len(accountIDs) == 0 {
@@ -142,7 +157,8 @@ func anys(ss []string) []any {
 
 const connCols = `id, user_id, provider, item_id, access_token, institution_name, status, error_code, cursor,
 	last_sync_at, last_attempt_at, skipped, skip_reason, created_at, updated_at, full_resync, resync_cursor, resync_generation,
-	investments_status, investments_error_code, holdings_attempt_at, holdings_sync_at, investments_enabled, holdings_skipped, holdings_skip_reason`
+	investments_status, investments_error_code, holdings_attempt_at, holdings_sync_at, investments_enabled, holdings_skipped, holdings_skip_reason,
+	EXISTS (SELECT 1 FROM users u WHERE u.id = bank_connections.user_id AND u.disabled_at IS NOT NULL)`
 
 func (s *Store) bankConnections(ctx context.Context, where string, args ...any) ([]BankConnectionRow, error) {
 	rows, err := s.read.QueryContext(ctx, `SELECT `+connCols+` FROM bank_connections `+where+` ORDER BY created_at, id`, args...)
@@ -155,7 +171,7 @@ func (s *Store) bankConnections(ctx context.Context, where string, args ...any) 
 		if err := rows.Scan(&c.ID, &c.UserID, &c.Provider, &c.ItemID, &c.AccessToken, &c.InstitutionName, &c.Status,
 			&c.ErrorCode, &c.Cursor, &c.LastSyncAt, &c.LastAttemptAt, &c.Skipped, &c.SkipReason, &c.CreatedAt, &c.UpdatedAt, &c.FullResync, &c.ResyncCursor, &c.ResyncGeneration,
 			&c.InvestmentsStatus, &c.InvestmentsErrorCode, &c.HoldingsAttemptAt, &c.HoldingsSyncAt,
-			&c.InvestmentsEnabled, &c.HoldingsSkipped, &c.HoldingsSkipReason); err != nil {
+			&c.InvestmentsEnabled, &c.HoldingsSkipped, &c.HoldingsSkipReason, &c.UserDisabled); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -175,7 +191,9 @@ func (s *Store) bankConnections(ctx context.Context, where string, args ...any) 
 
 func (s *Store) bankAccounts(ctx context.Context, connID string) ([]BankAccountRow, error) {
 	rows, err := s.read.QueryContext(ctx, `SELECT external_id, name, mask, type, subtype, currency,
-		COALESCE(account_id, ''), ignored, import_history FROM bank_connection_accounts WHERE connection_id = ? ORDER BY name, external_id`, connID)
+		COALESCE(account_id, ''), ignored, import_history,
+		EXISTS (SELECT 1 FROM accounts a WHERE a.id = account_id AND a.household_id IS NOT NULL)
+		FROM bank_connection_accounts WHERE connection_id = ? ORDER BY name, external_id`, connID)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +201,7 @@ func (s *Store) bankAccounts(ctx context.Context, connID string) ([]BankAccountR
 	var out []BankAccountRow
 	for rows.Next() {
 		var a BankAccountRow
-		if err := rows.Scan(&a.ExternalID, &a.Name, &a.Mask, &a.Type, &a.Subtype, &a.Currency, &a.AccountID, &a.Ignored, &a.ImportHistory); err != nil {
+		if err := rows.Scan(&a.ExternalID, &a.Name, &a.Mask, &a.Type, &a.Subtype, &a.Currency, &a.AccountID, &a.Ignored, &a.ImportHistory, &a.Joint); err != nil {
 			return nil, err
 		}
 		out = append(out, a)

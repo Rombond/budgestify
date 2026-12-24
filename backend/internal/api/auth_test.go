@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -779,5 +780,51 @@ func TestOIDCLinkNeverSwitchesUser(t *testing.T) {
 	}
 	if m := e.do(ann, "GET", "/api/v1/me", nil); m.body["login"] != "ann" {
 		t.Errorf("ann is now %v", m.body["login"])
+	}
+}
+
+func TestLoginLimitCountsAnIPv6NetworkAsOneClient(t *testing.T) {
+	e := newEnvWith(t, envCfg{trustProxy: true})
+	login := func(ip string, i int) resp {
+		return e.raw("POST", "/api/v1/auth/login", fmt.Sprintf(`{"login":"nobody%d","password":"wrong horse"}`, i),
+			map[string]string{"Content-Type": "application/json", "X-Forwarded-For": ip})
+	}
+	for i := range 20 {
+		e.expect(login(fmt.Sprintf("2001:db8:1:2::%x", i+1), i), 401, "invalid_credentials")
+	}
+	e.expect(login("2001:db8:1:2:ffff::1", 20), 429, "rate_limited")
+	e.expect(login("2001:db8:1:3::1", 21), 401, "invalid_credentials") // another network
+
+	for i := range 20 { // IPv4 stays per address, however it is written
+		e.expect(login("::ffff:192.0.2.1", 30+i), 401, "invalid_credentials")
+	}
+	e.expect(login("192.0.2.1", 50), 429, "rate_limited")
+	e.expect(login("::ffff:192.0.2.2", 51), 401, "invalid_credentials")
+}
+
+func TestOIDCLoginsAreLimitedPerClient(t *testing.T) {
+	e := newEnvWith(t, envCfg{oidc: true, trustProxy: true})
+	start := func(ip, query string) string {
+		r := e.raw("GET", "/api/v1/auth/oidc/login"+query, "", map[string]string{"X-Forwarded-For": ip})
+		e.expect(r, 302, "")
+		return r.header.Get("Location")
+	}
+	for i := range 30 {
+		if to := start(fmt.Sprintf("2001:db8::%x", i+1), ""); !strings.HasPrefix(to, e.idp.url) {
+			t.Fatalf("login %d went to %q", i, to)
+		}
+	}
+	if to := start("2001:db8::ffff", ""); to != "/login?error=rate_limited" {
+		t.Fatalf("past the limit: %q", to)
+	}
+	if to := start("2001:db8::ffff", "?appChallenge="+strings.Repeat("a", 43)); to != "budgestify://auth?error=rate_limited" {
+		t.Fatalf("past the limit, from an app: %q", to)
+	}
+	if to := start("192.0.2.1", ""); !strings.HasPrefix(to, e.idp.url) {
+		t.Fatalf("another client went to %q", to)
+	}
+	e.clock.advance(15 * time.Minute)
+	if to := start("2001:db8::1", ""); !strings.HasPrefix(to, e.idp.url) {
+		t.Fatalf("after the window: %q", to)
 	}
 }

@@ -36,7 +36,8 @@ const (
 	ManualSyncTimeout = 50 * time.Second
 	// unreadableRetry: a connection whose token no key opened is tried again this often (a key may come back).
 	unreadableRetry = 24 * time.Hour
-	// Per User and RateWindow: at most SyncsPerWindow manual syncs and LinksPerWindow link tokens.
+	// Per User and RateWindow: at most SyncsPerWindow manual syncs, as many full re-syncs, LinksPerWindow link tokens and
+	// as many new connections (each counted apart: linking a bank takes a token, then a connection).
 	RateWindow     = 10 * time.Minute
 	SyncsPerWindow = 6
 	LinksPerWindow = 10
@@ -180,18 +181,20 @@ type Options struct {
 
 // Service is the Bank connections service.
 type Service struct {
-	st       *store.Store
-	led      *ledger.Service
-	conn     connector.Connector
-	box      *secretbox.Box
-	provider string
-	resync   int
-	holdings HoldingsSink
-	now      func() time.Time
-	mu       sync.Mutex
-	busy     map[string]bool // connections syncing: a manual and the periodic sync never interleave cursors
-	syncs    *window
-	links    *window
+	st        *store.Store
+	led       *ledger.Service
+	conn      connector.Connector
+	box       *secretbox.Box
+	provider  string
+	resync    int
+	holdings  HoldingsSink
+	now       func() time.Time
+	mu        sync.Mutex
+	busy      map[string]bool // connections syncing: a manual and the periodic sync never interleave cursors
+	syncs     *window
+	links     *window
+	creates   *window
+	refreshes *window
 }
 
 // New is the service; box seals access tokens.
@@ -206,7 +209,8 @@ func New(st *store.Store, led *ledger.Service, conn connector.Connector, box *se
 		o.ResyncPages = DefaultResyncPages
 	}
 	return &Service{st: st, led: led, conn: conn, box: box, provider: o.Provider, resync: o.ResyncPages, holdings: o.Holdings, now: o.Now, busy: map[string]bool{},
-		syncs: newWindow(SyncsPerWindow, RateWindow), links: newWindow(LinksPerWindow, RateWindow)}
+		syncs: newWindow(SyncsPerWindow, RateWindow), links: newWindow(LinksPerWindow, RateWindow),
+		creates: newWindow(LinksPerWindow, RateWindow), refreshes: newWindow(SyncsPerWindow, RateWindow)}
 }
 
 // window allows max events per key in a sliding period (in memory).
@@ -401,6 +405,7 @@ func (s *Service) UpdateLinkToken(ctx context.Context, actor, id string, addInve
 // Create exchanges the link flow's public token and stores the connection with its accounts, all not decided
 // yet. ErrConflict: the User has MaxConnections already (checked before the exchange, so no Item is spent, and
 // again when storing: the new Item is then removed), or this Item is already connected (kept: it is that one).
+// ErrThrottled past LinksPerWindow tries: each one is a call to the provider with the server's credentials.
 func (s *Service) Create(ctx context.Context, actor, publicToken string) (Connection, error) {
 	existing, err := s.st.BankConnectionsOf(ctx, actor)
 	if err != nil {
@@ -408,6 +413,9 @@ func (s *Service) Create(ctx context.Context, actor, publicToken string) (Connec
 	}
 	if len(existing) >= MaxConnections {
 		return Connection{}, fmt.Errorf("%w: at most %d bank connections", ledger.ErrConflict, MaxConnections)
+	}
+	if !s.creates.allow(actor, s.now()) {
+		return Connection{}, ErrThrottled
 	}
 	item, err := s.conn.Exchange(ctx, publicToken)
 	if errors.Is(err, connector.ErrBadPublicToken) {
@@ -682,7 +690,8 @@ func (s *Service) Sync(ctx context.Context, actor, id string) (SyncResult, error
 }
 
 // SyncAll syncs every connection due (last attempt older than SyncInterval) that is not waiting for its User
-// (login required, accounts not decided, unreadable token) nor syncing already; failures are recorded on the
+// (login required, accounts not decided, unreadable token) nor syncing already, and of a disabled User only what feeds
+// joint Accounts; failures are recorded on the
 // connection and logged, never returned.
 func (s *Service) SyncAll(ctx context.Context) error {
 	rows, err := s.st.AllBankConnections(ctx)
@@ -695,12 +704,13 @@ func (s *Service) SyncAll(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if r.Provider != s.provider {
+		if r.Provider != s.provider || dormant(r) {
 			continue
 		}
 		s.recogniseLocked(ctx, r)
 		unreadableWait := r.ErrorCode == TokenUnreadable && r.LastAttemptAt > s.now().Add(-unreadableRetry).Unix()
-		if r.FullResync && r.Status != StatusLoginRequired && !unreadableWait && !blocked(r) {
+		// not for a disabled User: finishing it would lose the past of the personal Accounts that wait
+		if r.FullResync && !r.UserDisabled && r.Status != StatusLoginRequired && !unreadableWait && !blocked(r) {
 			s.resyncStep(ctx, r)
 		}
 		if r.LastAttemptAt > due || r.Status == StatusLoginRequired || unreadableWait || blocked(r) {
@@ -742,7 +752,7 @@ func (s *Service) resyncStep(ctx context.Context, r store.BankConnectionRow) {
 
 // Refresh schedules a full re-sync of one of actor's connections: its whole history is replayed from the first
 // cursor in the background, bounded steps at a time, so lines imported before details were kept get them. Needs
-// a connection ready to sync (ErrConflict while an account is not decided).
+// a connection ready to sync (ErrConflict while an account is not decided). ErrThrottled past SyncsPerWindow.
 func (s *Service) Refresh(ctx context.Context, actor, id string) error {
 	r, err := s.ownActive(ctx, actor, id)
 	if err != nil {
@@ -750,6 +760,9 @@ func (s *Service) Refresh(ctx context.Context, actor, id string) error {
 	}
 	if blocked(r) {
 		return fmt.Errorf("%w: decide where every account of the connection goes first", ledger.ErrConflict)
+	}
+	if !s.refreshes.allow(actor, s.now()) {
+		return ErrThrottled
 	}
 	return s.st.ScheduleFullResync(ctx, id, s.now().Unix())
 }
@@ -847,6 +860,7 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 	if blocked(r) {
 		return ledger.ImportResult{}, fmt.Errorf("%w: decide where every account of the connection goes first", ledger.ErrConflict)
 	}
+	r, waiting := setAside(r)
 	target, seen, history := map[string]string{}, map[string]bool{}, map[string]bool{}
 	var targets []string
 	for _, a := range r.Accounts {
@@ -929,7 +943,10 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 				return l.SetResyncProgress(ctx, r.ID, cursor, !more, r.ResyncGeneration, s.now().Unix())
 			}
 			n, reason := res.SkippedTotal()
-			return l.SetBankConnectionSynced(ctx, r.ID, cursor, institution, n, reason, s.now().Unix())
+			if err := l.SetBankConnectionSynced(ctx, r.ID, cursor, institution, n, reason, s.now().Unix()); err != nil {
+				return err
+			}
+			return l.PostponeBankAccounts(ctx, r.ID, waiting, s.now().Unix())
 		}})
 }
 
@@ -1083,6 +1100,7 @@ func (s *Service) syncHoldings(ctx context.Context, r store.BankConnectionRow) {
 	if err != nil {
 		return
 	}
+	cur, _ = setAside(cur)
 	targets := investmentTargets(cur)
 	if !cur.InvestmentsEnabled || len(targets) == 0 {
 		return // never before the User opted in, and never without a mapped investment account

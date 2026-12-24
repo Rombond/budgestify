@@ -1,14 +1,18 @@
 package auth
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 // Malformed or hostile PHC strings are errors: never a panic, never a match.
 func TestCheckPasswordRejectsMalformedHashes(t *testing.T) {
-	good, err := hashPassword("correct horse")
+	ctx := context.Background()
+	good, err := hashPassword(ctx, "correct horse")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := checkPassword(good, "correct horse"); !ok || err != nil {
+	if ok, err := checkPassword(ctx, good, "correct horse"); !ok || err != nil {
 		t.Fatalf("good hash: %v %v", ok, err)
 	}
 	const salt16, key32 = "c2FsdHNhbHRzYWx0c2FsdA", "a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2U"
@@ -32,7 +36,7 @@ func TestCheckPasswordRejectsMalformedHashes(t *testing.T) {
 					t.Errorf("%s: panic %v", name, r)
 				}
 			}()
-			if ok, err := checkPassword(h, "x"); ok || err == nil {
+			if ok, err := checkPassword(ctx, h, "x"); ok || err == nil {
 				t.Errorf("%s: ok=%v err=%v, want an error", name, ok, err)
 			}
 		}()

@@ -23,6 +23,7 @@ const (
 var (
 	ErrRecentLoginRequired = errors.New("log in again first")
 	ErrResetInvalid        = errors.New("the reset link is unknown, used or expired")
+	ErrNotDisabled         = errors.New("the user is not disabled")
 	ErrSelf                = errors.New("an admin cannot disable themselves")
 )
 
@@ -121,8 +122,11 @@ func (s *Service) ChangePassword(ctx context.Context, u User, token, current, ne
 		if wait > 0 {
 			return &RateLimitedError{RetryAfter: wait}
 		}
-		ok, err := checkPassword(u.PasswordHash, current)
+		ok, err := checkPassword(ctx, u.PasswordHash, current)
 		if err != nil {
+			if errors.Is(err, ErrBusy) {
+				release()
+			}
 			return err
 		}
 		if !ok {
@@ -130,7 +134,7 @@ func (s *Service) ChangePassword(ctx context.Context, u User, token, current, ne
 		}
 		release()
 	}
-	hash, err := hashPassword(next)
+	hash, err := hashPassword(ctx, next)
 	if err != nil {
 		return err
 	}
@@ -171,6 +175,27 @@ func (s *Service) SetDisabled(ctx context.Context, actor User, userID string, di
 	return s.st.SetUserDisabled(ctx, userID, disabled, s.now().Unix())
 }
 
+// CheckDisabled makes sure actor may act for a User who no longer can: Admin only, ErrNotFound for an unknown User,
+// ErrNotDisabled for one who can still log in and decide.
+func (s *Service) CheckDisabled(ctx context.Context, actor User, userID string) error {
+	if !actor.IsAdmin {
+		return ErrForbidden
+	}
+	users, err := s.st.Users(ctx)
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		if u.ID == userID {
+			if u.DisabledAt == 0 {
+				return ErrNotDisabled
+			}
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
 // CreatePasswordReset makes a single-use link with which a User sets a new password. Admin only.
 func (s *Service) CreatePasswordReset(ctx context.Context, actor User, userID string) (token string, expires time.Time, err error) {
 	if !actor.IsAdmin {
@@ -200,7 +225,7 @@ func (s *Service) ResetPassword(ctx context.Context, ip, token, next string) err
 		return err
 	}
 	now := s.now()
-	wait, release := s.limiter.reserve(now, limitedKey{key: "reset:" + ip, max: loginFailsPerIP})
+	wait, release := s.cheap.reserve(now, limitedKey{key: "reset:" + ip, max: loginFailsPerIP})
 	if wait > 0 {
 		return &RateLimitedError{RetryAfter: wait}
 	}
@@ -211,7 +236,7 @@ func (s *Service) ResetPassword(ctx context.Context, ip, token, next string) err
 		return err
 	}
 	release()
-	hash, err := hashPassword(next)
+	hash, err := hashPassword(ctx, next)
 	if err != nil {
 		return err
 	}
@@ -235,7 +260,7 @@ func (s *Service) GeneratePassword(ctx context.Context, login string) (string, e
 		return "", err
 	}
 	password := tok[:20]
-	hash, err := hashPassword(password)
+	hash, err := hashPassword(ctx, password)
 	if err != nil {
 		return "", err
 	}

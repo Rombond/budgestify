@@ -5,7 +5,10 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -82,6 +85,7 @@ func openSQLite(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, err
 	}
+	makePrivate(path)
 	dsn := "file:" + path + "?" + pragmas + "&_pragma=journal_mode(WAL)"
 	write, err := sql.Open("sqlite", dsn+"&_txlock=immediate")
 	if err != nil {
@@ -100,6 +104,25 @@ func openSQLite(path string) (*Store, error) {
 	}
 	read.SetMaxOpenConns(max(4, runtime.NumCPU()))
 	return &Store{write: write, read: read, dialect: sqliteDialect}, nil
+}
+
+// makePrivate gives the database and the files SQLite keeps next to it to their owner only: created that way, since SQLite
+// copies the database's mode to the others, and corrected when an earlier version left them readable. Best effort, before
+// the database opens: a file system or an owner that refuses must not stop the server.
+func makePrivate(path string) {
+	if f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err == nil {
+		_ = f.Close() // empty: SQLite makes it a database; an error is left to SQLite, which reports it
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		file := path + suffix
+		info, err := os.Stat(file)
+		if err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o077 != 0 {
+			err = os.Chmod(file, info.Mode().Perm()&0o700)
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			slog.Warn("the database may be readable by other accounts of this machine", "file", filepath.Base(file), "err", err)
+		}
+	}
 }
 
 // Close closes the database.

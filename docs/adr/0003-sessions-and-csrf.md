@@ -21,7 +21,8 @@ The web app is a same-origin SPA served by the Go binary; native apps come later
 - **Rate limiting**: in memory, 5 attempts per login (keyed by its SHA-256) and 20 per client IP in a sliding
   15-minute window. An attempt is reserved before the password check, under one lock with the limit check, and
   released on success, so parallel requests cannot overrun it. Entries are swept every minute and at most
-  100 000 keys are tracked (new keys are rate limited when full). argon2 runs at most NumCPU at a time. The client IP is the TCP peer, or the rightmost `X-Forwarded-For` entry when `BUDGESTIFY_TRUST_PROXY`
+  100 000 keys are tracked (when full, those with the fewest attempts make room, see the addendum of 2026-12-24).
+  argon2 runs at most NumCPU at a time. The client IP is the TCP peer, or the rightmost `X-Forwarded-For` entry when `BUDGESTIFY_TRUST_PROXY`
   is set.
 - **OIDC**: authorization code flow with PKCE (S256), state and nonce. The state is bound to the browser by a
   short-lived cookie scoped to the callback path; nonce and verifier are kept server-side (`oidc_flows`, single
@@ -51,3 +52,27 @@ cost one read per request and at most one write per minute per session.
   History keep their author, and their bank connections keep feeding the Accounts. An Admin cannot disable themselves.
 - `budgestify reset-password LOGIN`, run on the server, is the way back in of a locked-out Admin.
 - Not done: unlinking an OIDC identity.
+
+## Addendum (2026-12-24): limits that cannot be turned against everyone (#192)
+- An IPv6 client is counted by its /64; an IPv4-mapped address as the IPv4 one.
+- At most 16 password checks per core wait for argon2. Past that the answer is 503 `server_busy`, and a request whose
+  client left stops waiting. Neither counts as an attempt, since nothing was checked.
+- A full table refuses nobody: it forgets the keys with the fewest attempts, then the oldest. Forgetting the oldest
+  first would let someone wipe the counter of the login they are guessing with a flood of invented logins; this way the
+  flood must spend, on each of the 100 000 keys, as many password checks as the counter it wants gone.
+- Requests that cost no password check (reset links, OIDC logins) are counted in a table of their own, so they cannot
+  fill the one of the logins.
+
+OIDC logins (#193): one client starts at most 30 in 15 minutes (a redirect to `/login?error=rate_limited` past that) and
+one User at most 10 links. At most 10 000 logins in progress are kept, the oldest being forgotten rather than the new one
+refused: a full table never stops a login. Links in progress, which need a session, are not among them.
+
+## Addendum (2026-12-24): the banks of a disabled User (#196)
+Supersedes "their bank connections keep feeding the Accounts" above.
+- Only the bank accounts mapped to joint Accounts are still imported, since other Members rely on them. The personal ones
+  wait; a connection that feeds no joint Account does not call the bank at all. When the User is enabled again the
+  personal Accounts catch up, through the connection's own cursor or, when a joint Account moved it, a full re-sync
+  (`import_history`, ADR 0008).
+- An Admin may unlink all the banks of a disabled User (`DELETE /users/{id}/connections`), without being told which or how
+  many. For a User who is not disabled it is refused: that choice is theirs.
+- Not done: deleting a User and what belongs only to them.

@@ -389,3 +389,25 @@ func TestBankBalanceAndAlignOverHTTP(t *testing.T) {
 		t.Fatalf("aligned = %v", r.body)
 	}
 }
+
+func TestAnAdminUnlinksTheBanksOfADisabledUser(t *testing.T) {
+	e, ann, bob := ledgerUsers(t) // ann is the Admin
+	v1 := "/api/v1"
+	id := e.do(bob, "GET", v1+"/me", nil).body["id"].(string)
+	for _, p := range []string{"1", "2"} {
+		e.bank.AddItem("p"+p, "item-"+p, "Bank "+p, connector.Account{ID: "a" + p, Name: "A", Type: "depository", Currency: "CAD"})
+		e.expect(e.do(bob, "POST", v1+"/connections", map[string]any{"publicToken": "p" + p}), 201, "")
+	}
+	unlink := func(c *http.Client, user string) resp {
+		return e.do(c, "DELETE", v1+"/users/"+user+"/connections", nil)
+	}
+	e.expect(unlink(bob, id), 403, "forbidden")
+	e.expect(unlink(ann, id), 409, "conflict") // bob can still decide
+	e.expect(unlink(ann, "nobody"), 404, "not_found")
+	e.expect(e.do(ann, "PUT", v1+"/users/"+id, map[string]any{"disabled": true}), 200, "")
+	e.expect(unlink(ann, id), 204, "")
+	if rows, err := e.st.BankConnectionsOf(context.Background(), id); err != nil || len(rows) != 0 {
+		t.Fatalf("still linked: %d %v", len(rows), err)
+	}
+	e.expect(unlink(ann, id), 204, "")
+}

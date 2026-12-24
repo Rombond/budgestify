@@ -22,6 +22,8 @@ func authError(err error) (int, Error, error) {
 	switch {
 	case errors.As(err, &rl):
 		return http.StatusTooManyRequests, Error{Code: "rate_limited", Message: "too many failed logins"}, nil
+	case errors.Is(err, auth.ErrBusy):
+		return http.StatusServiceUnavailable, Error{Code: "server_busy", Message: "too many logins at once, try again in a moment"}, nil
 	case errors.Is(err, auth.ErrInvalidCredentials):
 		return http.StatusUnauthorized, Error{Code: "invalid_credentials", Message: "wrong login or password"}, nil
 	case errors.Is(err, auth.ErrLoginTaken):
@@ -40,6 +42,8 @@ func authError(err error) (int, Error, error) {
 		return http.StatusForbidden, Error{Code: "reset_invalid", Message: "the reset link is unknown, used or expired"}, nil
 	case errors.Is(err, auth.ErrSelf):
 		return http.StatusConflict, Error{Code: "conflict", Message: "an admin cannot disable themselves"}, nil
+	case errors.Is(err, auth.ErrNotDisabled):
+		return http.StatusConflict, Error{Code: "conflict", Message: "disable the user first"}, nil
 	case errors.Is(err, auth.ErrForbidden):
 		return http.StatusForbidden, Error{Code: "forbidden", Message: "admin only"}, nil
 	case errors.Is(err, auth.ErrNotFound), errors.Is(err, auth.ErrOIDCDisabled):
@@ -160,13 +164,24 @@ func (s Server) GetAuthProviders(ctx context.Context, _ GetAuthProvidersRequestO
 // OidcLogin redirects to the identity provider. It never links an identity (see OidcLink).
 func (s Server) OidcLogin(ctx context.Context, req OidcLoginRequestObject) (OidcLoginResponseObject, error) {
 	challenge := deref(req.Params.AppChallenge)
-	to, err := s.beginOIDC(ctx, nil, challenge)
-	if errors.Is(err, auth.ErrOIDCUnavailable) {
-		_, r := rawHTTP(ctx)
+	_, r := rawHTTP(ctx)
+	to, err := "", s.auth.AllowOIDCLogin(s.clientIP(r))
+	if err == nil {
+		to, err = s.beginOIDC(ctx, nil, challenge)
+	}
+	var limited *auth.RateLimitedError
+	failed := ""
+	switch {
+	case errors.Is(err, auth.ErrOIDCUnavailable):
 		logInfo(r, "oidc provider unavailable", err)
-		to, err = "/login?error=oidc_unavailable", nil
+		failed = "oidc_unavailable"
+	case errors.As(err, &limited):
+		failed = "rate_limited"
+	}
+	if failed != "" { // a browser navigation: the person sees the message in the app, not JSON
+		to, err = "/login?error="+failed, nil
 		if challenge != "" {
-			to = appURL("error", "oidc_unavailable")
+			to = appURL("error", failed)
 		}
 	}
 	if err != nil {

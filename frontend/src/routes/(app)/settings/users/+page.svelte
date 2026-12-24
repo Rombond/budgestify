@@ -55,6 +55,8 @@
 	/** The reset link made for someone, and whose account is about to be disabled. */
 	let reset = $state<{ userId: string; link: string; expires: string } | null>(null);
 	let disabling = $state('');
+	/** The disabled User whose banks are about to be unlinked. */
+	let unlinking = $state('');
 
 	async function resetLink(u: ManagedUser) {
 		busy = true;
@@ -88,6 +90,21 @@
 		}
 		users = users?.map((x) => (x.id === u.id ? res.data : x)) ?? null;
 		toast.success(t(disabled ? 'users.disabled' : 'users.enabled', { name: u.displayName }));
+	}
+
+	async function unlinkBanks(u: ManagedUser) {
+		busy = true;
+		error = '';
+		const res = await request(
+			api.DELETE('/users/{userId}/connections', { params: { path: { userId: u.id } } })
+		);
+		busy = false;
+		unlinking = '';
+		if (!res.ok) {
+			error = res.message;
+			return;
+		}
+		toast.success(t('users.banksUnlinked', { name: u.displayName }));
 	}
 
 	async function copy() {
@@ -192,7 +209,23 @@
 							<Button size="sm" variant="ghost" onclick={() => (disabling = '')}>
 								{t('common.cancel')}
 							</Button>
+						{:else if unlinking === u.id}
+							<p class="w-full text-sm">{t('users.confirmUnlinkBanks', { name: u.displayName })}</p>
+							<Button
+								size="sm"
+								variant="destructive"
+								disabled={busy}
+								onclick={() => unlinkBanks(u)}
+							>
+								{t('users.unlinkBanks')}
+							</Button>
+							<Button size="sm" variant="ghost" onclick={() => (unlinking = '')}>
+								{t('common.cancel')}
+							</Button>
 						{:else if u.disabled}
+							<Button size="sm" variant="outline" onclick={() => (unlinking = u.id)}>
+								{t('users.unlinkBanks')}
+							</Button>
 							<Button
 								size="sm"
 								variant="outline"

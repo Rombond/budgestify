@@ -10,12 +10,16 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/auth"
 )
 
-// retryAfter sets the Retry-After header of a rate-limited answer.
+// retryAfter sets the Retry-After header of a rate-limited or busy answer.
 func retryAfter(ctx context.Context, err error) {
 	var rl *auth.RateLimitedError
 	if errors.As(err, &rl) {
 		w, _ := rawHTTP(ctx)
 		w.Header().Set("Retry-After", strconv.Itoa(int(rl.RetryAfter.Round(time.Second).Seconds())))
+	}
+	if errors.Is(err, auth.ErrBusy) {
+		w, _ := rawHTTP(ctx)
+		w.Header().Set("Retry-After", "1")
 	}
 }
 
@@ -92,6 +96,24 @@ func (s Server) UpdateUser(ctx context.Context, req UpdateUserRequestObject) (Up
 		return UpdateUserdefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
 	return UpdateUser200JSONResponse(managedUserJSON(m)), nil
+}
+
+// UnlinkUserConnections unlinks every bank of a disabled User (admin).
+func (s Server) UnlinkUserConnections(ctx context.Context, req UnlinkUserConnectionsRequestObject) (UnlinkUserConnectionsResponseObject, error) {
+	u, _ := currentUser(ctx)
+	if err := s.auth.CheckDisabled(ctx, u, req.UserId); err != nil {
+		code, body, err := authError(err)
+		return UnlinkUserConnectionsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	c, err := s.connsOrErr()
+	if err == nil {
+		err = c.UnlinkAll(ctx, req.UserId)
+	}
+	if err != nil {
+		code, body, err := connError(err)
+		return UnlinkUserConnectionsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return UnlinkUserConnections204Response{}, nil
 }
 
 // CreatePasswordReset makes a reset link for a User (admin).

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 
@@ -168,7 +169,21 @@ func (s Server) secure(r *http.Request) bool {
 	return r.TLS != nil || (s.trustProxy && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"))
 }
 
+// clientIP is the address the limits count. An IPv6 client is its /64: one network hands out as many addresses as one
+// wants. An IPv4 address stays whole, written as IPv6 or not.
 func (s Server) clientIP(r *http.Request) string {
+	raw := s.clientAddr(r)
+	ip, err := netip.ParseAddr(raw)
+	if err != nil {
+		return raw
+	}
+	if ip = ip.Unmap().WithZone(""); ip.Is4() {
+		return ip.String()
+	}
+	return netip.PrefixFrom(ip, 64).Masked().String()
+}
+
+func (s Server) clientAddr(r *http.Request) string {
 	if s.trustProxy {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")
