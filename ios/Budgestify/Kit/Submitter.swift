@@ -109,7 +109,10 @@ struct AmountField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        let symbol = Text(locale.symbol(of: currency)).font(.title.bold()).foregroundStyle(.secondaryInk)
+        let leads = locale.writesSymbolFirst(currency)
         HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if leads { symbol }
             TextField(text: $text, prompt: Text(verbatim: "0")) { Text(label) }
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.center)
@@ -117,7 +120,7 @@ struct AmountField: View {
                 .fixedSize()
                 .focused($isFocused)
                 .accessibilityLabel(Text(label))
-            Text(locale.symbol(of: currency)).font(.title.bold()).foregroundStyle(.secondaryInk)
+            if !leads { symbol }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)
@@ -132,4 +135,7 @@ extension Locale {
         components.currency = Locale.Currency(currency)
         return Locale(components: components).currencySymbol ?? currency
     }
+
+    /// "$5" in English, "5 $" in French.
+    func writesSymbolFirst(_ currency: String) -> Bool { 0.formatted(.currency(code: currency).locale(self)).first?.isNumber == false }
 }

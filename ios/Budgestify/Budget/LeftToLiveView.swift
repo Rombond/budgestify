@@ -41,7 +41,7 @@ struct LeftToLiveView: View {
                 Headline(caption: "\(today.monthName) · \(totals.currency)", money: totals.leftToLive) {
                     let last = today.lastOfMonth
                     if totals.leftToLive.minor > 0, let daily = totals.leftToLive.divided(by: today.days(to: last) + 1) {
-                        Text(.ltlPerDay(amount: amounts(daily), day: String(last.day))).font(.subheadline).foregroundStyle(.income)
+                        Text(.ltlPerDay(amount: amounts(daily), day: last.formatted(.dateTime.day().month(.wide)))).font(.subheadline).foregroundStyle(.income)
                     } else if totals.leftToLive.isNegative {
                         Text(.budgetLtlNegative).font(.subheadline).foregroundStyle(.danger)
                     }

@@ -11928,23 +11928,6 @@
         }
       }
     },
-    "due.state.due" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Due"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Due"
-          }
-        }
-      }
-    },
     "due.state.matched" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12009,6 +11992,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "À venir"
+          }
+        }
+      }
+    },
+    "due.stateDue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Due now"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À payer"
           }
         }
       }
@@ -17041,7 +17041,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(month)@ · until the %2$(day)@"
+            "value" : "Until %1$(month)@ %2$(day)@"
           }
         },
         "fr" : {
@@ -20890,7 +20890,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(amount)@ a day until the %2$(day)@"
+            "value" : "%1$(amount)@ a day until %2$(day)@"
           }
         },
         "fr" : {
