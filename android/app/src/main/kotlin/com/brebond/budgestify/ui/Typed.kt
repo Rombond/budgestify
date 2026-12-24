@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.autoSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlin.reflect.KProperty
 
 /**
  * What is typed in a form, found again by its [name]. Without one it is found by its place on screen, and lost when the
@@ -24,3 +25,14 @@ fun rememberChanged(vararg values: Any?): Boolean {
     val first by rememberTyped("first") { mutableStateOf(now) }
     return now != first
 }
+
+/** What is looked at, [now] until something else is picked: an app left open for days follows the calendar. */
+class Followed(private val picked: MutableState<String?>, private val now: String) {
+    operator fun getValue(owner: Any?, property: KProperty<*>): String = picked.value ?: now
+    operator fun setValue(owner: Any?, property: KProperty<*>, value: String) {
+        picked.value = value.takeIf { it != now }
+    }
+}
+
+@Composable
+fun rememberFollowed(now: String): Followed = Followed(rememberSaveable { mutableStateOf(null) }, now)

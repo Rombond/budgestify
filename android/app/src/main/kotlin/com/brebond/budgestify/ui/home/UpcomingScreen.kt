@@ -51,6 +51,7 @@ import com.brebond.budgestify.ui.monthAndYear
 import com.brebond.budgestify.ui.monthName
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
+import com.brebond.budgestify.ui.rememberFollowed
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
@@ -66,9 +67,9 @@ private val OPEN = setOf(DueItem.State.OVERDUE, DueItem.State.DUE, DueItem.State
 fun UpcomingScreen() {
     val navigator = LocalNavigator.current
     var calendar by rememberSaveable { mutableStateOf(false) }
-    var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
-    var day by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val today = LocalDate.now()
+    var month by rememberFollowed(YearMonth.from(today).toString())
+    var day by rememberFollowed(today.toString())
     // The list goes to the end of next month; the calendar shows the month it is on.
     val shown = YearMonth.parse(month)
     val from = if (calendar) shown.atDay(1) else today.minusDays(330)
@@ -77,14 +78,11 @@ fun UpcomingScreen() {
     LoadedPage(text(R.string.due_title), items, actions = { ActionIcon(R.drawable.ic_add, text(R.string.home_due_addCharge)) { navigator.open(Route.EditCharge()) } }) { due ->
         block("view") { Choice(listOf(false to text(R.string.m_due_list), true to text(R.string.m_due_calendar)), calendar) { calendar = it } }
         if (calendar) {
+            val picked = LocalDate.parse(day).takeIf { YearMonth.from(it) == shown } ?: today.takeIf { YearMonth.from(it) == shown } ?: shown.atDay(1)
             val byDay = due.filter { YearMonth.from(LocalDate.parse(it.date)) == shown }.groupBy { LocalDate.parse(it.date) }
             block("calendar") {
-                MonthCard(shown, byDay, LocalDate.parse(day), { day = it.toString() }) { next ->
-                    month = next.toString()
-                    day = (if (next == YearMonth.from(today)) today else next.atDay(1)).toString()
-                }
+                MonthCard(shown, byDay, picked, { day = it.toString() }) { month = it.toString() }
             }
-            val picked = LocalDate.parse(day)
             block("day") {
                 Column {
                     SectionTitle(date(picked, "EEEEdMMMM"))

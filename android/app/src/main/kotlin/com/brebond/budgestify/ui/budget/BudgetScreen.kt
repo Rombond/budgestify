@@ -19,9 +19,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +53,7 @@ import com.brebond.budgestify.ui.monthAndYear
 import com.brebond.budgestify.ui.monthName
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
+import com.brebond.budgestify.ui.rememberFollowed
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
 import com.brebond.budgestify.ui.theme.LocalPalette
@@ -70,7 +68,7 @@ private class BudgetData(val leftToLive: LeftToLive, val caps: List<Pair<String?
 @Composable
 fun BudgetScreen() {
     val navigator = LocalNavigator.current
-    var picked by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var picked by rememberFollowed(YearMonth.now().toString())
     val month = YearMonth.parse(picked)
     val data = load("budget/$picked") { api ->
         coroutineScope {

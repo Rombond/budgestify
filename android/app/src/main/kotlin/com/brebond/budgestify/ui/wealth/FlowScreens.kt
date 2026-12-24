@@ -53,6 +53,7 @@ import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.percent
+import com.brebond.budgestify.ui.rememberFollowed
 import com.brebond.budgestify.ui.shortMonth
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
@@ -64,7 +65,7 @@ import java.time.YearMonth
 /** What came in and where it went in a month. Bars, not a Sankey: they read on a phone and aloud. */
 @Composable
 fun CashflowScreen() {
-    var picked by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var picked by rememberFollowed(YearMonth.now().toString())
     var householdId by rememberSaveable { mutableStateOf<String?>(null) }
     val homes = LocalBook.current.state.value?.homes.orEmpty()
     val scope = householdId.takeIf { id -> homes.any { it.id == id } }
