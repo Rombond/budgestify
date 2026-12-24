@@ -93,8 +93,7 @@ The Human Interface Guidelines can be read as JSON:
 - The main session runs on Opus with high effort. It may start subagents on Opus with low effort for well-defined pieces of work.
 - The main session reads everything a subagent wrote (the diff, not its summary) before committing it. Building and running the checks does not replace that reading.
 - **Never more than one simulator running**, all agents together. Only the main session starts and drives it; shut it down before booting another device.
-- Watch the context limit, with a threshold at 75 %: start a monitor at the beginning of the session that reads the last `usage` in the session's transcript
-  (compaction came near 375,000 tokens, so stop at 280,000). Before reaching it: finish or undo the current step, commit what works, and write under
+- Watch the owner's five-hour usage limit, the one in the status line, with a threshold at 75 %: start a monitor on it at the beginning of the session. Before reaching it: finish or undo the current step, commit what works, and write under
   "Progress" below what is done, what is next and what is blocked. A new session starts by reading this page.
 
 ## Progress
