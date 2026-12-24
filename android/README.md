@@ -139,7 +139,7 @@ in dark with the largest text, in English and in the shrunken build.
 
 **Left to do**
 
-- Written but not tried on a screen: a Transfer between two currencies, a Personal charge, moving an Account, selling a holding, placing the Accounts of a new bank, joining by a link,
+- Written but not tried to the end on a screen: moving an Account (its question was), saving a Personal charge, placing the Accounts of a new bank, joining by a link,
   choosing the Cap while placing its widget, today across two time zones.
 - Notifications are set aside by the owner ([#174](https://github.com/Rombond/budgestify/issues/174)): never received for real, the code only compiles with a dummy file.
 - Never tried: the bank's own page (Plaid) in the browser, a real fingerprint (the device's PIN was), TalkBack by ear (names and sizes of touch targets were
