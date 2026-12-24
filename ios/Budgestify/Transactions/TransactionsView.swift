@@ -149,6 +149,8 @@ private struct FilterChips: View {
         }
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
+        // they slide up to the margin of the list, never under what the system puts beside it (iPhone Duo)
+        .clipShape(Rectangle().inset(by: -16))
     }
 
     private func chip(_ title: LocalizedStringResource, isOn: Bool, _ set: @escaping (inout TransactionFilter) -> Void) -> some View {
