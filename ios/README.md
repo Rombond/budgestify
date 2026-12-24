@@ -52,6 +52,12 @@ The Human Interface Guidelines can be read as JSON:
 - **Entries without network** ([ADR 0024](../docs/adr/0024-entries-sent-twice.md)): give each new Transaction or Transfer an `Idempotency-Key` (UUID) when it is
   typed, store both, and send until an answer comes. Only new entries work offline; the rest shows the last known data.
 
+## A server to test with
+
+Run one on your machine with `make dev-backend` (Go needed; http://127.0.0.1:8080 from the simulator). The first User registered is its Admin; fill it with invented
+data. The owner's own server holds a real budget: use it only to check a connection, never to create, change or delete anything.
+App Transport Security blocks plain HTTP: allow local networking only, never every load.
+
 ## Decided with the owner
 
 - **Oldest version**: iOS 27.0, iPhone and iPad.

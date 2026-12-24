@@ -61,6 +61,12 @@ The skills are in `android/.claude/skills/`, copied from [android/skills](https:
 - **Entries without network** ([ADR 0024](../docs/adr/0024-entries-sent-twice.md)): give each new Transaction or Transfer an `Idempotency-Key` (UUID) when it is
   typed, store both, and send until an answer comes. Only new entries work offline; the rest shows the last known data.
 
+## A server to test with
+
+Run one on your machine with `make dev-backend` (Go needed; http://10.0.2.2:8080 from the emulator). The first User registered is its Admin; fill it with invented
+data. The owner's own server holds a real budget: use it only to check a connection, never to create, change or delete anything.
+Android blocks clear-text HTTP: allow it for local addresses in the debug build only.
+
 ## Decide with the owner before coding
 
 - **Mockups**: draw the main screens in Material 3 first, or build straight from the table above.
