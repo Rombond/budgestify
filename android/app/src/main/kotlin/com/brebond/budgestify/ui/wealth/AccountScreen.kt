@@ -20,6 +20,7 @@ import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.Account
 import com.brebond.budgestify.api.models.AccountType
 import com.brebond.budgestify.api.models.GetAccountProjection200Response
+import com.brebond.budgestify.api.models.Operation
 import com.brebond.budgestify.api.models.Transaction
 import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.session.ApiException
@@ -53,7 +54,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.time.LocalDate
 
-private class AccountData(val account: Account, val lines: List<Transaction>, val projection: GetAccountProjection200Response?)
+private class AccountData(val account: Account, val lines: List<Transaction>, val projection: GetAccountProjection200Response?, val operations: List<Operation>)
 
 @Composable
 fun AccountScreen(id: String) {
@@ -72,10 +73,11 @@ fun AccountScreen(id: String) {
                     null // not for this kind of Account
                 }
             }
-            AccountData(account.await(), lines.await(), projection.await())
+            val operations = async { if (account.await().type == AccountType.INVESTMENT) api.portfolio.listOperations(id).asReversed() else emptyList() }
+            AccountData(account.await(), lines.await(), projection.await(), operations.await())
         }
     }
-    LoadedPage(data.state.value?.account?.name ?: text(R.string.tx_field_account), data, actions = { if (manage) ActionIcon(R.drawable.ic_edit, text(R.string.accounts_edit)) { navigator.open(Route.EditAccount(id)) } }) { (account, lines, projection) ->
+    LoadedPage(data.state.value?.account?.name ?: text(R.string.tx_field_account), data, actions = { if (manage) ActionIcon(R.drawable.ic_edit, text(R.string.accounts_edit)) { navigator.open(Route.EditAccount(id)) } }) { (account, lines, projection, operations) ->
         block("balance") {
             Column(Modifier.padding(horizontal = 4.dp)) {
                 Text("${text(R.string.accounts_balance)} · ${account.currency}", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -96,6 +98,12 @@ fun AccountScreen(id: String) {
                 Rows(lines) { line ->
                     TransactionRow(line, about = "${shortDate(LocalDate.parse(line.date))} · ${book.category(line.categoryId)?.name ?: text(if (line.transferId != null) R.string.tx_transfer else R.string.tx_noCategory)}", onAccount = true, note = null) { navigator.open(Route.TransactionDetail(line.id)) }
                 }
+            }
+        }
+        if (operations.isNotEmpty()) block("operations") {
+            Column {
+                SectionTitle(text(R.string.m_holding_operations), action = if (!all && operations.size > 5) text(R.string.m_account_all) else null) { all = true }
+                Rows(if (all) operations else operations.take(5)) { operation -> OperationRow(operation, named = true) { navigator.open(Route.NewOperation(id, operationId = operation.id)) } }
             }
         }
         block("owner") {
@@ -139,3 +147,4 @@ private fun ReadBalance(account: Account, onClose: () -> Unit) {
 private operator fun AccountData.component1() = account
 private operator fun AccountData.component2() = lines
 private operator fun AccountData.component3() = projection
+private operator fun AccountData.component4() = operations

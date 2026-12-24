@@ -56,7 +56,8 @@ sealed interface Route : NavKey {
     @Serializable data class EditAccount(val id: String? = null) : Route, Form
     @Serializable data object Portfolio : Route
     @Serializable data class Holding(val securityId: String, val householdId: String? = null) : Route
-    @Serializable data class NewOperation(val accountId: String? = null, val securityId: String? = null, val householdId: String? = null) : Route, Form
+    /** With an [operationId] of the Account, corrects it; [last] when it is the only one of the Security under the form. */
+    @Serializable data class NewOperation(val accountId: String? = null, val securityId: String? = null, val householdId: String? = null, val operationId: String? = null, val last: Boolean = false) : Route, Form
     @Serializable data object ContributionRoom : Route
     @Serializable data object Cashflow : Route
     @Serializable data object Reports : Route

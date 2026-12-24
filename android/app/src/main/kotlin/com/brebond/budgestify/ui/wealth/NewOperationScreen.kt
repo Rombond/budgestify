@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -17,6 +18,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.AccountType
+import com.brebond.budgestify.api.models.Operation
 import com.brebond.budgestify.api.models.OperationInput
 import com.brebond.budgestify.api.models.OperationKind
 import com.brebond.budgestify.api.models.Security
@@ -28,6 +30,7 @@ import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.budget.Chosen
 import com.brebond.budgestify.ui.components.AccountSheet
 import com.brebond.budgestify.ui.components.ChoiceSheet
+import com.brebond.budgestify.ui.components.Confirm
 import com.brebond.budgestify.ui.components.DateDialog
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.FormPage
@@ -36,6 +39,7 @@ import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.PickRow
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
+import com.brebond.budgestify.ui.components.Value
 import com.brebond.budgestify.ui.dayShort
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.explanation
@@ -46,6 +50,8 @@ import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.text
+import com.brebond.budgestify.ui.transactions.DangerButton
+import java.math.BigDecimal
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 
@@ -62,21 +68,37 @@ private fun decimalText(typed: String, decimal: Char) = typed.filterNot(Char::is
 @Composable
 fun NewOperationScreen(route: Route.NewOperation) {
     if (LocalBook.current.state.value == null) return
+    if (route.operationId == null || route.accountId == null) return OperationForm(route, null)
+    val state = load("operation/${route.operationId}") { api -> listOfNotNull(api.portfolio.listOperations(route.accountId).firstOrNull { it.id == route.operationId }) }.state
+    val before = state.value?.firstOrNull()
+    if (before != null) return OperationForm(route, before)
+    // Deleted meanwhile, or not read yet.
+    FormPage(text(R.string.invest_op_edit), text(R.string.common_save), {}, enabled = false, busy = state.loading, dirty = false) { state.error?.let { Footnote(text(it.explanation())) } }
+}
+
+private fun String?.typed(decimal: Char) = this?.let { BigDecimal(it).stripTrailingZeros().toPlainString().replace('.', decimal) }.orEmpty()
+
+@Composable
+private fun OperationForm(route: Route.NewOperation, before: Operation?) {
     val navigator = LocalNavigator.current
     val act = rememberAct()
     val decimal = decimalSeparator(locale())
     val accounts = book.openAccounts.filter { it.type == AccountType.INVESTMENT }
     val usual = accounts.firstOrNull { it.id == route.accountId } ?: accounts.firstOrNull()
-    var kind by rememberTyped("kind") { mutableStateOf(OperationKind.BUY) }
-    var accountId by rememberTyped("accountId") { mutableStateOf(usual?.id) }
-    var chosen by rememberTyped("chosen", SecuritySaver) { mutableStateOf(null) }
-    var day by rememberTyped("day") { mutableStateOf(LocalDate.now().toString()) }
-    var quantity by rememberTyped("quantity") { mutableStateOf("") }
-    var price by rememberTyped("price") { mutableStateOf("") }
-    var amount by rememberTyped("amount") { mutableStateOf("") }
-    var fees by rememberTyped("fees") { mutableStateOf("") }
+    var kind by rememberTyped("kind") { mutableStateOf(before?.kind ?: OperationKind.BUY) }
+    var accountId by rememberTyped("accountId") { mutableStateOf(before?.accountId ?: usual?.id) }
+    var chosen by rememberTyped("chosen", SecuritySaver) { mutableStateOf(before?.security) }
+    var day by rememberTyped("day") { mutableStateOf(before?.date ?: LocalDate.now().toString()) }
+    val firstQuantity = before?.quantity.typed(decimal)
+    val firstPrice = before?.price.typed(decimal)
+    val firstAmount = before?.amount?.abs()?.input(decimal).orEmpty()
+    var quantity by rememberTyped("quantity") { mutableStateOf(firstQuantity) }
+    var price by rememberTyped("price") { mutableStateOf(firstPrice) }
+    var amount by rememberTyped("amount") { mutableStateOf(firstAmount) }
+    var fees by rememberTyped("fees") { mutableStateOf(before?.fees?.takeIf { it.minor != 0L }?.input(decimal).orEmpty()) }
+    var deleting by remember { mutableStateOf(false) }
     var picking by rememberTyped("picking") { mutableStateOf<Pick?>(null) }
-    val given = if (route.securityId == null) null else load("holding-for/$route") { it.portfolio.getHolding(route.securityId, householdId = route.householdId).security }.state.value
+    val given = if (route.securityId == null || before != null) null else load("holding-for/$route") { it.portfolio.getHolding(route.securityId, householdId = route.householdId).security }.state.value
     val security = chosen ?: given
 
     val trade = kind == OperationKind.BUY || kind == OperationKind.SELL
@@ -91,14 +113,17 @@ fun NewOperationScreen(route: Route.NewOperation) {
     val valid = accountId != null && (!needsSecurity || security != null) && (if (trade) units != null && each != null && (fees.isBlank() || cost != null) else if (split) units != null else total != null)
     val save = {
         val input = OperationInput(kind, day, security?.id?.takeIf { withSecurity }, units.takeIf { trade || split }, each.takeIf { trade }, total.takeIf { !trade && !split }, cost.takeIf { trade })
-        act(R.string.m_op_saved, then = navigator.closing()) { it.portfolio.createOperation(accountId!!, input) }
+        // With its last Operation given to another, nothing of the Security under the form is held any more.
+        val gone = route.last && input.securityId != before?.securityId
+        act(R.string.m_op_saved, then = navigator.closing(if (gone) 1 else 0)) { if (before == null) it.portfolio.createOperation(accountId!!, input) else it.portfolio.updateOperation(before.accountId, before.id, input) }
     }
-    FormPage(text(R.string.m_op_new), text(R.string.common_save), save, valid, act.busy, quantity.isNotEmpty() || price.isNotEmpty() || amount.isNotEmpty()) {
-        if (accounts.isEmpty()) return@FormPage Footnote(text(R.string.m_portfolio_none))
+    FormPage(text(if (before == null) R.string.m_op_new else R.string.invest_op_edit), text(R.string.common_save), save, valid, act.busy, quantity != firstQuantity || price != firstPrice || amount != firstAmount) {
+        if (before == null && accounts.isEmpty()) return@FormPage Footnote(text(R.string.m_portfolio_none))
         GroupCard {
             PickRow(text(R.string.accounts_field_type), kind.label()) { picking = Pick.KIND }
             RowDivider()
-            PickRow(text(R.string.tx_field_account), book.account(accountId)?.name ?: "—") { picking = Pick.ACCOUNT }
+            if (before == null) PickRow(text(R.string.tx_field_account), book.account(accountId)?.name ?: "—") { picking = Pick.ACCOUNT }
+            else ListRow(text(R.string.tx_field_account)) { Value(book.account(accountId)?.name ?: "—") }
             if (withSecurity) {
                 RowDivider()
                 PickRow(text(R.string.m_op_security), security?.symbol ?: text(if (needsSecurity) R.string.m_op_choose else R.string.m_op_noSecurity)) { picking = Pick.SECURITY }
@@ -112,6 +137,10 @@ fun NewOperationScreen(route: Route.NewOperation) {
             Figure(fees, "${text(R.string.m_op_fees)} ($currency)") { fees = it }
         }
         if (!trade && !split) Figure(amount, "${text(R.string.tx_field_amount)} ($currency)") { amount = it }
+        if (before != null) DangerButton(text(R.string.budget_scenario_delete)) { deleting = true }
+    }
+    if (deleting && before != null) Confirm(text(R.string.m_op_delete), text(R.string.m_op_deleteBody), text(R.string.budget_scenario_delete), { deleting = false }) {
+        act(R.string.m_op_deleted, then = navigator.closing(if (route.last) 1 else 0)) { it.portfolio.deleteOperation(before.accountId, before.id) }
     }
     val close = { picking = null }
     when (picking) {

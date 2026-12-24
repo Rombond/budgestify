@@ -14,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -40,7 +39,6 @@ import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.Amount
 import com.brebond.budgestify.ui.components.Avatar
 import com.brebond.budgestify.ui.components.Choice
-import com.brebond.budgestify.ui.components.Confirm
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.LineChart
@@ -60,7 +58,6 @@ import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.number
 import com.brebond.budgestify.ui.percent
 import com.brebond.budgestify.ui.price
-import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
@@ -168,9 +165,7 @@ private class HoldingData(val holding: HoldingDetail, val prices: List<SecurityP
 @Composable
 fun HoldingScreen(securityId: String, householdId: String?) {
     val navigator = LocalNavigator.current
-    val act = rememberAct()
     var range by rememberSaveable { mutableStateOf(Range.Y1) }
-    var opened by remember { mutableStateOf<Operation?>(null) }
     val data = load("holding/$securityId/$householdId/$range") { api ->
         coroutineScope {
             val prices = async { api.portfolio.listSecurityPrices(securityId, from = range.months?.let { LocalDate.now().minusMonths(it).toString() }) }
@@ -229,14 +224,8 @@ fun HoldingScreen(securityId: String, householdId: String?) {
             Column {
                 SectionTitle(text(R.string.m_holding_operations))
                 if (holding.operations.isEmpty()) Footnote(text(R.string.holding_noOperations))
-                else Rows(holding.operations) { operation -> OperationRow(operation) { opened = operation } }
+                else Rows(holding.operations) { operation -> OperationRow(operation) { navigator.open(Route.NewOperation(operation.accountId, operationId = operation.id, last = holding.operations.size == 1)) } }
             }
-        }
-    }
-    opened?.let { operation ->
-        Confirm(text(R.string.m_op_delete), text(R.string.m_op_deleteBody), text(R.string.budget_scenario_delete), { opened = null }) {
-            // With its last Operation gone, nothing of the Security is held any more.
-            act(R.string.m_op_deleted, then = if (data.state.value?.holding?.operations?.size == 1) navigator.closing() else ({})) { it.portfolio.deleteOperation(operation.accountId, operation.id) }
         }
     }
 }
@@ -256,8 +245,8 @@ fun OperationKind.label() = text(
 )
 
 @Composable
-private fun OperationRow(operation: Operation, onClick: () -> Unit) {
+fun OperationRow(operation: Operation, named: Boolean = false, onClick: () -> Unit) {
     val out = operation.kind == OperationKind.SELL || operation.kind == OperationKind.WITHDRAWAL || operation.kind == OperationKind.DIVIDEND
     val units = operation.quantity?.let { text(R.string.m_holding_units, "count" to number(it)) }
-    ListRow(operation.kind.label(), subtitle = listOfNotNull(shortDate(LocalDate.parse(operation.date)), units).joinToString(" · "), leading = { MenuTile(if (out) R.drawable.ic_arrow_upward else R.drawable.ic_arrow_downward, if (out) Hue.ORANGE else Hue.GREEN) }, onClick = onClick) { Amount(operation.amount) }
+    ListRow(operation.kind.label(), subtitle = listOfNotNull(operation.security?.symbol.takeIf { named }, shortDate(LocalDate.parse(operation.date)), units).joinToString(" · "), leading = { MenuTile(if (out) R.drawable.ic_arrow_upward else R.drawable.ic_arrow_downward, if (out) Hue.ORANGE else Hue.GREEN) }, onClick = onClick) { Amount(operation.amount) }
 }
