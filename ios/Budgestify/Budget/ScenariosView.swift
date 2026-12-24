@@ -68,6 +68,7 @@ struct ScenariosView: View {
 
 private struct ScenarioNameForm: View {
     let scenario: API.Scenario?
+    var saved: (API.Scenario) -> Void = { _ in }
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @State private var name = ""
@@ -76,15 +77,13 @@ private struct ScenarioNameForm: View {
 
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        FormSheet(scenario == nil ? .whatIfNew : .whatIfRename, canSave: !trimmed.isEmpty) {
-            _ = try await connection.write { [scenario, householdID] client in
-                if let scenario {
-                    var input = scenario.input
-                    input.name = trimmed
-                    _ = try await client.updateScenario(path: .init(scenarioId: scenario.id), body: .json(input)).ok
-                } else {
-                    _ = try await client.createScenario(body: .json(.init(householdId: householdID, name: trimmed))).created
-                }
+        FormSheet(scenario == nil ? .whatIfNew : .whatIfRename, canSave: !trimmed.isEmpty, typed: [name]) {
+            if let scenario {
+                var input = scenario.input(directory)
+                input.name = trimmed
+                saved(try await connection.update(scenario, input))
+            } else {
+                _ = try await connection.write { [householdID] in try await $0.createScenario(body: .json(.init(householdId: householdID, name: trimmed))).created }
             }
         } content: {
             Section { TextField(text: $name) { Text(.whatIfName) }.accessibilityLabel(Text(.whatIfName)).focused($isFocused).listRowBackground(Color.card) }
@@ -106,9 +105,11 @@ struct ScenarioView: View {
         let budget: API.LeftToLive
     }
     private enum Sheet: Hashable, Identifiable {
-        case name
-        case line(API.ScenarioLine?)
-        case stop, history
+        // each with the scenario it was opened on: the lines get new ids whenever it is saved
+        case name(API.Scenario)
+        case line(API.Scenario, API.ScenarioLine?)
+        case stop(API.Scenario)
+        case history
         var id: Self { self }
     }
 
@@ -169,7 +170,7 @@ struct ScenarioView: View {
                 if scenario.lines.isEmpty, scenario.removeChargeIds.isEmpty { Text(.whatIfNoChange).foregroundStyle(.secondaryInk) }
                 ForEach(scenario.lines, id: \.id) { line in
                     Button {
-                        sheet = .line(line)
+                        sheet = .line(scenario, line)
                     } label: {
                         Row(title: Text(line.name), subtitle: Text(line.schedule.pace)) {
                             IconTile(
@@ -182,13 +183,12 @@ struct ScenarioView: View {
                     .foregroundStyle(.primary)
                 }
                 .onDelete { offsets in
-                    var input = scenario.input
-                    input.lines?.remove(atOffsets: offsets)
-                    save(input)
+                    let gone = offsets.map { scenario.lines[$0].id }
+                    save(scenario, scenario.input(directory) { !gone.contains($0.id) })
                 }
                 ForEach(scenario.removeChargeIds.compactMap(directory.charge), id: \.id) { charge in
                     Button {
-                        sheet = .stop
+                        sheet = .stop(scenario)
                     } label: {
                         Row(title: Text(charge.name), subtitle: Text(.whatIfStopped)) {
                             IconTile(directory.category(charge.categoryId)?.look ?? .noCategory)
@@ -200,9 +200,9 @@ struct ScenarioView: View {
                 }
                 .onDelete { offsets in
                     let gone = offsets.map { scenario.removeChargeIds.filter { directory.charge($0) != nil }[$0] }
-                    var input = scenario.input
+                    var input = scenario.input(directory)
                     input.removeChargeIds?.removeAll { gone.contains($0) }
-                    save(input)
+                    save(scenario, input)
                 }
             } header: {
                 SectionTitle(.whatIfChanges)
@@ -217,12 +217,12 @@ struct ScenarioView: View {
             BareSection {
                 VStack(spacing: 10) {
                     Button {
-                        sheet = .line(nil)
+                        sheet = .line(scenario, nil)
                     } label: {
                         Text(.whatIfAddLine)
                     }.buttonStyle(.soft)
                     Button {
-                        sheet = .stop
+                        sheet = .stop(scenario)
                     } label: {
                         Text(.whatIfStop)
                     }.buttonStyle(.soft)
@@ -236,7 +236,7 @@ struct ScenarioView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
-                        sheet = .name
+                        if let scenario = loader.value?.scenario { sheet = .name(scenario) }
                     } label: {
                         Label {
                             Text(.whatIfRename)
@@ -284,17 +284,15 @@ struct ScenarioView: View {
             }
         }
         .sheet(item: $sheet) { sheet in
-            if let scenario = loader.value?.scenario {
-                Group {
-                    switch sheet {
-                    case .name: ScenarioNameForm(scenario: scenario)
-                    case .line(let line): ScenarioLineForm(scenario: scenario, line: line, today: directory.today)
-                    case .stop: StopCharge(scenario: scenario)
-                    case .history: HistoryView { [scenarioID] in try await $0.getScenarioHistory(path: .init(scenarioId: scenarioID)).ok.body.json }
-                    }
+            Group {
+                switch sheet {
+                case .name(let scenario): ScenarioNameForm(scenario: scenario, saved: saved)
+                case .line(let scenario, let line): ScenarioLineForm(scenario: scenario, line: line, saved: saved, today: directory.today)
+                case .stop(let scenario): StopCharge(scenario: scenario, saved: saved)
+                case .history: HistoryView { [scenarioID] in try await $0.getScenarioHistory(path: .init(scenarioId: scenarioID)).ok.body.json }
                 }
-                .environment(directory)
             }
+            .environment(directory)
         }
     }
 
@@ -328,15 +326,34 @@ struct ScenarioView: View {
         }
     }
 
-    private func save(_ input: API.ScenarioInput) {
-        Task { await submitter.run { _ = try await connection.write { [scenarioID] in try await $0.updateScenario(path: .init(scenarioId: scenarioID), body: .json(input)).ok } } }
+    private func save(_ scenario: API.Scenario, _ input: API.ScenarioInput) {
+        Task { await submitter.run { saved(try await connection.update(scenario, input)) } }
+    }
+
+    /// The next change starts from what was just saved; the figures follow when they are read again.
+    private func saved(_ scenario: API.Scenario) {
+        guard let content = loader.value else { return }
+        loader.replace(Content(scenario: scenario, evaluation: content.evaluation, budget: content.budget))
     }
 }
 
 extension API.Scenario {
-    /// An update replaces all of it.
-    var input: API.ScenarioInput {
-        .init(householdId: householdId, name: name, removeChargeIds: removeChargeIds, lines: lines.map(\.input), categories: categories)
+    /// Whether a Recurring charge is of the plan the scenario starts from: the Household's shared ones, or the User's own.
+    fileprivate func covers(_ charge: API.RecurringCharge) -> Bool { householdId.map { charge.shared && charge.householdId == $0 } ?? !charge.shared }
+    /// A line that replaces a Recurring charge deleted since, or moved to another plan, no longer counts.
+    fileprivate func isUsable(_ line: API.ScenarioLine, _ directory: Directory) -> Bool { line.chargeId == nil || directory.charge(line.chargeId).map(covers) == true }
+
+    /// An update replaces all of it, and the server refuses one that names what no longer counts.
+    func input(_ directory: Directory, keeping isKept: (API.ScenarioLine) -> Bool = { _ in true }) -> API.ScenarioInput {
+        .init(
+            householdId: householdId, name: name, removeChargeIds: removeChargeIds.filter { directory.charge($0).map(covers) == true },
+            lines: lines.filter { isKept($0) && isUsable($0, directory) }.map(\.input), categories: categories)
+    }
+}
+
+extension Connection {
+    fileprivate func update(_ scenario: API.Scenario, _ input: API.ScenarioInput) async throws -> API.Scenario {
+        try await write { try await $0.updateScenario(path: .init(scenarioId: scenario.id), body: .json(input)).ok.body.json }
     }
 }
 
@@ -347,6 +364,7 @@ extension API.ScenarioLine {
 private struct ScenarioLineForm: View {
     let scenario: API.Scenario
     let line: API.ScenarioLine?
+    let saved: (API.Scenario) -> Void
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @Environment(\.dismiss) private var dismiss
@@ -356,8 +374,9 @@ private struct ScenarioLineForm: View {
     @State private var amount: String
     @State private var schedule: API.Schedule
 
-    init(scenario: API.Scenario, line: API.ScenarioLine?, today: Day) {
+    init(scenario: API.Scenario, line: API.ScenarioLine?, saved: @escaping (API.Scenario) -> Void, today: Day) {
         self.scenario = scenario
+        self.saved = saved
         self.line = line
         _kind = State(initialValue: line?.kind ?? .charge)
         _name = State(initialValue: line?.name ?? "")
@@ -371,12 +390,14 @@ private struct ScenarioLineForm: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         FormSheet(.whatIfLine, canSave: typed != nil && !trimmed.isEmpty && schedule.isValid, typed: [amount, name]) {
             guard let typed else { return }
-            var input = scenario.input
-            let new = API.ScenarioLineInput(chargeId: line?.chargeId, name: trimmed, kind: kind, amount: typed, schedule: schedule)
-            var lines = scenario.lines.map { $0.id == line?.id ? new : $0.input }
+            var input = scenario.input(directory)
+            // one whose Recurring charge was deleted becomes a line of its own
+            let new = API.ScenarioLineInput(
+                chargeId: directory.charge(line?.chargeId).flatMap { scenario.covers($0) ? $0.id : nil }, name: trimmed, kind: kind, amount: typed, schedule: schedule)
+            var lines = scenario.lines.filter { $0.id == line?.id || scenario.isUsable($0, directory) }.map { $0.id == line?.id ? new : $0.input }
             if line == nil { lines.append(new) }
             input.lines = lines
-            _ = try await connection.write { [scenario, input] in try await $0.updateScenario(path: .init(scenarioId: scenario.id), body: .json(input)).ok }
+            saved(try await connection.update(scenario, input))
         } content: {
             BareSection {
                 VStack(spacing: 16) {
@@ -411,12 +432,8 @@ private struct ScenarioLineForm: View {
 
 extension ScenarioLineForm {
     fileprivate func remove(_ line: API.ScenarioLine) {
-        var input = scenario.input
-        input.lines = scenario.lines.filter { $0.id != line.id }.map(\.input)
-        Task { [input] in
-            let isRemoved = await submitter.run {
-                _ = try await connection.write { [scenario] in try await $0.updateScenario(path: .init(scenarioId: scenario.id), body: .json(input)).ok }
-            }
+        Task {
+            let isRemoved = await submitter.run { saved(try await connection.update(scenario, scenario.input(directory) { $0.id != line.id })) }
             if isRemoved { dismiss() }
         }
     }
@@ -425,26 +442,28 @@ extension ScenarioLineForm {
 /// Chooses the Recurring charges the scenario does without.
 private struct StopCharge: View {
     let scenario: API.Scenario
+    let saved: (API.Scenario) -> Void
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @State private var stopped: Set<String>
 
-    init(scenario: API.Scenario) {
+    init(scenario: API.Scenario, saved: @escaping (API.Scenario) -> Void) {
         self.scenario = scenario
+        self.saved = saved
         _stopped = State(initialValue: Set(scenario.removeChargeIds))
     }
 
-    /// Those of the plan the scenario starts from: the Household's shared ones, or the User's own.
     private var charges: [API.RecurringCharge] {
-        directory.charges.filter { charge in scenario.householdId.map { charge.shared && charge.householdId == $0 } ?? !charge.shared }
+        // one that a line already replaces cannot be stopped too
+        let replaced = scenario.lines.compactMap(\.chargeId)
+        return directory.charges.filter { charge in !replaced.contains(charge.id) && scenario.covers(charge) }
     }
 
     var body: some View {
         FormSheet(.whatIfStop, canSave: true) {
-            var input = scenario.input
-            // a charge deleted since would make the server refuse the whole scenario
+            var input = scenario.input(directory)
             input.removeChargeIds = stopped.filter { id in charges.contains { $0.id == id } }.sorted()
-            _ = try await connection.write { [scenario, input] in try await $0.updateScenario(path: .init(scenarioId: scenario.id), body: .json(input)).ok }
+            saved(try await connection.update(scenario, input))
         } content: {
             Section {
                 ForEach(charges.filter { !$0.archived || stopped.contains($0.id) }, id: \.id) { charge in

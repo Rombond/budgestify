@@ -30,6 +30,8 @@ final class Directory {
     }
 
     var homes: [API.Household] { households.filter { $0.kind != .trip && !$0.archived } }
+    /// The homes put away that the User can bring back.
+    var archivedHomes: [API.Household] { households.filter { $0.kind != .trip && $0.archived && isAdmin(of: $0.id) } }
     var trips: [API.Household] { households.filter { $0.kind == .trip } }
     var household: API.Household? { homes.first { $0.id == householdID } ?? homes.first }
 
@@ -38,11 +40,13 @@ final class Directory {
     var investmentAccounts: [API.Account] { accounts.filter { !$0.hidden && !$0.archived && $0.isInvestment } }
 
     /// The User's oldest home: the server takes its time zone and currency for those the User did not choose.
-    private var oldestHome: API.Household? { households.filter { $0.kind != .trip }.min { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) } }
+    private var oldestHome: API.Household? { homes.min { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) } }
 
     /// What day it is for the User (ADR 0020): their time zone, else their Household's.
     var today: Day { Day(.now, in: timeZone(me?.timezone ?? oldestHome?.timezone)) }
     func today(in household: API.Household) -> Day { Day(.now, in: timeZone(household.timezone)) }
+    /// A joint Account lives on its Household's day.
+    func today(for account: API.Account) -> Day { household(account.householdId).map { today(in: $0) } ?? today }
     var timeZoneName: String { timeZone(me?.timezone ?? oldestHome?.timezone).identifier }
     private func timeZone(_ name: String?) -> TimeZone { name.flatMap(TimeZone.init(identifier:)) ?? .current }
 

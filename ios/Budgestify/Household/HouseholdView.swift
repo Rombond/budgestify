@@ -86,7 +86,20 @@ struct HouseholdView: View {
         }
     }
 
-    private var none: some View {
+    @ViewBuilder private var none: some View {
+        if directory.archivedHomes.isEmpty {
+            noHousehold
+        } else {
+            // what was put away can still be brought back
+            List {
+                BareSection { noHousehold }
+                ArchivedHouseholds()
+            }
+            .appListStyle()
+        }
+    }
+
+    private var noHousehold: some View {
         MessageState(look: Look("person.2", .violet), title: .householdNone, message: .householdNoneMessage) {
             Button {
                 router.sheet = .newHousehold(.home)
@@ -118,7 +131,7 @@ private struct ArchivedHouseholds: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        let archived = directory.households.filter { $0.kind != .trip && $0.archived && directory.isAdmin(of: $0.id) }
+        let archived = directory.archivedHomes
         if !archived.isEmpty {
             Section {
                 ForEach(archived, id: \.id) { household in
