@@ -1,0 +1,89 @@
+package com.brebond.budgestify.session
+
+import com.brebond.budgestify.api.apis.AuthApi
+import com.brebond.budgestify.api.apis.BudgetApi
+import com.brebond.budgestify.api.apis.ConnectionsApi
+import com.brebond.budgestify.api.apis.LedgerApi
+import com.brebond.budgestify.api.apis.NotificationsApi
+import com.brebond.budgestify.api.apis.PortfolioApi
+import com.brebond.budgestify.api.apis.RecurringApi
+import com.brebond.budgestify.api.apis.ReportsApi
+import com.brebond.budgestify.api.apis.RulesApi
+import com.brebond.budgestify.api.apis.SharingApi
+import com.brebond.budgestify.api.apis.SystemApi
+import com.brebond.budgestify.api.infrastructure.Serializer
+import com.brebond.budgestify.api.models.Error
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import kotlinx.serialization.SerializationException
+
+/**
+ * The generated client of one server, with what every call needs: the token of this device, refusals as [ApiException],
+ * the last known answers when there is no network ([SavedAnswers]).
+ */
+class Api(
+    val serverUrl: String,
+    http: OkHttpClient,
+    token: () -> String?,
+    saved: SavedAnswers? = null,
+    onSignedOut: (token: String) -> Unit = {},
+) {
+    private val base = "$serverUrl/api/v1"
+    private val client = http.newBuilder()
+        .followRedirects(false)
+        .addInterceptor(Authorize(token, onSignedOut))
+        .apply { if (saved != null) addInterceptor(saved) }
+        .addInterceptor(Refusals)
+        .build()
+
+    val auth = AuthApi(base, client)
+    val budget = BudgetApi(base, client)
+    val connections = ConnectionsApi(base, client)
+    val ledger = LedgerApi(base, client)
+    val notifications = NotificationsApi(base, client)
+    val portfolio = PortfolioApi(base, client)
+    val recurring = RecurringApi(base, client)
+    val reports = ReportsApi(base, client)
+    val rules = RulesApi(base, client)
+    val sharing = SharingApi(base, client)
+    val system = SystemApi(base, client)
+
+    private class Authorize(val token: () -> String?, val onSignedOut: (String) -> Unit) : Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val token = token() ?: return chain.proceed(chain.request())
+            try {
+                return chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer $token").build())
+            } catch (e: ApiException) {
+                if (e.isSignedOut) onSignedOut(token)
+                throw e
+            }
+        }
+    }
+
+    /** Turns every answer that is not a success into an exception, before the generated code sees it. */
+    private object Refusals : Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val response = chain.proceed(chain.request())
+            if (response.isSuccessful) return response
+            response.use {
+                val error = try {
+                    json.decodeFromString<Error>(it.body.string())
+                } catch (_: SerializationException) {
+                    throw UnreachableException("not a Budgestify answer", it.code)
+                }
+                throw ApiException(it.code, error.code, error.message, it.header("Retry-After")?.toLongOrNull())
+            }
+        }
+    }
+
+    companion object {
+        init {
+            // An absent field is left out: the server refuses a null.
+            Serializer.kotlinxSerializationJsonConfiguration = { explicitNulls = false }
+        }
+
+        /** The generated client's JSON, for what the app stores in the API's own shapes. */
+        val json get() = Serializer.kotlinxSerializationJson
+    }
+}
