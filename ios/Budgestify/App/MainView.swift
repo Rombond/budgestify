@@ -41,7 +41,8 @@ struct MainView: View {
             router.hasHousehold = directory.household != nil
             await WidgetFeed.update(connection, directory, preferences)
         }
-        .onChange(of: preferences.hidesAmounts) { WidgetFeed.hideAmounts(preferences.hidesAmounts) }
+        // also at launch: a snapshot from before may still say them
+        .onChange(of: preferences.hidesAmountsOutside, initial: true) { WidgetFeed.hideAmounts(preferences.hidesAmountsOutside) }
         .focusedSceneValue(\.router, directory.isLoaded ? router : nil)
         .onChange(of: directory.isLoaded ? Doorway.shared.isAsked : false, initial: true) { _, isAsked in
             guard isAsked else { return }

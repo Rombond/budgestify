@@ -21617,13 +21617,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your amounts stay hidden until the device recognises you."
+            "value" : "Your amounts stay hidden until the device recognises you, and neither the widgets nor Siri give them."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tes montants restent cachés tant que l’appareil ne te reconnaît pas."
+            "value" : "Tes montants restent cachés tant que l’appareil ne te reconnaît pas, et ni les widgets ni Siri ne les donnent."
           }
         }
       }

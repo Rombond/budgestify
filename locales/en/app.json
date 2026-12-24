@@ -494,7 +494,7 @@
   "lock.oneMinute": "After 1 minute",
   "lock.fiveMinutes": "After 5 minutes",
   "lock.unavailable": "Set a passcode on this device first.",
-  "lock.hint": "Your amounts stay hidden until the device recognises you.",
+  "lock.hint": "Your amounts stay hidden until the device recognises you, and neither the widgets nor Siri give them.",
   "alerts.device": "On this device",
   "alerts.tellMe": "Tell me when",
   "alerts.due": "A due item comes or is late",

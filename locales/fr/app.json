@@ -494,7 +494,7 @@
   "lock.oneMinute": "Après 1 minute",
   "lock.fiveMinutes": "Après 5 minutes",
   "lock.unavailable": "Choisis d’abord un code sur cet appareil.",
-  "lock.hint": "Tes montants restent cachés tant que l’appareil ne te reconnaît pas.",
+  "lock.hint": "Tes montants restent cachés tant que l’appareil ne te reconnaît pas, et ni les widgets ni Siri ne les donnent.",
   "alerts.device": "Sur cet appareil",
   "alerts.tellMe": "Me prévenir quand",
   "alerts.due": "Une échéance arrive ou tarde",
