@@ -27,7 +27,10 @@ final class AppLock {
         isAsking = true
         defer { isAsking = false }
         // the passcode was removed since: the lock cannot hold any more, and the device itself is open
-        guard Self.isAvailable else { open(); return true }
+        guard Self.isAvailable else {
+            open()
+            return true
+        }
         let reason = String(localized: .lockReason)
         guard (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else { return false }
         open()
@@ -71,9 +74,17 @@ struct LockView: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .defaultScrollAnchor(.center, for: .alignment)
                 .safeAreaBar(edge: .bottom) {
-                    Button { Task { await lock.unlock() } } label: { Label { Text(label) } icon: { Image(systemName: symbol) }.mainAction() }
-                        .buttonStyle(.main)
-                        .padding()
+                    Button {
+                        Task { await lock.unlock() }
+                    } label: {
+                        Label {
+                            Text(label)
+                        } icon: {
+                            Image(systemName: symbol)
+                        }.mainAction()
+                    }
+                    .buttonStyle(.main)
+                    .padding()
                 }
             }
             .accessibilityAddTraits(.isModal)

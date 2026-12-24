@@ -34,9 +34,13 @@ struct StartView: View {
             Button(action: next) { Text(.actionContinue).mainAction() }
                 .buttonStyle(.main)
                 .disabled(!canContinue)
-            Button { open(.invitation) } label: { Text(.startHaveInvitation).mainAction() }
-                .buttonStyle(.borderless)
-                .controlSize(.large)
+            Button {
+                open(.invitation)
+            } label: {
+                Text(.startHaveInvitation).mainAction()
+            }
+            .buttonStyle(.borderless)
+            .controlSize(.large)
         }
         .toolbar(.hidden, for: .navigationBar)
         .task(id: typed) { await look() }
@@ -77,11 +81,17 @@ struct StartView: View {
     private var canContinue: Bool { if case .found = search { true } else { false } }
 
     private func look() async {
-        guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else { search = .idle; return }
+        guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else {
+            search = .idle
+            return
+        }
         search = .searching
         // not at each letter
         guard (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
-        guard let address = ServerAddress(typed: typed) else { search = .notAnAddress; return }
+        guard let address = ServerAddress(typed: typed) else {
+            search = .notAnAddress
+            return
+        }
         do {
             let found = try await session.find(address)
             search = .found(address, version: found.version, isNew: found.providers.setupRequired)

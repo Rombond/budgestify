@@ -1,10 +1,224 @@
+import BudgestifyAPI
+import BudgestifyCore
 import SwiftUI
 
 struct MainView: View {
+    @Environment(Connection.self) private var connection
+    @Environment(Preferences.self) private var preferences
+    @State private var directory: Directory
+    @State private var router = Router()
+
+    init(connection: Connection) {
+        _directory = State(initialValue: Directory(connection: connection))
+    }
+
     var body: some View {
-        TabView {
-            Tab(.tabHome, systemImage: "house") { Text(.tabHome) }
-            Tab(.tabTransactions, systemImage: "arrow.left.arrow.right") { Text(.tabTransactions) }
+        Group {
+            if directory.isLoaded {
+                AppTabs()
+            } else if let failure = directory.failure {
+                FailureState(failure: failure) { await directory.load() }
+            } else {
+                List { SkeletonRows() }.appListStyle()
+            }
+        }
+        .environment(directory)
+        .environment(router)
+        .environment(\.amounts, AmountFormat(isHidden: preferences.hidesAmounts))
+        .task(id: connection.revision) { await directory.load() }
+        .sheet(item: $router.sheet) { sheet in
+            SheetView(sheet: sheet)
+                .environment(directory)
+                .environment(router)
+                .environment(\.amounts, AmountFormat(isHidden: preferences.hidesAmounts))
+        }
+        #if DEBUG
+            .onChange(of: directory.isLoaded) { DemoLaunch.open(router, directory) }
+        #endif
+    }
+}
+
+/// A tab bar on iPhone; on iPad a sidebar that folds into a tab bar. The system owns both.
+struct AppTabs: View {
+    @Environment(Router.self) private var router
+    @Environment(\.horizontalSizeClass) private var horizontal
+
+    var body: some View {
+        @Bindable var router = router
+        TabView(selection: $router.tab) {
+            ForEach([AppTab.home, .transactions, .budget, .wealth, .household], id: \.self) { tab in
+                Tab(value: tab) {
+                    Columns(tab: tab)
+                } label: {
+                    Label {
+                        Text(tab.title)
+                    } icon: {
+                        Image(systemName: tab.symbol)
+                    }
+                }
+            }
+            if horizontal == .regular {
+                TabSection {
+                    ForEach([AppTab.toCategorise, .upcoming, .charges, .cashflow, .reports], id: \.self) { tab in
+                        Tab(value: tab) {
+                            Columns(tab: tab)
+                        } label: {
+                            Label {
+                                Text(tab.title)
+                            } icon: {
+                                Image(systemName: tab.symbol)
+                            }
+                        }
+                        .defaultVisibility(.hidden, for: .tabBar)
+                    }
+                } header: {
+                    Text(.shortcutsTitle)
+                }
+            }
+        }
+        .onChange(of: horizontal) {
+            // the shortcuts are only in the sidebar: without one, their screen is reached from a tab
+            if horizontal != .regular, let (tab, route) = router.tab.withoutSidebar {
+                router.paths[tab] = route.map { [$0] } ?? []
+                router.tab = tab
+            }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .defaultAdaptableTabBarPlacement(.sidebar)
+        .tabViewSidebarHeader { Text(verbatim: "Budgestify").font(.title2.bold()).foregroundStyle(.ink).frame(maxWidth: .infinity, alignment: .leading) }
+        .tabViewSidebarBottomBar { AccountRow() }
+    }
+}
+
+/// The User at the bottom of the sidebar.
+private struct AccountRow: View {
+    @Environment(Router.self) private var router
+    @Environment(Directory.self) private var directory
+
+    var body: some View {
+        Button {
+            router.sheet = .settings
+        } label: {
+            Row(title: Text(directory.me?.displayName ?? ""), subtitle: Text(.settingsTitle)) {
+                Avatar(directory.me?.displayName ?? "", hue: .green, size: 38)
+            } trailing: {
+                EmptyView()
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+}
+
+/// A tab: one stack, or where there is room its first screen with the stack beside it.
+struct Columns: View {
+    let tab: AppTab
+    @Environment(Router.self) private var router
+    @Environment(\.horizontalSizeClass) private var horizontal
+    @Environment(\.verticalSizeClass) private var vertical
+    @State private var width = 0.0
+
+    private var isWide: Bool { horizontal == .regular && vertical == .regular && width >= 780 && tab.hasSecondColumn }
+
+    var body: some View {
+        let path = Binding {
+            router.paths[tab] ?? []
+        } set: {
+            router.paths[tab] = $0
+        }
+        Group {
+            if isWide {
+                HStack(spacing: 0) {
+                    NavigationStack { FirstScreen(tab: tab) }
+                        .frame(width: min(max(width * 0.42, 360), 480))
+                        .environment(\.place, Place(tab: tab, column: .first))
+                    Divider().ignoresSafeArea()
+                    // the first route is the column itself, the next ones are pushed on it
+                    NavigationStack(
+                        path: Binding {
+                            Array(path.wrappedValue.dropFirst())
+                        } set: {
+                            path.wrappedValue = path.wrappedValue.prefix(1) + $0
+                        }
+                    ) {
+                        Group {
+                            if let route = path.wrappedValue.first ?? tab.detail {
+                                RouteView(route: route).id(route)
+                            } else {
+                                ContentUnavailableView {
+                                    Label {
+                                        Text(tab.title)
+                                    } icon: {
+                                        Image(systemName: tab.symbol)
+                                    }
+                                } description: {
+                                    Text(.detailEmpty)
+                                }
+                                .background(.appBackground)
+                            }
+                        }
+                        .navigationDestination(for: Route.self) { RouteView(route: $0) }
+                    }
+                    .environment(\.place, Place(tab: tab, column: .second))
+                }
+            } else {
+                NavigationStack(path: path) {
+                    FirstScreen(tab: tab).navigationDestination(for: Route.self) { RouteView(route: $0) }
+                }
+                .environment(\.place, Place(tab: tab, column: .only))
+            }
+        }
+        .background {
+            Color.appBackground.ignoresSafeArea().onGeometryChange(for: Double.self) {
+                $0.size.width
+            } action: {
+                width = $0
+            }
+        }
+    }
+}
+
+private struct FirstScreen: View {
+    let tab: AppTab
+
+    var body: some View {
+        switch tab {
+        case .home: HomeView()
+        case .transactions: TransactionsView()
+        case .budget: BudgetView()
+        case .wealth: WealthView()
+        case .household: HouseholdView()
+        case .toCategorise: Text(.shortcutsToCategorise)
+        case .upcoming: UpcomingView()
+        case .charges: ChargesView()
+        case .cashflow: CashflowView()
+        case .reports: ReportsView()
+        }
+    }
+}
+
+private struct RouteView: View {
+    let route: Route
+
+    var body: some View {
+        switch route {
+        case .upcoming: UpcomingView()
+        case .leftToLive: LeftToLiveView()
+        case .charges: ChargesView()
+        case .chargeSuggestions, .scenarios, .charge, .scenario, .transaction: Text(verbatim: "…")
+        case .cashflow: CashflowView()
+        case .cap(let id): CapView(categoryID: id)
+        case .transactions(let filter): TransactionsView(filter: filter)
+        case .account(let id): AccountView(accountID: id)
+        case .portfolio: PortfolioView()
+        case .holding(let security, let account): HoldingView(securityID: security, accountID: account)
+        case .room: RoomView()
+        case .reports: ReportsView()
+        case .balances: BalancesView()
+        case .sharing: SharingView()
+        case .trips: TripsView()
+        case .trip(let id): TripView(householdID: id)
         }
     }
 }

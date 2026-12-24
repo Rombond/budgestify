@@ -38,7 +38,10 @@ extension Money {
     public static func sum(_ amounts: some Sequence<Money>) -> Money? {
         var total: Money?
         for amount in amounts {
-            guard let current = total else { total = amount; continue }
+            guard let current = total else {
+                total = amount
+                continue
+            }
             let (minor, overflow) = current.minor.addingReportingOverflow(amount.minor)
             guard current.currency == amount.currency, !overflow else { return nil }
             total = Money(minor: minor, currency: current.currency)

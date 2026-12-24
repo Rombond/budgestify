@@ -1,0 +1,150 @@
+import BudgestifyAPI
+import BudgestifyCore
+import BudgestifyValues
+import SwiftUI
+
+/// One Account: its balance, how it went, and its last Transactions or its holdings.
+struct AccountView: View {
+    struct Content: Sendable {
+        let transactions: [API.Transaction]
+        let balances: [(day: Day, balance: Money)]
+        let valuation: API.Valuation?
+    }
+
+    let accountID: String
+    @Environment(Directory.self) private var directory
+    @Environment(Router.self) private var router
+    @Environment(\.place) private var place
+    @Environment(\.amounts) private var amounts
+    @State private var loader = Loader<Content>()
+
+    var body: some View {
+        if let account = directory.account(accountID) {
+            let today = directory.today
+            AppList(loader, key: account.balance) { client in
+                async let page = client.listTransactions(query: .init(accountId: account.id, from: today.adding(months: -3), limit: 200)).ok.body.json
+                async let valuation = account.isInvestment ? client.getAccountPortfolio(path: .init(accountId: account.id)).ok.body.json : nil
+                let read = try await page
+                return try await Content(
+                    transactions: Array(read.transactions.prefix(5)), balances: account.balances(before: read, since: today.adding(months: -3), today: today), valuation: valuation)
+            } content: { content in
+                BareSection {
+                    Headline(caption: String(localized: .accountBalance(currency: account.currency)), money: account.balance) {
+                        Text(origin(account)).font(.subheadline).foregroundStyle(.secondaryInk)
+                    }
+                }
+                if content.balances.count > 1, content.valuation?.positions.isEmpty != false {
+                    Section {
+                        ValueChart(
+                            points: content.balances.map { .init(day: $0.day, value: $0.balance.plotted, text: amounts($0.balance)) }, color: account.tint, label: .accountChart
+                        )
+                        .listRowInsets(.init())
+                        .listRowBackground(Color.card)
+                    }
+                }
+                if let valuation = content.valuation, !valuation.positions.isEmpty {
+                    Section {
+                        ForEach(valuation.positions, id: \.security.id) { position in
+                            RouteLink(.holding(securityID: position.security.id, accountID: account.id)) { PositionRow(position: position) }
+                        }
+                    } header: {
+                        SectionTitle(.portfolioHoldings)
+                    }
+                    .listRowBackground(Color.card)
+                }
+                Section {
+                    if content.transactions.isEmpty { Text(.accountNoTransactions).foregroundStyle(.secondaryInk) }
+                    ForEach(content.transactions, id: \.id) { transaction in
+                        RouteLink(.transaction(id: transaction.id), hasChevron: false) { TransactionRow(transaction: transaction, subtitle: .dateAndCategory) }
+                    }
+                } header: {
+                    SectionTitle(title: .tabTransactions) {
+                        SeeAll { router.open(.transactions(TransactionFilter(accountID: account.id)), from: place) }
+                    }
+                }
+                .listRowBackground(Color.card)
+                Section {
+                    LabeledContent {
+                        Text(owner(account))
+                    } label: {
+                        Text(.accountOwners)
+                    }.listRowBackground(Color.card)
+                }
+            }
+            .navigationTitle(account.name)
+            .navigationBarTitleDisplayMode(.inline)
+        } else {
+            MessageState(look: .noCategory, title: .errorNotFound)
+        }
+    }
+
+    private func origin(_ account: API.Account) -> LocalizedStringResource {
+        account.bankUpdatedAt.map { .accountSynced(when: $0.formatted(.relative(presentation: .named))) } ?? .accountByHand
+    }
+
+    private func owner(_ account: API.Account) -> String {
+        if let household = account.householdId { return (directory.members[household] ?? []).map(\.displayName).formatted(.list(type: .and)) }
+        return directory.name(of: account.ownerUserId) ?? ""
+    }
+}
+
+extension API.Account {
+    /// The balance at the end of each day, worked back from today's by taking away what moved since.
+    nonisolated func balances(before page: API.TransactionPage, since: Day, today: Day) -> [(day: Day, balance: Money)] {
+        // the page may stop before `since`: the oldest day it holds is then cut in the middle
+        let oldest = page.nextCursor == nil ? since : page.transactions.last.map { $0.date.adding(days: 1) } ?? since
+        var balance = self.balance
+        var points = [(day: today, balance: balance)]
+        for transaction in page.transactions where transaction.date <= today {
+            // the day before a movement ends without it
+            guard transaction.date > oldest, let before = Money.sum([balance, transaction.amount.negated]) else { break }
+            balance = before
+            let day = transaction.date.adding(days: -1)
+            if points.last?.day == day { points[points.count - 1].balance = balance } else { points.append((day, balance)) }
+        }
+        if let last = points.last, last.day > oldest { points.append((oldest, last.balance)) }
+        return points.reversed()
+    }
+}
+
+/// A security held: how much of it, and what it weighs.
+struct PositionRow: View {
+    let position: API.PositionValue
+
+    var body: some View {
+        Row(title: Text(position.security.symbol), subtitle: Text(position.security.name)) {
+            SymbolBadge(security: position.security)
+        } trailing: {
+            if let value = position.referenceValue ?? position.value { AmountText(value) } else { Text(.holdingNoPrice).font(.footnote).foregroundStyle(.secondaryInk) }
+            if let weight = position.weight?.percent { Text(weight).font(.footnote).foregroundStyle(.secondaryInk) }
+        }
+    }
+}
+
+struct SymbolBadge: View {
+    let security: API.Security
+    @ScaledMetric(relativeTo: .body) private var size = 40.0
+
+    var body: some View {
+        let hue = Hue.person(security.symbol.unicodeScalars.reduce(0) { $0 + Int($1.value) })
+        Circle().fill(hue.soft).frame(width: size, height: size)
+            .overlay { Text(security.symbol.prefix(2)).font(.system(size: size * 0.34, weight: .semibold)).foregroundStyle(hue.ink) }
+            .accessibilityHidden(true)
+    }
+}
+
+extension String {
+    /// A ratio written as text by the API ("0.0834") as "8,34 %".
+    var percent: String? {
+        Foundation.Decimal(string: self, locale: Locale(identifier: "en_US_POSIX"))?.formatted(.percent.precision(.fractionLength(0...2)))
+    }
+    /// The same with its sign: "+8,34 %".
+    var signedPercent: String? {
+        Foundation.Decimal(string: self, locale: Locale(identifier: "en_US_POSIX"))?.formatted(
+            .percent.precision(.fractionLength(0...2)).sign(strategy: .always(includingZero: false)))
+    }
+    /// A quantity or a price ("38.5") in the reader's writing.
+    var decimalText: String {
+        Foundation.Decimal(string: self, locale: Locale(identifier: "en_US_POSIX"))?.formatted(.number.precision(.fractionLength(0...6))) ?? self
+    }
+}

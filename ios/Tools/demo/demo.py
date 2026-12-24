@@ -6,7 +6,7 @@
 
 Builds the server, fills a temporary database through the API, and stops with Ctrl-C. Nothing is kept.
 """
-import datetime as dt, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import datetime as dt, json, os, signal, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 ADDRESS = "127.0.0.1:8090"
@@ -69,6 +69,11 @@ def flat(categories, out=None):
     return out
 
 
+def upcoming(d):
+    """The next time this day of the month comes: nothing of the demo is late."""
+    return month_day(d) if month_day(d) >= str(TODAY) else month_day(d, 1)
+
+
 def fill():
     camille, camille_id = register("camille", "Camille")
     alex, alex_id = register("alex", "Alex", camille("POST", "/invitations", {})["token"])
@@ -124,14 +129,14 @@ def fill():
         schedule = {"every": every, "unit": unit, "start": start}
         return camille("POST", "/recurring-charges", {"name": name, "amount": cad(amount), "schedule": schedule, **more})["id"]
 
-    charge("Loyer", -1450, start=month_day(1, -6), householdId=home, shared=True, accountId=joint, categoryId=house["rent"])
-    charge("Électricité", -96, start=month_day(15, -6), householdId=home, shared=True, accountId=joint, categoryId=house["utilities"], amountVaries=True)
-    charge("Internet", -65, start=month_day(10, -6), householdId=home, shared=True, accountId=joint, categoryId=house["internet_phone"])
-    charge("Forfait mobile", -45, start=month_day(12, -6), accountId=visa, categoryId=mine["internet_phone"])
-    charge("Salle de sport", -38, start=month_day(20, -6), accountId=visa, categoryId=mine["leisure"])
-    charge("Vidéo en continu", -16.99, start=month_day(8, -6), accountId=visa, categoryId=mine["subscriptions"])
+    charge("Loyer", -1450, start=upcoming(1), householdId=home, shared=True, accountId=joint, categoryId=house["rent"])
+    charge("Électricité", -96, start=upcoming(15), householdId=home, shared=True, accountId=joint, categoryId=house["utilities"], amountVaries=True)
+    charge("Internet", -65, start=upcoming(10), householdId=home, shared=True, accountId=joint, categoryId=house["internet_phone"])
+    charge("Forfait mobile", -45, start=upcoming(12), accountId=visa, categoryId=mine["internet_phone"])
+    charge("Salle de sport", -38, start=upcoming(20), accountId=visa, categoryId=mine["leisure"])
+    charge("Vidéo en continu", -16.99, start=upcoming(8), accountId=visa, categoryId=mine["subscriptions"])
     charge("Assurance habitation", -420, unit="year", start=month_day(1, 2), accountId=main, categoryId=mine["insurance"], setAside=True)
-    charge("Salaire", 1985, unit="week", every=2, start=day(2 - 14 * 12), accountId=main, categoryId=mine["salary"])
+    charge("Salaire", 1985, unit="week", every=2, start=day(2), accountId=main, categoryId=mine["salary"])
 
     for key, cap in {"shopping": 120, "food": 420, "leisure": 90, "health": 60, "transport": 130}.items():
         camille("PUT", f"/budget/caps/{mine[key]}", {"amount": cad(cap)})
@@ -157,6 +162,9 @@ def fill():
 
 
 def main():
+    # asked to stop: the server stops too, and the temporary folder goes
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+    signal.signal(signal.SIGINT, lambda *_: sys.exit())
     with tempfile.TemporaryDirectory() as folder:
         binary = os.path.join(folder, "budgestify")
         subprocess.run(["go", "build", "-o", binary, "./cmd/budgestify"], cwd=os.path.join(ROOT, "backend"), check=True)
@@ -180,8 +188,6 @@ def main():
                     fill()
                 print(f"http://{ADDRESS}  camille / {PASSWORD}", flush=True)
                 server.wait()
-            except KeyboardInterrupt:
-                pass
             finally:
                 server.terminate()
                 server.wait()

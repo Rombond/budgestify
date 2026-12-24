@@ -15,9 +15,9 @@ struct MainButtonStyle: PrimitiveButtonStyle {
         Button(role: configuration.role, action: configuration.trigger) {
             configuration.label.foregroundStyle(isEnabled ? AnyShapeStyle(.onAccent) : AnyShapeStyle(.secondaryInk))
         }
-            .buttonStyle(.glassProminent)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
     }
 }
 

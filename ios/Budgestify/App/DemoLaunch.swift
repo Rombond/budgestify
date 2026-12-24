@@ -1,17 +1,57 @@
 #if DEBUG
+    import BudgestifyAPI
     import BudgestifyCore
-    import Foundation
+    import SwiftUI
 
     /// Development only: starts signed in to the demo server (ios/Tools/demo) and on a given screen, to look at it without tapping.
     /// `simctl launch booted com.brebond.budgestify -demoServer 127.0.0.1:8090 -demoScreen budget`
     enum DemoLaunch {
-        static var screen: String? { UserDefaults.standard.string(forKey: "demoScreen") }
-
         static func signIn(_ session: Session) async {
             guard let typed = UserDefaults.standard.string(forKey: "demoServer"), let server = ServerAddress(typed: typed) else { return }
             await session.signOut()
             try? await session.signIn(
                 to: server, login: UserDefaults.standard.string(forKey: "demoLogin") ?? "camille", password: "demo-password")
+        }
+
+        /// `-demoScreen budget`, `-demoScreen budget/leftToLive`, `-demoScreen wealth/account`, `-demoScreen home/!settings` for a sheet.
+        static func open(_ router: Router, _ directory: Directory) {
+            guard let screen = UserDefaults.standard.string(forKey: "demoScreen") else { return }
+            let parts = screen.split(separator: "/").map(String.init)
+            router.tab = parts.first.flatMap(AppTab.init) ?? .home
+            for name in parts.dropFirst() {
+                if name.hasPrefix("!") {
+                    router.sheet = sheet(String(name.dropFirst()), directory)
+                } else if let route = route(name, directory) {
+                    router.paths[router.tab, default: []].append(route)
+                }
+            }
+        }
+
+        private static func sheet(_ name: String, _ directory: Directory) -> AppSheet? {
+            switch name {
+            case "settings": .settings
+            default: nil
+            }
+        }
+
+        private static func route(_ name: String, _ directory: Directory) -> Route? {
+            let category = directory.categories.values.first { $0.householdID == nil && ["Achats", "Shopping"].contains($0.name) }
+            return switch name {
+            case "upcoming": .upcoming
+            case "leftToLive": .leftToLive
+            case "charges": .charges
+            case "cashflow": .cashflow
+            case "cap": category.map { .cap(categoryID: $0.id) }
+            case "account": directory.accounts.first.map { .account(id: $0.id) }
+            case "portfolio": .portfolio
+            case "room": .room
+            case "reports": .reports
+            case "balances": .balances
+            case "sharing": .sharing
+            case "trips": .trips
+            case "trip": directory.trips.first.map { .trip(id: $0.id) }
+            default: nil
+            }
         }
     }
 #endif

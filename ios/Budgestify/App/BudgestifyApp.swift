@@ -58,7 +58,7 @@ struct RootView: View {
 
     @ViewBuilder private var content: some View {
         if let connection = session.connection {
-            MainView()
+            MainView(connection: connection)
                 .environment(connection)
                 .id(connection.id)
         } else {

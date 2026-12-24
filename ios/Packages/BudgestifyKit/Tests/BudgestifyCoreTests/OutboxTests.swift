@@ -11,8 +11,9 @@ struct OutboxTests {
     let folder = temporaryFolder()
     let address = ServerAddress(typed: "budget.exemple.org")!
     let session: Session
-    let coffee = Entry.Content.transaction(.init(
-        accountId: "a1", amount: Money(minor: -5800, currency: "CAD"), date: Day("2026-12-22")!, description: "Café du Coin"))
+    let coffee = Entry.Content.transaction(
+        .init(
+            accountId: "a1", amount: Money(minor: -5800, currency: "CAD"), date: Day("2026-12-22")!, description: "Café du Coin"))
 
     init() {
         vault.save(Credentials(server: address, token: "t", userID: "u1"))
@@ -110,8 +111,9 @@ struct OutboxTests {
 
     @Test func sendsATransferToo() async throws {
         server.answer("createTransfer", .json(201, #"{"id":"x","out":\#(Sample.transaction),"in":\#(Sample.transaction)}"#))
-        let transfer = Entry.Content.transfer(.init(
-            fromAccountId: "a1", toAccountId: "a2", amount: Money(minor: 100, currency: "CAD"), date: Day("2026-12-22")!))
+        let transfer = Entry.Content.transfer(
+            .init(
+                fromAccountId: "a1", toAccountId: "a2", amount: Money(minor: 100, currency: "CAD"), date: Day("2026-12-22")!))
         #expect(try await session.outbox.submit(transfer, on: session.connection!) == .recorded)
         #expect(keys.count == 1 && keys[0] != nil)
     }

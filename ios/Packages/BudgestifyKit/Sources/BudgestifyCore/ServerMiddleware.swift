@@ -44,9 +44,10 @@ struct ServerMiddleware: ClientMiddleware {
             return status >= 500 ? .unreachable : .unexpected
         }
         if token != nil, status == 401, error.code == "unauthorized" { return .sessionEnded }
-        return .refused(APIRefusal(
-            status: status, code: error.code, reason: error.reason?.rawValue,
-            retryAfter: response.headerFields[.retryAfter].flatMap { Int($0) }))
+        return .refused(
+            APIRefusal(
+                status: status, code: error.code, reason: error.reason?.rawValue,
+                retryAfter: response.headerFields[.retryAfter].flatMap { Int($0) }))
     }
 }
 

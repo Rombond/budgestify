@@ -1,0 +1,150 @@
+import BudgestifyAPI
+import BudgestifyCore
+import BudgestifyValues
+import SwiftUI
+
+struct WealthView: View {
+    enum Period: CaseIterable {
+        case threeMonths, sixMonths, year, all
+
+        var title: LocalizedStringResource {
+            switch self {
+            case .threeMonths: .periodThreeMonths
+            case .sixMonths: .periodSixMonths
+            case .year: .periodOneYear
+            case .all: .periodAll
+            }
+        }
+        var months: Int? {
+            switch self {
+            case .threeMonths: 3
+            case .sixMonths: 6
+            case .year: 12
+            case .all: nil
+            }
+        }
+    }
+
+    struct Content: Sendable {
+        let now: API.NetWorth
+        let lastMonth: API.NetWorth
+        let history: [API.NetWorth]
+    }
+
+    @Environment(Directory.self) private var directory
+    @Environment(Router.self) private var router
+    @Environment(\.amounts) private var amounts
+    @State private var loader = Loader<Content>()
+    @State private var period = Period.year
+
+    var body: some View {
+        let today = directory.today
+        AppList(loader, key: period) { [period] client in
+            async let now = client.getNetWorth().ok.body.json
+            async let before = client.getNetWorth(query: .init(date: today.firstOfMonth.adding(days: -1))).ok.body.json
+            async let history = client.getNetWorthHistory(query: .init(from: period.months.map { today.adding(months: -$0) }, all: period.months == nil ? true : nil)).ok.body.json
+            return try await Content(now: now, lastMonth: before, history: history)
+        } content: { content in
+            BareSection {
+                Headline(caption: String(localized: .networthTitle) + " · " + content.now.currency, money: content.now.total) {
+                    if let change = Money.sum([content.now.total, content.lastMonth.total.negated]) {
+                        Text(.wealthThisMonth(amount: amounts(change, sign: .always)))
+                            .font(.subheadline).foregroundStyle(change.isNegative ? .danger : .income)
+                    }
+                    if !content.now.incompleteAccountIds.isEmpty { Text(.wealthIncomplete).font(.footnote).foregroundStyle(.secondaryInk) }
+                }
+            }
+            Section {
+                VStack(spacing: 12) {
+                    ValueChart(points: content.history.map { .init(day: $0.date, value: $0.total.plotted, text: amounts($0.total)) }, color: .accent, label: .networthChart)
+                        .padding(.horizontal, -20)
+                    Picker(selection: $period) {
+                        ForEach(Period.allCases, id: \.self) { Text($0.title).tag($0) }
+                    } label: {
+                        Text(.networthRange)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                .padding(.bottom, 6)
+                .listRowBackground(Color.card)
+            }
+            AccountSections()
+            Section {
+                link(.portfolio, .wealthPortfolio, "briefcase", .hueBlueSolid)
+                link(.room, .wealthRoom, "gauge.with.dots.needle.33percent", .hueTealSolid)
+                link(.cashflow, .wealthCashflow, "point.topleft.down.to.point.bottomright.curvepath", .hueGreenSolid)
+                link(.reports, .wealthReports, "chart.bar", .huePinkSolid)
+            } header: {
+                SectionTitle(.wealthUnderstand)
+            }
+            .listRowBackground(Color.card)
+        }
+        .navigationTitle(Text(.tabWealth))
+        .toolbar {
+            RootToolbar {
+                Button {
+                    router.sheet = .settings
+                } label: {
+                    Label {
+                        Text(.actionAdd)
+                    } icon: {
+                        Image(systemName: "plus")
+                    }
+                }
+            }
+        }
+    }
+
+    private func link(_ route: Route, _ title: LocalizedStringResource, _ symbol: String, _ color: Color) -> some View {
+        RouteLink(route) {
+            Row(title: Text(title)) {
+                SolidTile(symbol, color)
+            } trailing: {
+                EmptyView()
+            }
+        }
+    }
+}
+
+/// The Accounts, everyday ones then investments; the hidden and archived ones are in the settings.
+private struct AccountSections: View {
+    @Environment(Directory.self) private var directory
+
+    var body: some View {
+        let shown = directory.accounts.filter { !$0.hidden && !$0.archived }
+        let everyday = shown.filter { !$0.isInvestment }
+        let investments = shown.filter(\.isInvestment)
+        if !everyday.isEmpty {
+            Section {
+                rows(everyday)
+            } header: {
+                SectionTitle(.wealthAccounts)
+            }.listRowBackground(Color.card)
+        }
+        if !investments.isEmpty {
+            Section {
+                rows(investments)
+            } header: {
+                if everyday.isEmpty { SectionTitle(.wealthAccounts) }
+            }.listRowBackground(Color.card)
+        }
+    }
+
+    private func rows(_ accounts: [API.Account]) -> some View {
+        ForEach(accounts, id: \.id) { account in
+            RouteLink(.account(id: account.id)) {
+                Row(title: Text(account.name), subtitle: subtitle(account)) {
+                    SolidTile(account.symbol, account.tint)
+                } trailing: {
+                    AmountText(account.balance)
+                }
+            }
+        }
+    }
+
+    private func subtitle(_ account: API.Account) -> Text {
+        if let household = directory.household(account.householdId) { return Text(household.name) }
+        if let date = account.bankUpdatedAt { return Text(.wealthUpdated(when: date.formatted(.relative(presentation: .named)))) }
+        return Text(.accountByHand)
+    }
+}

@@ -86,10 +86,14 @@ struct ProblemText: View {
 
     var body: some View {
         if let failure {
-            Label { Text(failure.message) } icon: { Image(systemName: "exclamationmark.circle") }
-                .font(.footnote)
-                .foregroundStyle(.danger)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Label {
+                Text(failure.message)
+            } icon: {
+                Image(systemName: "exclamationmark.circle")
+            }
+            .font(.footnote)
+            .foregroundStyle(.danger)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
