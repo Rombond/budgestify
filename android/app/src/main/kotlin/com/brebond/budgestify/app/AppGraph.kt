@@ -67,6 +67,15 @@ class AppGraph(private val context: Context) {
             combine(settings.values, sessions.session) { values, session -> Triple(values.lock, values.hideAmounts, (session as? Session.SignedIn)?.owner) }
                 .distinctUntilChanged().drop(1).collect { RefreshWidgets.now(context) }
         }
+        // Whoever signs in has just proved who they are.
+        scope.launch { sessions.session.collect { if (it !is Session.SignedIn) lock.open() } }
+        // A slow server gives its answers one after the other: read again once for all of them.
+        scope.launch {
+            savedAnswers.late.collectLatest {
+                delay(500)
+                changed()
+            }
+        }
         scope.launch(Dispatchers.IO) { savedAnswers.prune() }
     }
 

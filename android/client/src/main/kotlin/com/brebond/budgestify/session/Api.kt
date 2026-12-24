@@ -20,11 +20,12 @@ import com.brebond.budgestify.api.models.Error
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
+import java.time.Duration
 import kotlinx.serialization.SerializationException
 
 /**
  * The generated client of one server, with what every call needs: the token of this device, refusals as [ApiException],
- * the last known answers when there is no network ([SavedAnswers]).
+ * the last known answers when the server does not answer ([SavedAnswers]).
  */
 class Api(
     val serverUrl: String,
@@ -34,10 +35,10 @@ class Api(
     onSignedOut: (token: String) -> Unit = {},
 ) {
     private val base = "$serverUrl/api/v1"
-    private val client = http.newBuilder()
-        .followRedirects(false)
+    private val direct = http.newBuilder().followRedirects(false).build()
+    private val client = direct.newBuilder()
         .addInterceptor(Authorize(token, onSignedOut))
-        .apply { if (saved != null) addInterceptor(saved) }
+        .apply { if (saved != null) addInterceptor(saved.over(direct.newBuilder().readTimeout(Duration.ofSeconds(20)).addInterceptor(Refusals).build())) }
         .addInterceptor(Refusals)
         .build()
 
