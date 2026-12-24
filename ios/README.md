@@ -44,10 +44,16 @@ they require, and note the difference under "Progress".
 The Human Interface Guidelines can be read as JSON:
 `https://developer.apple.com/tutorials/data/design/human-interface-guidelines/<page>.json` (for example `designing-for-iphone-duo`, `tab-bars`, `sheets`).
 
+## Decided: sign-in and offline entries
+
+- **Sign-in** ([ADR 0023](../docs/adr/0023-app-sessions.md)): `appLogin`, `appRegister`, `appOidcLogin` give a token for this device. Send it as
+  `Authorization: Bearer`, keep it in the Keychain, never in preferences or logs. On 401, go back to sign-in without losing unsent entries.
+  OIDC: `ASWebAuthenticationSession` on `/auth/oidc/login?appChallenge=…`, back on `budgestify://auth`.
+- **Entries without network** ([ADR 0024](../docs/adr/0024-entries-sent-twice.md)): give each new Transaction or Transfer an `Idempotency-Key` (UUID) when it is
+  typed, store both, and send until an answer comes. Only new entries work offline; the rest shows the last known data.
+
 ## Decide with the owner before coding
 
-- **Sign-in**: sessions are cookies made for the web app ([ADR 0003](../docs/adr/0003-sessions-and-csrf.md)). How the app keeps one, and how OIDC returns to it. Needs an ADR.
-- **Entry while offline**: sending the same Transaction twice must not create it twice. Needs server work.
 - **Oldest iOS version**, bundle identifier, signing team.
 - **Test seams**: see the TDD rule in `CLAUDE.md`.
 

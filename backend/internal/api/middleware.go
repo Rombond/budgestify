@@ -31,6 +31,7 @@ var publicOperations = map[string]bool{
 	"GetHealth": true, "Register": true, "Login": true, "Logout": true, "GetAuthProviders": true,
 	"ResetPassword": true,                       // the link's token is the credential
 	"OidcLogin":     true, "OidcCallback": true, // OidcLink needs a session
+	"AppLogin": true, "AppRegister": true, "AppOidcLogin": true,
 }
 
 type ctxKey int
@@ -93,8 +94,8 @@ func normHost(scheme, host string) string {
 func (s Server) loadUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(auth.WithUserAgent(r.Context(), r.UserAgent()))
-		if c, err := r.Cookie(s.cookieName(r, SessionCookie)); err == nil {
-			u, err := s.auth.Authenticate(r.Context(), c.Value)
+		if token, app := s.requestToken(r); token != "" {
+			u, err := s.auth.Authenticate(r.Context(), token, app)
 			switch {
 			case err == nil:
 				r = r.WithContext(context.WithValue(r.Context(), userKey, u))
@@ -105,6 +106,31 @@ func (s Server) loadUser(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// bearer is the App session token of a request. ok is false without an Authorization header of that kind.
+func bearer(r *http.Request) (token string, ok bool) {
+	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	return strings.TrimSpace(token), strings.EqualFold(scheme, "Bearer")
+}
+
+// requestToken is the session token a request carries: an app's bearer token, else the browser's cookie. A request with
+// a bearer token never falls back on a cookie.
+func (s Server) requestToken(r *http.Request) (token string, app bool) {
+	if token, ok := bearer(r); ok {
+		return token, true
+	}
+	if c, err := r.Cookie(s.cookieName(r, SessionCookie)); err == nil {
+		return c.Value, false
+	}
+	return "", false
+}
+
+// sessionToken is requestToken for handlers.
+func (s Server) sessionToken(ctx context.Context) string {
+	_, r := rawHTTP(ctx)
+	token, _ := s.requestToken(r)
+	return token
 }
 
 // requireSession answers 401 for private operations without a user, and gives handlers the raw request and

@@ -49,6 +49,10 @@ func ledgerError(err error) (int, Error, error) {
 		return http.StatusBadRequest, Error{Code: "too_many_items", Message: "too many items: narrow the request"}, nil
 	case errors.Is(err, ledger.ErrInvalid):
 		return http.StatusBadRequest, Error{Code: "bad_request", Message: err.Error()}, nil
+	case errors.Is(err, ledger.ErrKeyReused):
+		return http.StatusConflict, Error{Code: "key_reused", Message: err.Error()}, nil
+	case errors.Is(err, ledger.ErrAlreadyRecorded):
+		return http.StatusConflict, Error{Code: "already_recorded", Message: err.Error()}, nil
 	case errors.Is(err, ledger.ErrConflict):
 		return http.StatusConflict, Error{Code: "conflict", Message: err.Error()}, nil
 	case errors.Is(err, ledger.ErrRateLimited):
@@ -533,7 +537,9 @@ func (s Server) ListTransactions(ctx context.Context, req ListTransactionsReques
 
 // CreateTransaction records a Transaction.
 func (s Server) CreateTransaction(ctx context.Context, req CreateTransactionRequestObject) (CreateTransactionResponseObject, error) {
-	t, err := s.ledger.Record(ctx, actor(ctx), transactionInput(req.Body))
+	in := transactionInput(req.Body)
+	in.IdempotencyKey = str(req.Params.IdempotencyKey)
+	t, err := s.ledger.Record(ctx, actor(ctx), in)
 	if err != nil {
 		code, body, err := ledgerError(err)
 		return CreateTransactiondefaultJSONResponse{StatusCode: code, Body: body}, err
@@ -670,7 +676,7 @@ func (s Server) CreateTransfer(ctx context.Context, req CreateTransferRequestObj
 	b := req.Body
 	tr, err := s.ledger.Transfer(ctx, actor(ctx), ledger.TransferInput{FromAccountID: b.FromAccountId,
 		ToAccountID: b.ToAccountId, Amount: b.Amount, Rate: str(b.Rate), Date: ledger.Date(b.Date),
-		Description: str(b.Description), Note: str(b.Note)})
+		Description: str(b.Description), Note: str(b.Note), IdempotencyKey: str(req.Params.IdempotencyKey)})
 	if err != nil {
 		code, body, err := ledgerError(err)
 		return CreateTransferdefaultJSONResponse{StatusCode: code, Body: body}, err

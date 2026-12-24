@@ -38,7 +38,7 @@ func (s *Store) EndOtherSessions(ctx context.Context, userID, keep string) error
 
 // Sessions lists a User's sessions, latest used first.
 func (s *Store) Sessions(ctx context.Context, userID string) ([]Session, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT token_hash, user_id, created_at, last_seen_at, expires_at, user_agent
+	rows, err := s.read.QueryContext(ctx, `SELECT token_hash, user_id, created_at, last_seen_at, expires_at, user_agent, device_name
 		FROM sessions WHERE user_id = ? ORDER BY last_seen_at DESC, created_at DESC, token_hash`, userID)
 	if err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func (s *Store) Sessions(ctx context.Context, userID string) ([]Session, error) 
 	var out []Session
 	for rows.Next() {
 		var x Session
-		if err := rows.Scan(&x.TokenHash, &x.UserID, &x.CreatedAt, &x.LastSeenAt, &x.ExpiresAt, &x.UserAgent); err != nil {
+		if err := rows.Scan(&x.TokenHash, &x.UserID, &x.CreatedAt, &x.LastSeenAt, &x.ExpiresAt, &x.UserAgent, &x.DeviceName); err != nil {
 			return nil, err
 		}
 		out = append(out, x)

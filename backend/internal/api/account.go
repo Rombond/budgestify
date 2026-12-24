@@ -33,7 +33,7 @@ func (s Server) UpdateMe(ctx context.Context, req UpdateMeRequestObject) (Update
 // ChangePassword changes the current User's password and ends their other sessions.
 func (s Server) ChangePassword(ctx context.Context, req ChangePasswordRequestObject) (ChangePasswordResponseObject, error) {
 	u, _ := currentUser(ctx)
-	if err := s.auth.ChangePassword(ctx, u, s.cookieValue(ctx, SessionCookie), str(req.Body.CurrentPassword), req.Body.NewPassword); err != nil {
+	if err := s.auth.ChangePassword(ctx, u, s.sessionToken(ctx), str(req.Body.CurrentPassword), req.Body.NewPassword); err != nil {
 		retryAfter(ctx, err)
 		code, body, err := authError(err)
 		if code == http.StatusUnauthorized { // the session is fine: 401 would send the client to the login screen
@@ -47,13 +47,14 @@ func (s Server) ChangePassword(ctx context.Context, req ChangePasswordRequestObj
 // ListSessions lists the current User's sessions.
 func (s Server) ListSessions(ctx context.Context, _ ListSessionsRequestObject) (ListSessionsResponseObject, error) {
 	u, _ := currentUser(ctx)
-	list, err := s.auth.Sessions(ctx, u, s.cookieValue(ctx, SessionCookie))
+	list, err := s.auth.Sessions(ctx, u, s.sessionToken(ctx))
 	if err != nil {
 		return nil, err
 	}
 	out := ListSessions200JSONResponse{}
 	for _, x := range list {
-		out = append(out, Session{Id: x.ID, CreatedAt: x.CreatedAt, LastSeenAt: x.LastSeen, UserAgent: x.UserAgent, Current: x.Current})
+		out = append(out, Session{Id: x.ID, CreatedAt: x.CreatedAt, LastSeenAt: x.LastSeen, UserAgent: x.UserAgent,
+			DeviceName: ptr(x.DeviceName), Current: x.Current})
 	}
 	return out, nil
 }
@@ -61,7 +62,7 @@ func (s Server) ListSessions(ctx context.Context, _ ListSessionsRequestObject) (
 // EndOtherSessions ends every session of the current User but this one.
 func (s Server) EndOtherSessions(ctx context.Context, _ EndOtherSessionsRequestObject) (EndOtherSessionsResponseObject, error) {
 	u, _ := currentUser(ctx)
-	if err := s.auth.EndOtherSessions(ctx, u, s.cookieValue(ctx, SessionCookie)); err != nil {
+	if err := s.auth.EndOtherSessions(ctx, u, s.sessionToken(ctx)); err != nil {
 		return nil, err
 	}
 	return EndOtherSessions204Response{}, nil

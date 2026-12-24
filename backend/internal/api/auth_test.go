@@ -190,7 +190,11 @@ func (e *env) raw(method, path, body string, headers map[string]string) resp {
 	}
 	defer func() { _ = res.Body.Close() }()
 	r := resp{status: res.StatusCode, header: res.Header}
-	_ = json.NewDecoder(res.Body).Decode(&r.body)
+	b := new(bytes.Buffer)
+	_, _ = b.ReadFrom(res.Body)
+	if json.Unmarshal(b.Bytes(), &r.body) != nil {
+		_ = json.Unmarshal(b.Bytes(), &r.list)
+	}
 	return r
 }
 

@@ -180,15 +180,17 @@ func (s *Store) InvitationCheck(ctx context.Context, invitationHash string, now 
 	return nil
 }
 
-// Purge deletes expired sessions (absolute, or idle since before idleBefore), expired OIDC flows, and
-// invitations that expired or were revoked before keepUntil (used ones are kept).
-func (s *Store) Purge(ctx context.Context, now, idleBefore, keepUntil int64) error {
+// Purge deletes expired sessions (absolute, or idle since before idleBefore, appIdleBefore for App sessions), expired
+// OIDC flows and app login codes, and invitations that expired or were revoked before keepUntil (used ones are kept).
+func (s *Store) Purge(ctx context.Context, now, idleBefore, appIdleBefore, keepUntil int64) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		for _, q := range []struct {
 			sql  string
 			args []any
 		}{
-			{`DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?`, []any{now, idleBefore}},
+			{`DELETE FROM sessions WHERE expires_at <= ? OR (device_name = '' AND last_seen_at <= ?) OR last_seen_at <= ?`,
+				[]any{now, idleBefore, appIdleBefore}},
+			{`DELETE FROM app_login_codes WHERE expires_at <= ?`, []any{now}},
 			{`DELETE FROM password_resets WHERE expires_at <= ?`, []any{now}},
 			{`DELETE FROM oidc_flows WHERE expires_at <= ?`, []any{now}},
 			{`DELETE FROM invitations WHERE used_at IS NULL AND (expires_at <= ? OR revoked_at <= ?)`, []any{keepUntil, keepUntil}},
@@ -225,6 +227,7 @@ type Session struct {
 	LastSeenAt int64
 	ExpiresAt  int64
 	UserAgent  string
+	DeviceName string // set for an App session, "" for a browser's
 }
 
 // CreateSession stores a session, deleting the session replacedHash (if any) in the same transaction.
@@ -240,7 +243,8 @@ func (s *Store) CreateSession(ctx context.Context, sess Session, replacedHash st
 			}
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at,
-			user_agent) VALUES (?, ?, ?, ?, ?, ?)`, sess.TokenHash, sess.UserID, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt, sess.UserAgent)
+			user_agent, device_name) VALUES (?, ?, ?, ?, ?, ?, ?)`, sess.TokenHash, sess.UserID, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt,
+			sess.UserAgent, sess.DeviceName)
 		return err
 	})
 }
@@ -248,10 +252,10 @@ func (s *Store) CreateSession(ctx context.Context, sess Session, replacedHash st
 // SessionUser returns a session and its user.
 func (s *Store) SessionUser(ctx context.Context, tokenHash string) (Session, User, error) {
 	var sess Session
-	row := s.read.QueryRowContext(ctx, `SELECT s.token_hash, s.user_id, s.created_at, s.last_seen_at, s.expires_at, `+
+	row := s.read.QueryRowContext(ctx, `SELECT s.token_hash, s.user_id, s.created_at, s.last_seen_at, s.expires_at, s.device_name, `+
 		userColsU+` FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND u.disabled_at IS NULL`, tokenHash)
 	var u User
-	err := row.Scan(&sess.TokenHash, &sess.UserID, &sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt,
+	err := row.Scan(&sess.TokenHash, &sess.UserID, &sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt, &sess.DeviceName,
 		&u.ID, &u.Login, &u.DisplayName, &u.PasswordHash, &u.Locale, &u.IsAdmin, &u.CreatedAt, &u.UpdatedAt, &u.DisabledAt, &u.Currency, &u.Timezone)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
@@ -332,7 +336,9 @@ type OIDCFlow struct {
 	Nonce      string
 	Verifier   string
 	LinkUserID string
-	ExpiresAt  int64
+	// AppChallenge is the PKCE challenge of the native app that started the flow, "" for a browser's.
+	AppChallenge string
+	ExpiresAt    int64
 }
 
 // CreateOIDCFlow stores a flow and deletes expired ones.
@@ -345,8 +351,8 @@ func (s *Store) CreateOIDCFlow(ctx context.Context, f OIDCFlow, now int64) error
 		if f.LinkUserID != "" {
 			link = f.LinkUserID
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO oidc_flows (state_hash, nonce, verifier, link_user_id, expires_at)
-			VALUES (?, ?, ?, ?, ?)`, f.StateHash, f.Nonce, f.Verifier, link, f.ExpiresAt)
+		_, err := tx.ExecContext(ctx, `INSERT INTO oidc_flows (state_hash, nonce, verifier, link_user_id, app_challenge, expires_at)
+			VALUES (?, ?, ?, ?, ?, ?)`, f.StateHash, f.Nonce, f.Verifier, link, nullable(f.AppChallenge), f.ExpiresAt)
 		return err
 	})
 }
@@ -355,8 +361,8 @@ func (s *Store) CreateOIDCFlow(ctx context.Context, f OIDCFlow, now int64) error
 func (s *Store) TakeOIDCFlow(ctx context.Context, stateHash string, now int64) (OIDCFlow, error) {
 	var f OIDCFlow
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `SELECT state_hash, nonce, verifier, COALESCE(link_user_id, ''), expires_at
-			FROM oidc_flows WHERE state_hash = ?`, stateHash).Scan(&f.StateHash, &f.Nonce, &f.Verifier, &f.LinkUserID, &f.ExpiresAt)
+		err := tx.QueryRowContext(ctx, `SELECT state_hash, nonce, verifier, COALESCE(link_user_id, ''), COALESCE(app_challenge, ''), expires_at
+			FROM oidc_flows WHERE state_hash = ?`, stateHash).Scan(&f.StateHash, &f.Nonce, &f.Verifier, &f.LinkUserID, &f.AppChallenge, &f.ExpiresAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -375,6 +381,38 @@ func (s *Store) TakeOIDCFlow(ctx context.Context, stateHash string, now int64) (
 		return OIDCFlow{}, err
 	}
 	return f, err
+}
+
+// AppLoginCode lets the native app holding the verifier of Challenge open an App session of UserID, once.
+type AppLoginCode struct {
+	CodeHash  string
+	UserID    string
+	Challenge string
+	ExpiresAt int64
+}
+
+// CreateAppLoginCode stores a code.
+func (s *Store) CreateAppLoginCode(ctx context.Context, c AppLoginCode) error {
+	_, err := s.write.ExecContext(ctx, `INSERT INTO app_login_codes (code_hash, user_id, challenge, expires_at) VALUES (?, ?, ?, ?)`,
+		c.CodeHash, c.UserID, c.Challenge, c.ExpiresAt)
+	return err
+}
+
+// TakeAppLoginCode deletes a code and returns it with its User. ErrNotFound if missing, expired, or the User is disabled.
+func (s *Store) TakeAppLoginCode(ctx context.Context, codeHash string, now int64) (AppLoginCode, User, error) {
+	c := AppLoginCode{CodeHash: codeHash}
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `DELETE FROM app_login_codes WHERE code_hash = ? RETURNING user_id, challenge, expires_at`,
+			codeHash).Scan(&c.UserID, &c.Challenge, &c.ExpiresAt)
+	})
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && c.ExpiresAt <= now) {
+		return AppLoginCode{}, User{}, ErrNotFound
+	}
+	if err != nil {
+		return AppLoginCode{}, User{}, err
+	}
+	u, err := scanUser(s.read.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ? AND disabled_at IS NULL`, c.UserID))
+	return c, u, err
 }
 
 // inTx runs fn in a write transaction, committed if fn returns nil.

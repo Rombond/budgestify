@@ -74,6 +74,8 @@ type TransactionInput struct {
 	CategoryID           string
 	Note                 string
 	Tags                 []string
+	// IdempotencyKey is the client's key for this entry ("" for none): a second Record or Transfer with it records nothing.
+	IdempotencyKey string
 }
 
 // Owner narrows a list to the lines of one kind of tree.
@@ -293,8 +295,16 @@ func personalCharge(ctx context.Context, sc scope, in TransactionInput, before *
 // (ErrCurrencyMismatch); an archived Account takes no new line (ErrConflict).
 func (s *Service) Record(ctx context.Context, actor string, in TransactionInput) (Transaction, error) {
 	var row store.TransactionRow
+	replayed := false
 	err := s.write(ctx, actor, func(sc scope) error {
-		var err error
+		id, err := recorded(ctx, sc, in.IdempotencyKey, "transaction", in)
+		if err != nil {
+			return err
+		}
+		if replayed = id != ""; replayed {
+			row, err = sc.line(ctx, id, false)
+			return gone(err)
+		}
 		if row, err = s.row(ctx, sc, in, nil); err != nil {
 			return err
 		}
@@ -316,12 +326,15 @@ func (s *Service) Record(ctx context.Context, actor string, in TransactionInput)
 		if err := s.audit(ctx, sc, "transaction", row.ID, "create", nil, lineSnap(row)); err != nil {
 			return err
 		}
+		if err := keep(ctx, sc, in.IdempotencyKey, "transaction", in, row.ID, now); err != nil {
+			return err
+		}
 		if rule != nil && rule.ChargeID != "" {
 			_, err = s.settleDue(ctx, sc, row, rule.ChargeID)
 		}
 		return err
 	})
-	if err == nil {
+	if err == nil && !replayed {
 		s.settleQuietly(ctx, actor, &row)
 	}
 	return transactionOf(row), err

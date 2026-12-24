@@ -167,7 +167,7 @@
 						<li class="flex flex-wrap items-center gap-3 py-3">
 							<span class="flex min-w-0 flex-1 flex-col">
 								<span class="truncate font-medium" title={s.userAgent}>
-									{deviceName(s.userAgent) ?? t('security.sessions.unknown')}
+									{s.deviceName ?? deviceName(s.userAgent) ?? t('security.sessions.unknown')}
 								</span>
 								<span class="text-xs text-muted-foreground">
 									{t('security.sessions.seen', {

@@ -4,6 +4,9 @@ import { expect, it } from 'vitest';
 
 // Writes no screen calls, each with its reason. A new one is either given a screen or added here on purpose.
 const withoutScreen = [
+	'POST /auth/app/login', // these three: a native app's sign-in
+	'POST /auth/app/register',
+	'POST /auth/app/oidc',
 	'POST /notifications/devices' // registers a phone: for the native apps
 ];
 

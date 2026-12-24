@@ -6,6 +6,7 @@ Domain language for Budgestify. No implementation details here.
 |---|---|---|
 | **User** | A person who logs in (local account or OIDC). Can belong to several Households. | account |
 | **Admin** | A User who manages the server: invites new Users. The first User is admin. | superuser, root |
+| **App session** | What a native app keeps after a login on one device: its own token, which the User can end from their sessions without touching the others. A browser has a cookie session instead. | API key, device token |
 | **Invitation** | A single-use, expiring token an Admin gives someone so they can register. | invite code |
 | **Household** | A group of Members sharing a budget. A trip with friends is also a Household (a **Trip**). | house, group |
 | **Member** | A User within a given Household, or a Guest of a Trip. | participant |

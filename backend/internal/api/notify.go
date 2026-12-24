@@ -46,7 +46,7 @@ func (s Server) GetVapidPublicKey(context.Context, GetVapidPublicKeyRequestObjec
 // SubscribePush stores a browser subscription.
 func (s Server) SubscribePush(ctx context.Context, req SubscribePushRequestObject) (SubscribePushResponseObject, error) {
 	b := req.Body
-	sessionID := auth.SessionID(s.cookieValue(ctx, SessionCookie))
+	sessionID := auth.SessionID(s.sessionToken(ctx))
 	if err := s.notify.Subscribe(ctx, actor(ctx), sessionID, notify.Subscription{Endpoint: b.Endpoint,
 		P256dh: b.Keys.P256dh, Auth: b.Keys.Auth, Locale: str(b.Locale)}, flag(b.RefreshOnly)); err != nil {
 		code, body, err := notifyError(err)
@@ -190,7 +190,7 @@ func (s Server) ListPushDevices(ctx context.Context, _ ListPushDevicesRequestObj
 
 // RegisterPushDevice registers a native app device.
 func (s Server) RegisterPushDevice(ctx context.Context, req RegisterPushDeviceRequestObject) (RegisterPushDeviceResponseObject, error) {
-	d, err := s.notify.RegisterDevice(ctx, actor(ctx), auth.SessionID(s.cookieValue(ctx, SessionCookie)), string(req.Body.Platform), req.Body.Token, str(req.Body.Locale))
+	d, err := s.notify.RegisterDevice(ctx, actor(ctx), auth.SessionID(s.sessionToken(ctx)), string(req.Body.Platform), req.Body.Token, str(req.Body.Locale))
 	if err != nil {
 		code, body, err := relayError(err)
 		return RegisterPushDevicedefaultJSONResponse{StatusCode: code, Body: body}, err

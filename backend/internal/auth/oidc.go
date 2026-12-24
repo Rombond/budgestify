@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
@@ -31,12 +32,19 @@ const (
 	// oidcTimeout bounds each call to the provider (discovery, token exchange, keys).
 	oidcTimeout = 10 * time.Second
 
+	// appCodeTTL is how long a native app has to exchange its code; appState starts the state of its flows.
+	appCodeTTL = 2 * time.Minute
+	appState   = "app."
+
 	maxDisplayName = 100
 	maxLocale      = 35
 )
 
 // ErrOIDCUnavailable means the provider could not be reached (discovery or token endpoint).
 var ErrOIDCUnavailable = errors.New("oidc provider unavailable")
+
+// ErrAppCodeInvalid means a native app's login code is unknown, used, expired or another app's.
+var ErrAppCodeInvalid = errors.New("invalid app login code")
 
 // oidcClient discovers the provider lazily (first use, retried until it works) so a provider that is down at
 // startup does not stop the server. Concurrent first uses share one discovery (singleflight); no lock is held
@@ -83,9 +91,10 @@ func (c *oidcClient) get(ctx context.Context) (*oidc.Provider, oauth2.Config, er
 func (s *Service) OIDCEnabled() bool { return s.oidc != nil }
 
 // OIDCBegin starts an OIDC login. linkTo, when not nil, is the logged-in user the identity will be linked to
-// (only for the explicit link request, never a plain login). Returns the provider URL to redirect to and the state, which the caller must bind to the browser (cookie)
+// (only for the explicit link request, never a plain login); appChallenge the PKCE challenge of the native app the login is
+// for ("" for a browser). Returns the provider URL to redirect to and the state, which the caller must bind to the browser (cookie)
 // and pass back to OIDCFinish.
-func (s *Service) OIDCBegin(ctx context.Context, linkTo *User) (redirect, state string, err error) {
+func (s *Service) OIDCBegin(ctx context.Context, linkTo *User, appChallenge string) (redirect, state string, err error) {
 	if s.oidc == nil {
 		return "", "", ErrOIDCDisabled
 	}
@@ -97,13 +106,16 @@ func (s *Service) OIDCBegin(ctx context.Context, linkTo *User) (redirect, state 
 	if err != nil {
 		return "", "", err
 	}
+	if appChallenge != "" {
+		state = appState + state
+	}
 	nonce, err := newToken()
 	if err != nil {
 		return "", "", err
 	}
 	verifier := oauth2.GenerateVerifier()
 	now := s.now()
-	f := store.OIDCFlow{StateHash: hashToken(state), Nonce: nonce, Verifier: verifier, ExpiresAt: now.Add(oidcFlowTTL).Unix()}
+	f := store.OIDCFlow{StateHash: hashToken(state), Nonce: nonce, Verifier: verifier, AppChallenge: appChallenge, ExpiresAt: now.Add(oidcFlowTTL).Unix()}
 	if linkTo != nil {
 		f.LinkUserID = linkTo.ID
 	}
@@ -114,7 +126,8 @@ func (s *Service) OIDCBegin(ctx context.Context, linkTo *User) (redirect, state 
 }
 
 // OIDCFinish completes a login: browserState is the state bound to the browser, state and code come from the
-// provider's redirect. Starts a session replacing oldToken's. Errors: ErrOIDCFailed, ErrOIDCNoAccount.
+// provider's redirect. Starts a session replacing oldToken's; for a native app's flow (AppState) it leaves that session
+// alone and returns the code to exchange with AppOIDCLogin instead. Errors: ErrOIDCFailed, ErrOIDCNoAccount.
 // linking reports whether the flow was started by OIDCBegin with a User to link (known once the flow is found,
 // so also on most errors).
 func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, oldToken string) (u User, session string, linking bool, err error) {
@@ -200,8 +213,36 @@ func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, old
 	if u.DisabledAt != 0 {
 		return User{}, "", linking, ErrOIDCNoAccount
 	}
-	session, err = s.startSession(ctx, u.ID, oldToken)
+	if flow.AppChallenge != "" {
+		if session, err = newToken(); err != nil {
+			return User{}, "", linking, err
+		}
+		err = s.st.CreateAppLoginCode(ctx, store.AppLoginCode{CodeHash: hashToken(session), UserID: u.ID,
+			Challenge: flow.AppChallenge, ExpiresAt: now.Add(appCodeTTL).Unix()})
+		return u, session, linking, err
+	}
+	session, err = s.startSession(ctx, u.ID, Client{OldToken: oldToken})
 	return u, session, linking, err
+}
+
+// AppState reports whether a state belongs to a native app's flow, so that even a failure can go back to the app.
+func AppState(state string) bool { return strings.HasPrefix(state, appState) }
+
+// AppOIDCLogin exchanges the code of a finished OIDC flow for an App session. verifier must match the challenge the app
+// started with: another app that caught the code cannot use it. ErrAppCodeInvalid otherwise; a code is spent by any try.
+func (s *Service) AppOIDCLogin(ctx context.Context, code, verifier string, c Client) (User, string, error) {
+	lc, u, err := s.st.TakeAppLoginCode(ctx, hashToken(code), s.now().Unix())
+	if errors.Is(err, store.ErrNotFound) {
+		return User{}, "", ErrAppCodeInvalid
+	}
+	if err != nil {
+		return User{}, "", err
+	}
+	if subtle.ConstantTimeCompare([]byte(oauth2.S256ChallengeFromVerifier(verifier)), []byte(lc.Challenge)) != 1 {
+		return User{}, "", ErrAppCodeInvalid
+	}
+	tok, err := s.startSession(ctx, u.ID, c)
+	return u, tok, err
 }
 
 var loginChars = regexp.MustCompile(`[^A-Za-z0-9._@-]+`)

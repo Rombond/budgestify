@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/Rombond/budgestify/backend/internal/auth"
@@ -29,6 +30,8 @@ func authError(err error) (int, Error, error) {
 		return http.StatusForbidden, Error{Code: "invitation_required", Message: "registration needs an invitation"}, nil
 	case errors.Is(err, auth.ErrInvitationInvalid):
 		return http.StatusForbidden, Error{Code: "invitation_invalid", Message: "the invitation is unknown, used, expired or revoked"}, nil
+	case errors.Is(err, auth.ErrAppCodeInvalid):
+		return http.StatusForbidden, Error{Code: "app_code_invalid", Message: "the login code is unknown, used or expired"}, nil
 	case errors.Is(err, auth.ErrInvalidInput):
 		return http.StatusBadRequest, Error{Code: "bad_request", Message: err.Error()}, nil
 	case errors.Is(err, auth.ErrRecentLoginRequired):
@@ -55,7 +58,7 @@ func (s Server) Register(ctx context.Context, req RegisterRequestObject) (Regist
 	if b.Invitation != nil {
 		in.Invitation = *b.Invitation
 	}
-	u, tok, err := s.auth.Register(ctx, in, s.cookieValue(ctx, SessionCookie))
+	u, tok, err := s.auth.Register(ctx, in, auth.Client{OldToken: s.cookieValue(ctx, SessionCookie)})
 	if err != nil {
 		code, body, err := authError(err)
 		return RegisterdefaultJSONResponse{StatusCode: code, Body: body}, err
@@ -66,13 +69,10 @@ func (s Server) Register(ctx context.Context, req RegisterRequestObject) (Regist
 
 // Login checks a password and starts a session.
 func (s Server) Login(ctx context.Context, req LoginRequestObject) (LoginResponseObject, error) {
-	w, r := rawHTTP(ctx)
-	u, tok, err := s.auth.Login(ctx, s.clientIP(r), req.Body.Login, req.Body.Password, s.cookieValue(ctx, SessionCookie))
+	_, r := rawHTTP(ctx)
+	u, tok, err := s.auth.Login(ctx, s.clientIP(r), req.Body.Login, req.Body.Password, auth.Client{OldToken: s.cookieValue(ctx, SessionCookie)})
 	if err != nil {
-		var rl *auth.RateLimitedError
-		if errors.As(err, &rl) {
-			w.Header().Set("Retry-After", strconv.Itoa(int(rl.RetryAfter.Round(time.Second).Seconds())))
-		}
+		retryAfter(ctx, err)
 		code, body, err := authError(err)
 		return LogindefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
@@ -80,9 +80,57 @@ func (s Server) Login(ctx context.Context, req LoginRequestObject) (LoginRespons
 	return Login200JSONResponse(userJSON(u)), nil
 }
 
+func isApp(r *http.Request) bool { _, ok := bearer(r); return ok }
+
+// appURL is where a native app's OIDC login ends: a fixed address, so a link never sends a code elsewhere.
+func appURL(key, value string) string {
+	return "budgestify://auth?" + url.Values{key: {value}}.Encode()
+}
+
+// appClient is the native app a request comes from.
+func appClient(ctx context.Context, deviceName string) auth.Client {
+	_, r := rawHTTP(ctx)
+	old, _ := bearer(r)
+	return auth.Client{OldToken: old, DeviceName: strings.TrimSpace(deviceName)}
+}
+
+// AppLogin checks a password and starts an App session.
+func (s Server) AppLogin(ctx context.Context, req AppLoginRequestObject) (AppLoginResponseObject, error) {
+	_, r := rawHTTP(ctx)
+	u, tok, err := s.auth.Login(ctx, s.clientIP(r), req.Body.Login, req.Body.Password, appClient(ctx, req.Body.DeviceName))
+	if err != nil {
+		retryAfter(ctx, err)
+		code, body, err := authError(err)
+		return AppLogindefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return AppLogin200JSONResponse{Token: tok, User: userJSON(u)}, nil
+}
+
+// AppRegister creates a local User and starts an App session.
+func (s Server) AppRegister(ctx context.Context, req AppRegisterRequestObject) (AppRegisterResponseObject, error) {
+	b := req.Body
+	u, tok, err := s.auth.Register(ctx, auth.RegisterInput{Login: b.Login, DisplayName: b.DisplayName, Password: b.Password,
+		Locale: deref(b.Locale), Invitation: deref(b.Invitation)}, appClient(ctx, b.DeviceName))
+	if err != nil {
+		code, body, err := authError(err)
+		return AppRegisterdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return AppRegister201JSONResponse{Token: tok, User: userJSON(u)}, nil
+}
+
+// AppOidcLogin exchanges the code of an app's OIDC login for an App session.
+func (s Server) AppOidcLogin(ctx context.Context, req AppOidcLoginRequestObject) (AppOidcLoginResponseObject, error) {
+	u, tok, err := s.auth.AppOIDCLogin(ctx, req.Body.Code, req.Body.Verifier, appClient(ctx, req.Body.DeviceName))
+	if err != nil {
+		code, body, err := authError(err)
+		return AppOidcLogindefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return AppOidcLogin200JSONResponse{Token: tok, User: userJSON(u)}, nil
+}
+
 // Logout ends the session.
 func (s Server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutResponseObject, error) {
-	tok := s.cookieValue(ctx, SessionCookie)
+	tok := s.sessionToken(ctx)
 	// this session's browsers stop receiving the User's alerts (an expired or replaced session keeps them)
 	if s.notify != nil {
 		if err := s.notify.EndSession(ctx, auth.SessionID(tok)); err != nil {
@@ -92,7 +140,9 @@ func (s Server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutRespon
 	if err := s.auth.Logout(ctx, tok); err != nil {
 		return nil, err
 	}
-	s.clearCookie(ctx, SessionCookie)
+	if _, r := rawHTTP(ctx); !isApp(r) {
+		s.clearCookie(ctx, SessionCookie)
+	}
 	return Logout204Response{}, nil
 }
 
@@ -106,12 +156,16 @@ func (s Server) GetAuthProviders(ctx context.Context, _ GetAuthProvidersRequestO
 }
 
 // OidcLogin redirects to the identity provider. It never links an identity (see OidcLink).
-func (s Server) OidcLogin(ctx context.Context, _ OidcLoginRequestObject) (OidcLoginResponseObject, error) {
-	to, err := s.beginOIDC(ctx, nil)
+func (s Server) OidcLogin(ctx context.Context, req OidcLoginRequestObject) (OidcLoginResponseObject, error) {
+	challenge := deref(req.Params.AppChallenge)
+	to, err := s.beginOIDC(ctx, nil, challenge)
 	if errors.Is(err, auth.ErrOIDCUnavailable) {
 		_, r := rawHTTP(ctx)
 		logInfo(r, "oidc provider unavailable", err)
 		to, err = "/login?error=oidc_unavailable", nil
+		if challenge != "" {
+			to = appURL("error", "oidc_unavailable")
+		}
 	}
 	if err != nil {
 		code, body, err := authError(err)
@@ -123,7 +177,11 @@ func (s Server) OidcLogin(ctx context.Context, _ OidcLoginRequestObject) (OidcLo
 // OidcLink starts linking an OIDC identity to the current User and returns the provider URL.
 func (s Server) OidcLink(ctx context.Context, _ OidcLinkRequestObject) (OidcLinkResponseObject, error) {
 	u, _ := currentUser(ctx)
-	to, err := s.beginOIDC(ctx, &u)
+	if _, r := rawHTTP(ctx); isApp(r) { // the login browser would come back without the User's session
+		return OidcLinkdefaultJSONResponse{StatusCode: http.StatusForbidden,
+			Body: Error{Code: "forbidden", Message: "link an identity from the web app"}}, nil
+	}
+	to, err := s.beginOIDC(ctx, &u, "")
 	if errors.Is(err, auth.ErrOIDCUnavailable) {
 		_, r := rawHTTP(ctx)
 		logInfo(r, "oidc provider unavailable", err)
@@ -138,8 +196,8 @@ func (s Server) OidcLink(ctx context.Context, _ OidcLinkRequestObject) (OidcLink
 }
 
 // beginOIDC starts a flow and binds its state to the browser with a short-lived cookie.
-func (s Server) beginOIDC(ctx context.Context, link *auth.User) (string, error) {
-	to, state, err := s.auth.OIDCBegin(ctx, link)
+func (s Server) beginOIDC(ctx context.Context, link *auth.User, appChallenge string) (string, error) {
+	to, state, err := s.auth.OIDCBegin(ctx, link, appChallenge)
 	if err != nil {
 		return "", err
 	}
@@ -156,12 +214,20 @@ func (s Server) OidcCallback(ctx context.Context, req OidcCallbackRequestObject)
 	redirect := func(to string) OidcCallback302Response {
 		return OidcCallback302Response{Headers: OidcCallback302ResponseHeaders{Location: &to}}
 	}
+	// a forged state only sends the visitor to the app with an error
+	app := auth.AppState(deref(req.Params.State))
 	if req.Params.Error != nil {
+		if app {
+			return redirect(appURL("error", "oidc_failed")), nil
+		}
 		return redirect("/login?error=oidc_failed"), nil
 	}
 	_, tok, linking, err := s.auth.OIDCFinish(ctx, browserState, deref(req.Params.State), deref(req.Params.Code), s.cookieValue(ctx, SessionCookie))
 	// a link flow comes back to the security settings it started from, a login flow to the login screen
 	fail := func(code string) OidcCallback302Response {
+		if app {
+			return redirect(appURL("error", code))
+		}
 		if linking {
 			return redirect("/settings/security?error=" + code)
 		}
@@ -182,6 +248,9 @@ func (s Server) OidcCallback(ctx context.Context, req OidcCallbackRequestObject)
 	case err != nil:
 		code, body, err := authError(err)
 		return OidcCallbackdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	if app {
+		return redirect(appURL("code", tok)), nil
 	}
 	s.setSession(ctx, tok)
 	if linking {

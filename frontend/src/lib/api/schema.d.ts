@@ -64,6 +64,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/app/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log a native app in with a login and password
+         * @description Like /auth/login (same limits and errors), but starts an App session: the token is in the answer, once, and no cookie
+         *     is set. An App session sent along is ended.
+         */
+        post: operations["appLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/app/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a local User from a native app and log in
+         * @description Like /auth/register (same rules and errors), but starts an App session.
+         */
+        post: operations["appRegister"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/app/oidc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a native app's OIDC login
+         * @description 1. The app makes a random `verifier` and opens /auth/oidc/login?appChallenge=<BASE64URL(SHA256(verifier))> in the system's
+         *        login browser (ASWebAuthenticationSession, Custom Tabs), never in a web view.
+         *     2. The server comes back to `budgestify://auth?code=<code>`, or `budgestify://auth?error=<code>` with the errors of
+         *        /auth/oidc/callback.
+         *     3. The app sends the code and its `verifier` here. The code works once, for two minutes: 403 `app_code_invalid` otherwise.
+         */
+        post: operations["appOidcLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -73,7 +138,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** End the current session */
+        /**
+         * End the current session
+         * @description The browser's session or the App session, whichever the request carries.
+         */
         post: operations["logout"];
         delete?: never;
         options?: never;
@@ -109,7 +177,8 @@ export interface paths {
          * Start an OIDC login (browser navigation)
          * @description Redirects to the identity provider (authorization code flow with PKCE, state and nonce). Never links an
          *     identity, even with a session (see /auth/oidc/link). 404 `not_found` when OIDC is not configured; a
-         *     redirect to `/login?error=oidc_unavailable` when the provider cannot be reached.
+         *     redirect to `/login?error=oidc_unavailable` when the provider cannot be reached. With `appChallenge` the flow is a
+         *     native app's: it ends in the app, not in the web app, and leaves the browser's session alone (see /auth/app/oidc).
          */
         get: operations["oidcLogin"];
         put?: never;
@@ -131,7 +200,8 @@ export interface paths {
         put?: never;
         /**
          * Start linking an OIDC identity to the current User
-         * @description Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
+         * @description For the web app only: the browser must be logged in when it comes back (403 `forbidden` with an App session).
+         *     Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
          *     provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached.
          */
         post: operations["oidcLink"];
@@ -154,7 +224,8 @@ export interface paths {
          *     is linked to the User who started /auth/oidc/link, else gets a new User when auto-create is on.
          *     A login flow redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`,
          *     `oidc_no_account`, `oidc_unavailable`). A flow started by /auth/oidc/link redirects to
-         *     `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise.
+         *     `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise. A native app's flow
+         *     redirects to `budgestify://auth` (see /auth/app/oidc).
          */
         get: operations["oidcCallback"];
         put?: never;
@@ -3277,6 +3348,8 @@ export interface components {
             userAgent: string;
             /** @description The session of this request. */
             current: boolean;
+            /** @description The device of an App session; absent for a browser. */
+            deviceName?: string;
         };
         /** @description A User as an Admin sees them in the server's user list. */
         ManagedUser: {
@@ -3301,6 +3374,34 @@ export interface components {
         LoginRequest: {
             login: string;
             password: string;
+        };
+        AppLoginRequest: {
+            login: string;
+            password: string;
+            deviceName: components["schemas"]["DeviceName"];
+        };
+        AppRegisterRequest: {
+            /** @description Unique ignoring case. Letters, digits and . _ @ - only. */
+            login: string;
+            displayName: string;
+            password: string;
+            /** @description BCP 47 tag; defaults to "en". */
+            locale?: string;
+            /** @description Invitation token; required unless the server has no User yet. */
+            invitation?: string;
+            deviceName: components["schemas"]["DeviceName"];
+        };
+        AppOidcRequest: {
+            code: string;
+            verifier: string;
+            deviceName: components["schemas"]["DeviceName"];
+        };
+        /** @description What the User will recognise in their sessions, for example "Camille's iPhone". */
+        DeviceName: string;
+        AppSession: {
+            /** @description The App session's token, shown only here. */
+            token: string;
+            user: components["schemas"]["User"];
         };
         AuthProviders: {
             /** @description Local login and password is available (always true for now). */
@@ -4842,6 +4943,13 @@ export interface components {
         };
     };
     parameters: {
+        /**
+         * @description A random id (UUID) the client gives one entry, kept with it until the server answers. Sending the same entry again with
+         *     the same key, even weeks later, never records it twice. 409 `key_reused`: this key came with another entry (to change
+         *     an entry that may have been sent, send it unchanged first, then update it). 409 `already_recorded`: it was recorded,
+         *     then deleted or moved out of the User's sight; the client drops it.
+         */
+        IdempotencyKey: string;
         ChannelId: string;
         DeviceId: string;
         HouseholdId: string;
@@ -4953,6 +5061,81 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    appLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Logged in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSession"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    appRegister: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Registered and logged in. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSession"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    appOidcLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppOidcRequest"];
+            };
+        };
+        responses: {
+            /** @description Logged in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppSession"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     logout: {
         parameters: {
             query?: never;
@@ -4995,7 +5178,10 @@ export interface operations {
     };
     oidcLogin: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description PKCE S256 challenge of the app's verifier. */
+                appChallenge?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6600,7 +6786,15 @@ export interface operations {
     createTransaction: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description A random id (UUID) the client gives one entry, kept with it until the server answers. Sending the same entry again with
+                 *     the same key, even weeks later, never records it twice. 409 `key_reused`: this key came with another entry (to change
+                 *     an entry that may have been sent, send it unchanged first, then update it). 409 `already_recorded`: it was recorded,
+                 *     then deleted or moved out of the User's sight; the client drops it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -6610,7 +6804,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The new Transaction. */
+            /** @description The new Transaction, or the one this key recorded before, as it is now. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -7271,7 +7465,15 @@ export interface operations {
     createTransfer: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description A random id (UUID) the client gives one entry, kept with it until the server answers. Sending the same entry again with
+                 *     the same key, even weeks later, never records it twice. 409 `key_reused`: this key came with another entry (to change
+                 *     an entry that may have been sent, send it unchanged first, then update it). 409 `already_recorded`: it was recorded,
+                 *     then deleted or moved out of the User's sight; the client drops it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };

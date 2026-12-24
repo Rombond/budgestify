@@ -55,6 +55,7 @@ type Session struct {
 	ID                  string
 	CreatedAt, LastSeen time.Time
 	UserAgent           string
+	DeviceName          string // of an App session
 	Current             bool
 }
 
@@ -68,11 +69,11 @@ func (s *Service) Sessions(ctx context.Context, u User, token string) ([]Session
 	}
 	now, out := s.now(), []Session{}
 	for _, r := range rows {
-		if !now.Before(time.Unix(r.ExpiresAt, 0)) || !now.Before(time.Unix(r.LastSeenAt, 0).Add(IdleTimeout)) {
+		if expired(r, now) {
 			continue
 		}
 		out = append(out, Session{ID: publicSessionID(r.TokenHash), CreatedAt: time.Unix(r.CreatedAt, 0).UTC(),
-			LastSeen: time.Unix(r.LastSeenAt, 0).UTC(), UserAgent: r.UserAgent, Current: r.TokenHash == hashToken(token)})
+			LastSeen: time.Unix(r.LastSeenAt, 0).UTC(), UserAgent: r.UserAgent, DeviceName: r.DeviceName, Current: r.TokenHash == hashToken(token)})
 	}
 	return out, nil
 }

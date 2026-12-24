@@ -26,7 +26,10 @@ import (
 const (
 	IdleTimeout     = 14 * 24 * time.Hour
 	AbsoluteTimeout = 30 * 24 * time.Hour
-	touchEvery      = time.Minute // last_seen_at is written at most this often
+	// an App session lives longer: the token is in the device's keystore and the User can end it from their sessions
+	AppIdleTimeout     = 90 * 24 * time.Hour
+	AppAbsoluteTimeout = 365 * 24 * time.Hour
+	touchEvery         = time.Minute // last_seen_at is written at most this often
 
 	DefaultInvitationTTL = 7 * 24 * time.Hour
 	MaxInvitationTTL     = 720 * time.Hour
@@ -125,9 +128,13 @@ type RegisterInput struct {
 	Login, DisplayName, Password, Locale, Invitation string
 }
 
-// Register creates a local user (admin if first, else consuming an invitation) and starts a session, replacing
-// oldToken's session if any. Returns the user and the new session token.
-func (s *Service) Register(ctx context.Context, in RegisterInput, oldToken string) (User, string, error) {
+// Client is what opens a session: a browser, or a native app on the device DeviceName. OldToken is the session it had, if
+// any, which the new one replaces.
+type Client struct{ OldToken, DeviceName string }
+
+// Register creates a local user (admin if first, else consuming an invitation) and starts a session for c. Returns the
+// user and the new session token.
+func (s *Service) Register(ctx context.Context, in RegisterInput, c Client) (User, string, error) {
 	if err := in.validate(); err != nil {
 		return User{}, "", err
 	}
@@ -154,13 +161,13 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, oldToken strin
 	if err != nil {
 		return User{}, "", err
 	}
-	tok, err := s.startSession(ctx, u.ID, oldToken)
+	tok, err := s.startSession(ctx, u.ID, c)
 	return u, tok, err
 }
 
-// Login checks a login and password from client ip and starts a session, replacing oldToken's session.
+// Login checks a login and password from client ip and starts a session for c.
 // Errors: ErrInvalidCredentials, *RateLimitedError.
-func (s *Service) Login(ctx context.Context, ip, login, password, oldToken string) (User, string, error) {
+func (s *Service) Login(ctx context.Context, ip, login, password string, c Client) (User, string, error) {
 	if len(login) > MaxLoginLen || len(password) > MaxPasswordLen {
 		return User{}, "", ErrInvalidCredentials
 	}
@@ -188,7 +195,7 @@ func (s *Service) Login(ctx context.Context, ip, login, password, oldToken strin
 		return User{}, "", ErrInvalidCredentials
 	}
 	release()
-	tok, err := s.startSession(ctx, u.ID, oldToken)
+	tok, err := s.startSession(ctx, u.ID, c)
 	return u, tok, err
 }
 
@@ -200,8 +207,9 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return s.st.DeleteSession(ctx, hashToken(token))
 }
 
-// Authenticate returns the user of a live session. Expired sessions are deleted. ErrUnauthenticated otherwise.
-func (s *Service) Authenticate(ctx context.Context, token string) (User, error) {
+// Authenticate returns the user of a live session. Expired sessions are deleted. ErrUnauthenticated otherwise. app says how
+// the token came: an App session only opens with a bearer token, a browser's only with its cookie.
+func (s *Service) Authenticate(ctx context.Context, token string, app bool) (User, error) {
 	if token == "" {
 		return User{}, ErrUnauthenticated
 	}
@@ -213,8 +221,11 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, error) 
 	if err != nil {
 		return User{}, err
 	}
+	if app != (sess.DeviceName != "") {
+		return User{}, ErrUnauthenticated
+	}
 	now := s.now()
-	if !now.Before(time.Unix(sess.ExpiresAt, 0)) || !now.Before(time.Unix(sess.LastSeenAt, 0).Add(IdleTimeout)) {
+	if expired(sess, now) {
 		if err := s.st.DeleteSession(ctx, h); err != nil {
 			return User{}, err
 		}
@@ -228,18 +239,26 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, error) 
 	return u, nil
 }
 
-func (s *Service) startSession(ctx context.Context, userID, oldToken string) (string, error) {
+func expired(sess store.Session, now time.Time) bool {
+	idle := IdleTimeout
+	if sess.DeviceName != "" {
+		idle = AppIdleTimeout
+	}
+	return !now.Before(time.Unix(sess.ExpiresAt, 0)) || !now.Before(time.Unix(sess.LastSeenAt, 0).Add(idle))
+}
+
+func (s *Service) startSession(ctx context.Context, userID string, c Client) (string, error) {
 	tok, err := newToken()
 	if err != nil {
 		return "", err
 	}
 	now := s.now()
-	old := ""
-	if oldToken != "" {
-		old = hashToken(oldToken)
+	old, lifetime := SessionID(c.OldToken), AbsoluteTimeout
+	if c.DeviceName != "" {
+		lifetime = AppAbsoluteTimeout
 	}
 	err = s.st.CreateSession(ctx, store.Session{TokenHash: hashToken(tok), UserID: userID, CreatedAt: now.Unix(),
-		LastSeenAt: now.Unix(), ExpiresAt: now.Add(AbsoluteTimeout).Unix(), UserAgent: userAgent(ctx)}, old)
+		LastSeenAt: now.Unix(), ExpiresAt: now.Add(lifetime).Unix(), UserAgent: userAgent(ctx), DeviceName: c.DeviceName}, old)
 	return tok, err
 }
 
@@ -330,11 +349,11 @@ func (s *Service) view(r store.Invitation) Invitation {
 	return Invitation{ID: r.ID, CreatedAt: time.Unix(r.CreatedAt, 0).UTC(), ExpiresAt: time.Unix(r.ExpiresAt, 0).UTC(), Status: st}
 }
 
-// Purge deletes expired sessions, OIDC flows, and invitations that expired or were revoked over 30 days ago.
+// Purge deletes expired sessions, OIDC flows and app login codes, and invitations that expired or were revoked over 30 days ago.
 // Run it periodically.
 func (s *Service) Purge(ctx context.Context) error {
 	now := s.now()
-	return s.st.Purge(ctx, now.Unix(), now.Add(-IdleTimeout).Unix(), now.Add(-keepExpiredFor).Unix())
+	return s.st.Purge(ctx, now.Unix(), now.Add(-IdleTimeout).Unix(), now.Add(-AppIdleTimeout).Unix(), now.Add(-keepExpiredFor).Unix())
 }
 
 func newToken() (string, error) {

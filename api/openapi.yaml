@@ -10,6 +10,11 @@ info:
     `__Host-budgestify_session` and Secure over HTTPS; HttpOnly, SameSite=Lax) set by register, login or the
     OIDC callback; without a valid session it answers 401 `unauthorized`. Sessions expire after 14 days without use and 30 days after login, whichever comes first.
 
+    App sessions: a native app logs in at /auth/app/login, /auth/app/register or /auth/app/oidc and gets a token of its own instead
+    of a cookie. It sends it as `Authorization: Bearer <token>` on every route marked with `appSession` (a request with that
+    header ignores cookies), keeps it in the device's keystore, and calls /auth/logout to end it. It expires after 90 days
+    without use and one year after login. 401 `unauthorized`: log in again.
+
     CSRF: state-changing requests (anything but GET, HEAD, OPTIONS) are refused with 403 `csrf` when they carry an
     `Origin` (or, failing that, a `Referer`) whose scheme and host (default ports ignored) are not the request's. The session cookie is
     SameSite=Lax, so a cross-site form or fetch never carries it; the Origin check covers same-site subdomains.
@@ -29,6 +34,7 @@ servers:
   - url: /api/v1
 security:
   - session: []
+  - appSession: []
 paths:
   /health:
     get:
@@ -94,10 +100,85 @@ paths:
                 $ref: '#/components/schemas/User'
         default:
           $ref: '#/components/responses/Error'
+  /auth/app/login:
+    post:
+      operationId: appLogin
+      summary: Log a native app in with a login and password
+      description: |
+        Like /auth/login (same limits and errors), but starts an App session: the token is in the answer, once, and no cookie
+        is set. An App session sent along is ended.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppLoginRequest'
+      responses:
+        '200':
+          description: Logged in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppSession'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/app/register:
+    post:
+      operationId: appRegister
+      summary: Create a local User from a native app and log in
+      description: |
+        Like /auth/register (same rules and errors), but starts an App session.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppRegisterRequest'
+      responses:
+        '201':
+          description: Registered and logged in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppSession'
+        default:
+          $ref: '#/components/responses/Error'
+  /auth/app/oidc:
+    post:
+      operationId: appOidcLogin
+      summary: Finish a native app's OIDC login
+      description: |
+        1. The app makes a random `verifier` and opens /auth/oidc/login?appChallenge=<BASE64URL(SHA256(verifier))> in the system's
+           login browser (ASWebAuthenticationSession, Custom Tabs), never in a web view.
+        2. The server comes back to `budgestify://auth?code=<code>`, or `budgestify://auth?error=<code>` with the errors of
+           /auth/oidc/callback.
+        3. The app sends the code and its `verifier` here. The code works once, for two minutes: 403 `app_code_invalid` otherwise.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppOidcRequest'
+      responses:
+        '200':
+          description: Logged in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppSession'
+        default:
+          $ref: '#/components/responses/Error'
   /auth/logout:
     post:
       operationId: logout
       summary: End the current session
+      description: The browser's session or the App session, whichever the request carries.
       tags: [auth]
       security: []
       responses:
@@ -127,9 +208,17 @@ paths:
       description: |
         Redirects to the identity provider (authorization code flow with PKCE, state and nonce). Never links an
         identity, even with a session (see /auth/oidc/link). 404 `not_found` when OIDC is not configured; a
-        redirect to `/login?error=oidc_unavailable` when the provider cannot be reached.
+        redirect to `/login?error=oidc_unavailable` when the provider cannot be reached. With `appChallenge` the flow is a
+        native app's: it ends in the app, not in the web app, and leaves the browser's session alone (see /auth/app/oidc).
       tags: [auth]
       security: []
+      parameters:
+        - name: appChallenge
+          in: query
+          description: PKCE S256 challenge of the app's verifier.
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{43}$'
       responses:
         '302':
           description: Redirect to the identity provider.
@@ -144,6 +233,7 @@ paths:
       operationId: oidcLink
       summary: Start linking an OIDC identity to the current User
       description: |
+        For the web app only: the browser must be logged in when it comes back (403 `forbidden` with an App session).
         Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
         provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached.
       tags: [auth]
@@ -165,7 +255,8 @@ paths:
         is linked to the User who started /auth/oidc/link, else gets a new User when auto-create is on.
         A login flow redirects to `/` on success, to `/login?error=<code>` otherwise (`oidc_failed`,
         `oidc_no_account`, `oidc_unavailable`). A flow started by /auth/oidc/link redirects to
-        `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise.
+        `/settings/security?linked=1` on success, to `/settings/security?error=<code>` otherwise. A native app's flow
+        redirects to `budgestify://auth` (see /auth/app/oidc).
       tags: [auth]
       security: []
       parameters:
@@ -1544,6 +1635,8 @@ paths:
         takes no new line (409 `conflict`). On a joint Account the line belongs to its Household and is always
         Shared. On a personal Account `shared` makes the Household the Owner; otherwise the current User owns it.
       tags: [ledger]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -1552,7 +1645,7 @@ paths:
               $ref: '#/components/schemas/TransactionInput'
       responses:
         '201':
-          description: The new Transaction.
+          description: The new Transaction, or the one this key recorded before, as it is now.
           content:
             application/json:
               schema:
@@ -2204,6 +2297,8 @@ paths:
         per From unit), else 400 `currency_mismatch`; between the same currency it must be omitted. A personal
         Account's leg is the User's own line; a joint Account's leg is Shared.
       tags: [ledger]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -3884,7 +3979,21 @@ components:
       type: apiKey
       in: cookie
       name: budgestify_session
+    appSession:
+      type: http
+      scheme: bearer
   parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      description: |
+        A random id (UUID) the client gives one entry, kept with it until the server answers. Sending the same entry again with
+        the same key, even weeks later, never records it twice. 409 `key_reused`: this key came with another entry (to change
+        an entry that may have been sent, send it unchanged first, then update it). 409 `already_recorded`: it was recorded,
+        then deleted or moved out of the User's sight; the client drops it.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{16,64}$'
     ChannelId:
       name: channelId
       in: path
@@ -4543,6 +4652,9 @@ components:
         current:
           type: boolean
           description: The session of this request.
+        deviceName:
+          type: string
+          description: The device of an App session; absent for a browser.
     ManagedUser:
       type: object
       additionalProperties: false
@@ -4597,6 +4709,75 @@ components:
         password:
           type: string
           maxLength: 1024
+    AppLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [login, password, deviceName]
+      properties:
+        login:
+          type: string
+          maxLength: 191
+        password:
+          type: string
+          maxLength: 1024
+        deviceName:
+          $ref: '#/components/schemas/DeviceName'
+    AppRegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [login, displayName, password, deviceName]
+      properties:
+        login:
+          type: string
+          description: Unique ignoring case. Letters, digits and . _ @ - only.
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._@-]{1,63}$'
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        password:
+          type: string
+          minLength: 8
+          maxLength: 1024
+        locale:
+          type: string
+          maxLength: 35
+          description: BCP 47 tag; defaults to "en".
+        invitation:
+          type: string
+          description: Invitation token; required unless the server has no User yet.
+        deviceName:
+          $ref: '#/components/schemas/DeviceName'
+    AppOidcRequest:
+      type: object
+      additionalProperties: false
+      required: [code, verifier, deviceName]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 191
+        verifier:
+          type: string
+          pattern: '^[A-Za-z0-9._~-]{43,128}$'
+        deviceName:
+          $ref: '#/components/schemas/DeviceName'
+    DeviceName:
+      type: string
+      minLength: 1
+      maxLength: 100
+      pattern: '\S'
+      description: What the User will recognise in their sessions, for example "Camille's iPhone".
+    AppSession:
+      type: object
+      additionalProperties: false
+      required: [token, user]
+      properties:
+        token:
+          type: string
+          description: The App session's token, shown only here.
+        user:
+          $ref: '#/components/schemas/User'
     AuthProviders:
       type: object
       additionalProperties: false

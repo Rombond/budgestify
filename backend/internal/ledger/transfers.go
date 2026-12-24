@@ -28,6 +28,8 @@ type TransferInput struct {
 	Date          Date
 	Description   string
 	Note          string
+	// IdempotencyKey is the client's key for this entry ("" for none): a second Record or Transfer with it records nothing.
+	IdempotencyKey string
 }
 
 // Transfer records both legs of a Transfer between two Accounts actor can see. Each leg takes its Account's
@@ -43,6 +45,14 @@ func (s *Service) Transfer(ctx context.Context, actor string, in TransferInput) 
 	}
 	tr := Transfer{ID: newID()}
 	err := s.write(ctx, actor, func(sc scope) error {
+		id, err := recorded(ctx, sc, in.IdempotencyKey, "transfer", in)
+		if err != nil {
+			return err
+		}
+		if id != "" {
+			tr, err = replayedTransfer(ctx, sc, id)
+			return err
+		}
 		from, err := sc.account(ctx, in.FromAccountID, false)
 		if err != nil {
 			return err
@@ -97,7 +107,7 @@ func (s *Service) Transfer(ctx context.Context, actor string, in TransferInput) 
 				return err
 			}
 		}
-		return nil
+		return keep(ctx, sc, in.IdempotencyKey, "transfer", in, tr.ID, now)
 	})
 	return tr, err
 }
