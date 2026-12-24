@@ -1,10 +1,14 @@
 package com.brebond.budgestify.ui.household
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -12,9 +16,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.apis.LedgerApi.OwnerListTransactions
@@ -23,6 +29,7 @@ import com.brebond.budgestify.api.models.GuestInput
 import com.brebond.budgestify.api.models.Household
 import com.brebond.budgestify.api.models.HouseholdInput
 import com.brebond.budgestify.api.models.HouseholdKind
+import com.brebond.budgestify.api.models.SettlementStatus
 import com.brebond.budgestify.api.models.Transaction
 import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.session.Api
@@ -33,19 +40,24 @@ import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.Amount
 import com.brebond.budgestify.ui.components.Avatar
 import com.brebond.budgestify.ui.components.CardShape
+import com.brebond.budgestify.ui.components.Choice
+import com.brebond.budgestify.ui.components.ChoiceSheet
 import com.brebond.budgestify.ui.components.Confirm
+import com.brebond.budgestify.ui.components.DateDialog
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.GroupTitle
 import com.brebond.budgestify.ui.components.IconTile
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
+import com.brebond.budgestify.ui.components.MainButton
 import com.brebond.budgestify.ui.components.MenuTile
 import com.brebond.budgestify.ui.components.Message
+import com.brebond.budgestify.ui.components.Notice
+import com.brebond.budgestify.ui.components.PickRow
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
-import com.brebond.budgestify.ui.components.TextDialog
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.components.title
 import com.brebond.budgestify.ui.load
@@ -202,10 +214,29 @@ fun TripScreen(householdId: String) {
             }
         }
     }
-    if (adding) TextDialog(text(R.string.m_trip_addGuest), "", { adding = false }, hint = text(R.string.m_trip_guestHint), empty = false) { name -> act(R.string.m_trip_guestAdded) { it.sharing.createGuest(householdId, GuestInput(name)) } }
+    if (adding) ChoiceSheet(text(R.string.m_trip_addGuest), { adding = false }) {
+        var name by rememberSaveable { mutableStateOf("") }
+        var from by rememberSaveable { mutableStateOf<String?>(null) }
+        OutlinedTextField(name, { name = it.take(100) }, Modifier.fillMaxWidth(), label = { Text(text(R.string.guests_field_name)) }, supportingText = { Text(text(R.string.m_trip_guestHint)) }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words))
+        SharesFrom(householdId, from) { from = it }
+        MainButton(text(R.string.guests_add), { act(R.string.m_trip_guestAdded, then = { adding = false }) { it.sharing.createGuest(householdId, GuestInput(name.trim(), from)) } }, enabled = name.isNotBlank() && !act.busy)
+    }
     removing?.let { guest -> Confirm(text(R.string.m_trip_removeGuest, "name" to guest.name), null, text(R.string.m_remove), { removing = null }) { act(R.string.m_trip_guestRemoved) { it.sharing.removeGuest(householdId, guest.id) } } }
     if (ending && household != null) {
         val archive = { act(R.string.m_household_saved) { it.ledger.updateHousehold(householdId, HouseholdInput(household.name, household.referenceCurrency, timezone = household.timezone, archived = !household.archived)) } }
         if (household.archived) { ending = false; archive() } else Confirm(text(R.string.m_trip_end), text(R.string.m_trip_endBody), text(R.string.m_trip_end), { ending = false }) { archive() }
     }
+}
+
+/** Since when someone new shares the expenses of a trip, null for its start; warns when that divides again what was already settled. */
+@Composable
+fun SharesFrom(householdId: String, from: String?, onChange: (String?) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val settlements = load("settlements/$householdId") { it.sharing.listSettlements(householdId) }.state.value.orEmpty()
+    var picking by remember { mutableStateOf(false) }
+    GroupTitle(text(R.string.m_trip_shares))
+    Choice(listOf(false to text(R.string.m_trip_sharesAll), true to text(R.string.m_trip_sharesFrom)), from != null) { onChange(if (it) from ?: LocalDate.now().toString() else null) }
+    if (from == null) Footnote(text(R.string.m_trip_sharesAllHint))
+    else GroupCard { PickRow(text(R.string.m_trip_firstDay), shortDate(LocalDate.parse(from))) { picking = true } }
+    if (settlements.any { it.status != SettlementStatus.CANCELLED && (from == null || it.date >= from) }) Notice(R.drawable.ic_warning, text(R.string.guests_reopens))
+    if (picking && from != null) DateDialog(LocalDate.parse(from), { picking = false }) { onChange(it.toString()) }
 }

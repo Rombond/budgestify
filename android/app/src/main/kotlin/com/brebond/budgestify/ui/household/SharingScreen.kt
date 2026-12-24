@@ -107,6 +107,8 @@ fun InviteScreen(householdId: String) {
     val act = rememberAct()
     var login by rememberSaveable { mutableStateOf("") }
     var role by rememberSaveable { mutableStateOf(Role.MEMBER) }
+    var from by rememberSaveable { mutableStateOf<String?>(null) }
+    val trip = LocalBook.current.state.value?.household(householdId)?.kind == HouseholdKind.TRIP
     val data = load("invitations/$householdId") { it.ledger.listHouseholdInvitations(householdId) }
     val share = rememberInvitationLink(act)
     LoadedPage(text(R.string.m_household_invite), data) { sent ->
@@ -117,7 +119,8 @@ fun InviteScreen(householdId: String) {
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                 )
                 Choice(listOf(Role.MEMBER to text(R.string.m_household_member), Role.ADMIN to text(R.string.m_household_admin)), role) { role = it }
-                MainButton(text(R.string.m_household_invite), { act(R.string.m_invite_sent, then = { login = "" }) { it.ledger.inviteMember(householdId, InviteMemberRequest(login, role)) } }, enabled = login.length >= 2 && !act.busy)
+                if (trip) SharesFrom(householdId, from) { from = it }
+                MainButton(text(R.string.m_household_invite), { act(R.string.m_invite_sent, then = { login = "" }) { it.ledger.inviteMember(householdId, InviteMemberRequest(login, role, from)) } }, enabled = login.length >= 2 && !act.busy)
                 Footnote(text(R.string.m_invite_how))
             }
         }
