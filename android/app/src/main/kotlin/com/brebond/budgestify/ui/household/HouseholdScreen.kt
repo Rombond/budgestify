@@ -70,6 +70,9 @@ import java.time.LocalDate
 
 private class HouseholdData(val household: Household, val balances: Balances, val rule: SplitRule, val recent: List<Transaction>)
 
+/** What was read, with nothing in it when the User has no Household yet. */
+private class Home(val data: HouseholdData?)
+
 /** The Household the User last looked at, else their first one. */
 fun Book.home(chosen: String?): Household? = homes.firstOrNull { it.id == chosen } ?: homes.firstOrNull()
 
@@ -81,25 +84,23 @@ fun HouseholdScreen() {
     val book = LocalBook.current.state.value
     val id = book?.home(chosen.householdId)?.id
     val data = load("household/${id ?: if (book == null) "?" else "none"}") { api ->
-        if (id == null) return@load null
+        if (id == null) return@load Home(null)
         coroutineScope {
             val household = async { api.ledger.getHousehold(id) }
             val balances = async { api.sharing.getBalances(id) }
             val rule = async { api.sharing.getHouseholdSplitRule(id) }
             val recent = async { api.ledger.listTransactions(householdId = id, owner = OwnerListTransactions.SHARED, excludeTransfers = true, limit = 3).transactions }
-            HouseholdData(household.await(), balances.await(), rule.await(), recent.await())
+            Home(HouseholdData(household.await(), balances.await(), rule.await(), recent.await()))
         }
     }
-    // Loaded with nothing in it: the User has no Household yet.
-    val state = data.state
-    val none = !state.loading && state.error == null && state.value == null && book != null
-    if (none) return NoHousehold()
-    LoadedPage(state.value?.household?.name ?: text(R.string.nav_group_household), data, root = true, actions = {
+    val value = data.state.value
+    if (value != null && value.data == null && book != null) return NoHousehold(data.state.loading)
+    LoadedPage(value?.data?.household?.name ?: text(R.string.nav_group_household), data, root = true, actions = {
         val homes = book?.homes.orEmpty()
         if (homes.size > 1) Switch(homes) { household -> settings.update { it.copy(householdId = household.id) } }
         AccountButton()
-    }) { home ->
-        if (home == null) return@LoadedPage
+    }) {
+        val home = it.data ?: return@LoadedPage
         val household = home.household
         block("invited", gap = false) { ReceivedInvitations() }
         block("balance") { BalanceCard(home.balances, members(household.id)) { navigator.open(Route.SettleUp(household.id)) } }
@@ -188,9 +189,10 @@ private fun Switch(homes: List<Household>, onPick: (Household) -> Unit) {
 }
 
 @Composable
-private fun NoHousehold() {
+private fun NoHousehold(refreshing: Boolean) {
     val navigator = LocalNavigator.current
-    com.brebond.budgestify.ui.components.Page(text(R.string.nav_group_household), root = true, actions = { AccountButton() }) {
+    val graph = graph()
+    com.brebond.budgestify.ui.components.Page(text(R.string.nav_group_household), root = true, actions = { AccountButton() }, onRefresh = graph::changed, refreshing = refreshing) {
         block("invited", gap = false) { ReceivedInvitations() }
         block { Message(R.drawable.ic_group, Hue.GREEN, text(R.string.m_household_none), text(R.string.m_household_noneBody), text(R.string.m_household_create), { navigator.open(Route.NewHousehold(trip = false)) }) }
         // Someone invited to a trip only has no home to reach it from.
@@ -200,7 +202,7 @@ private fun NoHousehold() {
 
 /** Joining a Household is always the User's own choice: nothing is shared before they accept. */
 @Composable
-private fun ReceivedInvitations() {
+fun ReceivedInvitations() {
     val act = rememberAct()
     val received = load("my-invitations") { it.ledger.listMyHouseholdInvitations() }.state.value.orEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

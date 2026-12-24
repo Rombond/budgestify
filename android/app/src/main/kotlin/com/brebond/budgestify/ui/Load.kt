@@ -17,10 +17,8 @@ import com.brebond.budgestify.session.Api
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -29,15 +27,14 @@ import kotlinx.coroutines.flow.stateIn
 data class Load<out T>(val value: T? = null, val error: Throwable? = null, val loading: Boolean = true)
 
 /**
- * Reads something from the server while a screen shows it: when it appears, when the User asks, and when anything
- * was changed in the app ([AppGraph.changes]).
+ * Reads something from the server while a screen shows it: when it appears, and when anything was changed in the app or the
+ * User asks ([AppGraph.changes]).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class Loader<T>(changes: Flow<Int>, private val read: suspend () -> T) : ViewModel() {
-    private val asked = MutableStateFlow(0)
     private var last: T? = null
 
-    val state: StateFlow<Load<T>> = combine(changes, asked) { a, b -> a to b }.flatMapLatest {
+    val state: StateFlow<Load<T>> = changes.flatMapLatest {
         flow {
             emit(Load(last))
             try {
@@ -50,18 +47,16 @@ class Loader<T>(changes: Flow<Int>, private val read: suspend () -> T) : ViewMod
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Load())
-
-    fun refresh() { asked.value++ }
 }
 
-class Loading<T>(val state: Load<T>, val refresh: () -> Unit)
+class Loading<T>(val state: Load<T>)
 
 /** For one subject read with other arguments (a filter, a period): what was shown stays until the new answer. */
 @Composable
 fun <T> Loading<T>.keeping(): Loading<T> {
     var last by remember { mutableStateOf<T?>(null) }
     SideEffect { if (state.value != null) last = state.value }
-    return if (state.value != null || last == null) this else Loading(state.copy(value = last), refresh)
+    return if (state.value != null || last == null) this else Loading(state.copy(value = last))
 }
 
 /** Who is signed in: what one User read is never shown to the next one on this device. */
@@ -73,5 +68,5 @@ fun <T> load(key: String, read: suspend (Api) -> T): Loading<T> {
     val graph = graph()
     val loader = viewModel(key = "${LocalOwner.current} $key") { Loader(graph.changes) { read(graph.api) } }
     val state by loader.state.collectAsStateWithLifecycle()
-    return Loading(state, loader::refresh)
+    return Loading(state)
 }

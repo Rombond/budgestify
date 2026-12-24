@@ -33,6 +33,7 @@ import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.SwitchRow
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.home.AccountButton
+import com.brebond.budgestify.ui.home.NoAccount
 import com.brebond.budgestify.ui.keeping
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
@@ -79,6 +80,7 @@ fun WealthScreen() {
         ActionIcon(R.drawable.ic_add, text(R.string.accounts_new)) { navigator.open(Route.EditAccount()) }
         AccountButton()
     }) { wealth ->
+        if (accounts.isEmpty()) return@LoadedPage block("none") { NoAccount() }
         block("total") {
             Column(Modifier.padding(horizontal = 4.dp)) {
                 Text("${text(R.string.networth_title)} · ${wealth.now.currency}", color = MaterialTheme.colorScheme.onSurfaceVariant)

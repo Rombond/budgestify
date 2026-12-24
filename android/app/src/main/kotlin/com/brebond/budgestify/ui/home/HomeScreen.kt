@@ -61,6 +61,7 @@ import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.components.dueSoon
 import com.brebond.budgestify.ui.components.largeText
 import com.brebond.budgestify.ui.dayShort
+import com.brebond.budgestify.ui.household.ReceivedInvitations
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.monthName
 import com.brebond.budgestify.ui.nav.LocalNavigator
@@ -109,6 +110,7 @@ fun HomeScreen() {
     val title = if (name == null || largeText || name.length > 12) text(R.string.m_home_hello) else text(R.string.m_home_helloName, "name" to name)
     LoadedPage(title, home, root = true, actions = { AccountButton() }, fab = { AddButton() }) { data ->
         val month = data.month
+        block("invited", gap = false) { ReceivedInvitations() }
         block("ltl") {
             if (book.accounts.isEmpty()) NoAccount() else LeftToLiveCard(data.leftToLive, month) { navigator.open(Route.LeftToLive) }
         }
@@ -155,11 +157,12 @@ fun AddButton() {
     FloatingActionButton({ navigator.open(Route.NewTransaction()) }) { Icon(painterResource(R.drawable.ic_add), text(R.string.tx_new)) }
 }
 
+/** Nothing can be typed before there is an Account. [onOpen] runs before going to add one. */
 @Composable
-private fun NoAccount() {
+fun NoAccount(onOpen: () -> Unit = {}) {
     val navigator = LocalNavigator.current
     Message(R.drawable.ic_account_balance, Hue.GREEN, text(R.string.m_home_noAccount), text(R.string.m_home_noAccountBody),
-        text(R.string.m_home_connectBank), { navigator.open(Route.Banks) }, text(R.string.m_home_byHand), { navigator.open(Route.EditAccount()) })
+        text(R.string.m_home_connectBank), { onOpen(); navigator.open(Route.Banks) }, text(R.string.m_home_byHand), { onOpen(); navigator.open(Route.EditAccount()) })
 }
 
 /** The Left to live over the house: the User's own and their part of each Household added together. */

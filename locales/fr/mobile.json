@@ -142,7 +142,7 @@
   "m.invited.by": "Invitation de {name}",
   "m.invited.decline": "Refuser",
   "m.invited.join": "Rejoindre",
-  "m.invited.joined": "Tu as rejoint le foyer.",
+  "m.invited.joined": "Invitation acceptée.",
   "m.invited.title": "Rejoindre {name} ?",
   "m.lock.body": "Tes chiffres restent cachés tant que tu n’as pas déverrouillé.",
   "m.lock.noCode": "Cet appareil n’a plus de verrouillage d’écran. Reconnecte-toi pour voir tes chiffres.",

@@ -142,7 +142,7 @@
   "m.invited.by": "Invitation from {name}",
   "m.invited.decline": "Decline",
   "m.invited.join": "Join",
-  "m.invited.joined": "You joined the Household.",
+  "m.invited.joined": "Invitation accepted.",
   "m.invited.title": "Join {name}?",
   "m.lock.body": "Your figures stay hidden until you unlock.",
   "m.lock.noCode": "This device no longer has a screen lock. Sign in again to see your figures.",

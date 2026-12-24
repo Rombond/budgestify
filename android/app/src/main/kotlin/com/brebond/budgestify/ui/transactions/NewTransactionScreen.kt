@@ -51,6 +51,7 @@ import com.brebond.budgestify.ui.components.SwitchRow
 import com.brebond.budgestify.ui.dayShort
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.explanation
+import com.brebond.budgestify.ui.home.NoAccount
 import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
@@ -183,10 +184,10 @@ private fun Form(route: Route.NewTransaction, start: Start) {
     }
 
     FormPage(text(if (line == null) R.string.tx_new else R.string.tx_title), text(R.string.common_save), save, ready, act.busy, dirty) {
+        if (accounts.isEmpty()) return@FormPage NoAccount(navigator::back)
         val kinds = listOf(Kind.SPENDING to text(R.string.tx_kind_spending), Kind.INCOME to text(R.string.tx_kind_income))
         Choice(if (line == null) kinds + (Kind.TRANSFER to text(R.string.tx_transfer)) else kinds, kind) { kind = it }
         AmountField(amountText, { amountText = it }, currency, text(R.string.tx_field_amount), focused = line == null && start.waiting == null)
-        if (accounts.isEmpty()) return@FormPage Footnote(text(R.string.tx_noAccount))
         if (kind == Kind.TRANSFER) GroupCard {
             PickRow(text(R.string.m_transfer_from), account?.name ?: text(R.string.settlements_field_pick), { account?.let { AccountTile(it) } }) { asking = Picking.ACCOUNT }
             RowDivider(64.dp)

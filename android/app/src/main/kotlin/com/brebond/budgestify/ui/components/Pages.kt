@@ -168,8 +168,10 @@ fun <T> LoadedPage(
     val state = loading.state
     val book = LocalBook.current
     val error = state.error ?: book.state.error
-    val refresh = { onPull?.invoke(); loading.refresh(); book.refresh() }
-    val offlineSince by graph().savedAnswers.offlineSince.collectAsStateWithLifecycle()
+    val graph = graph()
+    // Everything on screen, not only what this page reads: an invitation, what is beside it.
+    val refresh = { onPull?.invoke(); graph.changed() }
+    val offlineSince by graph.savedAnswers.offlineSince.collectAsStateWithLifecycle()
     Page(title, root, actions, fab, refresh, state.loading && state.value != null, listState) {
         if (offlineSince != null && state.value != null) block("offline") {
             val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale()).withZone(ZoneId.systemDefault()).format(offlineSince)
