@@ -123,9 +123,10 @@ Everything about Firebase is in `app/src/push/`, compiled only when `app/google-
 ## Progress
 
 Branch `feat/android-app`. The six steps of "Order of work" are done and were looked at in the emulator (phone, tablet, foldable) against a local server.
-The whole branch was then reviewed for bugs and corrected; every form was looked at in dark with the largest text, and on Android 12 (forms, lock, a widget).
+The whole branch was reviewed for bugs three times and corrected, the last time against the server's rules and the web app; every form was looked at in dark with the largest text, and on Android 12 (forms, lock, a widget).
 Sign-in, the five destinations and a new Transaction were tried on Android 13, 14 and 15 too, and the lock on 13. OIDC was tried with a throwaway provider, registration with
 an invitation. The shrunken build (R8) ran against the server: reading, an entry made offline, the app killed in the middle of a form.
+Killed while it saves, then saved again from the form it finds back, an entry is recorded once.
 The app is in English and French; throwaway languages (accented, `pt-BR`, right to left) showed no text written in the code.
 To add a language or correct one, see [`locales/README.md`](../locales/README.md).
 
@@ -160,9 +161,10 @@ Because it was clearer or missing in the images:
 - "À catégoriser" can ignore a Merchant, offers up to four categories, and warns of a possible Transfer.
 - Settling up shows who pays whom, with the action in the top bar. A trip can add guests and be ended; someone new shares since its start or from a chosen day.
 - The portfolio is broken down by kind; it and cash flow choose between you and the Household; reports are per Household, exported as CSV. Scenarios have a list.
-- A Member opens their role, "Retirer" or "Quitter". An investment Account lists its Operations, and one can be corrected.
+- A Member opens their role, "Retirer" or "Quitter". An investment Account lists its Operations: one can be added or corrected there, and only read once the Account is archived.
 - Said where the server says it: a balance that drifted from the bank's, Accounts without a Price, contributions the bank does not report, how many lines a rule would catch,
   and from when a new amount of a Recurring charge holds.
+- "Patrimoine" chooses between your Accounts and the joint ones of a Household when there are some: the server never adds the two. A filter shows the categories of every Household.
 - "Relever le solde" on an Account. Rules can be turned off, ordered and suggested. "Empreinte et code" opens Sécurité. Users: reset a password, disable.
 - Invitations received show on Home too: someone new has no Household to open. Pages with nothing to show say what to do first.
 - "Sans catégorie" counts the lines its filter shows (up to "50+"); "À catégoriser" on Home leaves out Merchants seen once, as the server does.
