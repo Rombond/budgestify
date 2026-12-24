@@ -62,6 +62,7 @@ import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.TextDialog
 import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.components.largeText
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.explanation
 import com.brebond.budgestify.ui.load
@@ -239,15 +240,20 @@ fun ScenarioScreen(id: String) {
 @Composable
 private fun Compared(today: Money, then: Money, delta: Money) = GroupCard {
     Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
-        Row {
-            Column(Modifier.weight(1f)) {
-                Text(text(R.string.m_day_today), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(today.text(), style = MaterialTheme.typography.titleLarge)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(text(R.string.m_scenario_with), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(then.text(), style = MaterialTheme.typography.titleLarge, color = if (then.isNegative) MaterialTheme.colorScheme.error else LocalPalette.current.income)
-            }
+        val before = @Composable {
+            Text(text(R.string.m_day_today), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(today.text(), style = MaterialTheme.typography.titleLarge)
+        }
+        val after = @Composable {
+            Text(text(R.string.m_scenario_with), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(then.text(), style = MaterialTheme.typography.titleLarge, color = if (then.isNegative) MaterialTheme.colorScheme.error else LocalPalette.current.income)
+        }
+        if (largeText) {
+            Column { before() }
+            Column { after() }
+        } else Row {
+            Column(Modifier.weight(1f)) { before() }
+            Column(horizontalAlignment = Alignment.End) { after() }
         }
         val most = if (today.minor > then.minor) today else then
         Bar(if (most.minor > 0) then.shareOf(most) else 0f, MaterialTheme.colorScheme.primary, height = 12.dp)

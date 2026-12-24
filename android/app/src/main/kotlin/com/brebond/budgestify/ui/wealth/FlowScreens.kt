@@ -47,6 +47,7 @@ import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.components.rowTitle
 import com.brebond.budgestify.ui.dateInside
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
@@ -99,8 +100,8 @@ fun CashflowScreen() {
                         Row(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                             IconTile(look)
                             Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-                                Row {
-                                    Text(if (part.other) text(R.string.m_flow_others) else book.category(part.categoryId)?.name ?: text(R.string.reports_uncategorised), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(if (part.other) text(R.string.m_flow_others) else book.category(part.categoryId)?.name ?: text(R.string.reports_uncategorised), Modifier.weight(1f), style = rowTitle)
                                     Text(part.amount.text(), style = MaterialTheme.typography.bodyLarge)
                                 }
                                 Bar(part.amount.shareOf(most), look.hue.colors.solid)
@@ -118,7 +119,7 @@ fun CashflowScreen() {
 
 @Composable
 private fun Side(name: String, amount: Money, share: Float, ink: Color, bar: Color) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Row {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(amount.text(), style = MaterialTheme.typography.titleMedium, color = ink)
     }
