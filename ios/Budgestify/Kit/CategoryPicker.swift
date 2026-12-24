@@ -2,7 +2,7 @@ import BudgestifyAPI
 import BudgestifyCore
 import SwiftUI
 
-/// Chooses a category of one set: what is suggested, then all of them.
+/// Chooses a category of one set: what is suggested, then all of them, each with those under it.
 struct CategoryPicker: View {
     let treeID: String?
     let isIncome: Bool
@@ -18,7 +18,6 @@ struct CategoryPicker: View {
     @Environment(Connection.self) private var connection
     @State private var search = ""
     @State private var submitter = Submitter()
-    @ScaledMetric private var cell = 84.0
 
     var body: some View {
         let groups = groups
@@ -37,13 +36,11 @@ struct CategoryPicker: View {
                     }
                     ForEach(groups) { group in
                         if let title = group.title { GroupTitle(title: title).padding(.top, 8) }
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), spacing: 10)], spacing: 10) {
-                            ForEach(group.categories) { category in Cell(category: category) { choose(category.id) } }
-                        }
+                        VStack(spacing: 8) { ForEach(group.branches) { branch in BranchCard(branch: branch) { choose($0) } } }
                     }
                     let new = search.trimmingCharacters(in: .whitespaces)
                     if hasAllTrees, groups.isEmpty, !new.isEmpty { ContentUnavailableView.search(text: new) }
-                    if !new.isEmpty, !hasAllTrees, !groups.contains(where: { $0.categories.contains { $0.name.localizedCaseInsensitiveCompare(new) == .orderedSame } }) {
+                    if !new.isEmpty, !hasAllTrees, !groups.contains(where: { $0.branches.contains { $0.has(new) } }) {
                         Button {
                             create(new)
                         } label: {
@@ -96,26 +93,40 @@ struct CategoryPicker: View {
     private struct Group: Identifiable {
         let id: String
         var title: String?
-        let categories: [CategoryInfo]
+        let branches: [Branch]
+    }
+
+    /// A category of the first level and all those under it, whatever their depth.
+    private struct Branch: Identifiable {
+        let top: CategoryInfo
+        let others: [CategoryInfo]
+        var id: String { top.id }
+
+        func has(_ name: String) -> Bool { ([top] + others).contains { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame } }
     }
 
     private var groups: [Group] {
         let kinds = [
-            Group(id: "same", categories: categories(of: treeID) { $0.isIncome == isIncome }),
+            Group(id: "same", branches: branches(of: treeID) { $0.isIncome == isIncome }),
             Group(
-                id: "other", title: String(localized: isIncome ? .entryExpense : .entryIncome), categories: hasBothKinds ? categories(of: treeID) { $0.isIncome != isIncome } : []),
+                id: "other", title: String(localized: isIncome ? .entryExpense : .entryIncome), branches: hasBothKinds ? branches(of: treeID) { $0.isIncome != isIncome } : []),
         ]
         let trees =
-            [Group(id: "", title: String(localized: .capFormMine), categories: categories(of: nil) { _ in true })]
-            + (directory.homes + directory.trips).map { home in Group(id: home.id, title: home.name, categories: categories(of: home.id) { _ in true }) }
-        return (hasAllTrees ? trees : kinds).filter { !$0.categories.isEmpty }
+            [Group(id: "", title: String(localized: .capFormMine), branches: branches(of: nil) { _ in true })]
+            + (directory.homes + directory.trips).map { home in Group(id: home.id, title: home.name, branches: branches(of: home.id) { _ in true }) }
+        return (hasAllTrees ? trees : kinds).filter { !$0.branches.isEmpty }
     }
 
-    /// In the order of the tree, a category before those under it.
-    private func categories(of tree: String?, _ isWanted: (CategoryInfo) -> Bool) -> [CategoryInfo] {
+    /// In the order of the tree. A search keeps the top of a branch, to say where what it found belongs.
+    private func branches(of tree: String?, _ isWanted: (CategoryInfo) -> Bool) -> [Branch] {
         func flat(_ tree: [API.Category]) -> [CategoryInfo] { tree.flatMap { [directory.category($0.id)].compactMap(\.self) + flat($0.children) } }
         let words = search.trimmingCharacters(in: .whitespaces)
-        return flat(directory.trees[tree ?? ""] ?? []).filter { isWanted($0) && (words.isEmpty || $0.fullName.localizedStandardContains(words)) }
+        func isFound(_ category: CategoryInfo) -> Bool { words.isEmpty || category.fullName.localizedStandardContains(words) }
+        return (directory.trees[tree ?? ""] ?? []).compactMap { root in
+            guard let top = directory.category(root.id), isWanted(top) else { return nil }
+            let others = flat(root.children).filter(isFound)
+            return others.isEmpty && !isFound(top) ? nil : Branch(top: top, others: others)
+        }
     }
 
     private struct Suggestion: View {
@@ -138,23 +149,56 @@ struct CategoryPicker: View {
         }
     }
 
+    /// The category of the first level as a title that can be chosen too, then those under it.
+    private struct BranchCard: View {
+        let branch: Branch
+        let choose: (String) -> Void
+        @ScaledMetric private var width = 136.0
+
+        var body: some View {
+            VStack(spacing: 0) {
+                Button {
+                    choose(branch.top.id)
+                } label: {
+                    HStack(spacing: 12) {
+                        IconTile(branch.top.look, size: 36)
+                        Text(branch.top.name).font(.body.weight(.semibold)).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .contentShape(.rect)
+                }
+                if !branch.others.isEmpty {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: min(width, 260)), spacing: 8)], spacing: 8) {
+                        ForEach(branch.others) { category in Cell(category: category) { choose(category.id) } }
+                    }
+                    .padding([.horizontal, .bottom], 12)
+                }
+            }
+            .buttonStyle(.plain)
+            .background(.card, in: .rect(cornerRadius: 18))
+        }
+    }
+
     private struct Cell: View {
         let category: CategoryInfo
         let action: () -> Void
 
         var body: some View {
             Button(action: action) {
-                VStack(spacing: 8) {
-                    IconTile(category.look)
-                    Text(category.name).font(.caption.weight(.medium)).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true).minimumScaleFactor(0.8)
+                Label {
+                    // its place under the first level: "Sport", "Sport › Vélo"
+                    Text(category.path.dropFirst().joined(separator: " › ")).multilineTextAlignment(.leading).lineLimit(2)
+                } icon: {
+                    Image(systemName: category.look.symbol).foregroundStyle(category.look.hue.ink)
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity)
-                .background(.card, in: .rect(cornerRadius: 18))
+                .font(.subheadline)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity, alignment: .leading)
+                .background(.appBackground, in: .rect(cornerRadius: 12))
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
             .accessibilityLabel(Text(category.fullName))
         }
     }
