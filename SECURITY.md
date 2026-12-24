@@ -13,12 +13,23 @@ notes unless you prefer otherwise.
 
 ## Supported versions
 
-Budgestify is in alpha: only the latest `develop` build is supported.
+Budgestify is in alpha: only the latest release is supported.
 
 ## Scope
 
 In scope: the server, the web app, the Docker image built from this repository, and the iOS and Android apps.
 Out of scope: your reverse proxy, your identity provider, and third-party services such as Plaid.
+
+## Checking the image
+
+Release images carry an SBOM and SLSA provenance, and are signed with keyless [cosign](https://docs.sigstore.dev/): the signature is
+tied to the release workflow of this repository.
+
+```sh
+cosign verify ghcr.io/rombond/budgestify@sha256:<digest> \
+  --certificate-identity-regexp '^https://github.com/Rombond/budgestify/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
 
 ## Hardening notes for self-hosters
 

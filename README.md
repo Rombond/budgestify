@@ -87,13 +87,10 @@ Planned for 1.0: PostgreSQL, CSV and OFX import, attachments and export.
 
 ## Quick start
 
-No image is published yet: build it from the repository, with Docker.
+With Docker, on amd64 or arm64:
 
 ```sh
-git clone https://github.com/Rombond/budgestify.git
-cd budgestify
-make build
-docker run -d --name budgestify -p 127.0.0.1:8080:8080 -v budgestify:/data budgestify:dev
+docker run -d --name budgestify -p 127.0.0.1:8080:8080 -v budgestify:/data ghcr.io/rombond/budgestify:latest
 ```
 
 Open <http://localhost:8080>. **The first person to register becomes the admin.**
