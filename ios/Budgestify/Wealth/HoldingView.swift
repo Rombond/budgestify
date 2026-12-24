@@ -36,22 +36,37 @@ struct HoldingView: View {
     @State private var loader = Loader<API.HoldingDetail>()
     @State private var prices = Loader<[API.SecurityPrice]>()
     @State private var period = Period.year
+    @State private var history = History.stored
+
+    /// The years before the Security was held are asked from the price provider once, by the first page opened on it.
+    private enum History { case stored, fetching, unavailable }
 
     var body: some View {
-        AppList(loader) { [securityID, accountID] in
-            try await $0.getHolding(path: .init(securityId: securityID), query: .init(accountId: accountID)).ok.body.json
+        AppList(loader) {
+            try await readHolding($0)
         } content: { holding in
             BareSection { Price(holding: holding) }
             if let points {
                 Section {
                     VStack(spacing: 12) {
-                        ChartOrReason(failure: prices.key == AnyHashable(period) ? nil : prices.failure, points: points, label: .holdingChart)
+                        if history == .fetching, points.count < 2 {
+                            VStack(spacing: 10) {
+                                ProgressView()
+                                Text(.holdingHistoryLoading).foregroundStyle(.secondaryInk).multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 170)
+                        } else {
+                            ChartOrReason(failure: prices.key == AnyHashable(period) ? nil : prices.failure, points: points, label: .holdingChart)
+                        }
                         Picker(selection: $period) {
                             ForEach(Period.allCases, id: \.self) { Text($0.title).tag($0) }
                         } label: {
                             Text(.networthRange)
                         }
                         .pickerStyle(.segmented)
+                        if history == .unavailable {
+                            Text(.holdingHistoryUnavailable).font(.footnote).foregroundStyle(.secondaryInk).frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                     .padding(.bottom, 6)
                     .listRowBackground(Color.card)
@@ -88,13 +103,41 @@ struct HoldingView: View {
             .listRowBackground(Color.card)
             OperationsSection(operations: holding.operations.sorted { $0.date > $1.date })
         }
-        .task(id: period) { [securityID, period] in
-            let from = period.months.map { directory.today.adding(months: -$0) }
-            await prices.open(connection.client, key: period) { try await $0.listSecurityPrices(path: .init(securityId: securityID), query: .init(from: from)).ok.body.json }
-        }
+        .task(id: period) { await readPrices() }
+        .task(id: lacksHistory) { if lacksHistory { await fetchHistory() } }
         .navigationTitle(loader.value?.security.symbol ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { if let accountID { ToolbarItem(placement: .topBarTrailing) { AddOperationButton(accountID: accountID, security: loader.value?.security) } } }
+    }
+
+    private var lacksHistory: Bool { loader.value.map { $0.priceProvider != nil && $0.pricesBackfilled != true } ?? false }
+
+    private func readHolding(_ client: Client) async throws -> API.HoldingDetail {
+        try await client.getHolding(path: .init(securityId: securityID), query: .init(accountId: accountID)).ok.body.json
+    }
+
+    private func readPrices() async {
+        let from = period.months.map { directory.today.adding(months: -$0) }
+        await prices.open(connection.client, key: period) { [securityID] in
+            try await $0.listSecurityPrices(path: .init(securityId: securityID), query: .init(from: from)).ok.body.json
+        }
+    }
+
+    private func fetchHistory() async {
+        history = .fetching
+        var status: API.PriceBackfill.StatusPayload?
+        // pending: another device or the server is fetching it already
+        for attempt in 0..<10 {
+            if attempt > 0 { try? await Task.sleep(for: .seconds(5)) }
+            guard !Task.isCancelled else { return }
+            status = try? await connection.client.backfillSecurityPrices(path: .init(securityId: securityID)).ok.body.json.status
+            if status != .pending { break }
+        }
+        guard !Task.isCancelled else { return }
+        history = status == .ready || status == .disabled ? .stored : .unavailable
+        guard status == .ready else { return }
+        await readPrices()
+        await loader.load(connection.client, readHolding)
     }
 
     private var points: [ValueChart.Point]? {
