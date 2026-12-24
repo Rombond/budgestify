@@ -126,11 +126,18 @@ fun FormPage(title: String, done: String, onDone: () -> Unit, enabled: Boolean, 
 /** A choice, from the bottom of the screen. [title] is in its heading. */
 @Composable
 fun ChoiceSheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
+    BottomSheet(onClose) {
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
             Text(title, Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             content()
         }
+    }
+}
+
+@Composable
+fun BottomSheet(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
+        content()
         // The page's own messages are under the sheet.
         SnackbarHost(LocalSnackbar.current)
     }
@@ -148,7 +155,7 @@ fun Confirm(title: String, body: String?, action: String, onDismiss: () -> Unit,
 
 /** One line of text to type. The dialog stays with what was typed until [save] is done, and says why it could not be; [done] is said then. */
 @Composable
-fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, @StringRes done: Int, hint: String? = null, words: Boolean = true, lines: Int = 1, empty: Boolean = true, save: suspend (Api, String) -> Unit) {
+fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, @StringRes done: Int?, hint: String? = null, words: Boolean = true, lines: Int = 1, empty: Boolean = true, save: suspend (Api, String) -> Unit) {
     val act = rememberAct()
     var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     var problem by rememberSaveable { mutableStateOf<Int?>(null) }

@@ -102,6 +102,7 @@ fun TransactionsScreen() {
     var typed by rememberSaveable { mutableStateOf("") }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    var asked by rememberSaveable { mutableStateOf<Pair<String, Asking>?>(null) }
     var pages by rememberSaveable(filters) { mutableIntStateOf(1) }
     LaunchedEffect(typed) {
         delay(300)
@@ -136,7 +137,7 @@ fun TransactionsScreen() {
                     // The last day may go on in the next page: its total would be wrong.
                     val complete = !data.more || index < days.lastIndex
                     GroupTitle(dayTitle(LocalDate.parse(day)), trailing = if (complete) onDay.total()?.text() else null)
-                    Rows(onDay) { line -> SwipeLine(line) { navigator.open(Route.TransactionDetail(line.id)) } }
+                    Rows(onDay) { line -> SwipeLine(line, { asked = line.id to it }) { navigator.open(Route.TransactionDetail(line.id)) } }
                 }
             }
         }
@@ -151,6 +152,9 @@ fun TransactionsScreen() {
     }
     // Once posted it is a Transaction, and no longer here.
     lines.state.value?.pending?.firstOrNull { it.id == opened }?.let { PendingSheet(it) { opened = null } }
+    asked?.let { (id, asking) ->
+        lines.state.value?.transactions?.firstOrNull { it.id == id }?.let { line -> LineSheet(line, asking) { what -> asked = what?.let { id to it } } }
+    }
     if (choosing) FilterSheet(filters, { choosing = false }) { filters = it; if (it.isEmpty) typed = ""; choosing = false }
 }
 

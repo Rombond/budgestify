@@ -13,8 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,13 +67,12 @@ fun Act.share(line: Transaction, householdId: String?) {
     }
 }
 
-private enum class Asking { ACTIONS, CATEGORY, LINK, DELETE }
+enum class Asking { ACTIONS, CATEGORY, LINK, DELETE }
 
-/** A line of the list: a swipe settles its category, a long press shows everything that can be done with it. */
+/** A line of the list: a swipe settles its category, a long press shows everything that can be done with it. [ask] opens what that takes. */
 @Composable
-fun SwipeLine(line: Transaction, onOpen: () -> Unit) {
+fun SwipeLine(line: Transaction, ask: (Asking) -> Unit, onOpen: () -> Unit) {
     val act = rememberAct()
-    var asking by remember { mutableStateOf<Asking?>(null) }
     val mine = line.transferId == null
     val confirm = { act(R.string.tx_saved) { it.confirmCategory(line) } }
     val scope = rememberCoroutineScope()
@@ -95,41 +92,46 @@ fun SwipeLine(line: Transaction, onOpen: () -> Unit) {
         },
         enableDismissFromStartToEnd = mine && line.isAutomatic, enableDismissFromEndToStart = mine,
         onDismiss = { way ->
-            if (way == SwipeToDismissBoxValue.StartToEnd) confirm() else asking = Asking.CATEGORY
+            if (way == SwipeToDismissBoxValue.StartToEnd) confirm() else ask(Asking.CATEGORY)
             scope.launch { state.reset() } // the line stays
         },
         modifier = Modifier.semantics {
             customActions = listOfNotNull(
-                CustomAccessibilityAction(actions) { asking = Asking.ACTIONS; true },
-                if (mine) CustomAccessibilityAction(category) { asking = Asking.CATEGORY; true } else null,
+                CustomAccessibilityAction(actions) { ask(Asking.ACTIONS); true },
+                if (mine) CustomAccessibilityAction(category) { ask(Asking.CATEGORY); true } else null,
                 if (mine && line.isAutomatic) CustomAccessibilityAction(good) { confirm(); true } else null,
             )
         },
     ) {
-        Row(Modifier.background(LocalPalette.current.card)) { TransactionRow(line, onLongClick = { asking = Asking.ACTIONS }, onClick = onOpen) }
+        Row(Modifier.background(LocalPalette.current.card)) { TransactionRow(line, onLongClick = { ask(Asking.ACTIONS) }, onClick = onOpen) }
     }
-    val close = { asking = null }
+}
+
+/** What was asked for about [line]. On the page, not in the row: turning the phone may put the row out of sight. */
+@Composable
+fun LineSheet(line: Transaction, asking: Asking, ask: (Asking?) -> Unit) {
+    val act = rememberAct()
+    val close = { ask(null) }
     when (asking) {
         Asking.ACTIONS -> ChoiceSheet(line.title(), close) {
             GroupCard {
-                if (mine) {
-                    Action(text(R.string.m_tx_changeCategory), R.drawable.ic_sell) { asking = Asking.CATEGORY }
+                if (line.transferId == null) {
+                    Action(text(R.string.m_tx_changeCategory), R.drawable.ic_sell) { ask(Asking.CATEGORY) }
                     if (book.account(line.accountId)?.let { it.householdId == null } == true) for (household in book.shareable(line.householdId)) {
                         RowDivider()
                         val shared = line.shared && line.householdId == household.id
                         Action(text(if (shared) R.string.m_tx_private else R.string.tx_select_shareWith, "household" to household.name), R.drawable.ic_group) { close(); act.share(line, household.id.takeUnless { shared }) }
                     }
                     RowDivider()
-                    Action(text(R.string.tx_link_open), R.drawable.ic_swap_horiz) { asking = Asking.LINK }
+                    Action(text(R.string.tx_link_open), R.drawable.ic_swap_horiz) { ask(Asking.LINK) }
                     RowDivider()
                 }
-                Action(text(R.string.tx_delete), R.drawable.ic_delete, danger = true) { asking = Asking.DELETE }
+                Action(text(R.string.tx_delete), R.drawable.ic_delete, danger = true) { ask(Asking.DELETE) }
             }
         }
         Asking.CATEGORY -> CategorySheet(line.householdId, line.categoryId, close, income = !line.amount.isNegative) { act.categorise(line, it) }
         Asking.LINK -> LinkSheet(line, close, act)
         Asking.DELETE -> DeleteDialog(line, close, act) {}
-        null -> {}
     }
 }
 

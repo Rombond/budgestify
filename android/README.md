@@ -160,7 +160,8 @@ Because it was clearer or missing in the images:
 
 - Hidden amounts are "••••". The parts of Left to live go under the house when there are more than two or the text is large. Dates have their own row.
 - Caps are grouped, yours then each Household's. A pencil instead of "…". "Le montant varie" is a switch. Suggested charges are accepted, ignored, or changed first.
-- Choosing a category shows the tree: a card per category of the first level, those under it as chips with their path ("Sport › Vélo"). A search keeps the first level in sight.
+- A category is chosen by going down level by level, whatever the depth (Penpot, page 40, A1 to A3), not from the flat grid of the images. A row opens when it has
+  others under it, and the open category can be chosen itself or get a new one inside. The system's back goes up a level. A search goes through every level: names that match first, then what is inside them.
 - A pending line opens a sheet, read only: what is known of it, and why nothing can be changed yet.
 - "À catégoriser" can ignore a Merchant, offers up to four categories, and warns of a possible Transfer.
 - Settling up shows who pays whom, with the action in the top bar. A trip can add guests and be ended; someone new shares since its start or from a chosen day.

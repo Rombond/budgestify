@@ -125,6 +125,9 @@ class Categories(tree: List<Category>, private val nameOf: (Category) -> String)
 
     operator fun get(id: String?): Known? = byId[id]
     val all: Collection<Known> get() = byId.values
+    private val children by lazy { all.groupBy { it.parent } }
+    /** Those right under [parent]; the first level with null. */
+    fun under(parent: Known?): List<Known> = children[parent].orEmpty()
     fun look(id: String?): Look = if (id == null) NO_CATEGORY else byId[id]?.look ?: UNKNOWN
 }
 
