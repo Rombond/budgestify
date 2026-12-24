@@ -118,6 +118,9 @@ func (s *Service) ProjectAccount(ctx context.Context, actor, accountID string, d
 	if err != nil {
 		return out, err
 	}
+	if acc.BalanceIncomplete {
+		return out, invalid("the account's lines add up to more than an amount can hold")
+	}
 	today, err := s.Today(ctx, actor, acc.HouseholdID)
 	if err != nil {
 		return out, err

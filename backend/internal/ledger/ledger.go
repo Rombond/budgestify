@@ -24,6 +24,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
@@ -48,6 +49,10 @@ var (
 func invalid(format string, a ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrInvalid}, a...)...)
 }
+
+// errTooLarge refuses an amount beyond money.MaxEntry.
+var errTooLarge = invalid("amount: at most %d minor units, either way", int64(money.MaxEntry))
+
 func conflict(format string, a ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrConflict}, a...)...)
 }

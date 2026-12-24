@@ -29,7 +29,9 @@ info:
 
     Money: an amount is `{minor, currency}` (schema `Money`): `minor` is the integer count of the currency's minor
     unit (cents; yen; fils for BHD) sent as a decimal string, because JSON numbers lose precision past 2^53 in
-    JavaScript. Servers also accept a JSON integer on input. Never a float.
+    JavaScript. Servers also accept a JSON integer on input. Never a float. An amount written to a Transaction, a
+    Transfer, a Recurring charge, a Settlement, an opening balance or a Cap is at most 10^15 minor units, either way
+    (`bad_request` beyond).
 servers:
   - url: /api/v1
 security:
@@ -4259,7 +4261,7 @@ components:
         skipReason:
           type: string
           description: |
-            Their most common reason: currency_mismatch, deleted_by_user, zero_amount, bad_date, unmapped_account,
+            Their most common reason: currency_mismatch, deleted_by_user, zero_amount, amount_too_large, bad_date, unmapped_account,
             adopted_deleted.
         resyncing:
           type: boolean
@@ -5273,7 +5275,9 @@ components:
           $ref: '#/components/schemas/Money'
         balanceIncomplete:
           type: boolean
-          description: True when a Position of the investment Account has no Price or exchange rate, so `balance` is partial.
+          description: |
+            True when `balance` is partial: a Position of the investment Account has no Price or exchange rate, or the
+            Account's lines add up to more than an amount can hold (`balance` is then 0).
         bankBalance:
           description: |
             What the bank reported at the last sync (ADR 0018), in the Account's sign (a card's debt is negative).

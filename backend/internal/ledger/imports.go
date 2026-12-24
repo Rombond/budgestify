@@ -29,6 +29,7 @@ const (
 	SkipCurrency    = "currency_mismatch"
 	SkipDeleted     = "deleted_by_user"
 	SkipZero        = "zero_amount"
+	SkipTooLarge    = "amount_too_large" // beyond money.MaxEntry; a line already known keeps its amount
 	SkipBadDate     = "bad_date"
 	SkipNotATarget  = "unmapped_account"
 	SkipAdoptedGone = "adopted_deleted"
@@ -165,6 +166,9 @@ func (s *Service) Import(ctx context.Context, b ImportBatch) (ImportResult, erro
 				continue
 			case in.Amount.Minor() == 0:
 				res.Skipped[SkipZero]++
+				continue
+			case in.Amount.TooLarge():
+				res.Skipped[SkipTooLarge]++
 				continue
 			case !in.Date.valid():
 				res.Skipped[SkipBadDate]++

@@ -16,7 +16,7 @@ import (
 // negative balances of credit card, loan and line of credit Accounts (a positive balance there is an asset);
 // every other non-investment Account is an asset; an investment Account counts as its valued Positions, or as
 // its balance while it has no buy, sale or split. Incomplete lists the Accounts left out (partly) for want of
-// a Price or an exchange rate.
+// a Price or an exchange rate, or because their amounts are too large to add up.
 type NetWorth struct {
 	Currency, Date                   string
 	Assets, Investments, Liabilities money.Amount
@@ -36,9 +36,9 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 	if err != nil {
 		return nw, err
 	}
-	bal := map[string]int64{}
+	bal := map[string]store.BalanceRow{}
 	for _, b := range bals {
-		bal[b.AccountID] = b.Minor
+		bal[b.AccountID] = b
 	}
 	var invIDs []string
 	for _, a := range t.accounts {
@@ -71,6 +71,18 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 			traded[id] = true
 		}
 	}
+	// add adds c while every figure, Total included, still fits: their magnitudes together do.
+	magnitude := zero(t.currency)
+	add := func(into *money.Amount, c money.Amount) bool {
+		abs := c
+		if c.Minor() < 0 {
+			var err error
+			if abs, err = money.MulRatio(c, -1, 1); err != nil {
+				return false
+			}
+		}
+		return plus(&magnitude, abs) && plus(into, c)
+	}
 	for _, a := range t.accounts {
 		a := a
 		incomplete := func() { nw.Incomplete = append(nw.Incomplete, a.ID) }
@@ -83,7 +95,7 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 					return nw, err
 				}
 				if ok {
-					if !plus(&nw.Investments, c) {
+					if !add(&nw.Investments, c) {
 						incomplete()
 					}
 					continue
@@ -94,7 +106,7 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 				if err != nil {
 					return nw, err
 				}
-				added := plus(&nw.Investments, v.Value)
+				added := add(&nw.Investments, v.Value)
 				if f, fed := feeds[a.ID]; !added || v.Incomplete > 0 || (fed && date >= t.today && s.staleFeed(f)) {
 					incomplete() // (a snapshot older than StaleFeedAfter is not trusted as complete)
 				}
@@ -102,15 +114,19 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 			}
 			// no stored value for this day and no feed: the balance below stands in
 		}
-		own, err := money.New(bal[a.ID], a.Currency)
+		if bal[a.ID].Overflow {
+			incomplete()
+			continue
+		}
+		own, err := money.New(bal[a.ID].Minor, a.Currency)
 		if err != nil {
 			return nw, err
 		}
 		liability := isLiabilityType(a.Type) && own.Minor() < 0
 		if liability {
-			own, err = money.New(-own.Minor(), a.Currency)
-			if err != nil {
-				return nw, wrapMoney(err)
+			if own, err = money.MulRatio(own, -1, 1); err != nil {
+				incomplete()
+				continue
 			}
 		}
 		c, ok, err := conv.convert(own, date)
@@ -128,7 +144,7 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 		case a.Type == string(ledger.Investment):
 			into = &nw.Investments
 		}
-		if !plus(into, c) {
+		if !add(into, c) {
 			incomplete()
 		}
 	}
@@ -257,17 +273,17 @@ func (s *Service) NetWorthHistory(ctx context.Context, actor, householdID, from,
 			return nil, err
 		}
 		if sn, ok := stored[d]; ok && d < t.today && hist.onlyKnownToSnapshot(d) {
-			if nw.Investments, err = money.New(sn.InvestmentsMinor, t.currency); err != nil {
+			inv, err := money.New(sn.InvestmentsMinor, t.currency)
+			if err != nil {
 				return nil, err
 			}
-			total, err := nw.Assets.Add(nw.Investments)
+			total, err := nw.Assets.Add(inv)
 			if err == nil {
 				total, err = total.Sub(nw.Liabilities)
 			}
-			if err != nil {
-				return nil, wrapMoney(err)
+			if err == nil { // out of range: the value computed above stays
+				nw.Investments, nw.Total = inv, total
 			}
-			nw.Total = total
 		}
 		out = append(out, nw)
 	}

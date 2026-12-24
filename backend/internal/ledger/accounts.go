@@ -59,6 +59,8 @@ type Account struct {
 	// Balance is the opening balance plus the Transactions the reader sees, up to today; only AccountsWithBalance
 	// and AccountWithBalance fill it (elsewhere it equals the opening balance).
 	Balance money.Amount
+	// BalanceIncomplete: the lines add up to more than an amount can hold, Balance is zero.
+	BalanceIncomplete bool
 	// Bank is the Bank balance and Drift (ADR 0018), only for a reader who may manage the Account and only when
 	// it has a live bank mapping and a reported balance; filled with Balance.
 	Bank      *BankInfo
@@ -149,6 +151,8 @@ func (in AccountInput) validate(currency string) error {
 		return invalid("investmentSubtype is only for investment accounts")
 	case in.OpeningBalance.Currency().Code() != currency:
 		return ErrCurrencyMismatch
+	case in.OpeningBalance.TooLarge():
+		return errTooLarge
 	case in.Color != "" && !validColor(in.Color):
 		return invalid("color")
 	case in.Icon != "" && !slices.Contains(AccountIcons, in.Icon):
@@ -263,14 +267,14 @@ func (s *Service) withBalances(ctx context.Context, sc scope, actor string, rows
 		day := sc.clock.in(r.HouseholdID)
 		byDay[day] = append(byDay[day], r.ID)
 	}
-	bal := make(map[string]int64, len(rows))
+	bal := make(map[string]store.BalanceRow, len(rows))
 	for day, ids := range byDay {
 		bs, err := sc.l.AccountBalancesFor(ctx, actor, sc.householdIDs(), ids, day)
 		if err != nil {
 			return nil, err
 		}
 		for _, b := range bs {
-			bal[b.AccountID] = b.Minor
+			bal[b.AccountID] = b
 		}
 	}
 	all := make([]string, len(rows))
@@ -287,8 +291,8 @@ func (s *Service) withBalances(ctx context.Context, sc scope, actor string, rows
 		if at := fed[r.ID]; at > 0 {
 			out[i].BankUpdatedAt = time.Unix(at, 0).UTC()
 		}
-		if m, err := money.New(bal[r.ID], r.Currency); err == nil {
-			out[i].Balance = m
+		if m, err := money.New(bal[r.ID].Minor, r.Currency); err == nil {
+			out[i].Balance, out[i].BalanceIncomplete = m, bal[r.ID].Overflow
 		}
 	}
 	return out, s.bankInfos(ctx, sc, out)

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"math/big"
 	"strings"
 )
 
@@ -466,6 +467,23 @@ func (l Ledger) Rooms(ctx context.Context, userID string, year int) ([]RoomRow, 
 type BalanceRow struct {
 	AccountID, Currency string
 	Minor               int64
+	Overflow            bool // the sum does not fit: Minor is 0
+}
+
+// sumHalves selects the sum of an amount column as two sums that cannot overflow (SUM fails the whole query when it
+// does); joinSum puts them back together.
+func sumHalves(col string) string {
+	return `COALESCE(SUM(` + col + ` / 1000000000), 0), COALESCE(SUM(` + col + ` % 1000000000), 0)`
+}
+
+// joinSum is start plus the sum read as sumHalves; 0 and false when it does not fit.
+func joinSum(start, hi, lo int64) (int64, bool) {
+	n := new(big.Int).Mul(big.NewInt(hi), big.NewInt(1_000_000_000))
+	n.Add(n, big.NewInt(lo)).Add(n, big.NewInt(start))
+	if !n.IsInt64() {
+		return 0, false
+	}
+	return n.Int64(), true
 }
 
 // AccountBalances is the balance of each Account on date (inclusive), every live Transaction counted.
@@ -499,9 +517,9 @@ func (l Ledger) balances(ctx context.Context, userID string, householdIDs []stri
 	for _, a := range accountIDs {
 		args = append(args, a)
 	}
-	rows, err := l.q.QueryContext(ctx, `SELECT a.id, a.currency, a.opening_balance_minor + COALESCE((SELECT SUM(t.amount_minor)
-		FROM transactions t WHERE t.account_id = a.id AND t.deleted_at IS NULL AND t.date <= ?`+vis+`), 0)
-		FROM accounts a WHERE a.id IN (`+placeholders(len(accountIDs))+`) ORDER BY a.id`, args...)
+	rows, err := l.q.QueryContext(ctx, `SELECT a.id, a.currency, a.opening_balance_minor, `+sumHalves("t.amount_minor")+`
+		FROM accounts a LEFT JOIN transactions t ON t.account_id = a.id AND t.deleted_at IS NULL AND t.date <= ?`+vis+`
+		WHERE a.id IN (`+placeholders(len(accountIDs))+`) GROUP BY a.id, a.currency, a.opening_balance_minor ORDER BY a.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -509,9 +527,12 @@ func (l Ledger) balances(ctx context.Context, userID string, householdIDs []stri
 	var out []BalanceRow
 	for rows.Next() {
 		var b BalanceRow
-		if err := rows.Scan(&b.AccountID, &b.Currency, &b.Minor); err != nil {
+		var opening, hi, lo int64
+		if err := rows.Scan(&b.AccountID, &b.Currency, &opening, &hi, &lo); err != nil {
 			return nil, err
 		}
+		n, ok := joinSum(opening, hi, lo)
+		b.Minor, b.Overflow = n, !ok
 		out = append(out, b)
 	}
 	return out, rows.Err()

@@ -72,13 +72,13 @@ type GroupRow struct {
 }
 
 // UncategorisedGroups groups the uncategorised lines matching f (Uncategorised is implied) that have a Merchant
-// key, by category set, key, sign and currency.
+// key, by category set, key, sign and currency. A group whose sum does not fit is left out: its lines stay in the lists.
 func (l Ledger) UncategorisedGroups(ctx context.Context, f TransactionFilter) ([]GroupRow, error) {
 	f.Uncategorised = true
 	where, args := f.where()
 	tr := `CASE WHEN ` + TransferHintSQL("") + ` THEN 1 ELSE 0 END`
 	rows, err := l.q.QueryContext(ctx, `SELECT COALESCE(household_id, ''), merchant_key,
-		CASE WHEN amount_minor > 0 THEN 'in' ELSE 'out' END, currency, `+tr+`, count(*), sum(amount_minor), min(date), max(date)
+		CASE WHEN amount_minor > 0 THEN 'in' ELSE 'out' END, currency, `+tr+`, count(*), `+sumHalves("amount_minor")+`, min(date), max(date)
 		FROM transactions WHERE `+where+` AND merchant_key <> ''
 		GROUP BY household_id, merchant_key, CASE WHEN amount_minor > 0 THEN 'in' ELSE 'out' END, currency, `+tr, args...)
 	if err != nil {
@@ -88,8 +88,13 @@ func (l Ledger) UncategorisedGroups(ctx context.Context, f TransactionFilter) ([
 	var out []GroupRow
 	for rows.Next() {
 		var r GroupRow
-		if err := rows.Scan(&r.HouseholdID, &r.MerchantKey, &r.Sign, &r.Currency, &r.Transfer, &r.N, &r.SumMinor, &r.From, &r.To); err != nil {
+		var hi, lo int64
+		if err := rows.Scan(&r.HouseholdID, &r.MerchantKey, &r.Sign, &r.Currency, &r.Transfer, &r.N, &hi, &lo, &r.From, &r.To); err != nil {
 			return nil, err
+		}
+		var ok bool
+		if r.SumMinor, ok = joinSum(0, hi, lo); !ok {
+			continue
 		}
 		out = append(out, r)
 	}

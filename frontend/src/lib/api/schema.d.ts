@@ -3137,7 +3137,7 @@ export interface components {
             /** @description Lines the last successful sync left out. */
             skipped: number;
             /**
-             * @description Their most common reason: currency_mismatch, deleted_by_user, zero_amount, bad_date, unmapped_account,
+             * @description Their most common reason: currency_mismatch, deleted_by_user, zero_amount, amount_too_large, bad_date, unmapped_account,
              *     adopted_deleted.
              */
             skipReason?: string;
@@ -3667,7 +3667,10 @@ export interface components {
              *     everything is sold), as in the Net worth.
              */
             balance: components["schemas"]["Money"];
-            /** @description True when a Position of the investment Account has no Price or exchange rate, so `balance` is partial. */
+            /**
+             * @description True when `balance` is partial: a Position of the investment Account has no Price or exchange rate, or the
+             *     Account's lines add up to more than an amount can hold (`balance` is then 0).
+             */
             balanceIncomplete: boolean;
             /**
              * @description What the bank reported at the last sync (ADR 0018), in the Account's sign (a card's debt is negative).

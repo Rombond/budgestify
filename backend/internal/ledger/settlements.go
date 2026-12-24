@@ -171,6 +171,8 @@ func (s *Service) CreateSettlement(ctx context.Context, actor, householdID strin
 			return invalid("a Member cannot pay themselves")
 		case in.Amount.Minor() <= 0:
 			return invalid("amount: positive")
+		case in.Amount.TooLarge():
+			return errTooLarge
 		case in.Date != "" && (!in.Date.valid() || string(in.Date) > sc.clock.in(householdID)):
 			return invalid("date: not in the future")
 		}

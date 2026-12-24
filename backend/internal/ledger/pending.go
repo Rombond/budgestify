@@ -38,7 +38,7 @@ func (s *Service) applyPending(ctx context.Context, sc scope, imp *importer, b I
 	}
 	for _, in := range b.Pending {
 		acc, ok := accounts[in.AccountID]
-		if !ok || gone[in.ExternalID] || !in.Date.valid() || in.Amount.Minor() == 0 || in.Amount.Currency().Code() != acc.Currency {
+		if !ok || gone[in.ExternalID] || !in.Date.valid() || in.Amount.Minor() == 0 || in.Amount.TooLarge() || in.Amount.Currency().Code() != acc.Currency {
 			continue
 		}
 		desc := truncate(in.Description, 500)

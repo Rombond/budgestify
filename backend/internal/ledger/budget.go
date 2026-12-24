@@ -224,6 +224,8 @@ func (s *Service) PutCap(ctx context.Context, actor, categoryID string, amount m
 			return invalid("categoryId: an income category takes no cap")
 		case amount == (money.Amount{}) || amount.Minor() < 0:
 			return invalid("amount: must not be negative")
+		case amount.TooLarge():
+			return errTooLarge
 		}
 		want := ""
 		if c.HouseholdID != "" {
