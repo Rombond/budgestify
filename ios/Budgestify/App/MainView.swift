@@ -265,11 +265,16 @@ struct Columns: View {
             }
         }
         .background {
-            Color.appBackground.ignoresSafeArea().onGeometryChange(for: CGSize.self) {
+            Color.appBackground.ignoresSafeArea()
+        }
+        .background {
+            // without the keyboard: one column while it is up would close the form that is being typed
+            Color.clear.onGeometryChange(for: CGSize.self) {
                 $0.size
             } action: {
                 size = $0
             }
+            .ignoresSafeArea(.keyboard)
         }
     }
 }
