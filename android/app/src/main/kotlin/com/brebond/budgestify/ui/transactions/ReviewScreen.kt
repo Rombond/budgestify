@@ -77,6 +77,7 @@ fun ReviewScreen() {
     var always by rememberSaveable { mutableStateOf(false) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(false) }
+    var ruleFailed by rememberSaveable { mutableStateOf(false) }
     val data = load("review") { it.rules.listCategorySuggestions() }
     val groups = data.state.value?.groups.orEmpty().filterNot { it.ignored }
     val group = groups.firstOrNull { it.key !in later }
@@ -85,8 +86,19 @@ fun ReviewScreen() {
         group!!
         val run = CategorisationRunGroup(group.merchantKey, CategorisationRunGroup.Sign.valueOf(group.sign.name), categoryId, createRule = always.takeIf { it })
         var runId: String? = null
-        act(R.string.tx_saved, undo = { api -> runId?.let { api.rules.undoCategorisationRun(it) }; done-- }, then = { done++; always = false }) {
-            runId = it.rules.createCategorisationRun(CategorisationRunInput(CategorisationRunInput.Mode.GROUPS, householdId = group.householdId, groups = listOf(run))).runId
+        var ruleId: String? = null
+        act(R.string.tx_saved, undo = { api ->
+            runId?.let { api.rules.undoCategorisationRun(it) }
+            // Undoing the run gives the lines back but leaves the rule it made.
+            ruleId?.let { api.rules.deleteCategorisationRule(it) }
+            done--
+        }, then = { done++; always = false }) { api ->
+            val rules = suspend { api.rules.listCategorisationRules(group.householdId).map { it.id }.toSet() }
+            val before = if (always) rules() else emptySet()
+            val result = api.rules.createCategorisationRun(CategorisationRunInput(CategorisationRunInput.Mode.GROUPS, householdId = group.householdId, groups = listOf(run)))
+            runId = result.runId
+            if ((result.rulesCreated ?: 0) > 0) ruleId = (rules() - before).singleOrNull()
+            ruleFailed = (result.rulesFailed ?: 0) > 0
         }
     }
     LoadedPage(text(R.string.review_title), data, actions = { ActionIcon(R.drawable.ic_history, text(R.string.review_runs_open)) { history = true } }) {
@@ -104,6 +116,7 @@ fun ReviewScreen() {
                 Text(text(R.string.m_review_progress, "at" to at, "total" to total), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (ruleFailed) block("rule") { Footnote(text(R.string.m_review_ruleFailed)) }
         block("merchant") { Merchant(group) }
         if (group.possibleTransfer) block("transfer") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -136,7 +149,7 @@ fun ReviewScreen() {
         }
     }
     if (choosing && group != null) {
-        CategorySheet(group.householdId, null, { choosing = false }, (listOfNotNull(group.suggestion) + group.alternatives).map { it.categoryId }) { it?.let(file) }
+        CategorySheet(group.householdId, null, { choosing = false }, (listOfNotNull(group.suggestion) + group.alternatives).map { it.categoryId }, income = group.sign == CategorySuggestionGroup.Sign.IN) { it?.let(file) }
     }
     if (history) RunsSheet { history = false }
 }

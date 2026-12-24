@@ -72,8 +72,10 @@ fun SharingScreen(householdId: String) {
     var history by remember { mutableStateOf(false) }
     val data = load("sharing/$householdId") { it.sharers(householdId) to it.sharing.getHouseholdSplitRule(householdId) }
     val loaded = data.state.value
-    val draft = remember(loaded) { loaded?.let { (sharers, rule) -> SplitDraft(rule, sharers, null, decimal) } }
-    LoadedPage(text(R.string.m_sharing_title), data) { (_, rule) ->
+    // Read again while it is typed (coming back to the app), what is typed stays.
+    val draft = remember(loaded == null) { loaded?.let { (sharers, rule) -> SplitDraft(rule, sharers, null, decimal) } }
+    val current = remember(loaded) { loaded?.let { (sharers, rule) -> SplitDraft(rule, sharers, null, decimal).rule } }
+    LoadedPage(text(R.string.m_sharing_title), data) {
         block("rule") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GroupTitle(text(R.string.m_sharing_default))
@@ -84,7 +86,7 @@ fun SharingScreen(householdId: String) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 GroupCard { PickRow(text(R.string.m_sharing_from), dayShort(LocalDate.parse(from))) { picking = true } }
                 val wanted = draft.rule
-                MainButton(text(R.string.common_save), { act(R.string.split_saved) { it.sharing.setHouseholdSplitRule(householdId, wanted!!, from) } }, enabled = wanted != null && wanted != rule && !act.busy)
+                MainButton(text(R.string.common_save), { act(R.string.split_saved) { it.sharing.setHouseholdSplitRule(householdId, wanted!!, from) } }, enabled = wanted != null && (wanted != current || from != LocalDate.now().toString()) && !act.busy)
             }
         }
         block("history") {
@@ -162,7 +164,7 @@ fun NewHouseholdScreen(route: Route.NewHousehold) {
     val usual = book.households.firstOrNull()?.referenceCurrency ?: book.accounts.firstOrNull()?.currency ?: "CAD"
     var currency by rememberSaveable { mutableStateOf(usual) }
     val save = {
-        act(R.string.m_household_created, then = { navigator.back() }) {
+        act(R.string.m_household_created, then = navigator.closing()) {
             it.ledger.createHousehold(HouseholdInput(name.trim(), currency, if (route.trip) HouseholdKind.TRIP else HouseholdKind.HOME, java.time.ZoneId.systemDefault().id))
         }
     }

@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
+import com.brebond.budgestify.api.models.AuditEntry
 import com.brebond.budgestify.api.models.SplitKind
 import com.brebond.budgestify.api.models.SplitRule
 import com.brebond.budgestify.api.models.SplitShare
@@ -32,6 +33,7 @@ import com.brebond.budgestify.api.models.TransactionSharingInput
 import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.canManage
 import com.brebond.budgestify.ui.components.Avatar
 import com.brebond.budgestify.ui.components.Choice
 import com.brebond.budgestify.ui.components.ChoiceSheet
@@ -145,20 +147,27 @@ fun SplitScreen(route: Route.Split) {
     val act = rememberAct()
     val decimal = decimalSeparator(locale())
     if (LocalBook.current.state.value == null) return
+    val known = book
     val data = load("split/$route") { api ->
         val sharers = api.sharers(route.householdId)
         val usual = api.sharing.getHouseholdSplitRule(route.householdId)
         val line = route.transactionId?.let { api.ledger.getTransaction(it) }
         val sharing = route.transactionId?.let { api.sharing.getTransactionSharing(it) }
         val own = sharing?.splitRule ?: route.chargeId?.let { api.sharing.getChargeSplitRule(it).rule }
-        SplitData(sharers, own ?: usual, own != null, line, sharing?.paidByMemberId)
+        // On a personal Account the payer is its User; on a trip's joint one, who recorded the line or an admin says who.
+        val joint = line != null && known.account(line.accountId)?.householdId != null && known.trips.any { it.id == route.householdId }
+        val recorded = { log: List<AuditEntry> -> log.any { it.entityType == AuditEntry.EntityType.TRANSACTION && it.action == AuditEntry.Action.CREATE && it.actorId == known.me.id } }
+        val names = joint && (known.canManage(route.householdId) || recorded(api.ledger.getTransactionHistory(line.id)))
+        SplitData(sharers, own ?: usual, own != null, line, sharing?.paidByMemberId, names)
     }.state
     val loaded = data.value
     val draft = remember(loaded == null) { loaded?.let { SplitDraft(it.rule, it.sharers, it.line?.amount?.abs(), decimal) } }
+    // The usual rule left as it is stays the usual one: saved as this line's own, it would no longer follow the changes.
+    val first = remember(draft) { draft?.rule }
     var payer by remember(loaded == null) { mutableStateOf(loaded?.payer) }
     var choosing by remember { mutableStateOf(false) }
     val save = { rule: SplitRule? ->
-        act(R.string.split_saved, then = { navigator.back() }) { api ->
+        act(R.string.split_saved, then = navigator.closing()) { api ->
             when {
                 route.transactionId != null && rule == null && payer == null -> api.sharing.clearTransactionSharing(route.transactionId)
                 route.transactionId != null -> api.sharing.setTransactionSharing(route.transactionId, TransactionSharingInput(rule, payer))
@@ -167,10 +176,10 @@ fun SplitScreen(route: Route.Split) {
             }
         }
     }
-    FormPage(text(R.string.split_title), text(R.string.common_save), { save(draft?.rule) }, draft?.rule != null, act.busy, dirty = false) {
+    FormPage(text(R.string.split_title), text(R.string.common_save), { save(draft?.rule.takeUnless { loaded?.own == false && it == first }) }, draft?.rule != null, act.busy, dirty = draft?.rule != first || payer != loaded?.payer) {
         if (draft == null || loaded == null) return@FormPage Footnote(text(data.error?.explanation() ?: R.string.common_loading))
         SplitEditor(draft, exact = loaded.line != null)
-        if (loaded.line != null && book.trips.any { it.id == route.householdId }) GroupCard {
+        if (loaded.namesPayer) GroupCard {
             PickRow(text(R.string.split_payer_label), loaded.sharers.firstOrNull { it.id == payer }?.name ?: text(R.string.m_split_owner)) { choosing = true }
         }
         if (loaded.own) TextButton({ save(null) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(text(R.string.split_backToDefault)) }
@@ -180,7 +189,7 @@ fun SplitScreen(route: Route.Split) {
     }
 }
 
-private class SplitData(val sharers: List<Sharer>, val rule: SplitRule, val own: Boolean, val line: Transaction?, val payer: String?)
+private class SplitData(val sharers: List<Sharer>, val rule: SplitRule, val own: Boolean, val line: Transaction?, val payer: String?, val namesPayer: Boolean)
 
 suspend fun com.brebond.budgestify.session.Api.sharers(householdId: String): List<Sharer> {
     val trip = ledger.getHousehold(householdId).kind == com.brebond.budgestify.api.models.HouseholdKind.TRIP

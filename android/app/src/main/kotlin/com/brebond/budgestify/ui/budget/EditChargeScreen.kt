@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
+import com.brebond.budgestify.api.models.Account
 import com.brebond.budgestify.api.models.ChargeSuggestion
 import com.brebond.budgestify.api.models.RecurringCharge
 import com.brebond.budgestify.api.models.RecurringChargeInput
@@ -110,15 +111,20 @@ private fun ChargeForm(origin: Origin) {
     val account = book.account(accountId)
     val currency = account?.currency ?: before?.currency ?: "CAD"
     val amount = Money.parse(typed, currency, decimal)?.takeIf { it.minor > 0 }
-    val householdId = account?.householdId ?: sharedWith
+    // What was the User's alone inside a Household stays there, and its category is one of those.
+    val inside = charge?.householdId ?: line?.householdId?.takeIf { !line.shared } ?: found?.householdId?.takeIf { !found.shared }
+    val home = { of: Account?, shared: String? -> of?.householdId ?: shared ?: inside }
+    val householdId = home(account, sharedWith)
     val input = {
+        val signed = if (income) amount!! else -amount!!
         RecurringChargeInput(
-            name.trim(), if (income) amount!! else -amount!!, schedule, amountVaries = varies, setAside = setAside, accountId = accountId, householdId = householdId ?: charge?.householdId,
+            // Left as it is, a price that changes later is not lost: the API takes the last one planned.
+            name.trim(), if (charge != null && signed == charge.currentAmount) charge.amount else signed, schedule, amountVaries = varies, setAside = setAside, accountId = accountId, householdId = householdId,
             shared = sharedWith != null || account?.householdId != null, categoryId = categoryId, provisionFrom = charge?.provisionFrom, graceDays = charge?.graceDays ?: found?.graceDays, archived = charge?.archived,
         )
     }
     val save = {
-        act(if (charge != null) R.string.recurring_saved else R.string.recurring_created, then = { navigator.back() }) { api ->
+        act(if (charge != null) R.string.recurring_saved else R.string.recurring_created, then = navigator.closing()) { api ->
             when {
                 charge != null -> api.recurring.updateRecurringCharge(charge.id, input())
                 found != null -> api.recurring.acceptChargeSuggestion(found.accept(input()))
@@ -145,7 +151,7 @@ private fun ChargeForm(origin: Origin) {
         }
         GroupCard {
             if (account?.householdId == null) for (household in book.shareable(sharedWith)) {
-                ShareRow(household, sharedWith == household.id, leading = false) { on -> sharedWith = household.id.takeIf { on }; categoryId = known.sameCategory(categoryId, sharedWith) }
+                ShareRow(household, sharedWith == household.id, leading = false) { on -> sharedWith = household.id.takeIf { on }; categoryId = known.sameCategory(categoryId, home(account, sharedWith)) }
                 RowDivider()
             }
             SwitchRow(text(R.string.m_charge_varies), varies, subtitle = text(R.string.m_charge_variesHint)) { varies = it }
@@ -161,7 +167,7 @@ private fun ChargeForm(origin: Origin) {
                     RowDivider()
                 }
                 ListRow(text(if (charge.archived) R.string.recurring_unarchive else R.string.recurring_archive), onClick = {
-                    act(if (charge.archived) R.string.recurring_unarchivedToast else R.string.recurring_archivedToast, then = { navigator.back() }) { it.recurring.updateRecurringCharge(charge.id, charge.input().copy(archived = !charge.archived)) }
+                    act(if (charge.archived) R.string.recurring_unarchivedToast else R.string.recurring_archivedToast, then = navigator.closing()) { it.recurring.updateRecurringCharge(charge.id, charge.input().copy(archived = !charge.archived)) }
                 })
                 RowDivider()
                 ListRow(text(R.string.history_title), chevron = true, onClick = { history = true })
@@ -171,9 +177,9 @@ private fun ChargeForm(origin: Origin) {
     }
     val close = { picking = null }
     when (picking) {
-        Picking.CATEGORY -> CategorySheet(householdId, categoryId, close) { categoryId = it }
+        Picking.CATEGORY -> CategorySheet(householdId, categoryId, close, income = income) { categoryId = it }
         Picking.ACCOUNT -> AccountSheet(book.openAccounts, accountId, close, all = text(R.string.recurring_noAccount)) { picked ->
-            if (picked?.householdId != account?.householdId) { categoryId = known.sameCategory(categoryId, picked?.householdId); if (picked?.householdId != null) sharedWith = null }
+            if (picked?.householdId != account?.householdId) { if (picked?.householdId != null) sharedWith = null; categoryId = known.sameCategory(categoryId, home(picked, sharedWith)) }
             accountId = picked?.id
         }
         Picking.REPEAT -> RepeatSheet(schedule, close) { schedule = it }
@@ -201,7 +207,7 @@ private fun ChargeForm(origin: Origin) {
         null -> {}
     }
     if (deleting && charge != null) Confirm(charge.name, text(R.string.recurring_confirmDelete), text(R.string.recurring_delete), { deleting = false }) {
-        act(R.string.recurring_deleted, then = { navigator.back() }) { it.recurring.deleteRecurringCharge(charge.id) }
+        act(R.string.recurring_deleted, then = navigator.closing()) { it.recurring.deleteRecurringCharge(charge.id) }
     }
     if (history && charge != null) HistorySheet("charge/${charge.id}", { history = false }) { it.recurring.getRecurringChargeHistory(charge.id) }
 }

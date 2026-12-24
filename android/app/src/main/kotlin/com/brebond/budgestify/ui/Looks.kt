@@ -96,9 +96,11 @@ fun lookOfName(name: String): Look? = name.plain().let { plain -> WORDS.firstOrN
 
 /** The categories of a scope as the screens need them: by id, with their look and their path. */
 @Immutable
-class Categories(val tree: List<Category>) {
-    class Known(val category: Category, val look: Look, val parent: Known?) {
-        val name get() = category.name
+class Categories(val tree: List<Category>, private val nameOf: (Category) -> String) {
+    class Known(val category: Category, val name: String, val look: Look, val parent: Known?) {
+        /** From the top category down to this one. */
+        val line: List<Known> get() = parent?.line.orEmpty() + this
+        val root get() = line.first()
         val path: String get() = if (parent == null) name else "${parent.path} › $name"
     }
 
@@ -111,7 +113,7 @@ class Categories(val tree: List<Category>) {
             val seeded = category.key?.let { SEEDED[it] }
             val named = lookOfName(category.name)
             val own = if (category.nameCustom) named ?: seeded else seeded ?: named
-            val known = Known(category, own ?: parent?.look ?: UNKNOWN, parent)
+            val known = Known(category, nameOf(category), own ?: parent?.look ?: UNKNOWN, parent)
             byId[category.id] = known
             add(category.children, known)
         }

@@ -193,6 +193,8 @@ private fun NoHousehold() {
     com.brebond.budgestify.ui.components.Page(text(R.string.nav_group_household), root = true, actions = { AccountButton() }) {
         block("invited", gap = false) { ReceivedInvitations() }
         block { Message(R.drawable.ic_group, Hue.GREEN, text(R.string.m_household_none), text(R.string.m_household_noneBody), text(R.string.m_household_create), { navigator.open(Route.NewHousehold(trip = false)) }) }
+        // Someone invited to a trip only has no home to reach it from.
+        block("trips") { GroupCard { MenuRow(R.drawable.ic_flight, Hue.TEAL, text(R.string.m_household_trips), Route.Trips) } }
     }
 }
 

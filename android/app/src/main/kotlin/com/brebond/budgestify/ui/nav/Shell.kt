@@ -2,7 +2,9 @@
 
 package com.brebond.budgestify.ui.nav
 
+import androidx.compose.ui.platform.LocalContext
 import com.brebond.budgestify.ui.household.home
+import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.theme.Hue
 import com.brebond.budgestify.ui.components.Message
 import com.brebond.budgestify.api.models.AccountType
@@ -116,7 +118,8 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
         if (opened != null) navigator.openEvent(opened)
         onOpened()
     }
-    val book = load("book", Book::read)
+    val context = LocalContext.current
+    val book = load("book/${locale().language}") { Book.read(it, context) }
     val graph = graph()
     // A phone on its side is wide, but too low for a window over another.
     val wide = windowSize().run { isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) && isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND) }
@@ -252,7 +255,7 @@ private val screens = entryProvider<NavKey> {
     entry<Route.AccountDetail> { AccountScreen(it.id) }
     entry<Route.EditAccount> { EditAccountScreen(it) }
     entry<Route.Portfolio> { PortfolioScreen() }
-    entry<Route.Holding> { HoldingScreen(it.securityId) }
+    entry<Route.Holding> { HoldingScreen(it.securityId, it.householdId) }
     entry<Route.NewOperation> { NewOperationScreen(it) }
     entry<Route.ContributionRoom> { RoomScreen() }
     entry<Route.Cashflow> { CashflowScreen() }

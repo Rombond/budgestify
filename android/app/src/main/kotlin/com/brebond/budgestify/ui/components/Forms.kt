@@ -116,6 +116,8 @@ fun ChoiceSheet(title: String, onClose: () -> Unit, content: @Composable ColumnS
             Text(title, Modifier.fillMaxWidth().semantics { heading() }, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             content()
         }
+        // The page's own messages are under the sheet.
+        SnackbarHost(LocalSnackbar.current)
     }
 }
 

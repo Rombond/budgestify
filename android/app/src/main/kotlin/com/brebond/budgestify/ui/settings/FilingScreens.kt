@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
@@ -34,6 +35,7 @@ import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.budget.Chosen
 import com.brebond.budgestify.ui.canManage
+import com.brebond.budgestify.ui.categoryName
 import com.brebond.budgestify.ui.components.AccountSheet
 import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.CategorySheet
@@ -82,15 +84,15 @@ private enum class Editing { ADD, RENAME, PARENT, DELETE }
 
 @Composable
 fun CategoriesScreen() {
+    val context = LocalContext.current
     val act = rememberAct()
     var householdId by rememberSaveable { mutableStateOf<String?>(null) }
     var kind by rememberSaveable { mutableStateOf(CategoryKind.EXPENSE) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var editing by rememberSaveable { mutableStateOf<Editing?>(null) }
-    val manage = LocalBook.current.state.value?.canManage(householdId) == true
     // The categories are in the book already; what the page waits for is the book itself.
     val data = load("categories/$householdId") { it.ledger.listCategories(householdId) }
-    LoadedPage(text(R.string.categories_title), data, actions = { if (manage) ActionIcon(R.drawable.ic_add, text(R.string.categories_add)) { opened = null; editing = Editing.ADD } }) { tree ->
+    LoadedPage(text(R.string.categories_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.categories_add)) { opened = null; editing = Editing.ADD } }) { tree ->
         block("scope") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Scope(householdId) { householdId = it }
@@ -98,15 +100,14 @@ fun CategoriesScreen() {
             }
         }
         for (top in tree.filter { it.kind == kind }) block(top.id) {
-            val known = Categories(tree)
-            val rows = known.all.filter { it.category.id == top.id || it.category.parentId == top.id }.sortedBy { it.category.id != top.id }
-            Rows(rows) { item ->
-                ListRow(item.name, leading = { IconTile(item.look) }, chevron = manage, onClick = if (manage) ({ opened = item.category.id }) else null)
+            val known = Categories(tree, context::categoryName)
+            // Under each other as they are in the tree; one deeper than the second level says where it is.
+            Rows(known.all.filter { it.root.category.id == top.id }) { item ->
+                ListRow(item.name, subtitle = item.parent?.takeIf { it.parent != null }?.path, leading = { IconTile(item.look) }, chevron = true, onClick = { opened = item.category.id })
             }
         }
-        if (!manage) block("admins") { Footnote(text(R.string.m_sharing_admins)) }
     }
-    val known = data.state.value?.let { Categories(it) } ?: return
+    val known = data.state.value?.let { Categories(it, context::categoryName) } ?: return
     val item = known[opened]
     val close = { editing = null; opened = null }
     val change = { name: String, parentId: String? -> act(R.string.categories_saved) { it.ledger.updateCategory(item!!.category.id, CategoryInput(name, householdId, parentId)) } }
@@ -126,9 +127,9 @@ fun CategoriesScreen() {
         }
         Editing.RENAME -> TextDialog(text(R.string.m_scenario_rename), item?.name.orEmpty(), close, empty = false) { change(it, item!!.category.parentId) }
         Editing.PARENT -> if (item != null) ChoiceSheet(text(R.string.m_category_move), close) {
-            val places = known.all.filter { it.category.kind == item.category.kind && it.parent == null && it.category.id != item.category.id }
-            GroupCard { ListRow(text(R.string.categories_topLevel), onClick = { change(item.name, null); close() }) { Chosen(item.category.parentId == null) } }
-            Rows(places) { place -> ListRow(place.name, leading = { IconTile(place.look) }, onClick = { change(item.name, place.category.id); close() }) { Chosen(item.category.parentId == place.category.id) } }
+            val places = known.all.filter { it.category.kind == item.category.kind && item !in it.line }
+            GroupCard { ListRow(text(R.string.categories_topLevel), onClick = { change(item.category.name, null); close() }) { Chosen(item.category.parentId == null) } }
+            Rows(places) { place -> ListRow(place.path, leading = { IconTile(place.look) }, onClick = { change(item.category.name, place.category.id); close() }) { Chosen(item.category.parentId == place.category.id) } }
         }
         Editing.DELETE -> if (item != null) {
             val usage = load("usage/${item.category.id}") { it.ledger.getCategoryUsage(item.category.id) }.state.value
@@ -152,12 +153,12 @@ fun RulesScreen() {
     var householdId by rememberSaveable { mutableStateOf<String?>(null) }
     var surer by rememberSaveable { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf(false) }
-    val manage = LocalBook.current.state.value?.canManage(householdId) == true
     val data = load("rules/$householdId") { api ->
         coroutineScope {
             val rules = async { api.rules.listCategorisationRules(householdId) }
             val auto = async { api.rules.getCategorisationSettings(householdId).autoApply }
-            Filing(rules.await(), auto.await(), api.rules.listSuggestedRules(householdId))
+            // Asked for the User's own, the server adds those of their Households: each is shown, and sorted, with its owner.
+            Filing(rules.await().filter { it.householdId == householdId }, auto.await(), api.rules.listSuggestedRules(householdId).filter { it.householdId == householdId })
         }
     }
     val setAuto = { mode: CategorisationSettingsInput.AutoApply -> act(R.string.rules_auto_saved) { it.rules.setCategorisationSettings(CategorisationSettingsInput(mode), householdId) } }
@@ -166,10 +167,10 @@ fun RulesScreen() {
         block("auto") {
             GroupCard {
                 val on = filing.auto != CategorisationSettings.AutoApply.OFF
-                SwitchRow(text(R.string.m_rules_auto), on, enabled = manage && !act.busy, subtitle = text(R.string.m_rules_autoHint), leading = { MenuTile(R.drawable.ic_auto_awesome, Hue.VIOLET) }) { setAuto(if (it) CategorisationSettingsInput.AutoApply.HIGH else CategorisationSettingsInput.AutoApply.OFF) }
+                SwitchRow(text(R.string.m_rules_auto), on, enabled = !act.busy, subtitle = text(R.string.m_rules_autoHint), leading = { MenuTile(R.drawable.ic_auto_awesome, Hue.VIOLET) }) { setAuto(if (it) CategorisationSettingsInput.AutoApply.HIGH else CategorisationSettingsInput.AutoApply.OFF) }
                 if (on) {
                     RowDivider()
-                    PickRow(text(R.string.m_rules_when), text(if (filing.auto == CategorisationSettings.AutoApply.ALL) R.string.rules_auto_mode_all else R.string.m_rules_sure)) { if (manage) surer = true }
+                    PickRow(text(R.string.m_rules_when), text(if (filing.auto == CategorisationSettings.AutoApply.ALL) R.string.rules_auto_mode_all else R.string.m_rules_sure)) { surer = true }
                 }
             }
         }
@@ -242,6 +243,7 @@ fun EditRuleScreen(route: Route.EditRule) {
 
 @Composable
 private fun RuleForm(route: Route.EditRule, rule: CategorisationRule?) {
+    val known = book
     val navigator = LocalNavigator.current
     val act = rememberAct()
     var name by rememberSaveable { mutableStateOf(rule?.name.orEmpty()) }
@@ -259,9 +261,9 @@ private fun RuleForm(route: Route.EditRule, rule: CategorisationRule?) {
         // What this form does not show (Merchant, amounts, charge) stays as it was.
         val input = CategorisationRuleInput(
             name.trim().ifEmpty { contains.trim().ifEmpty { startsWith.trim() } }, categoryId!!, householdId, contains.trim().ifEmpty { null }, startsWith.trim().ifEmpty { null }, rule?.merchantKey, accountId, sign,
-            rule?.amountMin, rule?.amountMax, shareWith, rule?.chargeId,
+            rule?.amountMin, rule?.amountMax, shareWith, rule?.chargeId.takeIf { shareWith == null },
         )
-        act(if (rule == null) R.string.rules_created else R.string.rules_saved, then = { navigator.back() }) { if (rule == null) it.rules.createCategorisationRule(input) else it.rules.updateCategorisationRule(rule.id, input) }
+        act(if (rule == null) R.string.rules_created else R.string.rules_saved, then = navigator.closing()) { if (rule == null) it.rules.createCategorisationRule(input) else it.rules.updateCategorisationRule(rule.id, input) }
     }
     val dirty = name != rule?.name.orEmpty() || contains != rule?.contains.orEmpty() || startsWith != rule?.startsWith.orEmpty()
     FormPage(text(if (rule == null) R.string.rules_new else R.string.rules_edit), text(R.string.common_save), save, condition && categoryId != null && (name + contains + startsWith).isNotBlank(), act.busy, dirty) {
@@ -291,14 +293,14 @@ private fun RuleForm(route: Route.EditRule, rule: CategorisationRule?) {
     }
     val close = { picking = null }
     when (picking) {
-        Part.CATEGORY -> CategorySheet(householdId, categoryId, close) { categoryId = it }
+        Part.CATEGORY -> CategorySheet(shareWith ?: householdId, categoryId, close, income = sign == RuleSign.IN) { categoryId = it }
         Part.ACCOUNT -> AccountSheet(book.openAccounts.filter { it.householdId == householdId }, accountId, close, all = text(R.string.rules_anyAccount)) { accountId = it?.id }
         Part.SHARE -> ChoiceSheet(text(R.string.rules_field_share), close) {
-            Rows(listOf(null) + book.shareable(shareWith), inset = 16.dp) { home -> ListRow(home?.name ?: text(R.string.rules_share_no), onClick = { shareWith = home?.id; close() }) { Chosen(shareWith == home?.id) } }
+            Rows(listOf(null) + book.shareable(shareWith), inset = 16.dp) { home -> ListRow(home?.name ?: text(R.string.rules_share_no), onClick = { shareWith = home?.id; categoryId = known.sameCategory(categoryId, shareWith ?: householdId); close() }) { Chosen(shareWith == home?.id) } }
         }
         null -> {}
     }
-    if (deleting && rule != null) Confirm(rule.name, text(R.string.rules_confirmDelete), text(R.string.rules_delete), { deleting = false }) { act(R.string.rules_deleted, then = { navigator.back() }) { it.rules.deleteCategorisationRule(rule.id) } }
+    if (deleting && rule != null) Confirm(rule.name, text(R.string.rules_confirmDelete), text(R.string.rules_delete), { deleting = false }) { act(R.string.rules_deleted, then = navigator.closing()) { it.rules.deleteCategorisationRule(rule.id) } }
 }
 
 @Composable

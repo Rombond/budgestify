@@ -130,7 +130,7 @@ fun CapScreen(route: Route.CapDetail) {
         } else block("admins") { Footnote(text(R.string.budget_caps_adminsOnly)) }
     }
     if (removing) Confirm(text(R.string.budget_caps_confirmRemove, "name" to (book.category(route.categoryId)?.name ?: "")), null, text(R.string.budget_caps_remove), { removing = false }) {
-        act(R.string.budget_caps_removed, then = { navigator.back() }) { it.budget.deleteCap(route.categoryId) }
+        act(R.string.budget_caps_removed, then = navigator.closing()) { it.budget.deleteCap(route.categoryId) }
     }
     if (history) HistorySheet("cap/${route.categoryId}", { history = false }) { it.budget.getCapHistory(route.categoryId) }
 }
@@ -153,7 +153,7 @@ fun NewCapScreen(route: Route.NewCap) {
     val currency = report?.currency ?: book.household(householdId)?.referenceCurrency ?: book.accounts.firstOrNull()?.currency ?: "CAD"
     val text = typed ?: before?.input(decimal).orEmpty()
     val amount = Money.parse(text, currency, decimal)?.takeIf { it.minor > 0 }
-    val save = { act(R.string.budget_caps_saved, then = { navigator.back() }) { it.budget.putCap(categoryId!!, CapInput(amount!!)) } }
+    val save = { act(R.string.budget_caps_saved, then = navigator.closing()) { it.budget.putCap(categoryId!!, CapInput(amount!!)) } }
     FormPage(text(R.string.m_cap_title), text(R.string.common_save), save, amount != null && categoryId != null, act.busy, typed != null) {
         val scopes = listOf<Pair<String?, String>>(null to text(R.string.balances_you)) + book.homes.filter { book.canManage(it.id) }.map { it.id to it.name }
         if (route.categoryId == null && scopes.size > 1) Choice(scopes, householdId) { householdId = it; categoryId = null }

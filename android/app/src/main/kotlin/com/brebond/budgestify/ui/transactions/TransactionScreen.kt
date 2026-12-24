@@ -172,14 +172,14 @@ fun TransactionScreen(id: String) {
             val home = account!!.householdId
             act(R.string.tx_saved) { it.ledger.updateTransaction(id, line.input().copy(accountId = account.id, householdId = home ?: line.householdId, shared = home != null || line.shared, categoryId = known.sameCategory(line.categoryId, home ?: line.householdId))) }
         }
-        Editing.CATEGORY -> CategorySheet(line.householdId, line.categoryId, close) { act.categorise(line, it) }
+        Editing.CATEGORY -> CategorySheet(line.householdId, line.categoryId, close, income = !line.amount.isNegative) { act.categorise(line, it) }
         Editing.TAGS -> TextDialog(text(R.string.tx_field_tags), line.tags.joinToString(", "), close, hint = text(R.string.tx_field_tagsHint), words = false) { typed ->
             act(R.string.tx_saved) { it.ledger.updateTransaction(id, line.input().copy(tags = typed.split(',').map { tag -> tag.trim().removePrefix("#") }.filter(String::isNotEmpty))) }
         }
         Editing.NOTE -> TextDialog(text(R.string.tx_field_note), line.note, close, lines = 3) { note -> act(R.string.tx_saved) { it.ledger.updateTransaction(id, line.input().copy(note = note)) } }
         Editing.HISTORY -> HistorySheet(id, close) { it.ledger.getTransactionHistory(id) }
         Editing.LINK -> LinkSheet(line, close, act)
-        Editing.DELETE -> DeleteDialog(line, close, act) { navigator.back() }
+        Editing.DELETE -> DeleteDialog(line, close, act, navigator.closing())
         null -> {}
     }
 }

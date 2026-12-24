@@ -75,7 +75,7 @@ fun NewOperationScreen(route: Route.NewOperation) {
     var amount by rememberSaveable { mutableStateOf("") }
     var fees by rememberSaveable { mutableStateOf("") }
     var picking by rememberSaveable { mutableStateOf<Pick?>(null) }
-    val given = if (route.securityId == null) null else load("holding-for/${route.securityId}") { it.portfolio.getHolding(route.securityId).security }.state.value
+    val given = if (route.securityId == null) null else load("holding-for/$route") { it.portfolio.getHolding(route.securityId, householdId = route.householdId).security }.state.value
     val security = chosen ?: given
 
     val trade = kind == OperationKind.BUY || kind == OperationKind.SELL
@@ -90,7 +90,7 @@ fun NewOperationScreen(route: Route.NewOperation) {
     val valid = accountId != null && (!needsSecurity || security != null) && (if (trade) units != null && each != null && (fees.isBlank() || cost != null) else if (split) units != null else total != null)
     val save = {
         val input = OperationInput(kind, day, security?.id?.takeIf { withSecurity }, units.takeIf { trade || split }, each.takeIf { trade }, total.takeIf { !trade && !split }, cost.takeIf { trade })
-        act(R.string.m_op_saved, then = { navigator.back() }) { it.portfolio.createOperation(accountId!!, input) }
+        act(R.string.m_op_saved, then = navigator.closing()) { it.portfolio.createOperation(accountId!!, input) }
     }
     FormPage(text(R.string.m_op_new), text(R.string.common_save), save, valid, act.busy, quantity.isNotEmpty() || price.isNotEmpty() || amount.isNotEmpty()) {
         if (accounts.isEmpty()) return@FormPage Footnote(text(R.string.m_portfolio_none))

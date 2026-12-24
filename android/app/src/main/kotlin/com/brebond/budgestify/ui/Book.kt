@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import com.brebond.budgestify.api.models.Account
@@ -28,7 +29,7 @@ class Book(
     fun account(id: String?): Account? = accounts.firstOrNull { it.id == id }
     fun household(id: String?): Household? = households.firstOrNull { it.id == id }
     fun charge(id: String?): RecurringCharge? = charges.firstOrNull { it.id == id }
-    fun categories(householdId: String?): Categories = categories[householdId] ?: Categories(emptyList<Category>())
+    fun categories(householdId: String?): Categories = categories[householdId] ?: Categories(emptyList()) { it.name }
     /** The category of [householdId], or of the User with null, that is the same default one as [id]. */
     fun sameCategory(id: String?, householdId: String?): String? {
         val set = categories(householdId)
@@ -48,15 +49,15 @@ class Book(
     val trips get() = households.filter { it.kind == HouseholdKind.TRIP }
 
     companion object {
-        suspend fun read(api: Api): Book = coroutineScope {
+        suspend fun read(api: Api, context: Context): Book = coroutineScope {
             val me = async { api.auth.getMe() }
             val accounts = async { api.ledger.listAccounts() }
             val charges = async { api.recurring.listRecurringCharges() }
             val own = async { api.ledger.listCategories() }
             val households = api.ledger.listHouseholds()
-            val shared = households.map { async { it.id to Categories(api.ledger.listCategories(it.id)) } }
+            val shared = households.map { async { it.id to Categories(api.ledger.listCategories(it.id), context::categoryName) } }
             val members = households.map { async { it.id to api.ledger.listMembers(it.id) } }
-            Book(me.await(), accounts.await(), households, members.awaitAll().toMap(), charges.await(), mapOf<String?, Categories>(null to Categories(own.await())) + shared.awaitAll())
+            Book(me.await(), accounts.await(), households, members.awaitAll().toMap(), charges.await(), mapOf<String?, Categories>(null to Categories(own.await(), context::categoryName)) + shared.awaitAll())
         }
     }
 }

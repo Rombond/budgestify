@@ -53,6 +53,7 @@ import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.Value
 import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.keeping
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
@@ -146,7 +147,7 @@ fun PortfolioScreen() {
                     val cash = item.security.kind == SecurityKind.CASH
                     ListRow(
                         if (cash) text(R.string.holding_kind_cash) else item.security.symbol, subtitle = item.security.name.takeIf { !cash && it != item.security.symbol },
-                        leading = { if (cash) MenuTile(R.drawable.ic_payments, Hue.SLATE) else SymbolAvatar(item.security) }, onClick = { navigator.open(Route.Holding(item.security.id)) },
+                        leading = { if (cash) MenuTile(R.drawable.ic_payments, Hue.SLATE) else SymbolAvatar(item.security) }, onClick = { navigator.open(Route.Holding(item.security.id, householdId)) },
                     ) { item.value?.let { Amount(it, note = percent(share(it, portfolio.value))) } ?: Value("—") }
                 }
             }
@@ -165,21 +166,19 @@ private enum class Range(val months: Long?, val label: Int) {
 private class HoldingData(val holding: HoldingDetail, val prices: List<SecurityPrice>)
 
 @Composable
-fun HoldingScreen(securityId: String) {
+fun HoldingScreen(securityId: String, householdId: String?) {
     val navigator = LocalNavigator.current
     val act = rememberAct()
     var range by rememberSaveable { mutableStateOf(Range.Y1) }
     var opened by remember { mutableStateOf<Operation?>(null) }
-    val known = LocalBook.current.state.value
-    val households = known?.households.orEmpty().map { it.id }
-    val data = load("holding/$securityId/$range") { api ->
+    val data = load("holding/$securityId/$householdId/$range") { api ->
         coroutineScope {
             val prices = async { api.portfolio.listSecurityPrices(securityId, from = range.months?.let { LocalDate.now().minusMonths(it).toString() }) }
-            HoldingData(findHolding(api, securityId, households), prices.await())
+            HoldingData(api.portfolio.getHolding(securityId, householdId = householdId), prices.await())
         }
-    }
+    }.keeping()
     val security = data.state.value?.holding?.security
-    LoadedPage(security?.symbol ?: text(R.string.holding_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.m_op_new)) { navigator.open(Route.NewOperation(data.state.value?.holding?.accounts?.firstOrNull()?.accountId, securityId)) } }) { loaded ->
+    LoadedPage(security?.symbol ?: text(R.string.holding_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.m_op_new)) { navigator.open(Route.NewOperation(data.state.value?.holding?.accounts?.firstOrNull()?.accountId, securityId, householdId)) } }) { loaded ->
         val holding = loaded.holding
         val currency = holding.security.currency
         block("price") {
@@ -236,21 +235,10 @@ fun HoldingScreen(securityId: String) {
     }
     opened?.let { operation ->
         Confirm(text(R.string.m_op_delete), text(R.string.m_op_deleteBody), text(R.string.budget_scenario_delete), { opened = null }) {
-            act(R.string.m_op_deleted) { it.portfolio.deleteOperation(operation.accountId, operation.id) }
+            // With its last Operation gone, nothing of the Security is held any more.
+            act(R.string.m_op_deleted, then = if (data.state.value?.holding?.operations?.size == 1) navigator.closing() else ({})) { it.portfolio.deleteOperation(operation.accountId, operation.id) }
         }
     }
-}
-
-/** The Security among the User's own Accounts, else in the first Household whose joint Accounts hold it. */
-private suspend fun findHolding(api: Api, securityId: String, households: List<String>): HoldingDetail {
-    var missing: ApiException? = null
-    for (scope in listOf(null) + households) try {
-        return api.portfolio.getHolding(securityId, householdId = scope)
-    } catch (e: ApiException) {
-        if (e.status != 404) throw e
-        missing = missing ?: e
-    }
-    throw missing!!
 }
 
 @Composable

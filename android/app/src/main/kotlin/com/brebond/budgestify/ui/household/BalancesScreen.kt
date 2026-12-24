@@ -28,6 +28,7 @@ import com.brebond.budgestify.api.models.Transaction
 import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.canManage
 import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.AmountField
 import com.brebond.budgestify.ui.components.Avatar
@@ -73,6 +74,21 @@ class Names(private val balances: Balances, private val me: String, private val 
 @Composable
 fun names(balances: Balances) = Names(balances, book.me.id, text(R.string.balances_you))
 
+/**
+ * Whether the User can answer for one of [acting], as the server decides: they are that Member, or an admin and that one
+ * is a Guest or has left; an admin never does it against themselves ([counter]).
+ */
+@Composable
+private fun Balances.mayAct(householdId: String, acting: List<String>, counter: String? = null): Boolean {
+    val me = book.me.id
+    val cannotAnswer = acting.any { id -> members.firstOrNull { it.memberId == id }.let { it == null || it.guest || it.former } }
+    return me in acting || cannotAnswer && counter != me && book.canManage(householdId)
+}
+
+/** Whether the User can record this payment: their own, what someone owes them, or as an admin that of a Guest. */
+@Composable
+fun Balances.maySettle(householdId: String, from: String, to: String?) = to == book.me.id || mayAct(householdId, listOf(from))
+
 /** The lines left out of the balances, and why. */
 @Composable
 fun Issues(balances: Balances) {
@@ -117,7 +133,7 @@ fun BalancesScreen(householdId: String) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (debt in balances.suggestions) GroupCard {
                         ListRow(text(R.string.settlements_fromTo, "from" to names[debt.fromMemberId], "to" to names[debt.toMemberId])) { Text(debt.amount.text(), style = MaterialTheme.typography.titleMedium) }
-                        MainButton(text(R.string.m_household_settle), { navigator.open(Route.SettleUp(householdId, debt.fromMemberId, debt.toMemberId)) }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+                        if (balances.maySettle(householdId, debt.fromMemberId, debt.toMemberId)) MainButton(text(R.string.m_household_settle), { navigator.open(Route.SettleUp(householdId, debt.fromMemberId, debt.toMemberId)) }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
                     }
                 }
             }
@@ -138,8 +154,9 @@ fun BalancesScreen(householdId: String) {
         }
     }
     val (balances, settlements) = data.state.value ?: return
+    if (LocalBook.current.state.value == null) return // after the app was stopped, the balances can come back first
     val settlement = settlements.firstOrNull { it.id == opened } ?: return
-    SettlementSheet(settlement, names(balances)) { opened = null }
+    SettlementSheet(settlement, balances) { opened = null }
 }
 
 @Composable
@@ -151,9 +168,10 @@ private fun settlementStatus(status: SettlementStatus) = text(
     },
 )
 
-/** The one who was paid confirms it; until then either can cancel it. A line of the bank can show it too. */
+/** The one who was paid confirms it; until then either can cancel it, then only they can. A line of the bank can show it too. */
 @Composable
-private fun SettlementSheet(settlement: Settlement, names: Names, onClose: () -> Unit) {
+private fun SettlementSheet(settlement: Settlement, balances: Balances, onClose: () -> Unit) {
+    val names = names(balances)
     val act = rememberAct()
     var linking by rememberSaveable { mutableStateOf(false) }
     val me = book.me.id
@@ -164,17 +182,22 @@ private fun SettlementSheet(settlement: Settlement, names: Names, onClose: () ->
     val paid = settlement.status == SettlementStatus.PAID
     val linked = (if (received) settlement.transactionId else settlement.paidTransactionId) != null
     val involved = received || settlement.fromMemberId == me
+    val from = settlement.fromMemberId
+    val to = settlement.toMemberId
+    val home = settlement.householdId
+    val creditor = balances.mayAct(home, listOf(to), from)
+    val cancel = if (paid) balances.mayAct(home, listOf(from, to)) else settlement.status == SettlementStatus.CONFIRMED && creditor
     ChoiceSheet(text(R.string.settlements_fromTo, "from" to names[settlement.fromMemberId], "to" to names[settlement.toMemberId]), onClose) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(settlement.amount.text(), style = MaterialTheme.typography.headlineLarge)
             Text("${shortDate(LocalDate.parse(settlement.date))} · ${settlementStatus(settlement.status)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (paid && received) MainButton(text(R.string.settlements_confirm), { onClose(); act(R.string.settlements_confirmed) { it.sharing.confirmSettlement(settlement.id) } })
-        if (involved && settlement.status != SettlementStatus.CANCELLED) GroupCard {
-            if (!linked) ListRow(text(R.string.settlements_match), chevron = true, onClick = { linking = true })
-            else ListRow(text(R.string.settlements_unlink), onClick = { onClose(); act(R.string.m_settle_unlinked) { it.sharing.unlinkSettlementTransaction(settlement.id) } })
-            if (paid) {
-                RowDivider()
+        if (paid && creditor) MainButton(text(R.string.settlements_confirm), { onClose(); act(R.string.settlements_confirmed) { it.sharing.confirmSettlement(settlement.id) } })
+        if (settlement.status != SettlementStatus.CANCELLED && (involved || cancel)) GroupCard {
+            if (involved && !linked) ListRow(text(R.string.settlements_match), chevron = true, onClick = { linking = true })
+            else if (involved) ListRow(text(R.string.settlements_unlink), onClick = { onClose(); act(R.string.m_settle_unlinked) { it.sharing.unlinkSettlementTransaction(settlement.id) } })
+            if (cancel) {
+                if (involved) RowDivider()
                 ListRow(text(R.string.m_settle_cancel), titleColor = MaterialTheme.colorScheme.error, onClick = { onClose(); act(R.string.settlements_cancelled) { it.sharing.cancelSettlement(settlement.id) } })
             }
         }
@@ -222,34 +245,35 @@ fun SettleUpScreen(route: Route.SettleUp) {
     var line by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf<Settling?>(null) }
     val amount = Money.parse(typed, meant?.amount?.currency ?: balances.referenceCurrency, decimal)?.takeIf { it.minor > 0 }
-    val save = { act(R.string.settlements_recorded, then = { navigator.back() }) { it.sharing.createSettlement(route.householdId, SettlementInput(toId!!, amount!!, fromId, day, line)) } }
-    FormPage(text(R.string.m_household_settle), text(if (toId == me) R.string.settlements_forgive else R.string.settlements_markPaid), save, amount != null && toId != null && toId != fromId, act.busy, typed != before) {
+    val save = { act(R.string.settlements_recorded, then = navigator.closing()) { it.sharing.createSettlement(route.householdId, SettlementInput(toId!!, amount!!, fromId, day, line.takeIf { fromId == me })) } }
+    val allowed = balances.maySettle(route.householdId, fromId, toId)
+    FormPage(text(R.string.m_household_settle), text(if (toId == me) R.string.settlements_forgive else R.string.settlements_markPaid), save, amount != null && toId != null && toId != fromId && allowed, act.busy, typed != before) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             Avatar(names.plain(fromId), names.index(fromId), 64.dp)
             Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Avatar(toId?.let(names::plain) ?: "?", toId?.let(names::index) ?: 1, 64.dp)
         }
-        AmountField(typed, { typed = it }, balances.referenceCurrency, text(R.string.tx_field_amount))
+        AmountField(typed, { typed = it; line = null }, balances.referenceCurrency, text(R.string.tx_field_amount))
         GroupCard {
             PickRow(text(R.string.settlements_field_from), names[fromId]) { picking = Settling.FROM }
             RowDivider()
             PickRow(text(R.string.settlements_field_to), toId?.let(names::get) ?: text(R.string.settlements_field_pick)) { picking = Settling.TO }
             RowDivider()
             PickRow(text(R.string.tx_field_date), dayShort(LocalDate.parse(day))) { picking = Settling.DATE }
-            if (amount != null && (fromId == me || toId == me)) {
+            if (amount != null && fromId == me) {
                 RowDivider()
                 PickRow(text(R.string.settlements_match), text(if (line == null) R.string.m_settle_later else R.string.m_chosen)) { picking = Settling.LINE }
             }
         }
-        Footnote(text(if (toId == me) R.string.m_settle_forgive else R.string.m_settle_noMoney))
+        Footnote(text(if (!allowed) R.string.settlements_error_notAllowed else if (toId == me) R.string.m_settle_forgive else R.string.m_settle_noMoney))
     }
     val close = { picking = null }
     when (picking) {
-        Settling.DATE -> DateDialog(LocalDate.parse(day), close) { day = it.toString() }
-        Settling.LINE -> LinePicker(amount?.let { if (toId == me) it else -it } ?: return, day, close) { line = it.id }
+        Settling.DATE -> DateDialog(LocalDate.parse(day), close) { day = minOf(it, LocalDate.now()).toString(); line = null }
+        Settling.LINE -> LinePicker(-(amount ?: return), day, close) { line = it.id }
         Settling.FROM, Settling.TO -> ChoiceSheet(text(if (picking == Settling.FROM) R.string.settlements_field_from else R.string.settlements_field_to), close) {
             Rows(balances.members) { member ->
-                ListRow(names[member.memberId], leading = { Avatar(member.name, names.index(member.memberId)) }, onClick = { if (picking == Settling.FROM) fromId = member.memberId else toId = member.memberId; close() })
+                ListRow(names[member.memberId], leading = { Avatar(member.name, names.index(member.memberId)) }, onClick = { if (picking == Settling.FROM) fromId = member.memberId else toId = member.memberId; line = null; close() })
             }
         }
         null -> {}

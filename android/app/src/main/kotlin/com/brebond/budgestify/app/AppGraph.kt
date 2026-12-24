@@ -34,7 +34,8 @@ class AppGraph(context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = AppSettings(context)
     val savedAnswers = SavedAnswers(context.noBackupFilesDir.resolve("answers"))
-    private val http = OkHttpClient.Builder().connectTimeout(Duration.ofSeconds(10)).readTimeout(Duration.ofSeconds(30)).build()
+    // The server may take 50 s to read a bank before it answers.
+    private val http = OkHttpClient.Builder().connectTimeout(Duration.ofSeconds(10)).readTimeout(Duration.ofSeconds(65)).build()
     val sessions = SessionManager(KeystoreSecrets(context), http, savedAnswers, deviceName(context))
     val outbox = Outbox(context.noBackupFilesDir.resolve("outbox.json"), CoroutineScope(SupervisorJob() + Dispatchers.IO))
     val lock = AppLock(settings)

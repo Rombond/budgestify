@@ -9,6 +9,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -59,6 +60,8 @@ fun RoomScreen() {
     val year = LocalDate.now().year
     var typing by rememberSaveable { mutableStateOf(false) }
     var past by rememberSaveable { mutableStateOf(false) }
+    // Said yes once: until the list is read again, a second tap would count the money twice.
+    var said by remember { mutableStateOf(emptySet<String>()) }
     val data = load("room/$year") { it.portfolio.getContributionRoom(year) }
     LoadedPage(text(R.string.m_room_title), data) { rooms ->
         val used = rooms.filter { it.status != RoomStatus.Status.UNSET || it.used.minor > 0 || it.toConfirm.isNotEmpty() }
@@ -69,7 +72,7 @@ fun RoomScreen() {
                 GroupTitle(text(R.string.m_room_toConfirm, "kind" to room.subtype.label()))
                 Rows(room.toConfirm, inset = 16.dp) { line ->
                     ListRow(line.description.ifBlank { text(R.string.tx_noDescription) }, subtitle = "${shortDate(LocalDate.parse(line.date))} · ${line.amount.text()}") {
-                        TextButton({ act(R.string.m_room_confirmed) { it.portfolio.createOperation(line.accountId, OperationInput(OperationKind.CONTRIBUTION, line.date, amount = line.amount)) } }, enabled = !act.busy) { Text(text(R.string.m_room_yes)) }
+                        TextButton({ act(R.string.m_room_confirmed, then = { said = said + line.transactionId }) { it.portfolio.createOperation(line.accountId, OperationInput(OperationKind.CONTRIBUTION, line.date, amount = line.amount)) } }, enabled = !act.busy && line.transactionId !in said) { Text(text(R.string.m_room_yes)) }
                     }
                 }
             }

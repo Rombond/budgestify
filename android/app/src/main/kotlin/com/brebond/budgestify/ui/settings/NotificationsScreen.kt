@@ -51,9 +51,11 @@ fun NotificationsScreen() {
     // Refused for good: the system no longer asks, only its own settings can change it.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given -> if (given) turnOn() else openSystem() }
     val data = load("notifications") { Alerts(it.notifications.getNotificationPreferences(), it.notifications.listPushDevices().available) }
+    // All of them are sent each time: the next change starts from the answer to the last one.
+    var saved by remember { mutableStateOf<NotificationPreferences?>(null) }
     LoadedPage(text(R.string.notifications_title), data) { alerts ->
-        val now = alerts.preferences
-        val save = { next: NotificationPreferences -> act { it.notifications.putNotificationPreferences(next) } }
+        val now = saved ?: alerts.preferences
+        val save = { next: NotificationPreferences -> act { saved = it.notifications.putNotificationPreferences(next) } }
         block("device") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GroupCard {
@@ -74,15 +76,15 @@ fun NotificationsScreen() {
             Column {
                 GroupTitle(text(R.string.m_notif_when))
                 GroupCard {
-                    SwitchRow(text(R.string.m_notif_due), now.dueItems) { save(now.copy(dueItems = it)) }
+                    SwitchRow(text(R.string.m_notif_due), now.dueItems, !act.busy) { save(now.copy(dueItems = it)) }
                     RowDivider()
-                    SwitchRow(text(R.string.notifications_prefs_capNear), now.capNear == true) { save(now.copy(capNear = it)) }
+                    SwitchRow(text(R.string.notifications_prefs_capNear), now.capNear == true, !act.busy) { save(now.copy(capNear = it)) }
                     RowDivider()
-                    SwitchRow(text(R.string.m_notif_over), now.capOver) { save(now.copy(capOver = it)) }
+                    SwitchRow(text(R.string.m_notif_over), now.capOver, !act.busy) { save(now.copy(capOver = it)) }
                     RowDivider()
-                    SwitchRow(text(R.string.notifications_prefs_coherence), now.coherence) { save(now.copy(coherence = it)) }
+                    SwitchRow(text(R.string.notifications_prefs_coherence), now.coherence, !act.busy) { save(now.copy(coherence = it)) }
                     RowDivider()
-                    SwitchRow(text(R.string.m_notif_bank), now.connections == true) { save(now.copy(connections = it)) }
+                    SwitchRow(text(R.string.m_notif_bank), now.connections == true, !act.busy) { save(now.copy(connections = it)) }
                 }
             }
         }
@@ -93,7 +95,7 @@ fun NotificationsScreen() {
                 GroupCard {
                     homes.forEachIndexed { index, home ->
                         if (index > 0) RowDivider()
-                        SwitchRow(home.name, home.id !in now.mutedHouseholdIds) { heard -> save(now.copy(mutedHouseholdIds = if (heard) now.mutedHouseholdIds - home.id else now.mutedHouseholdIds + home.id)) }
+                        SwitchRow(home.name, home.id !in now.mutedHouseholdIds, !act.busy) { heard -> save(now.copy(mutedHouseholdIds = if (heard) now.mutedHouseholdIds - home.id else now.mutedHouseholdIds + home.id)) }
                     }
                 }
             }

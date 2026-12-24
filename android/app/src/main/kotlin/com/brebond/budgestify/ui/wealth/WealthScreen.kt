@@ -30,8 +30,10 @@ import com.brebond.budgestify.ui.components.MenuRow
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
+import com.brebond.budgestify.ui.components.SwitchRow
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.home.AccountButton
+import com.brebond.budgestify.ui.keeping
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
@@ -55,6 +57,7 @@ private class WealthData(val now: NetWorth, val history: List<NetWorth>, val las
 fun WealthScreen() {
     val navigator = LocalNavigator.current
     val accounts = LocalBook.current.state.value?.accounts.orEmpty()
+    var all by rememberSaveable { mutableStateOf(false) }
     var period by rememberSaveable { mutableStateOf(Period.YEAR) }
     val data = load("wealth/$period") { api ->
         coroutineScope {
@@ -71,7 +74,7 @@ fun WealthScreen() {
             val history = api.portfolio.getNetWorthHistory(from = period.months?.let { today.minusMonths(it).toString() }, all = true.takeIf { period.months == null })
             WealthData(now.await(), history, lastMonth.await(), portfolio.await())
         }
-    }
+    }.keeping()
     LoadedPage(text(R.string.nav_group_wealth), data, root = true, actions = {
         ActionIcon(R.drawable.ic_add, text(R.string.accounts_new)) { navigator.open(Route.EditAccount()) }
         AccountButton()
@@ -93,7 +96,7 @@ fun WealthScreen() {
                 Choice(Period.entries.map { it to text(it.label) }, period, Modifier.padding(16.dp)) { period = it }
             }
         }
-        val shown = accounts.filterNot { it.archived || it.hidden }
+        val shown = accounts.filter { all || !it.archived && !it.hidden }
         val (investments, others) = shown.partition { it.type == AccountType.INVESTMENT }
         if (others.isNotEmpty()) block("accounts") {
             Column {
@@ -104,6 +107,8 @@ fun WealthScreen() {
         if (investments.isNotEmpty()) block("investments") {
             Rows(investments, inset = 64.dp) { account -> AccountRow(account, wealth.securities[account.id]?.let { text(R.string.m_wealth_securities, "count" to it) }) }
         }
+        // Without this an archived Account could never be brought back.
+        if (accounts.any { it.archived || it.hidden }) block("all") { GroupCard { SwitchRow(text(R.string.m_wealth_showAll), all) { all = it } } }
         block("understand") {
             Column {
                 SectionTitle(text(R.string.m_wealth_understand))
@@ -136,6 +141,7 @@ fun accountState(account: Account): String {
     val household = book.household(account.householdId)
     val updated = account.bankUpdatedAt
     return when {
+        account.archived -> text(R.string.accounts_archived)
         household != null -> "${text(R.string.accounts_joint)} · ${household.name}"
         updated != null -> text(R.string.m_account_updated, "when" to ago(updated))
         else -> accountType(account.type)

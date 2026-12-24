@@ -61,10 +61,10 @@ fun AccountSheet(accounts: List<Account>, selected: String?, onClose: () -> Unit
 
 /**
  * The categories of [householdId], or the User's own: those [suggested] first, then all of them. Typing a name that does
- * not exist offers to create it.
+ * not exist offers to create it, as one of [income] when it is for money that came in.
  */
 @Composable
-fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, suggested: List<String> = emptyList(), all: String? = null, kind: CategoryKind? = null, onPick: (String?) -> Unit) {
+fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, suggested: List<String> = emptyList(), all: String? = null, kind: CategoryKind? = null, income: Boolean = false, onPick: (String?) -> Unit) {
     val categories = book.categories(householdId)
     var typed by rememberSaveable { mutableStateOf("") }
     val act = rememberAct()
@@ -95,7 +95,7 @@ fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, 
         if (wanted.isNotEmpty() && found.none { it.name.plain() == wanted }) GroupCard {
             ListRow(text(R.string.m_category_create, "name" to typed.trim()), leading = { Icon(painterResource(R.drawable.ic_add), null, tint = MaterialTheme.colorScheme.primary) }, onClick = {
                 var created: String? = null
-                act(then = { created?.let(pick) }) { created = it.ledger.createCategory(CategoryInput(typed.trim(), householdId, kind = kind)).id }
+                act(then = { created?.let(pick) }) { created = it.ledger.createCategory(CategoryInput(typed.trim(), householdId, kind = kind ?: if (income) CategoryKind.INCOME else null)).id }
             })
         }
     }

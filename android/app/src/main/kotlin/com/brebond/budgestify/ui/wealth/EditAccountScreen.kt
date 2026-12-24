@@ -117,7 +117,7 @@ fun EditAccountScreen(route: Route.EditAccount) {
     val opening = if (!known) null else if (typed.isBlank()) Money(0, currency) else Money.parse(typed, currency, decimal)
     val save = {
         val input = AccountInput(name.trim(), type, currency, opening!!, householdId, subtype.takeIf { type == AccountType.INVESTMENT }, hidden, archived, color, icon)
-        act(if (account == null) R.string.accounts_created else R.string.accounts_saved, then = { navigator.back() }) { if (account == null) it.ledger.createAccount(input) else it.ledger.updateAccount(account.id, input) }
+        act(if (account == null) R.string.accounts_created else R.string.accounts_saved, then = navigator.closing()) { if (account == null) it.ledger.createAccount(input) else it.ledger.updateAccount(account.id, input) }
     }
     FormPage(text(if (account == null) R.string.accounts_new else R.string.accounts_edit_title), text(R.string.common_save), save, name.isNotBlank() && opening != null, act.busy, name != firstName || typed != firstBalance) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(text(R.string.accounts_field_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences))
@@ -177,7 +177,7 @@ fun EditAccountScreen(route: Route.EditAccount) {
         Asking.TYPE -> ChoiceSheet(text(R.string.accounts_field_type), close) { Rows(TYPES, inset = 16.dp) { (choice, label) -> ListRow(text(label), onClick = { type = choice; close() }) { Chosen(type == choice) } } }
         Asking.SUBTYPE -> ChoiceSheet(text(R.string.accounts_field_subtype), close) { Rows(SUBTYPES, inset = 16.dp) { (choice, label) -> ListRow(text(label), onClick = { subtype = choice; close() }) { Chosen(subtype == choice) } } }
         Asking.OWNER -> ChoiceSheet(text(R.string.m_account_owner), close) {
-            Rows(listOf(null) + book.shareable(), inset = 16.dp) { home -> ListRow(home?.name ?: text(R.string.balances_you), subtitle = home?.let { text(R.string.m_account_jointHint) }, onClick = { householdId = home?.id; close() }) { Chosen(householdId == home?.id) } }
+            Rows(listOf(null) + book.shareable().filter { book.canManage(it.id) }, inset = 16.dp) { home -> ListRow(home?.name ?: text(R.string.balances_you), subtitle = home?.let { text(R.string.m_account_jointHint) }, onClick = { householdId = home?.id; close() }) { Chosen(householdId == home?.id) } }
             Footnote(text(R.string.m_account_ownerHow))
         }
         Asking.MOVE_IN -> ChoiceSheet(text(R.string.accounts_move_household), close) {
@@ -185,14 +185,14 @@ fun EditAccountScreen(route: Route.EditAccount) {
         }
         Asking.MOVE_OUT -> Confirm(
             text(R.string.accounts_move_confirmOutTitle, "name" to account!!.name), text(R.string.accounts_move_out_1, "household" to (book.household(account.householdId)?.name ?: "")), text(R.string.accounts_move_confirmOut), close,
-        ) { act(R.string.accounts_move_doneOut, then = { navigator.back() }) { it.ledger.moveAccount(account.id, AccountMoveRequest()) } }
+        ) { act(R.string.accounts_move_doneOut, then = navigator.closing()) { it.ledger.moveAccount(account.id, AccountMoveRequest()) } }
         Asking.DELETE -> Confirm(text(R.string.m_account_deleteAsk, "name" to account!!.name), text(R.string.m_account_deleteBody), text(R.string.accounts_delete), close) {
-            act(R.string.accounts_deleted, then = { navigator.back(); navigator.back() }) { it.ledger.deleteAccount(account.id) }
+            act(R.string.accounts_deleted, then = navigator.closing(under = 1)) { it.ledger.deleteAccount(account.id) }
         }
         null -> {}
     }
     val home = book.household(target)
     if (home != null && account != null) Confirm(text(R.string.accounts_move_confirmInTitle, "name" to account.name, "household" to home.name), text(R.string.m_account_moveIn, "household" to home.name), text(R.string.accounts_move_confirmIn), { target = null }) {
-        act(R.string.accounts_move_doneIn, then = { navigator.back() }) { it.ledger.moveAccount(account.id, AccountMoveRequest(home.id)) }
+        act(R.string.accounts_move_doneIn, then = navigator.closing()) { it.ledger.moveAccount(account.id, AccountMoveRequest(home.id)) }
     }
 }

@@ -76,7 +76,6 @@ import com.brebond.budgestify.ui.text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 private enum class Step { MAIN, REGISTER }
 
@@ -139,7 +138,9 @@ private class Attempt(private val run: (suspend () -> Unit) -> Unit) {
         run {
             try {
                 block()
-            } catch (e: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 problem = e.explanation()
             } finally {
                 busy = false
@@ -170,7 +171,8 @@ private fun ServerScreen(onInvitation: () -> Unit) {
             found = sessions.find(address)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: IOException) {
+        } catch (_: Exception) {
+            // Another program than Budgestify can answer anything.
             problem = R.string.m_start_notFound
         }
     }
@@ -236,7 +238,9 @@ private fun providers(serverUrl: String): AuthProviders? {
     LaunchedEffect(serverUrl) {
         providers = try {
             api.auth.getAuthProviders()
-        } catch (_: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             null
         }
     }

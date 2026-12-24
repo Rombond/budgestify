@@ -214,7 +214,7 @@ fun ScenarioScreen(id: String) {
         }
         Adding.CATEGORY -> CategorySheet(scenario.householdId, null, close) { amountOf = it }
         Adding.RENAME -> TextDialog(text(R.string.m_scenario_rename), scenario.name, close, empty = false) { change(scenario.input().copy(name = it)) }
-        Adding.DELETE -> Confirm(scenario.name, text(R.string.budget_scenario_confirmDelete), text(R.string.budget_scenario_delete), close) { act(R.string.budget_scenario_deleted, then = { navigator.back() }) { it.budget.deleteScenario(id) } }
+        Adding.DELETE -> Confirm(scenario.name, text(R.string.budget_scenario_confirmDelete), text(R.string.budget_scenario_delete), close) { act(R.string.budget_scenario_deleted, then = navigator.closing()) { it.budget.deleteScenario(id) } }
         null -> {}
     }
     restoring?.let { chargeId ->
@@ -225,7 +225,7 @@ fun ScenarioScreen(id: String) {
         val currency = before?.amount?.currency ?: data.state.value?.totals?.firstOrNull()?.currency ?: book.accounts.firstOrNull()?.currency ?: "CAD"
         var typed by rememberSaveable(categoryId) { mutableStateOf(before?.amount?.abs()?.input(decimal).orEmpty()) }
         val amount = Money.parse(typed, currency, decimal)?.takeIf { it.minor >= 0 }
-        val others = scenario.categories.filter { it.categoryId != categoryId }
+        val others = scenario.categories.filter { it !== before } // the same category can have one per currency
         ChoiceSheet(book.category(categoryId)?.path ?: "?", { amountOf = null }) {
             AmountField(typed, { typed = it }, currency, text(R.string.budget_scenario_amount))
             Footnote(text(R.string.budget_scenario_categoriesHint))
@@ -282,7 +282,7 @@ private fun LineForm(route: Route.ScenarioLine, scenario: Scenario) {
     val currency = before?.currency ?: book.household(scenario.householdId)?.referenceCurrency ?: book.accounts.firstOrNull()?.currency ?: "CAD"
     val amount = Money.parse(typed, currency, decimal)?.takeIf { it.minor > 0 }
     val others = scenario.lines.filter { it.id != line?.id }.map { it.input() }
-    val send = { lines: List<ScenarioLineInput> -> act(R.string.budget_scenario_saved, then = { navigator.back() }) { it.budget.updateScenario(scenario.id, scenario.input().copy(lines = lines)) } }
+    val send = { lines: List<ScenarioLineInput> -> act(R.string.budget_scenario_saved, then = navigator.closing()) { it.budget.updateScenario(scenario.id, scenario.input().copy(lines = lines)) } }
     val save = { send(others + ScenarioLineInput(name.trim(), if (income) ScenarioLineKind.INCOME else ScenarioLineKind.CHARGE, amount!!, schedule, route.chargeId)) }
     FormPage(text(if (route.chargeId != null) R.string.m_scenario_replace else R.string.budget_scenario_newLine), text(R.string.common_save), save, amount != null && name.isNotBlank(), act.busy, typed != before?.abs()?.input(decimal).orEmpty() || name != firstName) {
         Choice(listOf(false to text(R.string.tx_kind_spending), true to text(R.string.tx_kind_income)), income) { income = it }

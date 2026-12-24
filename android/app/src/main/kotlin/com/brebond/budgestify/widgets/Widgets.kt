@@ -68,7 +68,7 @@ import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.Opened
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
-import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -127,7 +127,9 @@ abstract class Widget<T> : GlanceAppWidget() {
         val graph = (context.applicationContext as BudgestifyApp).graph
         return if (graph.signedIn == null) null else try {
             read(context, graph)
-        } catch (_: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             null
         }
     }
@@ -165,7 +167,7 @@ class CapText(val name: String, val look: Look, val left: String, val over: Bool
 /** The Cap closest to its end, or furthest past it. */
 class CapWidget : Widget<CapText>() {
     override suspend fun read(context: Context, graph: AppGraph): CapText? {
-        val book = Book.read(graph.api)
+        val book = Book.read(graph.api, context)
         val month = "${YearMonth.now()}"
         val scopes = listOf(null) + book.households.filterNot { it.archived }.map { it.id }
         val worst = scopes.flatMap { graph.api.budget.getCapStatus(month, it).statuses }.filter { it.cap.minor > 0 }.maxByOrNull(::share) ?: return null
@@ -191,7 +193,7 @@ class DueText(val name: String, val look: Look, val day: String, val amount: Str
 
 class UpcomingWidget : Widget<List<DueText>>() {
     override suspend fun read(context: Context, graph: AppGraph): List<DueText> {
-        val book = Book.read(graph.api)
+        val book = Book.read(graph.api, context)
         val today = LocalDate.now()
         val open = setOf(DueItem.State.OVERDUE, DueItem.State.DUE, DueItem.State.UPCOMING)
         return graph.api.recurring.listDueItems("${today.minusDays(30)}", "${today.plusDays(30)}").filter { it.state in open }.sortedBy { it.date }.take(3).map {

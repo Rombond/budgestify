@@ -133,4 +133,4 @@ val ChargeSuggestion.key get() = "$scope/$merchantKey/$sign/$accountId"
 fun ChargeSuggestion.input() = RecurringChargeInput(merchant, amount, schedule, amountVaries = !amountFixed, accountId = accountId, householdId = householdId, shared = shared, categoryId = categoryId, graceDays = graceDays)
 
 fun ChargeSuggestion.accept(charge: RecurringChargeInput = input()) =
-    AcceptChargeSuggestionInput(scope, merchantKey, AcceptChargeSuggestionInput.Sign.valueOf(sign.name), accountId, charge, matchPast = pastLines > 0, createRule = charge.categoryId != null)
+    AcceptChargeSuggestionInput(scope, merchantKey, AcceptChargeSuggestionInput.Sign.valueOf(sign.name), accountId, charge, matchPast = pastLines > 0, createRule = charge.categoryId != null && (charge.householdId == null || charge.shared == true))

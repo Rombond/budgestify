@@ -126,7 +126,7 @@ fun SwipeLine(line: Transaction, onOpen: () -> Unit) {
                 Action(text(R.string.tx_delete), R.drawable.ic_delete, danger = true) { asking = Asking.DELETE }
             }
         }
-        Asking.CATEGORY -> CategorySheet(line.householdId, line.categoryId, close) { act.categorise(line, it) }
+        Asking.CATEGORY -> CategorySheet(line.householdId, line.categoryId, close, income = !line.amount.isNegative) { act.categorise(line, it) }
         Asking.LINK -> LinkSheet(line, close, act)
         Asking.DELETE -> DeleteDialog(line, close, act) {}
         null -> {}

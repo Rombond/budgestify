@@ -155,8 +155,9 @@ fun TripScreen(householdId: String) {
             Column {
                 SectionTitle(text(R.string.m_trip_who))
                 Rows(balances.suggestions) { debt ->
-                    ListRow(text(R.string.settlements_fromTo, "from" to names[debt.fromMemberId], "to" to names[debt.toMemberId]), chevron = true, leading = { Avatar(names.plain(debt.fromMemberId), names.index(debt.fromMemberId)) },
-                        onClick = { navigator.open(Route.SettleUp(householdId, debt.fromMemberId, debt.toMemberId)) }) { Amount(debt.amount) }
+                    val mine = balances.maySettle(householdId, debt.fromMemberId, debt.toMemberId)
+                    ListRow(text(R.string.settlements_fromTo, "from" to names[debt.fromMemberId], "to" to names[debt.toMemberId]), chevron = mine, leading = { Avatar(names.plain(debt.fromMemberId), names.index(debt.fromMemberId)) },
+                        onClick = if (mine) ({ navigator.open(Route.SettleUp(householdId, debt.fromMemberId, debt.toMemberId)) }) else null) { Amount(debt.amount) }
                 }
             }
         }

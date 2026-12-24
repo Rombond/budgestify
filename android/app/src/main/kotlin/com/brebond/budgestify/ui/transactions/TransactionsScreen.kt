@@ -49,6 +49,7 @@ import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.dayTitle
 import com.brebond.budgestify.ui.home.AccountButton
 import com.brebond.budgestify.ui.home.AddButton
+import com.brebond.budgestify.ui.keeping
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
@@ -117,10 +118,10 @@ fun TransactionsScreen() {
             }
             Lines(all, cursor != null, count.await(), pending.await())
         }
-    }
+    }.keeping()
     LoadedPage(text(R.string.nav_transactions), lines, root = true, actions = { AccountButton() }, fab = { AddButton() }) { data ->
         block("search", gap = false) { Search(typed, { typed = it }) { choosing = true } }
-        block("chips") { Chips(filters, data.uncategorised) { filters = it } }
+        block("chips") { Chips(filters, data.uncategorised) { filters = it; if (it.isEmpty) typed = "" } }
         block("waiting", gap = false) { WaitingEntries() }
         if (data.pending.isNotEmpty()) block("pending", gap = false) {
             Column {
@@ -148,7 +149,7 @@ fun TransactionsScreen() {
             )
         }
     }
-    if (choosing) FilterSheet(filters, { choosing = false }) { filters = it; choosing = false }
+    if (choosing) FilterSheet(filters, { choosing = false }) { filters = it; if (it.isEmpty) typed = ""; choosing = false }
 }
 
 /** What the day's lines add up to, Transfers left out; null when they are in several currencies. */
