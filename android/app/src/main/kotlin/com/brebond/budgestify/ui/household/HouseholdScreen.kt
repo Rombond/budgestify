@@ -31,18 +31,22 @@ import com.brebond.budgestify.R
 import com.brebond.budgestify.api.apis.LedgerApi.OwnerListTransactions
 import com.brebond.budgestify.api.models.Balances
 import com.brebond.budgestify.api.models.Household
+import com.brebond.budgestify.api.models.HouseholdKind
 import com.brebond.budgestify.api.models.Member
 import com.brebond.budgestify.api.models.Role
 import com.brebond.budgestify.api.models.SplitKind
 import com.brebond.budgestify.api.models.SplitRule
+import com.brebond.budgestify.api.models.SuggestedSettlement
 import com.brebond.budgestify.api.models.Transaction
 import com.brebond.budgestify.app.graph
 import com.brebond.budgestify.ui.Book
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.canManage
 import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.Avatar
 import com.brebond.budgestify.ui.components.GroupCard
+import com.brebond.budgestify.ui.components.GroupTitle
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.MenuRow
@@ -62,6 +66,7 @@ import com.brebond.budgestify.ui.percent
 import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
+import com.brebond.budgestify.ui.transactions.Filters
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.math.BigDecimal
@@ -104,10 +109,10 @@ fun HouseholdScreen() {
         val home = it.data ?: return@LoadedPage
         val household = home.household
         block("invited", gap = false) { ReceivedInvitations() }
-        block("balance") { BalanceCard(home.balances, members(household.id)) { navigator.open(Route.SettleUp(household.id)) } }
+        block("balance") { BalanceCard(household.id, home.balances, members(household.id)) { debt -> navigator.open(Route.SettleUp(household.id, debt.fromMemberId, debt.toMemberId)) } }
         if (home.recent.isNotEmpty()) block("recent") {
             Column {
-                SectionTitle(text(R.string.m_household_recent))
+                SectionTitle(text(R.string.m_household_recent), action = text(R.string.home_seeAll)) { navigator.open(Route.Lines(household.name, Filters(householdId = household.id, shared = true))) }
                 Rows(home.recent) { line -> TransactionRow(line, about = dayShort(LocalDate.parse(line.date)), note = null) { navigator.open(Route.TransactionDetail(line.id)) } }
             }
         }
@@ -119,9 +124,9 @@ fun HouseholdScreen() {
                 GroupCard {
                     members.forEachIndexed { index, member ->
                         if (index > 0) RowDivider(72.dp)
-                        val role = text(if (member.role == Role.ADMIN) R.string.m_household_admin else R.string.m_household_member)
+                        val role = roleName(member.role)
                         val me = member.userId == com.brebond.budgestify.ui.book.me.id
-                        ListRow(member.displayName, subtitle = if (me) "$role · ${text(R.string.m_household_you)}" else role, leading = { Avatar(member.displayName, index) }, onClick = if (mayManage(household.id, member)) ({ opened = member }) else null) {
+                        ListRow(member.displayName, subtitle = if (me) "$role · ${text(R.string.m_household_you)}" else role, leading = { Avatar(member.displayName, index) }, chevron = true, onClick = { opened = member }) {
                             home.rule.shareOf(member, members.size)?.let { Value(percent(it)) }
                         }
                     }
@@ -135,8 +140,15 @@ fun HouseholdScreen() {
                 MenuRow(R.drawable.ic_balance, Hue.GREEN, text(R.string.m_household_balances), Route.Balances(household.id))
                 RowDivider(64.dp)
                 MenuRow(R.drawable.ic_flight, Hue.TEAL, text(R.string.m_household_trips), Route.Trips)
+                RowDivider(64.dp)
+                MenuRow(R.drawable.ic_paid, Hue.ORANGE, text(R.string.fx_title), Route.Rates(household.id))
+                if (book?.canManage(household.id) == true) {
+                    RowDivider(64.dp)
+                    MenuRow(R.drawable.ic_tune, Hue.SLATE, text(R.string.m_household_settings), Route.EditHousehold(household.id))
+                }
             }
         }
+        block("archived", gap = false) { ArchivedHouseholds() }
     }
     if (id != null) opened?.let { MemberSheet(id, it, { opened = null }) }
 }
@@ -154,26 +166,29 @@ private fun SplitRule.shareOf(member: Member, count: Int): String? = when (kind)
 }
 
 @Composable
-private fun BalanceCard(balances: Balances, members: List<Member>, onSettle: () -> Unit) {
+private fun BalanceCard(householdId: String, balances: Balances, members: List<Member>, onSettle: (SuggestedSettlement) -> Unit) {
     val me = book.me.id
     val names = balances.members.associate { it.memberId to it.name }
     val mine = balances.suggestions.filter { it.fromMemberId == me || it.toMemberId == me }
+    // Nothing for the User: what others owe each other must not read as if nobody owed anything.
+    val shown = mine.ifEmpty { balances.suggestions.take(1) }
     GroupCard(color = MaterialTheme.colorScheme.primary) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onPrimary) {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
                 Row { members.take(5).forEachIndexed { index, member -> Avatar(member.displayName, index, modifier = Modifier.offset(x = (-8 * index).dp)) } }
-                if (mine.isEmpty()) Text(text(if (balances.complete) R.string.m_household_settled else R.string.balances_incomplete_title), style = MaterialTheme.typography.titleLarge)
-                mine.forEachIndexed { index, debt ->
-                    val iOwe = debt.fromMemberId == me
-                    val other = names[if (iOwe) debt.toMemberId else debt.fromMemberId].orEmpty()
+                if (shown.isEmpty() && balances.complete) Text(text(R.string.m_household_settled), style = MaterialTheme.typography.titleLarge)
+                shown.forEachIndexed { index, debt ->
+                    val from = names[debt.fromMemberId].orEmpty()
+                    val to = names[debt.toMemberId].orEmpty()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(text(if (iOwe) R.string.m_household_youOwe else R.string.m_household_owesYou, "name" to other))
+                            Text(if (debt.fromMemberId == me) text(R.string.m_household_youOwe, "name" to to) else if (debt.toMemberId == me) text(R.string.m_household_owesYou, "name" to from) else text(R.string.m_household_owes, "name" to from, "other" to to))
                             Text(debt.amount.text(), style = MaterialTheme.typography.headlineMedium)
                         }
-                        if (index == 0) Button(onSettle, colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.primary)) { Text(text(R.string.m_household_settle)) }
+                        if (index == 0 && balances.maySettle(householdId, debt.fromMemberId, debt.toMemberId)) Button({ onSettle(debt) }, colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.primary)) { Text(text(R.string.m_household_settle)) }
                     }
                 }
+                if (!balances.complete) Text(text(R.string.balances_incomplete_title), style = if (shown.isEmpty()) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -199,6 +214,19 @@ private fun NoHousehold(refreshing: Boolean) {
         block { Message(R.drawable.ic_group, Hue.GREEN, text(R.string.m_household_none), text(R.string.m_household_noneBody), text(R.string.m_household_create), { navigator.open(Route.NewHousehold(trip = false)) }) }
         // Someone invited to a trip only has no home to reach it from.
         block("trips") { GroupCard { MenuRow(R.drawable.ic_flight, Hue.TEAL, text(R.string.m_household_trips), Route.Trips) } }
+        block("archived", gap = false) { ArchivedHouseholds() }
+    }
+}
+
+/** The homes put away. An admin opens one to bring it back. */
+@Composable
+private fun ArchivedHouseholds() {
+    val navigator = LocalNavigator.current
+    val book = book
+    val archived = book.households.filter { it.kind == HouseholdKind.HOME && it.archived && book.canManage(it.id) }
+    if (archived.isNotEmpty()) Column {
+        GroupTitle(text(R.string.households_archived_title))
+        Rows(archived, inset = 16.dp) { ListRow(it.name, chevron = true, onClick = { navigator.open(Route.EditHousehold(it.id)) }) }
     }
 }
 
@@ -206,12 +234,24 @@ private fun NoHousehold(refreshing: Boolean) {
 @Composable
 fun ReceivedInvitations() {
     val act = rememberAct()
+    val navigator = LocalNavigator.current
+    val settings = graph().settings
     val received = load("my-invitations") { it.ledger.listMyHouseholdInvitations() }.state.value.orEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         for (invitation in received) GroupCard(color = MaterialTheme.colorScheme.primaryContainer) {
             ListRow(text(R.string.m_invited_title, "name" to invitation.householdName), subtitle = text(R.string.m_invited_by, "name" to invitation.invitedByName), leading = { Icon(painterResource(R.drawable.ic_mail), null) })
             Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-                Button({ act(R.string.m_invited_joined) { it.ledger.acceptHouseholdInvitation(invitation.id) } }, Modifier.weight(1f), !act.busy) { Text(text(R.string.m_invited_join)) }
+                val join = {
+                    var joined: Household? = null
+                    act(R.string.m_invited_joined, then = {
+                        joined?.let { new ->
+                            val trip = new.kind == HouseholdKind.TRIP
+                            if (!trip) settings.update { it.copy(householdId = new.id) }
+                            navigator.showJoined(new.id.takeIf { trip })
+                        }
+                    }) { joined = it.ledger.acceptHouseholdInvitation(invitation.id) }
+                }
+                Button(join, Modifier.weight(1f), !act.busy) { Text(text(R.string.m_invited_join)) }
                 TextButton({ act { it.ledger.declineHouseholdInvitation(invitation.id) } }, Modifier.weight(1f), !act.busy) { Text(text(R.string.m_invited_decline)) }
             }
         }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -15,9 +16,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
+import com.brebond.budgestify.api.apis.LedgerApi.OwnerListTransactions
 import com.brebond.budgestify.api.models.BalanceIssue
 import com.brebond.budgestify.api.models.Balances
 import com.brebond.budgestify.api.models.MatchRequest
@@ -32,7 +35,10 @@ import com.brebond.budgestify.ui.canManage
 import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.AmountField
 import com.brebond.budgestify.ui.components.Avatar
+import com.brebond.budgestify.ui.components.Chevron
 import com.brebond.budgestify.ui.components.ChoiceSheet
+import com.brebond.budgestify.ui.components.Confirm
+import com.brebond.budgestify.ui.components.CurrencySheet
 import com.brebond.budgestify.ui.components.DateDialog
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.FormPage
@@ -40,7 +46,6 @@ import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.MainButton
-import com.brebond.budgestify.ui.components.Notice
 import com.brebond.budgestify.ui.components.PickRow
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
@@ -48,6 +53,10 @@ import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.TransactionRow
 import com.brebond.budgestify.ui.components.Amount
 import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.components.clickableRow
+import com.brebond.budgestify.ui.components.currencyName
+import com.brebond.budgestify.ui.components.largeText
+import com.brebond.budgestify.ui.components.rowTitle
 import com.brebond.budgestify.ui.dayShort
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.explanation
@@ -60,6 +69,7 @@ import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.LocalPalette
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.time.LocalDate
@@ -89,18 +99,46 @@ private fun Balances.mayAct(householdId: String, acting: List<String>, counter: 
 @Composable
 fun Balances.maySettle(householdId: String, from: String, to: String?) = to == book.me.id || mayAct(householdId, listOf(from))
 
-/** The lines left out of the balances, and why. */
+/** A row whose words matter to the last one: they go on as many lines as they need. */
 @Composable
-fun Issues(balances: Balances) {
-    if (balances.complete) return
-    val reasons = (balances.unconverted + balances.unresolved).map { it.reason }.distinct().map {
-        text(when (it) {
-            BalanceIssue.Reason.NO_INCOME -> R.string.balances_reason_no_income
-            BalanceIssue.Reason.NO_RATE -> R.string.balances_reason_no_rate
-            else -> R.string.balances_reason_invalid_rule
-        })
+fun LongRow(title: String, about: String, aboutColor: Color, chevron: Boolean = false, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+    val large = largeText
+    Row(Modifier.fillMaxWidth().clickableRow(onClick).heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = rowTitle)
+            Text(about, style = MaterialTheme.typography.bodyMedium, color = aboutColor)
+            if (large) trailing?.invoke()
+        }
+        if (!large) trailing?.invoke()
+        if (chevron) Chevron()
     }
-    Notice(R.drawable.ic_warning, text(R.string.balances_incomplete_title), reasons.joinToString(" · "))
+}
+
+/** The lines and [settlements] left out of the balances, and why: the figures are not complete without them. */
+@Composable
+fun Issues(balances: Balances, settlements: List<Settlement> = emptyList()) {
+    val navigator = LocalNavigator.current
+    val names = names(balances)
+    Column {
+        SectionTitle(text(R.string.balances_incomplete_title))
+        Rows(balances.unconverted + balances.unresolved, inset = 16.dp) { issue ->
+            val settlement = settlements.firstOrNull { it.id == issue.settlementId }
+            val title = when {
+                issue.transactionId != null -> text(R.string.balances_issue_line)
+                settlement != null -> text(R.string.balances_issue_settlement, "parties" to text(R.string.settlements_fromTo, "from" to names[settlement.fromMemberId], "to" to names[settlement.toMemberId]))
+                else -> text(R.string.balances_issue_settlementOther)
+            }
+            val reason = text(when (issue.reason) {
+                BalanceIssue.Reason.NO_INCOME -> R.string.balances_reason_no_income
+                BalanceIssue.Reason.NO_RATE -> R.string.balances_reason_no_rate
+                else -> R.string.balances_reason_invalid_rule
+            }).replaceFirstChar(Char::titlecase)
+            LongRow(title, reason, MaterialTheme.colorScheme.error, chevron = issue.transactionId != null, onClick = issue.transactionId?.let { { navigator.open(Route.TransactionDetail(it)) } }) {
+                issue.amount?.let { Amount(it, plus = true) }
+            }
+        }
+        Footnote(text(R.string.balances_incomplete_description))
+    }
 }
 
 @Composable
@@ -115,7 +153,7 @@ fun BalancesScreen(householdId: String) {
         }
     }
     LoadedPage(text(R.string.balances_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.settlements_new_title)) { navigator.open(Route.SettleUp(householdId)) } }) { (balances, settlements) ->
-        if (!balances.complete) block("issues") { Issues(balances) }
+        if (!balances.complete) block("issues") { Issues(balances, settlements) }
         block("members") {
             val names = names(balances)
             Rows(balances.members.sortedByDescending { it.net.minor }) { member ->
@@ -174,9 +212,10 @@ private fun SettlementSheet(settlement: Settlement, balances: Balances, onClose:
     val names = names(balances)
     val act = rememberAct()
     var linking by rememberSaveable { mutableStateOf(false) }
+    var cancelling by rememberSaveable { mutableStateOf(false) }
     val me = book.me.id
     val received = settlement.toMemberId == me
-    if (linking) return LinePicker(if (received) settlement.amount else -settlement.amount, settlement.date, { linking = false; onClose() }) { line ->
+    if (linking) return LinePicker(settlement.householdId, if (received) settlement.amount else -settlement.amount, settlement.date, { linking = false; onClose() }) { line ->
         act(R.string.settlements_linked) { it.sharing.matchSettlement(settlement.id, MatchRequest(line.id)) }
     }
     val paid = settlement.status == SettlementStatus.PAID
@@ -198,18 +237,31 @@ private fun SettlementSheet(settlement: Settlement, balances: Balances, onClose:
             else if (involved) ListRow(text(R.string.settlements_unlink), onClick = { onClose(); act(R.string.m_settle_unlinked) { it.sharing.unlinkSettlementTransaction(settlement.id) } })
             if (cancel) {
                 if (involved) RowDivider()
-                ListRow(text(R.string.m_settle_cancel), titleColor = MaterialTheme.colorScheme.error, onClick = { onClose(); act(R.string.settlements_cancelled) { it.sharing.cancelSettlement(settlement.id) } })
+                ListRow(text(if (paid) R.string.m_settle_cancel else R.string.settlements_reopen), titleColor = MaterialTheme.colorScheme.error, onClick = { cancelling = true })
             }
         }
     }
+    if (cancelling) Confirm(text(if (paid) R.string.m_settle_cancelAsk else R.string.m_settle_reopenAsk), text(R.string.m_settle_cancelBody), text(if (paid) R.string.m_settle_cancel else R.string.settlements_reopen), { cancelling = false }) {
+        onClose()
+        act(if (paid) R.string.settlements_cancelled else R.string.settlements_reopened) { it.sharing.cancelSettlement(settlement.id) }
+    }
 }
 
-/** The User's own lines that can show the payment: exactly [amount] (negative when it left), within 5 days of it. */
+/**
+ * The User's own lines that can show the payment, as the server takes them: exactly [amount] (negative when it left), within
+ * 5 days of it, on no other Household, and not already the proof of another payment.
+ */
 @Composable
-private fun LinePicker(amount: Money, day: String, onClose: () -> Unit, onPick: (Transaction) -> Unit) {
+private fun LinePicker(householdId: String, amount: Money, day: String, onClose: () -> Unit, onPick: (Transaction) -> Unit) {
     val date = LocalDate.parse(day)
-    val lines = load("same-amount/$amount/$day") { api ->
-        api.ledger.listTransactions(excludeTransfers = true, from = date.minusDays(5).toString(), to = date.plusDays(5).toString(), limit = 200).transactions.filter { it.amount == amount && !it.shared }
+    val me = book.me.id
+    val lines = load("same-amount/$householdId/$amount/$day") { api ->
+        coroutineScope {
+            val settlements = async { api.sharing.listSettlements(householdId) }
+            val own = api.ledger.listTransactions(owner = OwnerListTransactions.ME, from = date.minusDays(5).toString(), to = date.plusDays(5).toString(), limit = 200).transactions
+            val taken = settlements.await().filter { it.status != SettlementStatus.CANCELLED }.flatMap { listOfNotNull(it.transactionId, it.paidTransactionId) }
+            own.filter { it.amount == amount && !it.shared && it.ownerUserId == me && it.id !in taken && (it.householdId == null || it.householdId == householdId) }
+        }
     }.state
     ChoiceSheet(text(R.string.settlements_match_pick), onClose) {
         val found = lines.value
@@ -221,7 +273,7 @@ private fun LinePicker(amount: Money, day: String, onClose: () -> Unit, onPick: 
     }
 }
 
-private enum class Settling { DATE, LINE, FROM, TO }
+private enum class Settling { DATE, LINE, FROM, TO, CURRENCY }
 
 /** Records that a debt was paid. No money moves. */
 @Composable
@@ -244,23 +296,48 @@ fun SettleUpScreen(route: Route.SettleUp) {
     var day by rememberTyped("day") { mutableStateOf(LocalDate.now().toString()) }
     var line by rememberTyped("line") { mutableStateOf<String?>(null) }
     var picking by rememberTyped("picking") { mutableStateOf<Settling?>(null) }
-    val amount = Money.parse(typed, meant?.amount?.currency ?: balances.referenceCurrency, decimal)?.takeIf { it.minor > 0 }
-    val save = { act(R.string.settlements_recorded, then = navigator.closing()) { it.sharing.createSettlement(route.householdId, SettlementInput(toId!!, amount!!, fromId, day, line.takeIf { fromId == me })) } }
+    // The server says what to pay in the Reference currency; a payment of one's own can be in any.
+    val free = route.fromId == null
+    val usual = meant?.amount?.currency ?: balances.referenceCurrency
+    var currency by rememberTyped("currency") { mutableStateOf(usual) }
+    val amount = Money.parse(typed, currency, decimal)?.takeIf { it.minor > 0 }
+    val involved = fromId == me || toId == me
+    val save = {
+        val close = navigator.closing()
+        var linked = true
+        act(then = { close(); act.say(if (linked) R.string.settlements_recorded else R.string.m_settle_notLinked) }) { api ->
+            val recorded = api.sharing.createSettlement(route.householdId, SettlementInput(toId!!, amount!!, fromId, day))
+            // Recorded: whatever becomes of the link, nothing here must send the payment a second time.
+            line?.takeIf { involved }?.let {
+                try {
+                    api.sharing.matchSettlement(recorded.id, MatchRequest(it))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    linked = false
+                }
+            }
+        }
+    }
     val allowed = balances.maySettle(route.householdId, fromId, toId)
-    FormPage(text(R.string.m_household_settle), text(if (toId == me) R.string.settlements_forgive else R.string.settlements_markPaid), save, amount != null && toId != null && toId != fromId && allowed, act.busy, typed != before) {
+    FormPage(text(R.string.m_household_settle), text(if (toId == me) R.string.settlements_forgive else R.string.settlements_markPaid), save, amount != null && toId != null && toId != fromId && allowed, act.busy, typed != before || currency != usual) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             Avatar(names.plain(fromId), names.index(fromId), 64.dp)
             Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Avatar(toId?.let(names::plain) ?: "?", toId?.let(names::index) ?: 1, 64.dp)
         }
-        AmountField(typed, { typed = it; line = null }, balances.referenceCurrency, text(R.string.tx_field_amount))
+        AmountField(typed, { typed = it; line = null }, currency, text(R.string.tx_field_amount))
         GroupCard {
             PickRow(text(R.string.settlements_field_from), names[fromId]) { picking = Settling.FROM }
             RowDivider()
             PickRow(text(R.string.settlements_field_to), toId?.let(names::get) ?: text(R.string.settlements_field_pick)) { picking = Settling.TO }
             RowDivider()
             PickRow(text(R.string.tx_field_date), dayShort(LocalDate.parse(day))) { picking = Settling.DATE }
-            if (amount != null && fromId == me) {
+            if (free) {
+                RowDivider()
+                PickRow(text(R.string.settlements_field_currency), currencyName(currency, locale())) { picking = Settling.CURRENCY }
+            }
+            if (amount != null && involved && toId != fromId) {
                 RowDivider()
                 PickRow(text(R.string.settlements_match), text(if (line == null) R.string.m_settle_later else R.string.m_chosen)) { picking = Settling.LINE }
             }
@@ -270,7 +347,8 @@ fun SettleUpScreen(route: Route.SettleUp) {
     val close = { picking = null }
     when (picking) {
         Settling.DATE -> DateDialog(LocalDate.parse(day), close) { day = minOf(it, LocalDate.now()).toString(); line = null }
-        Settling.LINE -> LinePicker(-(amount ?: return), day, close) { line = it.id }
+        Settling.LINE -> (amount ?: return).let { LinePicker(route.householdId, if (toId == me) it else -it, day, close) { found -> line = found.id } }
+        Settling.CURRENCY -> CurrencySheet(currency, close) { if (it != null) currency = it; line = null }
         Settling.FROM, Settling.TO -> ChoiceSheet(text(if (picking == Settling.FROM) R.string.settlements_field_from else R.string.settlements_field_to), close) {
             Rows(balances.members) { member ->
                 ListRow(names[member.memberId], leading = { Avatar(member.name, names.index(member.memberId)) }, onClick = { if (picking == Settling.FROM) fromId = member.memberId else toId = member.memberId; line = null; close() })

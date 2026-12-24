@@ -1,5 +1,7 @@
 package com.brebond.budgestify.ui.household
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -17,6 +19,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,6 +29,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.AuditEntry
+import com.brebond.budgestify.api.models.HouseholdKind
 import com.brebond.budgestify.api.models.SplitKind
 import com.brebond.budgestify.api.models.SplitRule
 import com.brebond.budgestify.api.models.SplitShare
@@ -74,17 +78,37 @@ fun splitKind(kind: SplitKind): String = text(
 )
 
 /** What is being typed of a Split rule; [rule] is null while it does not add up. */
-class SplitDraft(rule: SplitRule, val sharers: List<Sharer>, private val total: Money?, private val decimal: Char) {
+class SplitDraft(rule: SplitRule, val sharers: List<Sharer>, val total: Money?, private val decimal: Char) {
     var kind by mutableStateOf(rule.kind)
     val named = mutableStateMapOf<String, Boolean>().apply { sharers.forEach { put(it.id, rule.memberIds.isNullOrEmpty() || it.id in rule.memberIds!!) } }
     val percents = mutableStateMapOf<String, String>().apply {
         val even = 10_000 / sharers.size.coerceAtLeast(1)
         sharers.forEachIndexed { index, sharer ->
             val points = rule.shares?.firstOrNull { it.memberId == sharer.id }?.basisPoints ?: if (rule.kind == SplitKind.FIXED_SHARES) 0 else if (index == 0) 10_000 - even * (sharers.size - 1) else even
-            put(sharer.id, BigDecimal(points).movePointLeft(2).stripTrailingZeros().toPlainString().replace('.', decimal))
+            put(sharer.id, percentText(points))
         }
     }
-    val amounts = mutableStateMapOf<String, String>().apply { sharers.forEach { sharer -> put(sharer.id, rule.shares?.firstOrNull { it.memberId == sharer.id }?.amount?.input(decimal).orEmpty()) } }
+    val amounts = mutableStateMapOf<String, String>().apply {
+        val even = total.takeIf { rule.kind != SplitKind.EXACT_AMOUNTS }?.even(sharers.size)
+        sharers.forEachIndexed { index, sharer -> put(sharer.id, (even?.get(index) ?: rule.shares?.firstOrNull { it.memberId == sharer.id }?.amount)?.input(decimal).orEmpty()) }
+    }
+    val included get() = named.count { it.value }
+
+    private fun percentText(points: Int) = BigDecimal(points).movePointLeft(2).stripTrailingZeros().toPlainString().replace('.', decimal)
+
+    /** Between two, the part of one gives the other's. */
+    private fun other(id: String) = sharers.singleOrNull { it.id != id }?.id
+
+    fun typePercent(id: String, typed: String) {
+        percents[id] = typed
+        if (typed.isNotBlank()) points(id)?.let { points -> other(id)?.let { percents[it] = percentText(10_000 - points) } }
+    }
+
+    fun typeAmount(id: String, typed: String) {
+        amounts[id] = typed
+        val left = if (typed.isBlank() || total == null) null else amount(id)?.let { total - it }
+        if (left != null && !left.isNegative) other(id)?.let { amounts[it] = left.input(decimal) }
+    }
 
     private fun points(id: String): Int? = try {
         BigDecimal(percents[id].orEmpty().ifBlank { "0" }.replace(decimal, '.')).movePointRight(2).intValueExact().takeIf { it in 0..10_000 }
@@ -107,6 +131,12 @@ class SplitDraft(rule: SplitRule, val sharers: List<Sharer>, private val total: 
     }
 }
 
+/** Equal parts that add up to it: the first ones have the cents left over. */
+private fun Money.even(count: Int): List<Money> {
+    var rest = this
+    return (count downTo 1).map { left -> rest.per(left).also { rest -= it } }.reversed()
+}
+
 /** Keeps what is typed while the phone is turned, and while the rule is read again. */
 class DraftHolder : ViewModel() {
     private var draft: SplitDraft? = null
@@ -119,27 +149,34 @@ class DraftHolder : ViewModel() {
     fun unchanged() = draft?.rule == first
 }
 
-/** The kinds of split, then a line per Member with their part. A default rule is always for [everyone]. */
+/** The kinds of split, then a line per Member with their part. A default rule is always for [everyone]. On a [trip] nothing goes by income: a Guest has none. */
 @Composable
-fun SplitEditor(draft: SplitDraft, exact: Boolean, everyone: Boolean = false, enabled: Boolean = true) {
+fun SplitEditor(draft: SplitDraft, exact: Boolean, everyone: Boolean = false, enabled: Boolean = true, trip: Boolean = false) {
     val kinds = listOf(SplitKind.EQUAL to text(R.string.split_kind_equal), SplitKind.INCOME_PROPORTIONAL to text(R.string.m_split_income), SplitKind.FIXED_SHARES to text(R.string.m_split_free))
+        .filter { !trip || it.first != SplitKind.INCOME_PROPORTIONAL || draft.kind == it.first }
     GroupCard {
         Choice(if (exact) kinds + (SplitKind.EXACT_AMOUNTS to text(R.string.m_split_exact)) else kinds, draft.kind, Modifier.padding(16.dp)) { if (enabled) draft.kind = it }
         draft.sharers.forEachIndexed { index, sharer ->
             val name = sharer.label()
             val avatar = @Composable { Avatar(sharer.name, index) }
             when (draft.kind) {
-                SplitKind.FIXED_SHARES -> ListRow(name, leading = avatar) { if (!enabled) Value("${draft.percents[sharer.id]} %") else Part(draft.percents[sharer.id].orEmpty(), name, "%") { draft.percents[sharer.id] = it } }
-                SplitKind.EXACT_AMOUNTS -> ListRow(name, leading = avatar) { Part(draft.amounts[sharer.id].orEmpty(), name, null) { draft.amounts[sharer.id] = it } }
+                SplitKind.FIXED_SHARES -> ListRow(name, leading = avatar) { if (!enabled) Value("${draft.percents[sharer.id]} %") else Part(draft.percents[sharer.id].orEmpty(), name, "%") { draft.typePercent(sharer.id, it) } }
+                SplitKind.EXACT_AMOUNTS -> ListRow(name, leading = avatar) { Part(draft.amounts[sharer.id].orEmpty(), name, null) { draft.typeAmount(sharer.id, it) } }
                 else -> if (everyone) ListRow(name, leading = avatar) {
                     if (draft.kind == SplitKind.EQUAL) Value(percent(BigDecimal.ONE.divide(BigDecimal(draft.sharers.size), 4, RoundingMode.HALF_UP).toPlainString()))
-                } else ListRow(name, leading = avatar, onClick = { draft.named[sharer.id] = draft.named[sharer.id] != true }) { Checkbox(draft.named[sharer.id] == true, null) }
+                } else ListRow(name, leading = avatar, onClick = { draft.named[sharer.id] = draft.named[sharer.id] != true }) {
+                    val chosen = draft.named[sharer.id] == true
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (chosen && draft.kind == SplitKind.EQUAL) Value(draft.total?.per(draft.included)?.text() ?: percent(BigDecimal.ONE.divide(BigDecimal(draft.included), 4, RoundingMode.HALF_UP).toPlainString()))
+                        Checkbox(chosen, null, Modifier.padding(start = 12.dp))
+                    }
+                }
             }
         }
     }
     when (draft.kind) {
         SplitKind.FIXED_SHARES -> Total(text(R.string.split_percentTotal, "total" to (draft.points?.let { BigDecimal(it).movePointLeft(2).stripTrailingZeros().toPlainString() } ?: "?")), draft.rule != null)
-        SplitKind.EXACT_AMOUNTS -> if (draft.rule == null) Total(text(R.string.split_error_amountSum), false)
+        SplitKind.EXACT_AMOUNTS -> if (draft.rule == null) Total(draft.sum?.let { text(R.string.split_amountTotal, "total" to it.text(), "expected" to draft.total?.text().orEmpty()) } ?: text(R.string.split_error_amount), false)
         SplitKind.EQUAL -> Footnote(text(R.string.split_hint_equal))
         else -> Footnote(text(R.string.m_split_incomeHint))
     }
@@ -192,9 +229,10 @@ fun SplitScreen(route: Route.Split) {
     // The usual rule left as it is stays the usual one: saved as this line's own, it would no longer follow the changes.
     FormPage(text(R.string.split_title), text(R.string.common_save), { save(draft?.rule.takeUnless { loaded?.own == false && held.unchanged() }) }, draft?.rule != null, act.busy, dirty = !held.unchanged() || payer != loaded?.payer) {
         if (draft == null || loaded == null) return@FormPage Footnote(text(data.error?.explanation() ?: R.string.common_loading))
-        SplitEditor(draft, exact = loaded.line != null)
-        if (loaded.namesPayer) GroupCard {
-            PickRow(text(R.string.split_payer_label), loaded.sharers.firstOrNull { it.id == payer }?.label() ?: text(R.string.m_split_owner)) { choosing = true }
+        SplitEditor(draft, exact = loaded.line != null, trip = known.household(route.householdId)?.kind == HouseholdKind.TRIP)
+        if (loaded.namesPayer) Column {
+            GroupCard { PickRow(text(R.string.split_payer_label), loaded.sharers.firstOrNull { it.id == payer }?.label() ?: text(R.string.m_split_owner)) { choosing = true } }
+            Footnote(text(R.string.split_payer_hint))
         }
         if (loaded.own) TextButton({ save(null) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(text(R.string.split_backToDefault)) }
     }

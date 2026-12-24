@@ -27,10 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.CreateInvitationRequest
-import com.brebond.budgestify.api.models.HouseholdInput
 import com.brebond.budgestify.api.models.HouseholdKind
 import com.brebond.budgestify.api.models.InviteMemberRequest
 import com.brebond.budgestify.api.models.Role
+import com.brebond.budgestify.api.models.SentHouseholdInvitation
 import com.brebond.budgestify.app.graph
 import com.brebond.budgestify.ui.Act
 import com.brebond.budgestify.ui.LocalBook
@@ -39,10 +39,8 @@ import com.brebond.budgestify.ui.canManage
 import com.brebond.budgestify.ui.components.Choice
 import com.brebond.budgestify.ui.components.DateDialog
 import com.brebond.budgestify.ui.components.Footnote
-import com.brebond.budgestify.ui.components.FormPage
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.GroupTitle
-import com.brebond.budgestify.ui.components.HistorySheet
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.MainButton
@@ -57,7 +55,6 @@ import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
-import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import java.time.LocalDate
@@ -67,10 +64,11 @@ import java.time.LocalDate
 fun SharingScreen(householdId: String) {
     val act = rememberAct()
     val decimal = decimalSeparator(locale())
+    val navigator = LocalNavigator.current
     val admin = LocalBook.current.state.value?.canManage(householdId) == true
+    val trip = LocalBook.current.state.value?.household(householdId)?.kind == HouseholdKind.TRIP
     var from by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var picking by remember { mutableStateOf(false) }
-    var history by remember { mutableStateOf(false) }
     val data = load("sharing/$householdId") { it.sharers(householdId) to it.sharing.getHouseholdSplitRule(householdId) }
     val loaded = data.state.value
     val draft = viewModel(key = "draft") { DraftHolder() }.of { loaded?.let { (sharers, rule) -> SplitDraft(rule, sharers, null, decimal) } }
@@ -79,7 +77,7 @@ fun SharingScreen(householdId: String) {
         block("rule") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GroupTitle(text(R.string.m_sharing_default))
-                draft?.let { SplitEditor(it, exact = false, everyone = true, enabled = admin) }
+                draft?.let { SplitEditor(it, exact = false, everyone = true, enabled = admin, trip = trip) }
             }
         }
         if (admin && draft != null) block("from") {
@@ -91,13 +89,12 @@ fun SharingScreen(householdId: String) {
         }
         block("history") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GroupCard { ListRow(text(R.string.history_title), chevron = true, onClick = { history = true }) }
+                GroupCard { ListRow(text(R.string.history_title), chevron = true, onClick = { navigator.open(Route.SharingHistory(householdId)) }) }
                 Footnote(text(if (admin) R.string.m_sharing_how else R.string.m_sharing_admins))
             }
         }
     }
     if (picking) DateDialog(LocalDate.parse(from), { picking = false }) { from = it.toString() }
-    if (history) HistorySheet("sharing/$householdId", { history = false }) { it.sharing.getSharingHistory(householdId) }
 }
 
 /** Invites someone who has an account by their login; an admin of the server can also send a link to open one. */
@@ -127,7 +124,11 @@ fun InviteScreen(householdId: String) {
             Column {
                 GroupTitle(text(R.string.m_invite_waiting))
                 Rows(sent, inset = 16.dp) { invitation ->
-                    ListRow(invitation.inviteeLogin, subtitle = text(R.string.m_invite_until, "date" to shortDate(invitation.expiresAt.day()))) {
+                    val undelivered = invitation.status == SentHouseholdInvitation.Status.UNDELIVERED
+                    LongRow(
+                        invitation.inviteeLogin, if (undelivered) text(R.string.households_sent_undelivered) else "${roleName(invitation.role)} · ${text(R.string.m_invite_until, "date" to shortDate(invitation.expiresAt.day()))}",
+                        if (undelivered) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) {
                         TextButton({ act(R.string.m_invite_revoked) { it.ledger.revokeHouseholdInvitation(householdId, invitation.id) } }) { Text(text(R.string.common_cancel), color = MaterialTheme.colorScheme.error) }
                     }
                 }
@@ -154,26 +155,5 @@ fun rememberInvitationLink(act: Act): () -> Unit {
         act(then = { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)) }) {
             link = "$server/register?invite=${it.auth.createInvitation(CreateInvitationRequest(24 * 7)).token}"
         }
-    }
-}
-
-/** A new home, or a trip: which one is fixed for good. */
-@Composable
-fun NewHouseholdScreen(route: Route.NewHousehold) {
-    val navigator = LocalNavigator.current
-    val act = rememberAct()
-    if (LocalBook.current.state.value == null) return
-    var name by rememberTyped("name") { mutableStateOf("") }
-    val usual = book.households.firstOrNull()?.referenceCurrency ?: book.accounts.firstOrNull()?.currency ?: "CAD"
-    var currency by rememberTyped("currency") { mutableStateOf(usual) }
-    val save = {
-        act(R.string.m_household_created, then = navigator.closing()) {
-            it.ledger.createHousehold(HouseholdInput(name.trim(), currency, if (route.trip) HouseholdKind.TRIP else HouseholdKind.HOME, java.time.ZoneId.systemDefault().id))
-        }
-    }
-    FormPage(text(if (route.trip) R.string.m_trip_new else R.string.m_household_create), text(R.string.common_save), save, name.isNotBlank() && com.brebond.budgestify.money.Money.digits(currency) != null, act.busy, name.isNotEmpty()) {
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(text(R.string.accounts_field_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences))
-        OutlinedTextField(currency, { currency = it.uppercase().take(3) }, Modifier.fillMaxWidth(), label = { Text(text(R.string.accounts_field_currency)) }, supportingText = { Text(text(R.string.m_household_currencyHint)) }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters))
-        Footnote(text(if (route.trip) R.string.m_trip_how else R.string.m_household_noneBody), Modifier.padding(horizontal = 0.dp))
     }
 }
