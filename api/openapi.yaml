@@ -82,7 +82,8 @@ paths:
       description: |
         Starts a new session (any session cookie sent along is ended). Failed attempts are limited per client IP
         and per login: past the limit the answer is 429 `rate_limited` with `Retry-After`. Wrong login and wrong
-        password both answer 401 `invalid_credentials`.
+        password both answer 401 `invalid_credentials`. 503 `server_busy` with `Retry-After` when too many
+        passwords are being checked at once.
       tags: [auth]
       security: []
       requestBody:
@@ -4582,7 +4583,7 @@ components:
           type: string
           description: |
             Stable machine-readable code: not_found, method_not_allowed, bad_request, internal, unauthorized,
-            forbidden, csrf, too_large, invalid_credentials, rate_limited, login_taken, invitation_required,
+            forbidden, csrf, too_large, invalid_credentials, rate_limited, server_busy, login_taken, invitation_required,
             invitation_invalid, oidc_unavailable, conflict, currency_mismatch, too_many_items, login_required,
             connector_unavailable, connector_failed, sync_in_progress, relink_required, investments_unavailable,
             account_already_linked, sync_timeout, positions_from_connector, channels_unavailable, relay_unavailable, channel_failed.

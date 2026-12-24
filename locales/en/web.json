@@ -25,6 +25,7 @@
   "error.invalid_credentials": "Wrong login or password.",
   "error.rate_limited": "Too many attempts. Try again in {seconds, plural, one {# second} other {# seconds}}.",
   "error.rate_limited_later": "Too many attempts. Try again later.",
+  "error.server_busy": "The server is busy. Try again in a moment.",
   "error.login_taken": "This login is already taken.",
   "error.invitation_required": "Registration needs an invitation.",
   "error.invitation_invalid": "This invitation is invalid, used, revoked or expired.",

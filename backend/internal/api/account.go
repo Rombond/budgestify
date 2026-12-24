@@ -10,12 +10,16 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/auth"
 )
 
-// retryAfter sets the Retry-After header of a rate-limited answer.
+// retryAfter sets the Retry-After header of a rate-limited or busy answer.
 func retryAfter(ctx context.Context, err error) {
 	var rl *auth.RateLimitedError
 	if errors.As(err, &rl) {
 		w, _ := rawHTTP(ctx)
 		w.Header().Set("Retry-After", strconv.Itoa(int(rl.RetryAfter.Round(time.Second).Seconds())))
+	}
+	if errors.Is(err, auth.ErrBusy) {
+		w, _ := rawHTTP(ctx)
+		w.Header().Set("Retry-After", "1")
 	}
 }
 

@@ -121,8 +121,11 @@ func (s *Service) ChangePassword(ctx context.Context, u User, token, current, ne
 		if wait > 0 {
 			return &RateLimitedError{RetryAfter: wait}
 		}
-		ok, err := checkPassword(u.PasswordHash, current)
+		ok, err := checkPassword(ctx, u.PasswordHash, current)
 		if err != nil {
+			if errors.Is(err, ErrBusy) {
+				release()
+			}
 			return err
 		}
 		if !ok {
@@ -130,7 +133,7 @@ func (s *Service) ChangePassword(ctx context.Context, u User, token, current, ne
 		}
 		release()
 	}
-	hash, err := hashPassword(next)
+	hash, err := hashPassword(ctx, next)
 	if err != nil {
 		return err
 	}
@@ -200,7 +203,7 @@ func (s *Service) ResetPassword(ctx context.Context, ip, token, next string) err
 		return err
 	}
 	now := s.now()
-	wait, release := s.limiter.reserve(now, limitedKey{key: "reset:" + ip, max: loginFailsPerIP})
+	wait, release := s.cheap.reserve(now, limitedKey{key: "reset:" + ip, max: loginFailsPerIP})
 	if wait > 0 {
 		return &RateLimitedError{RetryAfter: wait}
 	}
@@ -211,7 +214,7 @@ func (s *Service) ResetPassword(ctx context.Context, ip, token, next string) err
 		return err
 	}
 	release()
-	hash, err := hashPassword(next)
+	hash, err := hashPassword(ctx, next)
 	if err != nil {
 		return err
 	}
@@ -235,7 +238,7 @@ func (s *Service) GeneratePassword(ctx context.Context, login string) (string, e
 		return "", err
 	}
 	password := tok[:20]
-	hash, err := hashPassword(password)
+	hash, err := hashPassword(ctx, password)
 	if err != nil {
 		return "", err
 	}

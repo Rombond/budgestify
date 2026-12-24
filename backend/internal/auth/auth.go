@@ -90,10 +90,13 @@ type User = store.User
 
 // Service is the auth module. Build it with New.
 type Service struct {
-	st           *store.Store
-	now          func() time.Time
-	oidc         *oidcClient
-	limiter      *limiter
+	st      *store.Store
+	now     func() time.Time
+	oidc    *oidcClient
+	limiter *limiter // attempts that each cost a password check
+	// cheap counts what costs the caller nothing (reset links, OIDC logins), apart from limiter: such requests must not
+	// be able to fill its table and push the counters of real logins out
+	cheap        *limiter
 	onUserCreate func(ctx context.Context, l store.Ledger, u store.User) error
 }
 
@@ -110,7 +113,8 @@ func New(st *store.Store, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	s := &Service{st: st, now: o.Now, onUserCreate: o.OnUserCreate, limiter: newLimiter(loginFailWindow, limiterMaxKeys)}
+	s := &Service{st: st, now: o.Now, onUserCreate: o.OnUserCreate, limiter: newLimiter(loginFailWindow, limiterMaxKeys),
+		cheap: newLimiter(loginFailWindow, limiterMaxKeys)}
 	if o.OIDC.Issuer != "" {
 		s.oidc = &oidcClient{cfg: o.OIDC, http: &http.Client{Timeout: oidcTimeout}}
 	}
@@ -147,7 +151,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, c Client) (Use
 	if err := s.st.InvitationCheck(ctx, invHash, now); err != nil {
 		return User{}, "", err
 	}
-	hash, err := hashPassword(in.Password)
+	hash, err := hashPassword(ctx, in.Password)
 	if err != nil {
 		return User{}, "", err
 	}
@@ -166,7 +170,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, c Client) (Use
 }
 
 // Login checks a login and password from client ip and starts a session for c.
-// Errors: ErrInvalidCredentials, *RateLimitedError.
+// Errors: ErrInvalidCredentials, *RateLimitedError, ErrBusy.
 func (s *Service) Login(ctx context.Context, ip, login, password string, c Client) (User, string, error) {
 	if len(login) > MaxLoginLen || len(password) > MaxPasswordLen {
 		return User{}, "", ErrInvalidCredentials
@@ -187,8 +191,11 @@ func (s *Service) Login(ctx context.Context, ip, login, password string, c Clien
 	if hash == "" {
 		hash = dummyHash // same work for unknown logins and OIDC-only users
 	}
-	ok, err := checkPassword(hash, password)
+	ok, err := checkPassword(ctx, hash, password)
 	if err != nil {
+		if errors.Is(err, ErrBusy) {
+			release() // nothing was checked: not an attempt
+		}
 		return User{}, "", err
 	}
 	if !ok || u.PasswordHash == "" || u.DisabledAt != 0 { // a disabled User learns nothing more than a wrong password

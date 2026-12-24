@@ -22,6 +22,8 @@ func authError(err error) (int, Error, error) {
 	switch {
 	case errors.As(err, &rl):
 		return http.StatusTooManyRequests, Error{Code: "rate_limited", Message: "too many failed logins"}, nil
+	case errors.Is(err, auth.ErrBusy):
+		return http.StatusServiceUnavailable, Error{Code: "server_busy", Message: "too many logins at once, try again in a moment"}, nil
 	case errors.Is(err, auth.ErrInvalidCredentials):
 		return http.StatusUnauthorized, Error{Code: "invalid_credentials", Message: "wrong login or password"}, nil
 	case errors.Is(err, auth.ErrLoginTaken):

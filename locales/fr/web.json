@@ -25,6 +25,7 @@
   "error.invalid_credentials": "Identifiant ou mot de passe incorrect.",
   "error.rate_limited": "Trop de tentatives. Réessaie dans {seconds, plural, one {# seconde} other {# secondes}}.",
   "error.rate_limited_later": "Trop de tentatives. Réessaie plus tard.",
+  "error.server_busy": "Le serveur est occupé. Réessaie dans un instant.",
   "error.login_taken": "Cet identifiant est déjà pris.",
   "error.invitation_required": "L’inscription nécessite une invitation.",
   "error.invitation_invalid": "Cette invitation est invalide, utilisée, révoquée ou expirée.",
