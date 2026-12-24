@@ -23,7 +23,7 @@ struct HouseholdForm: View {
 
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        FormSheet(household != nil ? .newHouseholdRename : kind == .trip ? .newHouseholdTrip : .newHouseholdTitle, canSave: !trimmed.isEmpty && !currency.isEmpty) {
+        FormSheet(household != nil ? .newHouseholdRename : kind == .trip ? .newHouseholdTrip : .newHouseholdTitle, canSave: !trimmed.isEmpty && !currency.isEmpty, typed: [name]) {
             let input = API.HouseholdInput(name: trimmed, referenceCurrency: currency, kind: kind, timezone: timezone, archived: household == nil ? nil : isArchived)
             _ = try await connection.write { [household] client in
                 if let household {

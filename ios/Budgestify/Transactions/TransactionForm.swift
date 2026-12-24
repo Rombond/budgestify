@@ -65,6 +65,7 @@ struct TransactionForm: View {
     @State private var draft: TransactionDraft
     @State private var suggestion = Loader<API.CategorySuggestResult>()
     @State private var picksCategory = false
+    @State private var asksToDiscard = false
     @FocusState private var isAmountFocused: Bool
 
     init(_ subject: Subject, _ directory: Directory) {
@@ -84,8 +85,11 @@ struct TransactionForm: View {
 
     var body: some View {
         let account = directory.account(draft.accountID)
-        FormSheet(.entryTitle, canSave: content != nil && !isLocked, save: save) {
+        FormSheet(.entryTitle, canSave: content != nil && !isLocked, typed: [draft.amount, draft.received, draft.description, draft.note], save: save) {
             if isLocked { Section { Text(.entryLocked).foregroundStyle(.secondaryInk).listRowBackground(Color.card) } }
+            if case .waiting(let entry) = subject, let refusal = entry.refusal {
+                Section { Text(.entryRefused(reason: String(localized: Failure.refused(refusal).message))).foregroundStyle(.danger).listRowBackground(Color.card) }
+            }
             BareSection {
                 VStack(spacing: 16) {
                     if !isChange {
@@ -110,13 +114,20 @@ struct TransactionForm: View {
             if case .waiting(let entry) = subject {
                 Section {
                     Button(role: .destructive) {
-                        session.outbox.remove(entry.id)
-                        dismiss()
+                        asksToDiscard = true
                     } label: {
                         Text(.entryDiscard).frame(maxWidth: .infinity)
                     }
                     .tint(.danger)
                     .listRowBackground(Color.card)
+                    .confirmationDialog(Text(isLocked ? .entryDiscardLockedQuestion : .entryDiscardQuestion), isPresented: $asksToDiscard, titleVisibility: .visible) {
+                        Button(role: .destructive) {
+                            session.outbox.remove(entry.id)
+                            dismiss()
+                        } label: {
+                            Text(.entryDiscard)
+                        }
+                    }
                 }
             }
         }
@@ -301,6 +312,7 @@ struct TransactionForm: View {
             try session.outbox.replace(entry.id, with: content)
             await session.outbox.send(on: connection)
             connection.changed()
+            if let refusal = session.outbox.entries(of: connection).first(where: { $0.id == entry.id })?.refusal { throw Failure.refused(refusal) }
         case .change(let transaction):
             guard case .transaction(let input) = content else { return }
             _ = try await connection.write { try await $0.updateTransaction(path: .init(transactionId: transaction.id), body: .json(input)).ok }

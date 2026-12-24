@@ -182,7 +182,7 @@ private struct CategoryForm: View {
 
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        FormSheet(category == nil ? .categoriesAdd : .catsEdit, canSave: !trimmed.isEmpty) {
+        FormSheet(category == nil ? .categoriesAdd : .catsEdit, canSave: !trimmed.isEmpty, typed: [name]) {
             let input = API.CategoryInput(householdId: householdID, parentId: parentID, name: trimmed, kind: isIncome ? .income : .expense)
             _ = try await connection.write { [category] client in
                 if let category {
@@ -480,7 +480,7 @@ private struct RuleForm: View {
         let conditions = Conditions(text: trimmed, sign: sign)
         // a rule on the Merchant has no text of its own
         let hasCondition = !trimmed.isEmpty || rule?.merchantKey != nil || rule?.startsWith != nil || rule?.accountId != nil || rule?.amountMin != nil || rule?.amountMax != nil
-        FormSheet(.ruleTitle, canSave: hasCondition && categoryID != nil) {
+        FormSheet(.ruleTitle, canSave: hasCondition && categoryID != nil, typed: [contains]) {
             guard let categoryID else { return }
             let input = API.CategorisationRuleInput(
                 householdId: householdID, name: rule.map { $0.contains == $0.name ? trimmed : $0.name } ?? trimmed, contains: trimmed.isEmpty ? nil : trimmed,

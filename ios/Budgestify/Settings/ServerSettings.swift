@@ -10,6 +10,8 @@ struct SecurityView: View {
     @State private var submitter = Submitter()
     @State private var changesPassword = false
     @State private var asksToEnd = false
+    /// The device about to be signed out.
+    @State private var ended: String?
 
     var body: some View {
         AppList(loader) {
@@ -43,11 +45,29 @@ struct SecurityView: View {
                             EmptyView()
                         }
                         if !session.current {
+                            let name = session.deviceName ?? String(localized: .safetyBrowser)
                             Button {
-                                run { _ = try await $0.endSession(path: .init(sessionId: session.id)).noContent }
+                                ended = session.id
                             } label: {
                                 Text(.safetyRemove)
-                            }.buttonStyle(.borderless).tint(.danger)
+                            }
+                            .buttonStyle(.borderless)
+                            .tint(.danger)
+                            .accessibilityLabel(Text("\(String(localized: .safetyRemove)), \(name)"))
+                            .confirmationDialog(
+                                Text(.safetyRemoveQuestion(device: name)),
+                                isPresented: Binding {
+                                    ended == session.id
+                                } set: {
+                                    if !$0 { ended = nil }
+                                }, titleVisibility: .visible
+                            ) {
+                                Button(role: .destructive) {
+                                    run { _ = try await $0.endSession(path: .init(sessionId: session.id)).noContent }
+                                } label: {
+                                    Text(.safetyRemove)
+                                }
+                            }
                         }
                     }
                 }

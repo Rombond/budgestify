@@ -8451,6 +8451,23 @@
         }
       }
     },
+    "capForm.removeQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove this cap? Your transactions do not change."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer ce plafond ? Tes transactions ne changent pas."
+          }
+        }
+      }
+    },
     "capForm.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12299,6 +12316,40 @@
         }
       }
     },
+    "entry.discardLockedQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this entry? If the server already has it, it stays there."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer cette saisie ? Si le serveur l’a déjà reçue, elle y restera."
+          }
+        }
+      }
+    },
+    "entry.discardQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this entry? It is only on this device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer cette saisie ? Elle n’est que sur cet appareil."
+          }
+        }
+      }
+    },
     "entry.expense" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12448,6 +12499,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Montant reçu"
+          }
+        }
+      }
+    },
+    "entry.refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server refused this entry: %1$(reason)@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur a refusé cette saisie : %1$(reason)@"
           }
         }
       }
@@ -13720,6 +13788,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Année"
+          }
+        }
+      }
+    },
+    "form.discard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abandonner"
+          }
+        }
+      }
+    },
+    "form.discardQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard what you typed?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abandonner ce que tu as saisi ?"
           }
         }
       }
@@ -31027,6 +31129,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retirer"
+          }
+        }
+      }
+    },
+    "safety.removeQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out %1$(device)@? What was not sent from it stays on it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déconnecter %1$(device)@ ? Ce qui n’a pas été envoyé depuis cet appareil y reste."
           }
         }
       }

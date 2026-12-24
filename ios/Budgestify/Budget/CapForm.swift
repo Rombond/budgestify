@@ -17,6 +17,7 @@ struct CapForm: View {
     @State private var categoryID: String?
     @State private var amount: String
     @State private var picksCategory = false
+    @State private var asksToRemove = false
     @State private var submitter = Submitter()
 
     init(householdID: String?, categoryID: String?, cap: Money?) {
@@ -33,7 +34,7 @@ struct CapForm: View {
 
     var body: some View {
         let homes = directory.homes.filter { directory.isAdmin(of: $0.id) }
-        FormSheet(.capFormTitle, canSave: typed != nil && categoryID != nil, save: save) {
+        FormSheet(.capFormTitle, canSave: typed != nil && categoryID != nil, typed: [amount], save: save) {
             BareSection {
                 VStack(spacing: 0) {
                     AmountField(text: $amount, currency: currency)
@@ -69,10 +70,19 @@ struct CapForm: View {
             if hasCap {
                 Section {
                     Button(role: .destructive) {
-                        remove()
+                        asksToRemove = true
                     } label: {
                         Text(.capFormRemove).frame(maxWidth: .infinity)
-                    }.tint(.danger).listRowBackground(Color.card)
+                    }
+                    .tint(.danger)
+                    .listRowBackground(Color.card)
+                    .confirmationDialog(Text(.capFormRemoveQuestion), isPresented: $asksToRemove, titleVisibility: .visible) {
+                        Button(role: .destructive) {
+                            remove()
+                        } label: {
+                            Text(.capFormRemove)
+                        }
+                    }
                 }
             }
         }

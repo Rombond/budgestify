@@ -100,7 +100,7 @@ private struct RateForm: View {
 
     var body: some View {
         let value = typed.apiDecimal
-        FormSheet(.fxForce, canSave: value != nil && !currency.isEmpty && currency != household.referenceCurrency) {
+        FormSheet(.fxForce, canSave: value != nil && !currency.isEmpty && currency != household.referenceCurrency, typed: [typed]) {
             guard let value else { return }
             _ = try await connection.write { [household, currency] in
                 try await $0.putForcedFxRate(path: .init(householdId: household.id, currency: currency), body: .json(.init(rate: value))).ok

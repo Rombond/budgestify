@@ -625,5 +625,12 @@
   "sharingHistory.line": "Split of a transaction",
   "sharingHistory.cleared": "Back to the default split",
   "sharingHistory.paidBy": "Paid by {name}",
-  "sharingHistory.equalAmong": "Equal shares: {names}"
+  "sharingHistory.equalAmong": "Equal shares: {names}",
+  "form.discardQuestion": "Discard what you typed?",
+  "form.discard": "Discard",
+  "entry.discardQuestion": "Delete this entry? It is only on this device.",
+  "entry.discardLockedQuestion": "Delete this entry? If the server already has it, it stays there.",
+  "entry.refused": "The server refused this entry: {reason}",
+  "capForm.removeQuestion": "Remove this cap? Your transactions do not change.",
+  "safety.removeQuestion": "Sign out {device}? What was not sent from it stays on it."
 }

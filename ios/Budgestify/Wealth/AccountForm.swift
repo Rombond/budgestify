@@ -32,7 +32,7 @@ struct AccountForm: View {
 
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        FormSheet(account == nil ? .accountFormNew : .accountFormEdit, canSave: !trimmed.isEmpty && opening != nil, save: { try await save(trimmed) }) {
+        FormSheet(account == nil ? .accountFormNew : .accountFormEdit, canSave: !trimmed.isEmpty && opening != nil, typed: [name, balance], save: { try await save(trimmed) }) {
             Section {
                 TextField(text: $name) { Text(.newHouseholdName) }
                 Picker(selection: $type) {

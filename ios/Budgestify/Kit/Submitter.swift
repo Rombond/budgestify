@@ -45,26 +45,43 @@ extension View {
 struct FormSheet<Content: View>: View {
     let title: LocalizedStringResource
     let canSave: Bool
+    /// What was typed: closing the sheet asks first once it has changed.
+    let typed: [String]
     let save: () async throws -> Void
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
     @State private var submitter = Submitter()
+    /// What the texts were before the person changed them.
+    @State private var original: [String]?
+    @State private var isFilled = false
+    @State private var asksToDiscard = false
 
-    init(_ title: LocalizedStringResource, canSave: Bool, save: @escaping () async throws -> Void, @ViewBuilder content: () -> Content) {
+    init(_ title: LocalizedStringResource, canSave: Bool, typed: [String] = [], save: @escaping () async throws -> Void, @ViewBuilder content: () -> Content) {
         self.title = title
         self.canSave = canSave
+        self.typed = typed
         self.save = save
         self.content = content()
     }
 
     var body: some View {
+        let hasChanged = original != nil && original != typed
         NavigationStack {
             List { content }
                 .appListStyle()
                 .scrollDismissesKeyboard(.interactively)
                 .screenTitle(title)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { CloseButton() }
+                    ToolbarItem(placement: .cancellationAction) {
+                        CloseButton { if hasChanged { asksToDiscard = true } else { dismiss() } }
+                            .confirmationDialog(Text(.formDiscardQuestion), isPresented: $asksToDiscard, titleVisibility: .visible) {
+                                Button(role: .destructive) {
+                                    dismiss()
+                                } label: {
+                                    Text(.formDiscard)
+                                }
+                            }
+                    }
                     ToolbarItem(placement: .confirmationAction) {
                         SaveButton(isBusy: submitter.isBusy) { Task { if await submitter.run(save) { dismiss() } } }
                             .disabled(!canSave || submitter.isBusy)
@@ -72,7 +89,13 @@ struct FormSheet<Content: View>: View {
                 }
         }
         .failureAlert(submitter)
-        .interactiveDismissDisabled(submitter.isBusy)
+        .interactiveDismissDisabled(submitter.isBusy || hasChanged)
+        .onChange(of: typed) { before, _ in if isFilled, original == nil { original = before } }
+        .task {
+            // a form fills itself in as it appears: only what comes after is typed
+            try? await Task.sleep(for: .milliseconds(200))
+            isFilled = true
+        }
     }
 }
 
@@ -97,15 +120,18 @@ struct SaveButton: View {
             }
         }
         .tint(Self.green)
+        .keyboardShortcut(.return, modifiers: .command)
     }
 }
 
 struct CloseButton: View {
+    /// Closes the sheet when nil.
+    var action: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Button(role: .close) {
-            dismiss()
+            if let action { action() } else { dismiss() }
         } label: {
             Label {
                 Text(.actionClose)
@@ -113,6 +139,7 @@ struct CloseButton: View {
                 Image(systemName: "xmark")
             }
         }
+        .keyboardShortcut(.cancelAction)
     }
 }
 

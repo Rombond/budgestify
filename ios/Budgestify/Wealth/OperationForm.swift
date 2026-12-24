@@ -60,7 +60,7 @@ struct OperationForm: View {
 
     var body: some View {
         let isFed = source.value ?? false
-        FormSheet(.investOperation, canSave: input != nil, save: save) {
+        FormSheet(.investOperation, canSave: input != nil, typed: [quantity, price, amount, fees], save: save) {
             Section {
                 Picker(selection: $kind) {
                     ForEach(API.OperationKind.allCases.filter { !isFed || !OperationFields($0).hasQuantity || $0 == operation?.kind }, id: \.self) { Text($0.title).tag($0) }

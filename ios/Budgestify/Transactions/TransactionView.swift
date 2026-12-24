@@ -432,7 +432,7 @@ struct TextSheet: View {
     }
 
     var body: some View {
-        FormSheet(title, canSave: true) {
+        FormSheet(title, canSave: true, typed: [text]) {
             try await save(text.trimmingCharacters(in: .whitespacesAndNewlines))
         } content: {
             Section {

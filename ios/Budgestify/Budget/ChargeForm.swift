@@ -74,7 +74,7 @@ struct ChargeForm: View {
     private var typed: Money? { Money(typed: amount, currency: currency).flatMap { $0.minor > 0 ? (isIncome ? $0 : $0.negated) : nil } }
 
     var body: some View {
-        FormSheet(.chargeFormTitle, canSave: input != nil, save: save) {
+        FormSheet(.chargeFormTitle, canSave: input != nil, typed: [amount, name], save: save) {
             BareSection {
                 VStack(spacing: 16) {
                     Picker(selection: $isIncome) {

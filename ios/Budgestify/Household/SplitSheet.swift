@@ -70,7 +70,7 @@ struct SplitSheet: View {
 
     var body: some View {
         let people = participants
-        FormSheet(.splitTitle, canSave: knowsEveryone && isComplete) {
+        FormSheet(.splitTitle, canSave: knowsEveryone && isComplete, typed: percents.values.sorted() + typed.values.sorted()) {
             try await save(newRule, payer)
         } content: {
             if knowsEveryone {

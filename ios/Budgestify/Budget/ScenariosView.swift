@@ -329,7 +329,7 @@ private struct ScenarioLineForm: View {
         let currency = line?.amount.currency ?? directory.currency
         let typed = Money(typed: amount, currency: currency).flatMap { $0.minor > 0 ? $0 : nil }
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        FormSheet(.whatIfLine, canSave: typed != nil && !trimmed.isEmpty && schedule.isValid) {
+        FormSheet(.whatIfLine, canSave: typed != nil && !trimmed.isEmpty && schedule.isValid, typed: [amount, name]) {
             guard let typed else { return }
             var input = scenario.input
             let new = API.ScenarioLineInput(chargeId: line?.chargeId, name: trimmed, kind: kind, amount: typed, schedule: schedule)

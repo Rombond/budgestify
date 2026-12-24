@@ -625,5 +625,12 @@
   "sharingHistory.line": "Partage d’une transaction",
   "sharingHistory.cleared": "Retour au partage par défaut",
   "sharingHistory.paidBy": "Payée par {name}",
-  "sharingHistory.equalAmong": "Parts égales : {names}"
+  "sharingHistory.equalAmong": "Parts égales : {names}",
+  "form.discardQuestion": "Abandonner ce que tu as saisi ?",
+  "form.discard": "Abandonner",
+  "entry.discardQuestion": "Supprimer cette saisie ? Elle n’est que sur cet appareil.",
+  "entry.discardLockedQuestion": "Supprimer cette saisie ? Si le serveur l’a déjà reçue, elle y restera.",
+  "entry.refused": "Le serveur a refusé cette saisie : {reason}",
+  "capForm.removeQuestion": "Retirer ce plafond ? Tes transactions ne changent pas.",
+  "safety.removeQuestion": "Déconnecter {device} ? Ce qui n’a pas été envoyé depuis cet appareil y reste."
 }
