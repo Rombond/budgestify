@@ -18,6 +18,8 @@ struct CapForm: View {
     @State private var amount: String
     @State private var picksCategory = false
     @State private var asksToRemove = false
+    /// The one of the User's other Caps: a tree has a single currency.
+    @State private var personalCurrency: String?
     @State private var submitter = Submitter()
 
     init(householdID: String?, categoryID: String?, cap: Money?) {
@@ -29,7 +31,7 @@ struct CapForm: View {
         _amount = State(initialValue: cap?.fieldText() ?? "")
     }
 
-    private var currency: String { formerCurrency ?? directory.household(householdID)?.referenceCurrency ?? directory.currency }
+    private var currency: String { formerCurrency ?? directory.household(householdID)?.referenceCurrency ?? personalCurrency ?? directory.currency }
     private var typed: Money? { Money(typed: amount, currency: currency).flatMap { $0.minor > 0 ? $0 : nil } }
 
     var body: some View {
@@ -89,6 +91,7 @@ struct CapForm: View {
         .presentationDetents([.medium, .large])
         .failureAlert(submitter)
         .onChange(of: householdID) { categoryID = nil }
+        .task { personalCurrency = try? await connection.client.getCapStatus(query: .init(month: directory.today.monthText)).ok.body.json.currency }
         .sheet(isPresented: $picksCategory) { CategoryPicker(treeID: householdID, isIncome: false) { categoryID = $0 }.environment(directory) }
     }
 

@@ -98,6 +98,7 @@ struct RouteButton<Label: View>: View {
 private struct Caps: View {
     let set: CapSet
     let month: Day?
+    @Environment(\.amounts) private var amounts
     @Environment(Directory.self) private var directory
     @Environment(Router.self) private var router
 
@@ -120,10 +121,24 @@ private struct Caps: View {
                 }
             }
         } footer: {
-            UnconvertedNote(count: set.report.unconverted.count)
+            VStack(alignment: .leading, spacing: 8) {
+                UnconvertedNote(count: set.report.unconverted.count)
+                // the Caps under a category add up to more than its own
+                ForEach(set.report.alerts, id: \.categoryId) { alert in
+                    Text(
+                        .budgetCapsAlertsItem(
+                            name: name(alert.categoryId), cap: amounts(alert.cap), list: alert.childrenIds.map(name).formatted(.list(type: .and)),
+                            children: amounts(alert.childrenCaps))
+                    ).foregroundStyle(.danger)
+                }
+            }
         }
         .listRowBackground(Color.card)
     }
+}
+
+extension Caps {
+    fileprivate func name(_ id: String) -> String { directory.category(id)?.name ?? "" }
 }
 
 /// Left to live, and what it is made of.

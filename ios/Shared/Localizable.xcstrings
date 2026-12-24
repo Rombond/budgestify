@@ -15373,6 +15373,23 @@
         }
       }
     },
+    "holding.byAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par compte"
+          }
+        }
+      }
+    },
     "holding.chart" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15403,6 +15420,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Variation du jour"
+          }
+        }
+      }
+    },
+    "holding.dayMove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ (%2$(percent)@) that day"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ (%2$(percent)@) ce jour-là"
           }
         }
       }

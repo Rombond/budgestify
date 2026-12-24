@@ -45,7 +45,7 @@ struct HoldingView: View {
         AppList(loader) {
             try await readHolding($0)
         } content: { holding in
-            BareSection { Price(holding: holding) }
+            BareSection { Price(holding: holding, today: directory.today) }
             if let points {
                 Section {
                     VStack(spacing: 12) {
@@ -92,6 +92,19 @@ struct HoldingView: View {
                         Text(.holdingAverageCost)
                     }
                 }
+                if holding.costUnknown == true {
+                    LabeledContent {
+                        Text(.investCostUnknown)
+                    } label: {
+                        Text(.investColCost)
+                    }
+                } else {
+                    LabeledContent {
+                        AmountText(holding.costBasis)
+                    } label: {
+                        Text(.investColCost)
+                    }
+                }
                 if let gain = holding.gain {
                     LabeledContent {
                         AmountText(movement: gain)
@@ -99,8 +112,29 @@ struct HoldingView: View {
                         Text(.holdingGain)
                     }
                 }
+                if let simple = holding.simpleReturn?.signedPercent {
+                    LabeledContent {
+                        Text(simple)
+                    } label: {
+                        Text(.investColReturn)
+                    }
+                }
             }
             .listRowBackground(Color.card)
+            if holding.accounts.count > 1 {
+                Section {
+                    ForEach(holding.accounts, id: \.accountId) { held in
+                        Row(title: Text(held.accountName), subtitle: Text(.holdingShares(count: held.position.quantity.decimalText))) {
+                            EmptyView()
+                        } trailing: {
+                            if let value = held.position.value { AmountText(value) }
+                        }
+                    }
+                } header: {
+                    SectionTitle(.holdingByAccount)
+                }
+                .listRowBackground(Color.card)
+            }
             OperationsSection(operations: holding.operations.sorted { $0.date > $1.date })
         }
         .task(id: period) { await readPrices() }
@@ -148,6 +182,7 @@ struct HoldingView: View {
 
     private struct Price: View {
         let holding: API.HoldingDetail
+        let today: Day
         @Environment(\.amounts) private var amounts
 
         var body: some View {
@@ -157,11 +192,18 @@ struct HoldingView: View {
                     // the price of a share is public: it stays visible when amounts are hidden
                     Text(price.price.price(in: holding.security.currency)).font(.largeTitle.bold()).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
                     if let change = holding.dayChange, let percent = holding.dayChangeRatio?.signedPercent {
-                        Text(.holdingToday(amount: amounts(change, sign: .always), percent: percent)).font(.subheadline).foregroundStyle(change.isNegative ? .danger : .income)
+                        // a weekend or a provider that stopped: the last move is not today's
+                        let amount = amounts(change, sign: .always)
+                        Text(price.date == today ? .holdingToday(amount: amount, percent: percent) : .holdingDayMove(amount: amount, percent: percent))
+                            .font(.subheadline).foregroundStyle(change.isNegative ? .danger : .income)
+                    }
+                    if price.date != today {
+                        Text(.investSourceAsOf(date: price.date.formatted(.dateTime.day().month(.wide).year()))).font(.footnote).foregroundStyle(.secondaryInk)
                     }
                 } else {
                     Text(.holdingNoPrice).font(.title2.bold())
                 }
+                if holding.incomplete { Text(.investIncompleteHint).font(.footnote).foregroundStyle(.danger) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)

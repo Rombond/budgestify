@@ -637,5 +637,7 @@
   "state.stale": "Not up to date",
   "entry.noAccount": "A transaction needs an account. Add one first.",
   "filters.active": "Active",
-  "whatIf.removeLine": "Remove this line"
+  "whatIf.removeLine": "Remove this line",
+  "holding.dayMove": "{amount} ({percent}) that day",
+  "holding.byAccount": "By account"
 }

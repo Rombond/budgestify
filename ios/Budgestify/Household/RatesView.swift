@@ -16,6 +16,7 @@ struct RatesView: View {
     @State private var edited: Edited?
 
     var body: some View {
+        let isAdmin = directory.isAdmin(of: household.id)
         AppList(loader) { [household] in
             try await $0.listHouseholdFxRates(path: .init(householdId: household.id)).ok.body.json
         } content: { rates in
@@ -26,16 +27,18 @@ struct RatesView: View {
                         edited = Edited(rate: rate)
                     } label: {
                         HStack {
-                            Row(title: rate.title, subtitle: rate.subtitle) {
+                            Row(title: rate.title, subtitle: rate.staleDays(directory.today).map { Text(.fxStale(days: $0.formatted())).foregroundStyle(.danger) } ?? rate.subtitle)
+                            {
                                 EmptyView()
                             } trailing: {
                                 EmptyView()
                             }
                             .fixedSize(horizontal: false, vertical: true)
-                            Chevron()
+                            if isAdmin { Chevron() }
                         }
                     }
                     .foregroundStyle(.primary)
+                    .allowsHitTesting(isAdmin)
                 }
             } footer: {
                 Text(.fxDescription(currency: household.referenceCurrency, household: household.name))
@@ -44,14 +47,16 @@ struct RatesView: View {
         }
         .screenTitle(.fxTitle)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    edited = Edited(rate: nil)
-                } label: {
-                    Label {
-                        Text(.fxForce)
-                    } icon: {
-                        Image(systemName: "plus")
+            if isAdmin {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        edited = Edited(rate: nil)
+                    } label: {
+                        Label {
+                            Text(.fxForce)
+                        } icon: {
+                            Image(systemName: "plus")
+                        }
                     }
                 }
             }
@@ -75,8 +80,15 @@ extension API.FxRate {
         case .boc: Text(.fxSourceBoc(date: day))
         case .ecb: Text(.fxSourceEcb(date: day))
         case .cross: Text(.fxSourceCross(date: day))
-        case .none: Text(.fxNone(currency: currency))
+        case .none: Text(.fxNone(currency: currency)).foregroundStyle(.danger)
         }
+    }
+
+    /// Banks publish a rate each working day: past four days something is wrong.
+    fileprivate func staleDays(_ today: Day) -> Int? {
+        guard !forced, let day = date.flatMap({ Day($0) }) else { return nil }
+        let days = day.days(to: today)
+        return days > 4 ? days : nil
     }
 }
 

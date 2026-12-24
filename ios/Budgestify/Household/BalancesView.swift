@@ -26,6 +26,7 @@ struct BalancesView: View {
                     try await Content.read($0, household.id)
                 } content: { content in
                     MemberBalances(balances: content.balances)
+                    BalanceIssues(balances: content.balances, settlements: content.settlements)
                     SuggestedPayments(household: household, balances: content.balances)
                     Payments(household: household, content: content)
                 }
@@ -50,8 +51,6 @@ private struct MemberBalances: View {
                     AmountText(movement: member.net).foregroundStyle(member.net.isNegative ? AnyShapeStyle(.danger) : AnyShapeStyle(.primary))
                 }
             }
-        } footer: {
-            if !balances.complete { Text(.balancesIncomplete).foregroundStyle(.danger) }
         }
         .listRowBackground(Color.card)
     }

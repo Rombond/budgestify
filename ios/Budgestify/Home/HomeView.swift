@@ -10,6 +10,7 @@ struct HomeView: View {
         let due: [API.DueItem]
         let caps: [CapSet]
         let recent: [API.Transaction]
+        let warnings: HomeWarnings.Content
     }
 
     @Environment(Directory.self) private var directory
@@ -30,16 +31,19 @@ struct HomeView: View {
     private var list: some View {
         let today = directory.today
         let homes = directory.homes.map(\.id)
+        let accounts = directory.everydayAccounts
         return AppList(loader, key: today) { client in
             async let leftToLive = client.getLeftToLive(query: .init(month: today.monthText)).ok.body.json
             async let suggestions = client.listCategorySuggestions(query: .init(countOnly: true)).ok.body.json
             async let due = client.listDueItems(query: .init(from: today.adding(days: -60), to: today.adding(days: 30))).ok.body.json
             async let caps = CapSet.read(client, month: today, households: homes)
             async let recent = client.listTransactions(query: .init(limit: 3)).ok.body.json
+            async let warnings = HomeWarnings.Content.read(client, accounts: accounts)
             return try await Content(
-                leftToLive: leftToLive, toCategorise: suggestions.uncategorised, due: due.toSettle, caps: caps, recent: recent.transactions)
+                leftToLive: leftToLive, toCategorise: suggestions.uncategorised, due: due.toSettle, caps: caps, recent: recent.transactions, warnings: warnings)
         } content: { content in
             Section { LeftToLiveCard(value: content.leftToLive, today: today).listRowInsets(.init()).listRowBackground(Color.clear) }
+            HomeWarnings(content: content.warnings)
             if content.toCategorise > 0 { ToCategoriseCard(count: content.toCategorise) }
             Section {
                 if content.due.isEmpty { Text(.homeNothingUpcoming).foregroundStyle(.secondaryInk) }

@@ -173,6 +173,7 @@ private struct AccountRows: View {
                     SolidTile(account.symbol, account.tint)
                 } trailing: {
                     AmountText(account.balance)
+                    if account.balanceIncomplete { Text(.investIncomplete).font(.footnote).foregroundStyle(.danger) }
                 }
             }
         }
@@ -181,6 +182,11 @@ private struct AccountRows: View {
     private func subtitle(_ account: API.Account) -> Text {
         if account.archived { return Text(.wealthIsArchived) }
         if account.hidden { return Text(.wealthIsHidden) }
+        // a bank that feeds it and went silent for two days: the balance may be old
+        if let date = account.bankUpdatedAt, date.timeIntervalSinceNow < -2 * 86_400 {
+            return Text(.accountsStale(date: date.formatted(date: .abbreviated, time: .omitted))).foregroundStyle(.danger)
+        }
+        if account.driftPersistent == true { return Text(.accountsDriftBadge).foregroundStyle(.danger) }
         if let household = directory.household(account.householdId) { return Text(household.name) }
         if let date = account.bankUpdatedAt { return Text(.wealthUpdated(when: date.formatted(.relative(presentation: .named)))) }
         return Text(.accountByHand)

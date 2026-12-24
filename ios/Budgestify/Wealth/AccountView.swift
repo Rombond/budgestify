@@ -54,6 +54,7 @@ struct AccountView: View {
                 BareSection {
                     Headline(caption: String(localized: .accountBalance(currency: account.currency)), money: account.balance) {
                         Text(origin(account)).font(.subheadline).foregroundStyle(.secondaryInk)
+                        if let valuation = content.valuation, !valuation.positions.isEmpty { ValuationNotes(valuation: valuation) }
                     }
                 }
                 let balances = account.balances(before: content.page, since: today.adding(months: -3), today: today)
@@ -183,6 +184,26 @@ extension API.Account {
         }
         if let last = points.last, last.day > oldest { points.append((oldest, last.balance)) }
         return points.reversed()
+    }
+}
+
+/// What an investment Account gained, and what its figures leave out.
+private struct ValuationNotes: View {
+    let valuation: API.Valuation
+    @Environment(\.amounts) private var amounts
+
+    var body: some View {
+        let gain = amounts(valuation.gain, sign: .always)
+        Text(valuation.simpleReturn?.signedPercent.map { .portfolioGainPercent(amount: gain, percent: $0) } ?? .portfolioGain(amount: gain))
+            .font(.subheadline).foregroundStyle(valuation.gain.isNegative ? .danger : .income)
+        Group {
+            if valuation.incomplete > 0 { Text(.investIncompleteCount(count: valuation.incomplete)).foregroundStyle(.danger) }
+            if valuation.positionsSource == .connector, let date = valuation.positionsSyncedAt, date.timeIntervalSinceNow < -7 * 86_400 {
+                Text(.investStaleNote).foregroundStyle(.danger)
+            }
+            if valuation.positions.contains(where: { $0.costUnknown == true }) { Text(.investCostPartialNote).foregroundStyle(.secondaryInk) }
+        }
+        .font(.footnote)
     }
 }
 

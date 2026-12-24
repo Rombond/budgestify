@@ -145,6 +145,7 @@ struct TripView: View {
             return try await Content(balances: balances, transactions: shared, guests: guests)
         } content: { content in
             if let trip { Section { TripBalance(trip: trip, content: content).listRowInsets(.init()).listRowBackground(Color.clear) } }
+            BalanceIssues(balances: content.balances)
             let rights = trip.map { SettlementRights($0, content.balances, directory) }
             if !content.balances.suggestions.isEmpty {
                 Section {
