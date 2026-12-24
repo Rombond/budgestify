@@ -9,10 +9,16 @@ struct ReviewView: View {
     @Environment(Directory.self) private var directory
     @State private var loader = Loader<[API.CategorySuggestionGroup]>()
     @State private var submitter = Submitter()
+    /// The most lines a run takes by name.
+    private static let mostLines = 500
     /// The Merchants put off or done since the screen opened.
     @State private var seen: Set<String> = []
     @State private var lastRun: String?
-    @State private var isUndone = false
+    /// The last run made a rule, which undoing does not remove.
+    @State private var madeRule = false
+    /// What the person should know once it is done.
+    @State private var notice: LocalizedStringResource?
+    @State private var showsIgnored = false
     @State private var always = true
     @State private var picksCategory = false
 
@@ -58,7 +64,28 @@ struct ReviewView: View {
         .failureAlert(submitter)
         .sensoryFeedback(.success, trigger: seen.count)
         .screenTitle(.reviewTitle)
+        .alert(
+            notice.map { Text($0) } ?? Text(verbatim: ""),
+            isPresented: Binding {
+                notice != nil
+            } set: {
+                if !$0 { notice = nil }
+            }
+        ) {}
         .toolbar {
+            if let ignored, !ignored.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showsIgnored = true
+                    } label: {
+                        Label {
+                            Text(.reviewIgnoredTitle)
+                        } icon: {
+                            Image(systemName: "eye.slash")
+                        }
+                    }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     undo()
@@ -71,6 +98,7 @@ struct ReviewView: View {
                 }.disabled(lastRun == nil || submitter.isBusy)
             }
         }
+        .sheet(isPresented: $showsIgnored) { IgnoredMerchants(groups: ignored ?? []) { setIgnored($0, false) }.failureAlert(submitter).disabled(submitter.isBusy) }
         .sheet(isPresented: $picksCategory) {
             if let group = left.first {
                 CategoryPicker(treeID: group.householdId, isIncome: group.sign == ._in, hasBothKinds: true, suggestions: suggestions(group)) {
@@ -126,12 +154,14 @@ struct ReviewView: View {
                 Text(.reviewLater).frame(minHeight: 44)
             }
             Button {
-                ignore(group)
+                setIgnored(group, true)
             } label: {
                 Text(.reviewIgnore(merchant: group.merchant)).font(.footnote).frame(minHeight: 44)
             }
         }
     }
+
+    private var ignored: [API.CategorySuggestionGroup]? { loader.value?.filter(\.ignored) }
 
     private func suggestions(_ group: API.CategorySuggestionGroup) -> [String] {
         ([group.suggestion].compactMap(\.self) + group.alternatives).map(\.categoryId)
@@ -143,17 +173,25 @@ struct ReviewView: View {
 
     private func file(_ group: API.CategorySuggestionGroup, in category: String) {
         Task {
-            var run: String?
+            var run: API.CategorisationRunResult?
             let isSaved = await submitter.run {
                 let result = try await connection.write { [always] client in
                     if group.possibleTransfer {
                         // a run never touches the lines that look like a transfer: they are filed by name
-                        let lines = try await client.listTransactions(
-                            query: .init(householdId: group.householdId, merchantKey: group.merchantKey, sign: group.sign == ._in ? ._in : .out, uncategorised: true, limit: 200)
-                        )
-                        .ok.body.json
+                        var lines: [String] = []
+                        var cursor: String?
+                        repeat {
+                            let page = try await client.listTransactions(
+                                query: .init(
+                                    householdId: group.householdId, merchantKey: group.merchantKey, sign: group.sign == ._in ? ._in : .out, uncategorised: true, cursor: cursor,
+                                    limit: 200)
+                            ).ok.body.json
+                            // without a Household the server lists every line, those of the others too
+                            lines += page.transactions.filter { $0.householdId == group.householdId }.map(\.id)
+                            cursor = page.nextCursor
+                        } while cursor != nil && lines.count < Self.mostLines
                         return try await client.createCategorisationRun(
-                            body: .json(.init(mode: .lines, householdId: group.householdId, transactionIds: lines.transactions.map(\.id), categoryId: category))
+                            body: .json(.init(mode: .lines, householdId: group.householdId, transactionIds: Array(lines.prefix(Self.mostLines)), categoryId: category))
                         ).ok.body.json
                     }
                     return try await client.createCategorisationRun(
@@ -163,25 +201,30 @@ struct ReviewView: View {
                                 groups: [.init(merchantKey: group.merchantKey, sign: group.sign == ._in ? ._in : .out, categoryId: category, createRule: always)]))
                     ).ok.body.json
                 }
-                run = result.runId
+                run = result
             }
-            guard isSaved else { return }
-            lastRun = run
+            guard isSaved, let run else { return }
+            lastRun = run.runId
+            madeRule = (run.rulesCreated ?? 0) > 0
+            if (run.rulesFailed ?? 0) > 0 { notice = .reviewRuleFailed } else if run.truncated == true { notice = .reviewTruncated }
             withAnimation { _ = seen.insert(group.key) }
         }
     }
 
-    private func ignore(_ group: API.CategorySuggestionGroup) {
+    /// Puts a Merchant out of the review, or back into it.
+    private func setIgnored(_ group: API.CategorySuggestionGroup, _ isIgnored: Bool) {
         Task {
             let isSaved = await submitter.run {
                 _ = try await connection.write {
                     try await $0.ignoreReviewMerchants(
                         body: .json(
-                            .init(ignored: true, merchants: [.init(householdId: group.householdId, merchantKey: group.merchantKey, sign: group.sign == ._in ? ._in : .out)]))
+                            .init(ignored: isIgnored, merchants: [.init(householdId: group.householdId, merchantKey: group.merchantKey, sign: group.sign == ._in ? ._in : .out)]))
                     ).noContent
                 }
             }
-            if isSaved { withAnimation { _ = seen.insert(group.key) } }
+            guard isSaved else { return }
+            withAnimation { if isIgnored { _ = seen.insert(group.key) } else { seen.remove(group.key) } }
+            await load()
         }
     }
 
@@ -191,6 +234,7 @@ struct ReviewView: View {
             let isUndone = await submitter.run { _ = try await connection.write { try await $0.undoCategorisationRun(path: .init(runId: run)).ok } }
             guard isUndone else { return }
             lastRun = nil
+            if madeRule { notice = .reviewUndoRuleStays }
             await load()
             // what comes back is asked again
             seen = seen.subtracting((loader.value ?? []).map(\.key))
@@ -200,6 +244,44 @@ struct ReviewView: View {
 
 extension API.CategorySuggestionGroup {
     var key: String { "\(householdId ?? "")/\(merchantKey)/\(sign.rawValue)/\(possibleTransfer)" }
+}
+
+/// The Merchants the User no longer wants to be asked about.
+private struct IgnoredMerchants: View {
+    let groups: [API.CategorySuggestionGroup]
+    let restore: (API.CategorySuggestionGroup) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(groups, id: \.key) { group in
+                        HStack {
+                            Row(title: Text(group.merchant), subtitle: Text(.reviewLines(count: group.count))) {
+                                EmptyView()
+                            } trailing: {
+                                EmptyView()
+                            }
+                            Button {
+                                restore(group)
+                            } label: {
+                                Text(.reviewIgnoredRestore)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(Text(.reviewIgnoredRestoreLabel(merchant: group.merchant)))
+                        }
+                    }
+                } footer: {
+                    Text(.reviewIgnoredHint)
+                }
+                .listRowBackground(Color.card)
+            }
+            .appListStyle()
+            .screenTitle(.reviewIgnoredTitle)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
+        }
+        .presentationDetents([.medium, .large])
+    }
 }
 
 private struct MerchantCard: View {

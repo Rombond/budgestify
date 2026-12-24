@@ -27502,19 +27502,19 @@
         }
       }
     },
-    "review.ignored.title" : {
+    "review.ignoredTitle" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ignored (%1$(count)@)"
+            "value" : "Ignored merchants"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ignorés (%1$(count)@)"
+            "value" : "Marchands ignorés"
           }
         }
       }
@@ -28652,6 +28652,23 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "review.undoRuleStays" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These transactions are back as they were. The rule stays: to remove it, go to Settings, then Categorisation rules."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces transactions sont remises comme avant. La règle reste : pour l’enlever, va dans Réglages, puis Règles de catégorisation."
           }
         }
       }

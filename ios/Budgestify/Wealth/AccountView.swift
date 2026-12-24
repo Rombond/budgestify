@@ -41,10 +41,14 @@ struct AccountView: View {
                 async let projected = account.isInvestment || account.archived ? nil : client.getAccountProjection(path: .init(accountId: account.id)).ok.body.json
                 async let operations = account.isInvestment ? client.listOperations(path: .init(accountId: account.id)).ok.body.json : []
                 let read = try await page
+                // nothing in three months does not mean nothing at all
+                let latest =
+                    read.transactions.isEmpty
+                    ? try await client.listTransactions(query: .init(accountId: account.id, limit: 5)).ok.body.json.transactions : Array(read.transactions.prefix(5))
                 // the screen is complete without it
                 let projection = (try? await projected).flatMap { $0.items.isEmpty && $0.points.count < 2 && $0.overdue == 0 ? nil : $0 }
                 return try await Content(
-                    transactions: Array(read.transactions.prefix(5)), page: read, valuation: valuation, operations: operations.reversed(),
+                    transactions: latest, page: read, valuation: valuation, operations: operations.reversed(),
                     projection: projection)
             } content: { content in
                 BareSection {

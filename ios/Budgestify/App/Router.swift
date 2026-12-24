@@ -79,6 +79,14 @@ final class Router {
     /// The first Account of the list, which Patrimoine opens with.
     var firstAccountID: String?
 
+    /// Whether closing the sheet could lose something: only the settings and the review keep nothing typed.
+    var mayHoldTyping: Bool {
+        switch sheet {
+        case nil, .settings, .categorise: false
+        default: true
+        }
+    }
+
     /// What the second column shows: what was chosen, else what the tab opens with.
     func detail(of tab: AppTab) -> Route? {
         if let chosen = paths[tab]?.first { return chosen }

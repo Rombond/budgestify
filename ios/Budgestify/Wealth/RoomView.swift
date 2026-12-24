@@ -7,6 +7,8 @@ import SwiftUI
 struct RoomView: View {
     @Environment(Directory.self) private var directory
     @State private var loader = Loader<[API.RoomStatus]>()
+    @Environment(Connection.self) private var connection
+    @State private var submitter = Submitter()
     @State private var isEditing = false
 
     var body: some View {
@@ -16,12 +18,36 @@ struct RoomView: View {
         } content: { rooms in
             ForEach(rooms, id: \.subtype) { room in
                 Section {
-                    RoomCard(room: room).listRowBackground(Color.card)
+                    RoomCard(room: room)
+                    ForEach(room.toConfirm, id: \.transactionId) { inflow in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Row(title: Text(inflow.description), subtitle: Text(inflow.date.formatted(.dateTime.day().month(.abbreviated)))) {
+                                EmptyView()
+                            } trailing: {
+                                AmountText(movement: inflow.amount)
+                            }
+                            Button {
+                                confirm(inflow)
+                            } label: {
+                                Text(.roomConfirm)
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(submitter.isBusy)
+                        }
+                    }
                 } footer: {
-                    if room.subtype == rooms.last?.subtype { Text(.roomFooter) }
+                    let isLast = room.subtype == rooms.last?.subtype
+                    if isLast || !room.toConfirm.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if !room.toConfirm.isEmpty { Text(.roomConfirmHint) }
+                            if isLast { Text(.roomFooter) }
+                        }
+                    }
                 }
+                .listRowBackground(Color.card)
             }
         }
+        .failureAlert(submitter)
         .screenTitle(.roomTitle)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -43,6 +69,19 @@ struct RoomView: View {
         }
     }
 
+    /// Records the inflow as a contribution, which then counts.
+    private func confirm(_ inflow: API.PossibleContribution) {
+        Task {
+            _ = await submitter.run {
+                _ = try await connection.write {
+                    try await $0.createOperation(
+                        path: .init(accountId: inflow.accountId), body: .json(.init(kind: .contribution, date: inflow.date, amount: inflow.amount))
+                    ).created
+                }
+            }
+        }
+    }
+
     private struct RoomCard: View {
         let room: API.RoomStatus
         @Environment(\.amounts) private var amounts
@@ -60,6 +99,14 @@ struct RoomView: View {
                     Text(.roomNotSet).font(.footnote).foregroundStyle(.secondaryInk)
                 }
                 UnconvertedNote(count: room.unconverted)
+                // what is left may be less than it looks
+                if room.notReported { Text(.roomNotReported).font(.footnote).foregroundStyle(.danger) }
+                if !room.toConfirm.isEmpty, let used = room.withToConfirm {
+                    Text(.roomToConfirm(count: room.toConfirm.count, total: amounts(used))).font(.footnote)
+                    if let limit = room.limit, limit.currency == used.currency, used.minor > limit.minor {
+                        Text(.roomCouldExceed).font(.footnote).foregroundStyle(.danger)
+                    }
+                }
             }
             .padding(.vertical, 6)
             .accessibilityElement(children: .combine)

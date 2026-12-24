@@ -618,5 +618,7 @@
   "wealth.putAway": "Hidden and archived",
   "wealth.isHidden": "Hidden",
   "wealth.isArchived": "Archived",
-  "fx.forceHint": "A forced rate replaces the automatic ones for every date."
+  "fx.forceHint": "A forced rate replaces the automatic ones for every date.",
+  "review.ignoredTitle": "Ignored merchants",
+  "review.undoRuleStays": "These transactions are back as they were. The rule stays: to remove it, go to Settings, then Categorisation rules."
 }

@@ -59,7 +59,7 @@ struct HoldingView: View {
             }
             Section {
                 LabeledContent {
-                    Text(holding.quantity.decimalText)
+                    Text(amounts.isHidden ? "•••" : holding.quantity.decimalText)
                 } label: {
                     Text(.holdingQuantity)
                 }
@@ -72,7 +72,7 @@ struct HoldingView: View {
                 }
                 if let cost = holding.averageCost {
                     LabeledContent {
-                        Text(cost.decimalText + " " + holding.costBasis.currency)
+                        Text(amounts.isHidden ? "•••" : cost.decimalText + " " + holding.costBasis.currency)
                     } label: {
                         Text(.holdingAverageCost)
                     }

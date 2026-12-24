@@ -127,6 +127,9 @@ struct AccountMoveSheet: View {
 }
 
 extension Directory {
+    /// The Caps of a Household are set by its admins.
+    func canSetCaps(in householdID: String?) -> Bool { householdID.map(isAdmin) ?? true }
+
     func isAdmin(of householdID: String) -> Bool { members[householdID]?.contains { $0.userId == me?.id && $0.role == .admin } == true }
 
     /// A joint Account is changed by the admins of its Household only (ADR 0004).

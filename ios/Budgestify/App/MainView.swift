@@ -1,5 +1,6 @@
 import BudgestifyAPI
 import BudgestifyCore
+import BudgestifyValues
 import Network
 import SwiftUI
 
@@ -10,6 +11,8 @@ struct MainView: View {
     @State private var router = Router()
     @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var scenePhase
+    /// When the server was last asked, and the User's day then.
+    @State private var lastRead: (at: Date, day: Day)?
 
     init(connection: Connection) {
         _directory = State(initialValue: Directory(connection: connection))
@@ -30,8 +33,9 @@ struct MainView: View {
         .environment(\.amounts, AmountFormat(isHidden: preferences.hidesAmounts))
         .task(id: connection.revision) {
             await directory.load()
+            lastRead = (.now, directory.today)
             router.firstAccountID = (directory.everydayAccounts.first ?? directory.investmentAccounts.first)?.id
-            await WidgetFeed.update(connection, directory, hidesAmounts: preferences.hidesAmounts)
+            await WidgetFeed.update(connection, directory, preferences)
         }
         .onChange(of: preferences.hidesAmounts) { WidgetFeed.hideAmounts(preferences.hidesAmounts) }
         .focusedSceneValue(\.router, directory.isLoaded ? router : nil)
@@ -39,12 +43,12 @@ struct MainView: View {
             guard isAsked else { return }
             Doorway.shared.isAsked = false
             // what is being typed stays
-            if case .newTransaction = router.sheet { return }
+            guard !router.mayHoldTyping else { return }
             router.sheet = .newTransaction()
         }
         .onOpenURL { url in
-            // the widgets
-            router.sheet = nil
+            // the widgets; what is being typed stays, over the screen asked for
+            if !router.mayHoldTyping { router.sheet = nil }
             switch url.host() {
             case "upcoming":
                 router.tab = .home
@@ -59,6 +63,8 @@ struct MainView: View {
         .task(id: scenePhase) {
             // what was typed without network leaves when the app comes back, then as soon as the network does
             guard scenePhase == .active else { return }
+            // figures left on the screen for long, or on another day, are read again
+            if let lastRead, lastRead.at.timeIntervalSinceNow < -300 || lastRead.day != directory.today { connection.changed() }
             for await path in NWPathMonitor() where path.status == .satisfied { await sendWaiting() }
         }
         .sheet(item: $router.sheet) { sheet in

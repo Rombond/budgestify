@@ -15,6 +15,8 @@ struct TransactionFilter: Hashable {
     var to: Day?
     var isUncategorised = false
     var isShared = false
+    /// The User's own lines only, as in a personal Cap.
+    var isMine = false
     var kind: Kind?
     var search = ""
 
@@ -26,7 +28,7 @@ struct TransactionFilter: Hashable {
     func query(cursor: String? = nil, limit: Int = 50) -> Operations.ListTransactions.Input.Query {
         let words = search.trimmingCharacters(in: .whitespaces)
         return .init(
-            accountId: accountID, householdId: householdID, categoryId: categoryID, q: words.isEmpty ? nil : words, tag: tag, owner: isShared ? .shared : nil,
+            accountId: accountID, householdId: householdID, categoryId: categoryID, q: words.isEmpty ? nil : words, tag: tag, owner: isShared ? .shared : isMine ? .me : nil,
             sign: kind.map { $0 == .income ? ._in : .out }, excludeTransfers: kind == nil ? nil : true, uncategorised: isUncategorised ? true : nil,
             from: from, to: to, cursor: cursor, limit: limit)
     }

@@ -120,9 +120,17 @@ struct ScenarioView: View {
         } content: { content in
             let scenario = content.scenario
             BareSection { Text(scenario.name).font(.largeTitle.bold()).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader) }
-            if let now = (content.budget.together ?? content.budget.totals).main(directory.currency) {
-                let delta = content.evaluation.delta.first { $0.currency == now.currency }?.leftToLive ?? Money(minor: 0, currency: now.currency)
-                Section { comparison(now.leftToLive, delta).listRowBackground(Color.card) }
+            let totals = content.budget.together ?? content.budget.totals
+            let main = totals.main(directory.currency)?.currency ?? directory.currency
+            // nothing is converted: a change in another currency has its own comparison
+            let others = content.evaluation.delta.filter { $0.currency != main && $0.leftToLive.minor != 0 }.map(\.currency)
+            ForEach([main] + others, id: \.self) { currency in
+                let none = Money(minor: 0, currency: currency)
+                Section {
+                    comparison(
+                        totals.first { $0.currency == currency }?.leftToLive ?? none, content.evaluation.delta.first { $0.currency == currency }?.leftToLive ?? none
+                    ).listRowBackground(Color.card)
+                }
             }
             Section {
                 if scenario.lines.isEmpty, scenario.removeChargeIds.isEmpty { Text(.whatIfNoChange).foregroundStyle(.secondaryInk) }

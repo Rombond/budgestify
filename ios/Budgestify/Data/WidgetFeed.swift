@@ -5,7 +5,7 @@ import WidgetKit
 
 /// Gives the widgets their figures after each reading of the server, and takes them back at sign-out.
 enum WidgetFeed {
-    static func update(_ connection: Connection, _ directory: Directory, hidesAmounts: Bool) async {
+    static func update(_ connection: Connection, _ directory: Directory, _ preferences: Preferences) async {
         let today = directory.today
         let homes = directory.homes.map(\.id)
         let client = connection.client
@@ -22,7 +22,8 @@ enum WidgetFeed {
             },
             due: items.toSettle.prefix(8).map { item in
                 .init(name: item.chargeName, look: directory.category(directory.charge(item.chargeId)?.categoryId)?.look ?? .noCategory, date: item.date, amount: item.amount)
-            }, hidesAmounts: hidesAmounts, timeZone: directory.timeZoneName)
+                // as it is now: it may have changed while the server answered
+            }, hidesAmounts: preferences.hidesAmounts, timeZone: directory.timeZoneName)
         show(snapshot)
     }
 

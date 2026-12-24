@@ -618,5 +618,7 @@
   "wealth.putAway": "Masqués et archivés",
   "wealth.isHidden": "Masqué",
   "wealth.isArchived": "Archivé",
-  "fx.forceHint": "Un taux forcé remplace les taux automatiques à toutes les dates."
+  "fx.forceHint": "Un taux forcé remplace les taux automatiques à toutes les dates.",
+  "review.ignoredTitle": "Marchands ignorés",
+  "review.undoRuleStays": "Ces transactions sont remises comme avant. La règle reste : pour l’enlever, va dans Réglages, puis Règles de catégorisation."
 }

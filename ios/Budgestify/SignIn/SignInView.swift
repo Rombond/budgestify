@@ -72,7 +72,16 @@ struct SignInView: View {
                 .controlSize(.large)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .task { hasSSO = (try? await session.find(server))?.providers.oidc ?? false }
+        .task {
+            // asked until the server answers: it may be the only way in
+            while !Task.isCancelled {
+                if let found = try? await session.find(server) {
+                    hasSSO = found.providers.oidc
+                    return
+                }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
     }
 
     private func signIn() {

@@ -6,6 +6,8 @@ import SwiftUI
 /// Sets the Cap of a category, or removes it.
 struct CapForm: View {
     let isNew: Bool
+    /// Whether the category has a Cap to remove.
+    private let hasCap: Bool
     /// The one the Cap was set in; a new one is in its owner's.
     private let formerCurrency: String?
     @Environment(Connection.self) private var connection
@@ -19,6 +21,7 @@ struct CapForm: View {
 
     init(householdID: String?, categoryID: String?, cap: Money?) {
         isNew = categoryID == nil
+        hasCap = cap != nil
         formerCurrency = cap?.currency
         _householdID = State(initialValue: householdID)
         _categoryID = State(initialValue: categoryID)
@@ -29,6 +32,7 @@ struct CapForm: View {
     private var typed: Money? { Money(typed: amount, currency: currency).flatMap { $0.minor > 0 ? $0 : nil } }
 
     var body: some View {
+        let homes = directory.homes.filter { directory.isAdmin(of: $0.id) }
         FormSheet(.capFormTitle, canSave: typed != nil && categoryID != nil, save: save) {
             BareSection {
                 VStack(spacing: 0) {
@@ -37,10 +41,10 @@ struct CapForm: View {
                 }
             }
             Section {
-                if isNew, !directory.homes.isEmpty {
+                if isNew, !homes.isEmpty {
                     Picker(selection: $householdID) {
                         Text(.capFormMine).tag(String?.none)
-                        ForEach(directory.homes, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                        ForEach(homes, id: \.id) { Text($0.name).tag(Optional($0.id)) }
                     } label: {
                         Text(.capFormWhose)
                     }
@@ -62,7 +66,7 @@ struct CapForm: View {
                 .disabled(!isNew)
             }
             .listRowBackground(Color.card)
-            if !isNew {
+            if hasCap {
                 Section {
                     Button(role: .destructive) {
                         remove()

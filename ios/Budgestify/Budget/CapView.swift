@@ -9,6 +9,8 @@ struct CapView: View {
         /// The last six months, oldest first; nil when the category had no Cap then.
         let months: [(month: Day, status: API.CapStatus?)]
         let transactions: [API.Transaction]
+        /// The list stops before the end of the month.
+        let hasMore: Bool
     }
 
     let categoryID: String
@@ -17,6 +19,7 @@ struct CapView: View {
     @Environment(Directory.self) private var directory
     @Environment(Router.self) private var router
     @Environment(\.amounts) private var amounts
+    @Environment(\.place) private var place
     @State private var loader = Loader<Content>()
     @State private var showsHistory = false
 
@@ -40,7 +43,9 @@ struct CapView: View {
                 }
                 for try await month in group { months.append(month) }
             }
-            return try await Content(months: months.sorted { $0.0 < $1.0 }.map { (month: $0.0, status: $0.1) }, transactions: transactions.transactions)
+            let page = try await transactions
+            return Content(
+                months: months.sorted { $0.0 < $1.0 }.map { (month: $0.0, status: $0.1) }, transactions: page.transactions, hasMore: page.nextCursor?.isEmpty == false)
         } content: { content in
             let status = content.months.last?.status
             BareSection {
@@ -79,7 +84,17 @@ struct CapView: View {
                     RouteLink(.transaction(id: transaction.id), hasChevron: false) { TransactionRow(transaction: transaction, subtitle: .date) }
                 }
             } header: {
-                SectionTitle(.capInside)
+                SectionTitle(title: .capInside) {
+                    if content.hasMore {
+                        SeeAll {
+                            let household = category?.householdID
+                            let filter = TransactionFilter(
+                                categoryID: categoryID, householdID: household, from: shown.firstOfMonth, to: shown.lastOfMonth, isShared: household != nil,
+                                isMine: household == nil)
+                            router.open(.transactions(filter), from: place)
+                        }
+                    }
+                }
             }
             .listRowBackground(Color.card)
             if status != nil {
@@ -99,15 +114,18 @@ struct CapView: View {
         .navigationTitle(category?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    router.sheet = .cap(householdID: category?.householdID, categoryID: categoryID, amount: loader.value?.months.last?.status?.cap)
-                } label: {
-                    Label {
-                        Text(.capEdit)
-                    } icon: {
-                        Image(systemName: "pencil")
+            if directory.canSetCaps(in: category?.householdID) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        router.sheet = .cap(householdID: category?.householdID, categoryID: categoryID, amount: loader.value?.months.last?.status?.cap)
+                    } label: {
+                        Label {
+                            Text(.capEdit)
+                        } icon: {
+                            Image(systemName: "pencil")
+                        }
                     }
+                    .disabled(loader.value == nil)
                 }
             }
         }
