@@ -329,6 +329,7 @@
   "m.theme.hide": "Hide amounts",
   "m.theme.light": "Light",
   "m.theme.system": "System",
+  "m.time.now": "Just now",
   "m.transfer.currencies": "Both Accounts must be in the same currency here. Record a Transfer between currencies on the web.",
   "m.transfer.from": "From",
   "m.transfer.to": "To",

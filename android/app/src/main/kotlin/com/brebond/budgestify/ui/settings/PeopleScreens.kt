@@ -54,7 +54,8 @@ import com.brebond.budgestify.ui.transactions.DangerButton
 import java.time.OffsetDateTime
 
 /** "Il y a 2 heures", in the words of the system. */
-fun ago(time: OffsetDateTime): String = DateUtils.getRelativeTimeSpanString(time.toInstant().toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+@Composable
+fun ago(time: OffsetDateTime): String = if (time.isAfter(OffsetDateTime.now().minusMinutes(1))) text(R.string.m_time_now) else DateUtils.getRelativeTimeSpanString(time.toInstant().toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
 
 @Composable
 fun SecurityScreen() {

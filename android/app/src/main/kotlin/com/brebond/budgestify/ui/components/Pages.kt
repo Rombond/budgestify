@@ -155,12 +155,14 @@ fun <T> LoadedPage(
     actions: @Composable RowScope.() -> Unit = {},
     fab: @Composable () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    /** Something to do before reading again when the page is pulled down. */
+    onPull: (() -> Unit)? = null,
     content: LazyListScope.(T) -> Unit,
 ) {
     val state = loading.state
     val book = LocalBook.current
     val error = state.error ?: book.state.error
-    val refresh = { loading.refresh(); book.refresh() }
+    val refresh = { onPull?.invoke(); loading.refresh(); book.refresh() }
     val offlineSince by graph().savedAnswers.offlineSince.collectAsStateWithLifecycle()
     Page(title, root, actions, fab, refresh, state.loading && state.value != null, listState) {
         if (offlineSince != null && state.value != null) block("offline") {

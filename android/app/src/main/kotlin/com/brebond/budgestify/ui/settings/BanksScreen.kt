@@ -81,7 +81,11 @@ fun BanksScreen() {
         act(then = { if (connector == LinkToken.Connector.FAKE) testing = true else openWeb() }) { connector = it.connections.createLinkToken().connector }
     }
     val sync = { bank: BankConnection -> act(R.string.m_bank_synced) { it.connections.syncConnection(bank.id) } }
-    LoadedPage(text(R.string.m_bank_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.bank_connect), connect) }) { banks ->
+    val pull = {
+        val ready = data.state.value.orEmpty().filter { bank -> bank.status == BankConnectionStatus.OK && bank.accounts.none { it.waiting } }
+        if (ready.isNotEmpty()) act(R.string.m_bank_synced) { api -> for (bank in ready) api.connections.syncConnection(bank.id) }
+    }
+    LoadedPage(text(R.string.m_bank_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.bank_connect), connect) }, onPull = pull) { banks ->
         if (banks.isEmpty()) {
             block("none") { Message(R.drawable.ic_account_balance, Hue.GREEN, text(R.string.bank_empty_title), text(R.string.m_bank_none), text(R.string.bank_connect), connect) }
             return@LoadedPage
@@ -135,7 +139,13 @@ fun BanksScreen() {
             }
         }
     }
-    placing?.let { (bankId, account) -> PlaceSheet(account, { placing = null }) { mapping -> act(R.string.bank_map_saved) { it.connections.mapConnectionAccounts(bankId, MapAccountsRequest(listOf(mapping))); it.connections.syncConnection(bankId) } } }
+    placing?.let { (bankId, account) -> PlaceSheet(account, { placing = null }) { mapping -> 
+        act(R.string.bank_map_saved) {
+            val bank = it.connections.mapConnectionAccounts(bankId, MapAccountsRequest(listOf(mapping)))
+            // The server refuses to read a bank while one of its accounts has no place.
+            if (bank.accounts.none { account -> account.waiting }) it.connections.syncConnection(bankId)
+        }
+    } }
     removing?.let { bank -> Confirm(bank.institutionName, text(R.string.bank_confirmRemove), text(R.string.bank_remove), { removing = null }) { act(R.string.bank_removed) { it.connections.deleteConnection(bank.id) } } }
     if (testing) TextDialog(text(R.string.bank_dev_title), "fake-1", { testing = false }, words = false, empty = false) { token -> act(R.string.m_bank_connected) { it.connections.createConnection(CreateConnectionRequest(token)) } }
 }

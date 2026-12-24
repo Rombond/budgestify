@@ -15,6 +15,7 @@ import com.brebond.budgestify.R
 import com.brebond.budgestify.app.AppGraph
 import com.brebond.budgestify.app.graph
 import com.brebond.budgestify.session.Api
+import com.brebond.budgestify.session.ApiException
 import com.brebond.budgestify.ui.nav.LocalSnackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,10 +43,9 @@ class Act(private val graph: AppGraph, private val snackbar: SnackbarHostState, 
             } finally {
                 busy = false
             }
-            if (failure == null) {
-                graph.changed()
-                then()
-            }
+            // Refused: what is on screen is probably no longer true, it is read again too.
+            if (failure == null || failure is ApiException) graph.changed()
+            if (failure == null) then()
             val message = failure?.explanation() ?: done ?: return@launch
             snackbar.currentSnackbarData?.dismiss()
             val answer = snackbar.showSnackbar(context.text(message), if (failure == null && undo != null) context.text(R.string.review_undo) else null)

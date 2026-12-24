@@ -329,6 +329,7 @@
   "m.theme.hide": "Cacher les montants",
   "m.theme.light": "Clair",
   "m.theme.system": "Système",
+  "m.time.now": "À l’instant",
   "m.transfer.currencies": "Les deux comptes doivent être dans la même devise ici. Saisis un transfert entre devises sur le web.",
   "m.transfer.from": "De",
   "m.transfer.to": "Vers",
