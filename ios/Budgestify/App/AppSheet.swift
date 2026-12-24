@@ -16,6 +16,8 @@ enum AppSheet: Identifiable, Hashable {
     case invite(householdID: String)
     case newHousehold(API.HouseholdKind)
     case guest(householdID: String)
+    case member(API.Household, API.Member)
+    case editHousehold(API.Household)
 
     var id: Self { self }
 }
@@ -30,7 +32,7 @@ struct SheetView: View {
         case .categorise:
             NavigationStack { ReviewView().toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } } }
         case .newTransaction(let account, let household):
-            TransactionForm(.new(TransactionDraft(today: directory.today, accountID: account ?? directory.defaultAccountID, householdID: household)))
+            TransactionForm(.new(TransactionDraft(today: directory.today, accountID: account ?? directory.defaultAccountID, householdID: household)), directory)
         case .cap(let household, let category, let amount): CapForm(householdID: household, categoryID: category, cap: amount)
         case .newCharge: ChargeForm(.new, today: directory.today)
         case .newAccount: AccountForm(account: nil)
@@ -38,7 +40,9 @@ struct SheetView: View {
         case .invite(let id): if let household = directory.household(id) { InviteSheet(household: household) }
         case .newHousehold(let kind): HouseholdForm(kind: kind)
         case .guest(let id): GuestForm(householdID: id)
-        case .waiting(let entry): TransactionForm(.waiting(entry))
+        case .member(let household, let member): MemberSheet(household: household, member: member)
+        case .editHousehold(let household): HouseholdForm(kind: household.kind, household: household)
+        case .waiting(let entry): TransactionForm(.waiting(entry), directory)
         }
     }
 }

@@ -157,7 +157,7 @@ private struct ProfileView: View {
 
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let isChanged = trimmed != directory.me?.displayName || currency != directory.currency || timezone != (directory.me?.timezone ?? TimeZone.current.identifier)
+        let isChanged = trimmed != directory.me?.displayName || currency != directory.me?.currency ?? "" || timezone != directory.me?.timezone ?? ""
         List {
             Section {
                 LabeledContent {
@@ -172,15 +172,8 @@ private struct ProfileView: View {
                 }
             }
             Section {
-                CurrencyPicker(title: .meCurrency, currency: $currency)
-                Picker(selection: $timezone) {
-                    ForEach(TimeZone.knownTimeZoneIdentifiers + (TimeZone.knownTimeZoneIdentifiers.contains(timezone) ? [] : [timezone]), id: \.self) {
-                        Text($0.replacing("_", with: " ")).tag($0)
-                    }
-                } label: {
-                    Text(.meTimezone)
-                }
-                .pickerStyle(.navigationLink)
+                CurrencyPicker(title: .meCurrency, currency: $currency, automatic: .meAutomatic)
+                TimeZonePicker(title: .meTimezone, timezone: $timezone, automatic: .meAutomatic)
             }
         }
         .listRowBackground(Color.card)
@@ -203,8 +196,8 @@ private struct ProfileView: View {
         .onAppear {
             guard name.isEmpty else { return }
             name = directory.me?.displayName ?? ""
-            currency = directory.currency
-            timezone = directory.me?.timezone ?? TimeZone.current.identifier
+            currency = directory.me?.currency ?? ""
+            timezone = directory.me?.timezone ?? ""
         }
     }
 
@@ -213,7 +206,9 @@ private struct ProfileView: View {
         Task {
             await submitter.run {
                 _ = try await connection.write { [currency, timezone] in
-                    try await $0.updateMe(body: .json(.init(displayName: name, locale: me.locale, currency: currency, timezone: timezone))).ok
+                    try await $0.updateMe(
+                        body: .json(.init(displayName: name, locale: me.locale, currency: currency.isEmpty ? nil : currency, timezone: timezone.isEmpty ? nil : timezone))
+                    ).ok
                 }
             }
         }

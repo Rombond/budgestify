@@ -115,10 +115,11 @@ struct UsersView: View {
         let users: [API.ManagedUser]
         let invitations: [API.Invitation]
     }
-    private struct Shared: Identifiable {
+    fileprivate struct Shared: Identifiable {
         let id = UUID()
         let url: URL
         let hint: LocalizedStringResource
+        var isReset = false
     }
 
     @Environment(Connection.self) private var connection
@@ -173,7 +174,7 @@ struct UsersView: View {
                 }.disabled(submitter.isBusy)
             }
         }
-        .sheet(item: $link) { LinkSheet(url: $0.url, hint: $0.hint) }
+        .sheet(item: $link) { LinkSheet(link: $0) }
         .confirmationDialog(
             Text(.usersConfirmDisable(name: disabling?.displayName ?? "")),
             isPresented: Binding {
@@ -205,13 +206,16 @@ struct UsersView: View {
             .opacity(user.disabled ? 0.5 : 1)
             if !isMe {
                 Menu {
-                    Button {
-                        reset(user)
-                    } label: {
-                        Label {
-                            Text(.usersResetPassword)
-                        } icon: {
-                            Image(systemName: "key")
+                    // someone who cannot sign in has no use for a new password
+                    if !user.disabled {
+                        Button {
+                            reset(user)
+                        } label: {
+                            Label {
+                                Text(.usersResetPassword)
+                            } icon: {
+                                Image(systemName: "key")
+                            }
                         }
                     }
                     if user.disabled {
@@ -263,7 +267,7 @@ struct UsersView: View {
         Task {
             await submitter.run {
                 let created = try await connection.write { try await $0.createPasswordReset(path: .init(userId: user.id)).created.body.json }
-                link = Shared(url: page("reset-password", "token", created.token), hint: .peopleResetHint(name: user.displayName))
+                link = Shared(url: page("reset-password", "token", created.token), hint: .peopleResetHint(name: user.displayName), isReset: true)
             }
         }
     }
@@ -277,21 +281,22 @@ struct UsersView: View {
 
 /// A secret link, shown once, to hand to one person.
 private struct LinkSheet: View {
-    let url: URL
-    let hint: LocalizedStringResource
+    let link: UsersView.Shared
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    Image(systemName: "envelope").font(.largeTitle).foregroundStyle(.onSoftTint).frame(width: 96, height: 96).background(.softTint, in: .circle)
-                        .accessibilityHidden(true)
-                    Text(.peopleInviteHeadline).font(.title3.bold())
-                    Text(hint).font(.subheadline).foregroundStyle(.secondaryInk)
-                    ShareLink(item: url) { Text(.peopleShare).mainAction() }.buttonStyle(.main)
+                    Image(systemName: link.isReset ? "key" : "envelope").font(.largeTitle).foregroundStyle(.onSoftTint).frame(width: 96, height: 96).background(
+                        .softTint, in: .circle
+                    )
+                    .accessibilityHidden(true)
+                    Text(link.isReset ? .peopleResetHeadline : .peopleInviteHeadline).font(.title3.bold())
+                    Text(link.hint).font(.subheadline).foregroundStyle(.secondaryInk)
+                    ShareLink(item: link.url) { Text(.peopleShare).mainAction() }.buttonStyle(.main)
                     Button {
                         UIPasteboard.general.setItems(
-                            [[UIPasteboard.typeAutomatic: url.absoluteString]], options: [.expirationDate: Date.now.addingTimeInterval(600), .localOnly: true])
+                            [[UIPasteboard.typeAutomatic: link.url.absoluteString]], options: [.expirationDate: Date.now.addingTimeInterval(600), .localOnly: true])
                     } label: {
                         Text(.actionCopy).frame(minHeight: 44)
                     }
@@ -300,7 +305,7 @@ private struct LinkSheet: View {
                 .padding(20)
             }
             .background(.appBackground)
-            .screenTitle(.inviteTitle)
+            .screenTitle(link.isReset ? .usersResetPassword : .inviteTitle)
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
         }
         .presentationDetents([.medium, .large])

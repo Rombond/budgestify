@@ -101,12 +101,12 @@ struct TripView: View {
     struct Content: Sendable {
         let balances: API.Balances
         let transactions: [API.Transaction]
+        let guests: [API.Guest]
     }
 
     let householdID: String
     @Environment(Directory.self) private var directory
     @Environment(Router.self) private var router
-    @State private var isEditing = false
     @State private var loader = Loader<Content>()
 
     var body: some View {
@@ -114,9 +114,11 @@ struct TripView: View {
         AppList(loader) { [householdID] client in
             async let balances = client.getBalances(path: .init(householdId: householdID)).ok.body.json
             async let page = client.listTransactions(query: .init(householdId: householdID, owner: .shared, excludeTransfers: true, limit: 200)).ok.body.json
-            return try await Content(balances: balances, transactions: page.transactions)
+            async let guests = client.listGuests(path: .init(householdId: householdID)).ok.body.json
+            return try await Content(balances: balances, transactions: page.transactions, guests: guests)
         } content: { content in
             if let trip { Section { TripBalance(trip: trip, content: content).listRowInsets(.init()).listRowBackground(Color.clear) } }
+            let rights = trip.map { SettlementRights($0, content.balances, directory) }
             if !content.balances.suggestions.isEmpty {
                 Section {
                     ForEach(content.balances.suggestions, id: \.self) { payment in
@@ -128,11 +130,12 @@ struct TripView: View {
                             } trailing: {
                                 HStack {
                                     AmountText(payment.amount)
-                                    Chevron()
+                                    if rights?.action(on: payment) != nil { Chevron() }
                                 }
                             }
                         }
                         .foregroundStyle(.primary)
+                        .allowsHitTesting(rights?.action(on: payment) != nil)
                     }
                 } header: {
                     SectionTitle(.tripWhoOwes)
@@ -154,50 +157,52 @@ struct TripView: View {
                 SectionTitle(.tripSpending)
             }
             .listRowBackground(Color.card)
+            if let trip { PeopleSection(household: trip, guests: content.guests) { _ in EmptyView() } }
         }
         .navigationTitle(trip?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { AddTransactionButton(householdID: householdID) }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        router.sheet = .guest(householdID: householdID)
+            if directory.isAdmin(of: householdID) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            router.sheet = .guest(householdID: householdID)
+                        } label: {
+                            Label {
+                                Text(.newHouseholdGuest)
+                            } icon: {
+                                Image(systemName: "person.badge.plus")
+                            }
+                        }
+                        Button {
+                            router.sheet = .invite(householdID: householdID)
+                        } label: {
+                            Label {
+                                Text(.inviteTitle)
+                            } icon: {
+                                Image(systemName: "envelope")
+                            }
+                        }
+                        Button {
+                            if let trip { router.sheet = .editHousehold(trip) }
+                        } label: {
+                            Label {
+                                Text(.newHouseholdRename)
+                            } icon: {
+                                Image(systemName: "pencil")
+                            }
+                        }
                     } label: {
                         Label {
-                            Text(.newHouseholdGuest)
+                            Text(.actionMore)
                         } icon: {
-                            Image(systemName: "person.badge.plus")
+                            Image(systemName: "ellipsis")
                         }
-                    }
-                    Button {
-                        router.sheet = .invite(householdID: householdID)
-                    } label: {
-                        Label {
-                            Text(.inviteTitle)
-                        } icon: {
-                            Image(systemName: "envelope")
-                        }
-                    }
-                    Button {
-                        isEditing = true
-                    } label: {
-                        Label {
-                            Text(.newHouseholdRename)
-                        } icon: {
-                            Image(systemName: "pencil")
-                        }
-                    }
-                } label: {
-                    Label {
-                        Text(.actionMore)
-                    } icon: {
-                        Image(systemName: "ellipsis")
                     }
                 }
             }
         }
-        .sheet(isPresented: $isEditing) { if let trip { HouseholdForm(kind: .trip, household: trip).environment(directory) } }
     }
 
     private func payer(_ transaction: API.Transaction) -> LocalizedStringResource {

@@ -68,6 +68,7 @@ struct SuggestedPayments: View {
     @Environment(Router.self) private var router
 
     var body: some View {
+        let rights = SettlementRights(household, balances, directory)
         if !balances.suggestions.isEmpty {
             Section {
                 ForEach(balances.suggestions, id: \.self) { payment in
@@ -78,11 +79,13 @@ struct SuggestedPayments: View {
                             AmountText(payment.amount).fontWeight(.semibold)
                         }
                         .accessibilityElement(children: .combine)
-                        Button {
-                            router.sheet = .settle(Payment(payment, balances, household))
-                        } label: {
-                            Text(.householdSettle).mainAction()
-                        }.buttonStyle(.main)
+                        if rights.action(on: payment) != nil {
+                            Button {
+                                router.sheet = .settle(Payment(payment, balances, household))
+                            } label: {
+                                Text(.householdSettle).mainAction()
+                            }.buttonStyle(.main)
+                        }
                     }
                     .padding(.vertical, 6)
                 }
@@ -100,10 +103,11 @@ private struct Payments: View {
     @Environment(Directory.self) private var directory
 
     var body: some View {
+        let rights = SettlementRights(household, content.balances, directory)
         if !content.settlements.isEmpty {
             Section {
                 ForEach(content.settlements.sorted { $0.date > $1.date }, id: \.id) { settlement in
-                    SettlementActions(settlement: settlement) {
+                    SettlementActions(settlement: settlement, rights: rights) {
                         Row(
                             title: Text(content.balances.parties(from: settlement.fromMemberId, to: settlement.toMemberId, me: directory.me?.id)),
                             subtitle: Text("\(settlement.date.brief(today: directory.today)) · \(String(localized: settlement.status.title))")

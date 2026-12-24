@@ -186,14 +186,17 @@ struct RulesView: View {
     @State private var submitter = Submitter()
     @State private var householdID: String?
     @State private var edited: Edited?
+    @State private var deleted: API.CategorisationRule?
 
     var body: some View {
         AppList(loader, key: householdID) { [householdID] client in
             async let settings = client.getCategorisationSettings(query: .init(householdId: householdID)).ok.body.json
             async let rules = client.listCategorisationRules(query: .init(householdId: householdID)).ok.body.json
-            return try await Content(settings: settings, rules: rules.sorted { $0.position < $1.position })
-        } content: { content in
+            // without a Household, the server lists the rules of them all
+            return try await Content(settings: settings, rules: rules.filter { $0.householdId == householdID }.sorted { $0.position < $1.position })
+        } header: {
             ScopePicker(householdID: $householdID)
+        } content: { content in
             Section {
                 Toggle(
                     isOn: Binding {
@@ -231,8 +234,7 @@ struct RulesView: View {
                     .foregroundStyle(.primary)
                 }
                 .onDelete { offsets in
-                    let gone = offsets.map { content.rules[$0].id }
-                    run { for id in gone { _ = try await $0.deleteCategorisationRule(path: .init(ruleId: id)).noContent } }
+                    deleted = offsets.first.map { content.rules[$0] }
                 }
                 .onMove { from, to in
                     var ids = content.rules.map(\.id)
@@ -260,6 +262,13 @@ struct RulesView: View {
                         Image(systemName: "plus")
                     }
                 }
+            }
+        }
+        .confirmationDialog(Text(.rulesConfirmDelete), item: $deleted, titleVisibility: .visible) { rule in
+            Button(role: .destructive) {
+                run { _ = try await $0.deleteCategorisationRule(path: .init(ruleId: rule.id)).noContent }
+            } label: {
+                Text(.actionDelete)
             }
         }
         .sheet(item: $edited) { RuleForm(rule: $0.rule, householdID: householdID).environment(directory) }
@@ -335,7 +344,9 @@ private struct RuleForm: View {
             sign = rule.sign
         }
         .sheet(isPresented: $picksCategory) {
-            CategoryPicker(treeID: householdID, isIncome: directory.category(categoryID)?.isIncome ?? (sign == ._in)) { categoryID = $0 }.environment(directory)
+            CategoryPicker(treeID: householdID ?? rule?.shareWithHouseholdId, isIncome: directory.category(categoryID)?.isIncome ?? (sign == ._in), hasBothKinds: true) {
+                categoryID = $0
+            }.environment(directory)
         }
     }
 }

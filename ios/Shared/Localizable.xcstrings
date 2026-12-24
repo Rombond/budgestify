@@ -14128,6 +14128,57 @@
         }
       }
     },
+    "guest.allAlong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There from the start"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Présent depuis le début"
+          }
+        }
+      }
+    },
+    "guest.allAlongHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shares every expense of the trip, even those already recorded."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partage toutes les dépenses du voyage, même celles déjà notées."
+          }
+        }
+      }
+    },
+    "guest.from" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrives on"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrive le"
+          }
+        }
+      }
+    },
     "guests.add" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17239,6 +17290,23 @@
         }
       }
     },
+    "household.deleteQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %1$(household)@?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer %1$(household)@ ?"
+          }
+        }
+      }
+    },
     "household.invite" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17405,6 +17473,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partagé récemment"
+          }
+        }
+      }
+    },
+    "household.settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Household settings"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages du foyer"
           }
         }
       }
@@ -21044,6 +21129,23 @@
         }
       }
     },
+    "me.automatic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatique"
+          }
+        }
+      }
+    },
     "me.currency" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21125,6 +21227,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Profil"
+          }
+        }
+      }
+    },
+    "member.leave" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave this household"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter ce foyer"
+          }
+        }
+      }
+    },
+    "member.leaveMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What was shared stays in the household. Balances have to be settled first."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qui a été partagé reste dans le foyer. Les soldes doivent être réglés avant."
+          }
+        }
+      }
+    },
+    "member.remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from the household"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer du foyer"
+          }
+        }
+      }
+    },
+    "member.roleHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An admin invites people, changes the split and edits joint accounts."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un admin invite des gens, change le partage et modifie les comptes joints."
+          }
+        }
+      }
+    },
+    "member.stepDown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Become a member"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devenir membre"
           }
         }
       }
@@ -23276,6 +23463,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invitations en attente"
+          }
+        }
+      }
+    },
+    "people.resetHeadline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One link, one person, 24 hours"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un lien, une personne, 24 heures"
           }
         }
       }
@@ -31743,6 +31947,23 @@
         }
       }
     },
+    "settle.noLine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching transaction"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune transaction ne correspond"
+          }
+        }
+      }
+    },
     "settle.paid" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31790,6 +32011,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Noter le paiement"
+          }
+        }
+      }
+    },
+    "settle.reopenQuestion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reopen this payment?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rouvrir ce paiement ?"
           }
         }
       }
@@ -33783,6 +34021,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déroger"
+          }
+        }
+      }
+    },
+    "split.parts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parts in"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parts en"
           }
         }
       }

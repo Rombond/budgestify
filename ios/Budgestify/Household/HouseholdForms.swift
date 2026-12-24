@@ -3,23 +3,28 @@ import BudgestifyCore
 import BudgestifyValues
 import SwiftUI
 
-/// Creates a Household or a trip, or changes its name.
+/// Creates a Household or a trip, or changes one.
 struct HouseholdForm: View {
     let kind: API.HouseholdKind
     var household: API.Household?
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
+    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var currency = ""
+    @State private var timezone = TimeZone.current.identifier
     @State private var isArchived = false
+    @State private var submitter = Submitter()
+    @State private var asksToDelete = false
+    /// The server refused to delete it: something was recorded in it.
+    @State private var isUsed = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         FormSheet(household != nil ? .newHouseholdRename : kind == .trip ? .newHouseholdTrip : .newHouseholdTitle, canSave: !trimmed.isEmpty && !currency.isEmpty) {
-            let input = API.HouseholdInput(
-                name: trimmed, referenceCurrency: currency, kind: kind, timezone: household?.timezone ?? directory.me?.timezone ?? TimeZone.current.identifier,
-                archived: household == nil ? nil : isArchived)
+            let input = API.HouseholdInput(name: trimmed, referenceCurrency: currency, kind: kind, timezone: timezone, archived: household == nil ? nil : isArchived)
             _ = try await connection.write { [household] client in
                 if let household {
                     _ = try await client.updateHousehold(path: .init(householdId: household.id), body: .json(input)).ok
@@ -31,17 +36,77 @@ struct HouseholdForm: View {
             Section {
                 TextField(text: $name) { Text(.newHouseholdName) }.focused($isFocused)
                 CurrencyPicker(title: .newHouseholdCurrency, currency: $currency)
-                if household != nil, kind == .trip { Toggle(isOn: $isArchived) { Text(.newHouseholdArchive) } }
+                if household != nil { TimeZonePicker(title: .meTimezone, timezone: $timezone) }
+            } footer: {
+                if household != nil { Text(.householdsTimezoneHint) }
             }
             .listRowBackground(Color.card)
+            if household != nil {
+                Section {
+                    Toggle(isOn: $isArchived) { Text(kind == .trip ? .newHouseholdArchive : .householdsArchive) }
+                } footer: {
+                    Text(.householdsArchiveHint)
+                }
+                .listRowBackground(Color.card)
+                Section {
+                    Button(role: .destructive) {
+                        asksToDelete = true
+                    } label: {
+                        Text(.actionDelete).frame(maxWidth: .infinity)
+                    }
+                    .tint(.danger)
+                    .confirmationDialog(Text(.householdDeleteQuestion(household: household?.name ?? "")), isPresented: $asksToDelete, titleVisibility: .visible) {
+                        Button(role: .destructive) {
+                            delete()
+                        } label: {
+                            Text(.householdsDeleteConfirm)
+                        }
+                    }
+                }
+                .listRowBackground(Color.card)
+            }
         }
-        .presentationDetents([.medium])
+        .presentationDetents(household == nil ? [.medium] : [.medium, .large])
+        .failureAlert(submitter)
+        .alert(Text(.householdsDeleteUsed), isPresented: $isUsed) {}
         .onAppear {
             name = household?.name ?? ""
             currency = household?.referenceCurrency ?? directory.currency
+            timezone = household?.timezone ?? directory.me?.timezone ?? TimeZone.current.identifier
             isArchived = household?.archived ?? false
             isFocused = household == nil
         }
+    }
+
+    private func delete() {
+        guard let household else { return }
+        Task {
+            if await submitter.run({ _ = try await connection.write { try await $0.deleteHousehold(path: .init(householdId: household.id)).noContent } }) {
+                router.close(.trip(id: household.id))
+                dismiss()
+            } else if case .refused(let refusal) = submitter.failure, refusal.code == "conflict" {
+                submitter.failure = nil
+                isUsed = true
+            }
+        }
+    }
+}
+
+struct TimeZonePicker: View {
+    let title: LocalizedStringResource
+    @Binding var timezone: String
+    /// What an empty choice stands for.
+    var automatic: LocalizedStringResource?
+
+    var body: some View {
+        let known = TimeZone.knownTimeZoneIdentifiers
+        Picker(selection: $timezone) {
+            if let automatic { Text(automatic).tag("") }
+            ForEach(known + (known.contains(timezone) || timezone.isEmpty ? [] : [timezone]), id: \.self) { Text($0.replacing("_", with: " ")).tag($0) }
+        } label: {
+            Text(title)
+        }
+        .pickerStyle(.navigationLink)
     }
 }
 
@@ -49,6 +114,8 @@ struct HouseholdForm: View {
 struct CurrencyPicker: View {
     let title: LocalizedStringResource
     @Binding var currency: String
+    /// What an empty choice stands for.
+    var automatic: LocalizedStringResource?
     @Environment(Directory.self) private var directory
     @Environment(\.locale) private var locale
 
@@ -56,6 +123,7 @@ struct CurrencyPicker: View {
         let used = Set(directory.accounts.map(\.currency) + [directory.currency])
         let known = Money.currencies.sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
         Picker(selection: $currency) {
+            if let automatic { Text(automatic).tag("") }
             ForEach(known.filter(used.contains) + known.filter { !used.contains($0) }, id: \.self) { Text("\(name($0)) (\($0))").tag($0) }
         } label: {
             Text(title)
@@ -75,6 +143,7 @@ struct InviteSheet: View {
     @State private var submitter = Submitter()
     @State private var login = ""
     @State private var role = API.Role.member
+    @State private var from: Day?
     @State private var isSent = false
 
     var body: some View {
@@ -105,12 +174,13 @@ struct InviteSheet: View {
                     Text(.inviteLoginHint)
                 }
                 .listRowBackground(Color.card)
+                if household.kind == .trip { ArrivalSection(householdID: household.id, from: $from) }
                 BareSection {
                     Button {
                         Task {
                             let isSaved = await submitter.run {
-                                _ = try await connection.write { [household, role] in
-                                    try await $0.inviteMember(path: .init(householdId: household.id), body: .json(.init(login: trimmed, role: role))).accepted
+                                _ = try await connection.write { [household, role, from] in
+                                    try await $0.inviteMember(path: .init(householdId: household.id), body: .json(.init(login: trimmed, role: role, from: from))).accepted
                                 }
                             }
                             if isSaved {
@@ -179,25 +249,65 @@ private struct PendingInvitation: View {
     }
 }
 
+/// From which day someone who joins a trip shares its expenses.
+private struct ArrivalSection: View {
+    let householdID: String
+    @Binding var from: Day?
+    @Environment(Connection.self) private var connection
+    @Environment(Directory.self) private var directory
+    @State private var settlements = Loader<[API.Settlement]>()
+
+    var body: some View {
+        // what was already paid back is divided again when they were there for it
+        let reopens = (settlements.value ?? []).contains { payment in payment.status != .cancelled && (from.map { payment.date >= $0 } ?? true) }
+        Section {
+            Toggle(
+                isOn: Binding {
+                    from == nil
+                } set: {
+                    from = $0 ? nil : directory.today
+                }
+            ) { Text(.guestAllAlong) }
+            if let day = from {
+                DayPicker(
+                    title: .guestFrom,
+                    day: Binding {
+                        day
+                    } set: {
+                        from = $0
+                    })
+            }
+        } footer: {
+            if reopens { Text(.guestsReopens).foregroundStyle(.danger) } else if from == nil { Text(.guestAllAlongHint) }
+        }
+        .listRowBackground(Color.card)
+        .task { await settlements.load(connection.client) { [householdID] in try await $0.listSettlements(path: .init(householdId: householdID)).ok.body.json } }
+    }
+}
+
 /// Adds someone to a trip by name only.
 struct GuestForm: View {
     let householdID: String
     @Environment(Connection.self) private var connection
     @State private var name = ""
+    @State private var from: Day?
     @FocusState private var isFocused: Bool
 
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         FormSheet(.newHouseholdGuest, canSave: !trimmed.isEmpty) {
-            _ = try await connection.write { [householdID] in try await $0.createGuest(path: .init(householdId: householdID), body: .json(.init(name: trimmed))).created }
+            _ = try await connection.write { [householdID, from] in
+                try await $0.createGuest(path: .init(householdId: householdID), body: .json(.init(name: trimmed, from: from))).created
+            }
         } content: {
             Section {
                 TextField(text: $name) { Text(.newHouseholdName) }.textContentType(.name).focused($isFocused).listRowBackground(Color.card)
             } footer: {
                 Text(.newHouseholdGuestHint)
             }
+            ArrivalSection(householdID: householdID, from: $from)
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .onAppear { isFocused = true }
     }
 }

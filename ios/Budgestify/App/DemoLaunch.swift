@@ -48,6 +48,8 @@
             case "newAccount": .newAccount
             case "invite": directory.household.map { .invite(householdID: $0.id) }
             case "trip": .newHousehold(.trip)
+            case "household": directory.household.map { .editHousehold($0) }
+            case "member": directory.household.flatMap { home in directory.members[home.id]?.first.map { .member(home, $0) } }
             default: nil
             }
         }

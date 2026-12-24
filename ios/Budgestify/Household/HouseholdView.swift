@@ -58,31 +58,31 @@ struct HouseholdView: View {
                 }
             }
             .listRowBackground(Color.card)
-            Section {
-                let members = directory.members[household.id] ?? []
-                ForEach(members, id: \.userId) { member in
-                    Row(title: Text(member.displayName), subtitle: Text(role(member))) {
-                        Avatar(member.displayName, hue: directory.hue(of: member.userId))
-                    } trailing: {
-                        if let share = content.rule.share(of: member.userId, among: members.count) { Text(share).foregroundStyle(.secondaryInk) }
-                    }
-                }
-            } header: {
-                SectionTitle(title: .householdMembers) {
-                    Button {
-                        router.sheet = .invite(householdID: household.id)
-                    } label: {
-                        Text(.householdInvite)
-                    }
-                }
+            PeopleSection(household: household) { member in
+                if let share = content.rule.share(of: member.userId, among: directory.members[household.id]?.count ?? 0) { Text(share).foregroundStyle(.secondaryInk) }
             }
-            .listRowBackground(Color.card)
             Section {
                 link(.sharing, .householdSharing, "arrow.triangle.branch", .hueVioletSolid)
                 link(.balances, .householdBalances, "scalemass", .hueGreenSolid)
                 link(.trips, .householdTrips, "airplane", .hueTealSolid)
+                if directory.isAdmin(of: household.id) {
+                    Button {
+                        router.sheet = .editHousehold(household)
+                    } label: {
+                        HStack {
+                            Row(title: Text(.householdSettings)) {
+                                SolidTile("gearshape", .hueSlateSolid)
+                            } trailing: {
+                                EmptyView()
+                            }
+                            Chevron()
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                }
             }
             .listRowBackground(Color.card)
+            ArchivedHouseholds()
         }
     }
 
@@ -101,11 +101,6 @@ struct HouseholdView: View {
         }
     }
 
-    private func role(_ member: API.Member) -> LocalizedStringResource {
-        let isMe = member.userId == directory.me?.id
-        return member.role == .admin ? (isMe ? .householdAdminYou : .householdAdmin) : (isMe ? .householdMemberYou : .householdMember)
-    }
-
     private func link(_ route: Route, _ title: LocalizedStringResource, _ symbol: String, _ color: Color) -> some View {
         RouteLink(route) {
             Row(title: Text(title)) {
@@ -113,6 +108,34 @@ struct HouseholdView: View {
             } trailing: {
                 EmptyView()
             }
+        }
+    }
+}
+
+/// The homes put away. An admin opens one to bring it back.
+private struct ArchivedHouseholds: View {
+    @Environment(Directory.self) private var directory
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        let archived = directory.households.filter { $0.kind != .trip && $0.archived && directory.isAdmin(of: $0.id) }
+        if !archived.isEmpty {
+            Section {
+                ForEach(archived, id: \.id) { household in
+                    Button {
+                        router.sheet = .editHousehold(household)
+                    } label: {
+                        HStack {
+                            Text(household.name)
+                            Spacer()
+                            Chevron()
+                        }
+                    }.foregroundStyle(.primary)
+                }
+            } header: {
+                GroupTitle(title: String(localized: .householdsArchivedTitle))
+            }
+            .listRowBackground(Color.card)
         }
     }
 }
@@ -198,9 +221,9 @@ struct BalanceCard: View {
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
-                if payment != nil {
+                if let payment, SettlementRights(household, balances, directory).action(on: payment) != nil {
                     Button {
-                        if let payment { router.sheet = .settle(Payment(payment, balances, household)) }
+                        router.sheet = .settle(Payment(payment, balances, household))
                     } label: {
                         Text(.householdSettle).font(.body.weight(.semibold)).foregroundStyle(.accent).padding(.horizontal, 20).frame(minHeight: 44).background(.card, in: .capsule)
                     }

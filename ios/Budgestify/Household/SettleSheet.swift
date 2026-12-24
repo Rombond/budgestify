@@ -31,6 +31,7 @@ struct SettleSheet: View {
     @State private var amount: String
     @State private var date: Day
     @State private var transactionID: String?
+    @State private var recordedID: String?
     @State private var lines = Loader<[API.Transaction]>()
 
     init(payment: Payment, today: Day) {
@@ -93,81 +94,155 @@ struct SettleSheet: View {
         }
         .presentationDetents([.medium, .large])
         .failureAlert(submitter)
-        .task(id: typed) {
+        .task(id: Wanted(amount: typed, date: date)) {
+            transactionID = nil
             guard let typed, payment.from == me || payment.to == me else { return }
-            // the User's own lines of that amount, lately
-            let mine = Set(directory.accounts.filter { $0.ownerUserId == me }.map(\.id))
-            let wanted = payment.from == me ? typed.negated : typed
-            await lines.load(connection.client) { [today = directory.today] in
-                try await $0.listTransactions(query: .init(owner: .me, from: today.adding(days: -30), limit: 200)).ok.body.json.transactions
-                    .filter { $0.amount == wanted && mine.contains($0.accountId) && !$0.shared }
+            await lines.open(connection.client, key: Wanted(amount: typed, date: date)) { [household = payment.householdID, isPayer = payment.from == me] in
+                try await $0.proofs(of: isPayer ? typed.negated : typed, on: date, in: household, me: me)
             }
         }
     }
 
+    private struct Wanted: Hashable {
+        let amount: Money?
+        let date: Day
+    }
+
     private func save() async throws {
         guard let typed else { return }
-        let input = API.SettlementInput(fromMemberId: payment.from, toMemberId: payment.to, amount: typed, date: date, transactionId: transactionID)
-        _ = try await connection.write { [payment] in try await $0.createSettlement(path: .init(householdId: payment.householdID), body: .json(input)).created }
+        let input = API.SettlementInput(fromMemberId: payment.from, toMemberId: payment.to, amount: typed, date: date)
+        _ = try await connection.write { [payment, transactionID] client in
+            // recorded already when only the link failed: once is enough
+            let id: String
+            if let recordedID {
+                id = recordedID
+            } else {
+                id = try await client.createSettlement(path: .init(householdId: payment.householdID), body: .json(input)).created.body.json.id
+            }
+            recordedID = id
+            if let transactionID { _ = try await client.matchSettlement(path: .init(settlementId: id), body: .json(.init(transactionId: transactionID))).ok }
+        }
     }
 }
 
-/// A recorded payment, that can be confirmed or cancelled.
+extension Client {
+    /// The User's own lines that can show a payment: that very amount on a personal Account, at most five days away.
+    fileprivate func proofs(of amount: Money, on date: Day, in household: String, me: String?) async throws -> [API.Transaction] {
+        try await listTransactions(query: .init(owner: .me, from: date.adding(days: -5), to: date.adding(days: 5), limit: 200)).ok.body.json.transactions
+            .filter { $0.amount == amount && $0.ownerUserId == me && !$0.shared && ($0.householdId == nil || $0.householdId == household) }
+    }
+}
+
+/// A recorded payment, with what can still be done about it.
 struct SettlementActions<Content: View>: View {
     let settlement: API.Settlement
+    let rights: SettlementRights
     @ViewBuilder let content: Content
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @State private var submitter = Submitter()
     @State private var asksToCancel = false
+    @State private var isLinking = false
 
     var body: some View {
-        if settlement.status == .cancelled {
-            content
-        } else {
-            content
-                .swipeActions(allowsFullSwipe: false) { buttons }
-                .contextMenu { buttons }
-                .disabled(submitter.isBusy)
-                .failureAlert(submitter)
-                .confirmationDialog(Text(.settleCancelQuestion), isPresented: $asksToCancel, titleVisibility: .visible) {
-                    Button(role: .destructive) {
-                        run { [settlement] in _ = try await $0.cancelSettlement(path: .init(settlementId: settlement.id)).ok }
-                    } label: {
-                        Text(.settleCancel)
-                    }
-                } message: {
-                    Text(.settleCancelMessage)
+        content
+            .swipeActions(allowsFullSwipe: false) { buttons }
+            .contextMenu { buttons }
+            .disabled(submitter.isBusy)
+            .failureAlert(submitter)
+            .confirmationDialog(Text(settlement.status == .confirmed ? .settleReopenQuestion : .settleCancelQuestion), isPresented: $asksToCancel, titleVisibility: .visible) {
+                Button(role: .destructive) {
+                    run { [settlement] in _ = try await $0.cancelSettlement(path: .init(settlementId: settlement.id)).ok }
+                } label: {
+                    Text(settlement.status == .confirmed ? .settlementsReopen : .settleCancel)
                 }
-        }
+            } message: {
+                Text(.settleCancelMessage)
+            }
+            .sheet(isPresented: $isLinking) { LinkPaymentView(settlement: settlement).environment(directory) }
     }
 
     @ViewBuilder private var buttons: some View {
-        // only the one who receives can say the money arrived
-        if settlement.status == .paid, settlement.toMemberId == directory.me?.id {
-            Button {
-                run { [settlement] in _ = try await $0.confirmSettlement(path: .init(settlementId: settlement.id)).ok }
-            } label: {
-                Label {
-                    Text(.settleConfirm)
-                } icon: {
-                    Image(systemName: "checkmark")
-                }
-            }
-            .tint(.accent)
+        if rights.canConfirm(settlement) {
+            button(.settleConfirm, "checkmark") { run { [settlement] in _ = try await $0.confirmSettlement(path: .init(settlementId: settlement.id)).ok } }.tint(.accent)
         }
-        Button(role: .destructive) {
-            asksToCancel = true
-        } label: {
-            Label {
-                Text(.settleCancel)
-            } icon: {
-                Image(systemName: "xmark")
+        if rights.canLink(settlement) {
+            button(.settleLink, "link") { isLinking = true }.tint(.hueBlueSolid)
+        } else if rights.link(of: settlement) != nil, settlement.status != .cancelled {
+            button(.settlementsUnlink, "personalhotspot.slash") {
+                run { [settlement] in _ = try await $0.unlinkSettlementTransaction(path: .init(settlementId: settlement.id)).noContent }
             }
-        }.tint(.danger)
+            .tint(.hueBlueSolid)
+        }
+        if rights.canCancel(settlement) {
+            button(.settleCancel, "xmark", role: .destructive) { asksToCancel = true }.tint(.danger)
+        } else if rights.canReopen(settlement) {
+            button(.settlementsReopen, "arrow.uturn.backward", role: .destructive) { asksToCancel = true }.tint(.danger)
+        }
+    }
+
+    private func button(_ title: LocalizedStringResource, _ symbol: String, role: ButtonRole? = nil, _ action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: symbol)
+            }
+        }
     }
 
     private func run(_ call: @escaping (Client) async throws -> Void) {
         Task { await submitter.run { try await connection.write(call) } }
+    }
+}
+
+/// Chooses the User's own line that shows a payment: it stops counting as income or spending.
+private struct LinkPaymentView: View {
+    let settlement: API.Settlement
+    @Environment(Connection.self) private var connection
+    @Environment(Directory.self) private var directory
+    @Environment(\.dismiss) private var dismiss
+    @State private var loader = Loader<[API.Transaction]>()
+    @State private var submitter = Submitter()
+
+    var body: some View {
+        let me = directory.me?.id
+        NavigationStack {
+            AppList(loader) { [settlement] in
+                try await $0.proofs(of: settlement.fromMemberId == me ? settlement.amount.negated : settlement.amount, on: settlement.date, in: settlement.householdId, me: me)
+            } content: { lines in
+                if !lines.isEmpty {
+                    Section {
+                        ForEach(lines, id: \.id) { line in
+                            Button {
+                                link(line)
+                            } label: {
+                                TransactionRow(transaction: line, subtitle: .date)
+                            }.foregroundStyle(.primary)
+                        }
+                    } footer: {
+                        Text(.settlementsMatchPick)
+                    }
+                    .listRowBackground(Color.card)
+                }
+            }
+            .overlay { if loader.value?.isEmpty == true { MessageState(look: Look("link", .slate), title: .settleNoLine, message: .settlementsMatchNone) } }
+            .disabled(submitter.isBusy)
+            .failureAlert(submitter)
+            .screenTitle(.settleLink)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func link(_ line: API.Transaction) {
+        Task {
+            let isLinked = await submitter.run {
+                _ = try await connection.write { [settlement] in
+                    try await $0.matchSettlement(path: .init(settlementId: settlement.id), body: .json(.init(transactionId: line.id))).ok
+                }
+            }
+            if isLinked { dismiss() }
+        }
     }
 }

@@ -38,16 +38,19 @@ struct SharingView: View {
         }
         .screenTitle(.householdSharing)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    isEditing = true
-                } label: {
-                    Label {
-                        Text(.sharingEdit)
-                    } icon: {
-                        Image(systemName: "pencil")
-                    }
-                }.disabled(loader.value == nil)
+            // only the admins change it
+            if let household = directory.household, directory.isAdmin(of: household.id) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isEditing = true
+                    } label: {
+                        Label {
+                            Text(.sharingEdit)
+                        } icon: {
+                            Image(systemName: "pencil")
+                        }
+                    }.disabled(loader.value == nil)
+                }
             }
         }
         .sheet(isPresented: $isEditing) {

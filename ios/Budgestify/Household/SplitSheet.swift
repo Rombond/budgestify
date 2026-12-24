@@ -14,35 +14,43 @@ struct SplitSheet: View {
     enum Kind: Hashable { case usual, equal, income, free }
 
     let household: API.Household
-    /// Nil follows the Household's default; nothing to follow when it is the default being changed.
-    let amount: Money?
-    let hasUsual: Bool
+    /// What is split: it shows what each one pays.
+    var amount: Money?
+    /// False for the Household's default itself: it follows nothing, and always counts everyone in.
+    var hasUsual = true
+    /// The parts of one Transaction can be typed as amounts.
+    var takesAmounts = false
+    /// Who paid from a trip's joint Account can be said.
+    var canSetPayer = false
     let save: (API.SplitRule?, String?) async throws -> Void
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @Environment(\.amounts) private var amounts
     @State private var kind: Kind
-    @State private var parts: [String: String]
+    /// Who shares it, in equal parts or by income; nil for everyone.
+    @State private var included: Set<String>?
+    @State private var percents: [String: String]
+    @State private var typed: [String: String]
+    @State private var isInAmounts: Bool
     @State private var payer: String?
     @State private var guests = Loader<[API.Guest]>()
-    private let rule: API.SplitRule?
 
     init(
-        household: API.Household, rule: API.SplitRule?, amount: Money? = nil, paidBy: String? = nil, hasUsual: Bool = true,
-        save: @escaping (API.SplitRule?, String?) async throws -> Void
+        household: API.Household, rule: API.SplitRule?, amount: Money? = nil, paidBy: String? = nil, hasUsual: Bool = true, takesAmounts: Bool = false,
+        canSetPayer: Bool = false, save: @escaping (API.SplitRule?, String?) async throws -> Void
     ) {
         self.household = household
-        self.rule = rule
         self.amount = amount
         self.hasUsual = hasUsual
+        self.takesAmounts = takesAmounts
+        self.canSetPayer = canSetPayer
         self.save = save
         _payer = State(initialValue: paidBy)
-        var parts: [String: String] = [:]
-        for share in rule?.shares ?? [] {
-            let ratio = share.basisPoints.map { Double($0) / 100 } ?? amount.flatMap { whole in share.amount.map { $0.ratio(to: whole) * 100 } } ?? 0
-            parts[share.memberId] = ratio.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
-        }
-        _parts = State(initialValue: parts)
+        let shares = rule?.shares ?? []
+        _percents = State(initialValue: Dictionary(shares.compactMap { share in share.basisPoints.map { (share.memberId, Self.text(points: $0)) } }) { first, _ in first })
+        _typed = State(initialValue: Dictionary(shares.compactMap { share in share.amount.map { (share.memberId, $0.fieldText()) } }) { first, _ in first })
+        _isInAmounts = State(initialValue: rule?.kind == .exactAmounts)
+        _included = State(initialValue: rule?.memberIds.flatMap { $0.isEmpty ? nil : Set($0) })
         let kind: Kind =
             switch rule?.kind {
             case .none: hasUsual ? .usual : .equal
@@ -59,59 +67,86 @@ struct SplitSheet: View {
 
     var body: some View {
         let people = participants
-        FormSheet(.splitTitle, canSave: kind != .free || total == 10_000) {
+        FormSheet(.splitTitle, canSave: isComplete) {
             try await save(newRule, payer)
         } content: {
             Section {
                 Picker(selection: $kind) {
                     if hasUsual { Text(.splitUsual).tag(Kind.usual) }
-                    Text(people.count == 2 ? .splitHalf : .splitEqual).tag(Kind.equal)
+                    Text(people.count == 2 && included == nil ? .splitHalf : .splitEqual).tag(Kind.equal)
                     if household.kind != .trip { Text(.splitIncomeShort).tag(Kind.income) }
                     Text(.splitFree).tag(Kind.free)
                 } label: {
                     Text(.splitTitle)
                 }
                 .pickerStyle(.segmented)
-                ForEach(people) { person in
-                    HStack(spacing: 12) {
-                        Avatar(person.name, hue: directory.hue(of: person.id))
-                        Text(person.name)
-                        Spacer()
-                        if kind == .free {
-                            PartField(name: person.name, text: part(of: person, among: people))
-                        } else {
-                            Text(share(of: person, among: people)).foregroundStyle(.secondaryInk)
-                        }
+                if kind == .free, takesAmounts {
+                    Picker(selection: $isInAmounts) {
+                        Text(.splitKindFixedShares).tag(false)
+                        Text(.splitKindExactAmounts).tag(true)
+                    } label: {
+                        Text(.splitParts)
                     }
                 }
+                ForEach(people) { row($0, among: people) }
             } footer: {
                 footer
             }
             .listRowBackground(Color.card)
-            if household.kind == .trip, hasUsual {
+            if canSetPayer {
                 Section {
                     Picker(selection: $payer) {
-                        Text(.splitAutomaticPayer).tag(String?.none)
+                        Text(.splitPayerNone).tag(String?.none)
                         ForEach(people) { Text($0.name).tag(Optional($0.id)) }
                     } label: {
                         Text(.detailPaidBy)
                     }
-                    .listRowBackground(Color.card)
+                } footer: {
+                    Text(.splitPayerHint)
                 }
+                .listRowBackground(Color.card)
             }
         }
         .presentationDetents([.medium, .large])
-        .onChange(of: kind) {
-            // equal parts to start from
-            guard kind == .free, total == 0, !people.isEmpty else { return }
-            for (index, person) in people.enumerated() {
-                let points = 10_000 / people.count + (index < 10_000 % people.count ? 1 : 0)
-                parts[person.id] = (Double(points) / 100).formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
-            }
-        }
+        .onChange(of: kind) { startEqually(people) }
+        .onChange(of: isInAmounts) { startEqually(people) }
         .task {
             guard household.kind == .trip else { return }
             await guests.load(connection.client) { [household] in try await $0.listGuests(path: .init(householdId: household.id)).ok.body.json }
+        }
+    }
+
+    @ViewBuilder private func row(_ person: Participant, among people: [Participant]) -> some View {
+        let isIn = included?.contains(person.id) ?? true
+        let name = HStack(spacing: 12) {
+            Avatar(person.name, hue: directory.hue(of: person.id))
+            Text(person.name)
+            Spacer()
+        }
+        switch kind {
+        case .free:
+            HStack(spacing: 12) {
+                name
+                PartField(name: person.name, unit: isInAmounts ? currency : "%", text: part(of: person, among: people))
+            }
+        case .equal, .income:
+            Button {
+                toggle(person, among: people)
+            } label: {
+                HStack(spacing: 12) {
+                    name
+                    if isIn { Text(share(of: person, among: people)).foregroundStyle(.secondaryInk) }
+                    if hasUsual, people.count > 1 {
+                        Image(systemName: isIn ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isIn ? AnyShapeStyle(.accent) : AnyShapeStyle(.secondaryInk))
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .foregroundStyle(.primary)
+            .disabled(!hasUsual || people.count < 2)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isIn ? .isSelected : [])
+        case .usual: name
         }
     }
 
@@ -119,50 +154,99 @@ struct SplitSheet: View {
         switch kind {
         case .usual: Text(.splitUsualHint(household: household.name))
         case .income: Text(.sharingIncomeHint)
-        case .free where total != 10_000: Text(.splitSum(percent: (Double(total) / 10_000).formatted(.percent.precision(.fractionLength(0...2))))).foregroundStyle(.danger)
-        case .equal, .free: EmptyView()
+        case .free where isComplete: EmptyView()
+        case .free where isInAmounts:
+            Text(.splitAmountTotal(total: amounts(typedTotal ?? Money(minor: 0, currency: currency)), expected: amount.map { amounts($0) } ?? "")).foregroundStyle(.danger)
+        case .free: Text(.splitSum(percent: (Double(points) / 10_000).formatted(.percent.precision(.fractionLength(0...2))))).foregroundStyle(.danger)
+        case .equal: EmptyView()
         }
     }
 
+    // MARK: Who takes part
+
+    /// At least one person pays.
+    private func toggle(_ person: Participant, among people: [Participant]) {
+        var chosen = included ?? Set(people.map(\.id))
+        if chosen.remove(person.id) == nil { chosen.insert(person.id) }
+        chosen.formIntersection(people.map(\.id))
+        guard !chosen.isEmpty else { return }
+        included = chosen.count == people.count ? nil : chosen
+    }
+
     private func share(of person: Participant, among people: [Participant]) -> String {
-        guard kind == .equal, !people.isEmpty else { return "" }
-        if let amount, let part = amount.divided(by: people.count) { return amounts(part) }
-        return (1 / Double(people.count)).formatted(.percent.precision(.fractionLength(0...1)))
+        let count = included?.count ?? people.count
+        guard kind == .equal, count > 0 else { return "" }
+        if let amount, let part = amount.divided(by: count) { return amounts(part) }
+        return (1 / Double(count)).formatted(.percent.precision(.fractionLength(0...1)))
+    }
+
+    // MARK: Parts typed
+
+    private var currency: String { amount?.currency ?? household.referenceCurrency }
+
+    /// Equal parts to start from.
+    private func startEqually(_ people: [Participant]) {
+        guard kind == .free, !people.isEmpty else { return }
+        if isInAmounts, typed.isEmpty, let amount, let part = amount.divided(by: people.count) {
+            // the first ones pay the cents left over
+            let left = Int(amount.minor - part.minor * Int64(people.count))
+            for (index, person) in people.enumerated() {
+                typed[person.id] = (index < left ? Money.sum([part, Money(minor: 1, currency: part.currency)]) ?? part : part).fieldText()
+            }
+        } else if !isInAmounts, points == 0 {
+            for (index, person) in people.enumerated() { percents[person.id] = Self.text(points: 10_000 / people.count + (index < 10_000 % people.count ? 1 : 0)) }
+        }
     }
 
     /// With two people, one part gives the other.
     private func part(of person: Participant, among people: [Participant]) -> Binding<String> {
-        Binding {
-            parts[person.id] ?? ""
-        } set: { text in
-            parts[person.id] = text
-            if people.count == 2, let points = Self.points(text), (0...10_000).contains(points), let other = people.first(where: { $0.id != person.id }) {
-                parts[other.id] = (Double(10_000 - points) / 100).formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
+        let other = people.count == 2 ? people.first { $0.id != person.id } : nil
+        return isInAmounts
+            ? Binding {
+                typed[person.id] ?? ""
+            } set: { text in
+                typed[person.id] = text
+                if let other, let amount, let part = Money(typed: text, currency: currency), let left = Money.sum([amount, part.negated]), !left.isNegative {
+                    typed[other.id] = left.fieldText()
+                }
             }
-        }
+            : Binding {
+                percents[person.id] ?? ""
+            } set: { text in
+                percents[person.id] = text
+                if let other, let points = Self.points(text), (0...10_000).contains(points) { percents[other.id] = Self.text(points: 10_000 - points) }
+            }
     }
 
     /// "33,5" as hundredths of a percent.
-    private static func points(_ text: String) -> Int? {
-        (try? Double(text, format: .number)).map { Int(($0 * 100).rounded()) }
-    }
+    private static func points(_ text: String) -> Int? { (try? Double(text, format: .number)).map { Int(($0 * 100).rounded()) } }
+    private static func text(points: Int) -> String { (Double(points) / 100).formatted(.number.precision(.fractionLength(0...2)).grouping(.never)) }
 
-    private var total: Int { participants.reduce(0) { $0 + (Self.points(parts[$1.id] ?? "") ?? 0) } }
+    private var points: Int { participants.reduce(0) { $0 + (Self.points(percents[$1.id] ?? "") ?? 0) } }
+    private var typedParts: [(id: String, amount: Money)] {
+        participants.compactMap { person in Money(typed: typed[person.id] ?? "", currency: currency).flatMap { $0.minor > 0 ? (person.id, $0) : nil } }
+    }
+    private var typedTotal: Money? { Money.sum(typedParts.map(\.amount)) }
+    private var isComplete: Bool { kind != .free || (isInAmounts ? amount != nil && typedTotal == amount : points == 10_000) }
 
     private var newRule: API.SplitRule? {
-        switch kind {
+        // someone who left since is not named again
+        let named = included.map { chosen in participants.map(\.id).filter(chosen.contains) }.flatMap { $0.isEmpty ? nil : $0 }
+        return switch kind {
         case .usual: nil
-        case .equal: API.SplitRule(kind: .equal, memberIds: rule?.kind == .equal ? rule?.memberIds : nil)
-        case .income: API.SplitRule(kind: .incomeProportional, memberIds: rule?.kind == .incomeProportional ? rule?.memberIds : nil)
+        case .equal: API.SplitRule(kind: .equal, memberIds: named)
+        case .income: API.SplitRule(kind: .incomeProportional, memberIds: named)
+        case .free where isInAmounts: API.SplitRule(kind: .exactAmounts, shares: typedParts.map { .init(memberId: $0.id, amount: $0.amount) })
         case .free:
             API.SplitRule(
                 kind: .fixedShares,
-                shares: participants.compactMap { person in Self.points(parts[person.id] ?? "").flatMap { $0 > 0 ? .init(memberId: person.id, basisPoints: $0) : nil } })
+                shares: participants.compactMap { person in Self.points(percents[person.id] ?? "").flatMap { $0 > 0 ? .init(memberId: person.id, basisPoints: $0) : nil } })
         }
     }
 
     private struct PartField: View {
         let name: String
+        let unit: String
         @Binding var text: String
 
         var body: some View {
@@ -170,7 +254,7 @@ struct SplitSheet: View {
                 TextField(text: $text, prompt: Text(verbatim: "0")) { Text(.splitPercentOf(name: name)) }
                     .accessibilityLabel(Text(.splitPercentOf(name: name)))
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(minWidth: 60).fixedSize()
-                Text(verbatim: "%").foregroundStyle(.secondaryInk)
+                Text(unit).foregroundStyle(.secondaryInk)
             }
         }
     }
