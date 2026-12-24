@@ -130,6 +130,12 @@ The Human Interface Guidelines can be read as JSON:
   "Réessayer"; sign-in results are announced.
 - Scenarios of a Household, and the month a Scenario is looked at. A trip's total counts every expense, in each currency.
 - The price history of a Security is fetched the first time it is opened (tried with a relay that imitates a price provider).
+- Compared with the web app, function by function (2026-12-24). Added and tried in the simulator, amounts checked against the server:
+  warnings of the server (short Accounts, stale prices, incomplete balances, incoherent Caps); Personal charges on a joint Account; a Settlement
+  the server did not suggest; any recent Transaction for a Due item; Contribution room of other years; several Transactions filed or shared at
+  once; a category offered to the lines of the same Merchant; the last categorisation runs, each undone on its own; net worth, portfolio, cash
+  flow and Left to live of a Household; every condition of a Categorisation rule; any pace, currency and delay of a Recurring charge.
+  Seen only in the code: the row of a stale rate, the row of a stale bank, the message when past lines could not be matched.
 - The screens of the second pass in dark mode, at the largest text size, and on iPad in both orientations, in French and English.
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
@@ -154,7 +160,7 @@ Because of the system or its guidelines:
 - Switches keep the system's green: iOS 27 ignores a tint on them. Amounts use the system's minus sign.
 - iPad in portrait: the system lays the sidebar over the screen, which it dims, instead of beside it; closing it leaves the top bar and two columns.
   `UITabBarController.sidebar.preferredLayout = .tile` changes nothing there. The top bar shows three tabs, then an arrow.
-- Transactions: the title is small above the fixed search field, and filters are a button of the toolbar.
+- Transactions: filters and the selection of several lines are buttons of the toolbar; the search field stays in sight.
 - Tab icons are the system's filled ones; Budget is a pie chart.
 - The lock opens by itself, with a button to try again. Language opens the system's settings. There is one app icon, no choice.
 
@@ -171,5 +177,6 @@ Choices to confirm:
 
 - Caps share one card, the Household's under their own title. Holdings are grouped by Account.
 - The balance card has no "Trop payé par…" sentence.
+- Net worth, under its amount, and the titles of Portfolio, Cash flow and Left to live have a menu: the User or a Household. The images show the User's only.
 - A Scenario has a choice of month, and says "Sans ce scénario" instead of "Aujourd'hui": it often starts later than this month.
 - The Cap widget shows the Cap closest to its limit; it cannot be set to another one.
