@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.budget
 
+import com.brebond.budgestify.ui.monthNow
 import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +81,7 @@ import java.time.YearMonth
 /** What came in and where it went in a month. Bars, not a Sankey: they read on a phone and aloud. */
 @Composable
 fun CashflowScreen() {
-    var picked by rememberFollowed(YearMonth.now().toString())
+    var picked by rememberFollowed(monthNow().toString())
     var householdId by rememberSaveable { mutableStateOf<String?>(null) }
     val homes = LocalBook.current.state.value?.homes.orEmpty()
     val scope = householdId.takeIf { id -> homes.any { it.id == id } }
@@ -193,7 +194,7 @@ private class Span(val first: YearMonth, val months: List<SpendingReportMonth>) 
 }
 
 private fun start(period: Pace): YearMonth {
-    val now = YearMonth.now()
+    val now = monthNow()
     return now.minusMonths(((now.monthValue - 1) % period.months).toLong())
 }
 
@@ -230,14 +231,14 @@ private fun Reports(homes: List<Household>, first: String) {
             // Without it the rest of the report still shows.
             val savings = async {
                 try {
-                    api.reports.getSavings(householdId, "$last", "${YearMonth.now()}")
+                    api.reports.getSavings(householdId, "$last", "${monthNow()}")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
                     null
                 }
             }
-            ReportsData(api.reports.getSpendingByCategory(householdId, "$from", "${YearMonth.now()}"), savings.await())
+            ReportsData(api.reports.getSpendingByCategory(householdId, "$from", "${monthNow()}"), savings.await())
         }
     }
     LoadedPage(text(R.string.reports_title), data, choices = {

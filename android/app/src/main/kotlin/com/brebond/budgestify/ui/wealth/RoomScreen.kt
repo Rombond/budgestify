@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.wealth
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,7 +68,7 @@ private val RoomSubtype.hue get() = if (this == RoomSubtype.TFSA) Hue.TEAL else 
 @Composable
 fun RoomScreen() {
     val act = rememberAct()
-    var shown by rememberFollowed("${LocalDate.now().year}")
+    var shown by rememberFollowed("${dayNow().year}")
     val year = shown.toInt()
     var typing by rememberSaveable { mutableStateOf(false) }
     var past by rememberSaveable { mutableStateOf(false) }
@@ -101,7 +102,7 @@ fun RoomScreen() {
         }
     }
     if (typing) data.state.value?.let { LimitSheet(year, it) { typing = false } }
-    if (past) PastSheet(LocalDate.now().year) { past = false }
+    if (past) PastSheet(dayNow().year) { past = false }
 }
 
 @Composable

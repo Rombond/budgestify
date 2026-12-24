@@ -61,6 +61,7 @@ class Book(
             val households = api.ledger.listHouseholds()
             val shared = households.map { async { it.id to Categories(api.ledger.listCategories(it.id), context::categoryName) } }
             val members = households.map { async { it.id to api.ledger.listMembers(it.id) } }
+            userZone = me.await().zoneIn(households)
             Book(me.await(), accounts.await().byName { it.name }, households.byName { it.name }, members.awaitAll().toMap(), charges.await(), mapOf<String?, Categories>(null to Categories(own.await(), context::categoryName)) + shared.awaitAll())
         }
     }
@@ -68,7 +69,10 @@ class Book(
 
 /** The currency of the User's own figures: the one they chose, else that of their oldest home, as for the server. */
 fun User.currencyIn(households: List<Household>): String? =
-    currency ?: households.filter { it.kind == HouseholdKind.HOME && !it.archived }.minWithOrNull(compareBy({ it.createdAt }, { it.id }))?.referenceCurrency
+    currency ?: oldestHome(households)?.referenceCurrency
+
+/** What the User did not choose for themself comes from there. */
+fun oldestHome(households: List<Household>) = households.filter { it.kind == HouseholdKind.HOME && !it.archived }.minWithOrNull(compareBy({ it.createdAt }, { it.id }))
 
 /** What only the admins of a Household can change; a User's own things are theirs. */
 fun Book.canManage(householdId: String?) = householdId == null || members[householdId].orEmpty().any { it.userId == me.id && it.role == Role.ADMIN }

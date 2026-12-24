@@ -1,5 +1,6 @@
 package com.brebond.budgestify.app
 
+import com.brebond.budgestify.ui.userZone
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
@@ -43,6 +44,8 @@ class AppGraph(private val context: Context) {
     val sessions = SessionManager(KeystoreSecrets(context), http, savedAnswers, deviceName(context))
     val outbox = Outbox(context.noBackupFilesDir.resolve("outbox.json"), CoroutineScope(SupervisorJob() + Dispatchers.IO))
     val lock = AppLock(settings)
+
+    init { userZone = settings.values.value.zone }
     val push = Push(context, this)
 
     private val revision = MutableStateFlow(0)

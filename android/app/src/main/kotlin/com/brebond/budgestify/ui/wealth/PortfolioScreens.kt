@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.wealth
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -215,7 +216,7 @@ fun HoldingScreen(route: Route.Holding) {
     val (securityId, householdId, accountId) = route
     var range by rememberSaveable { mutableStateOf(Range.Y1) }
     val data = load("holding/$securityId/$householdId/$accountId") { it.portfolio.getHolding(securityId, accountId = accountId, householdId = householdId) }
-    val prices = load("prices/$securityId/$range") { api -> api.portfolio.listSecurityPrices(securityId, from = range.months?.let { LocalDate.now().minusMonths(it).toString() }) }
+    val prices = load("prices/$securityId/$range") { api -> api.portfolio.listSecurityPrices(securityId, from = range.months?.let { dayNow().minusMonths(it).toString() }) }
     val known = data.state.value
     val years = rememberYears(securityId, known != null && known.priceProvider != null && known.pricesBackfilled != true)
     // It was on screen, and the last of it was sold: the server knows no such holding any more.
@@ -233,7 +234,7 @@ fun HoldingScreen(route: Route.Holding) {
                 val now = holding.price
                 Text(now?.let { price(it.price, currency) } ?: text(R.string.m_holding_noPrice), style = MaterialTheme.typography.displaySmall)
                 if (now != null) {
-                    val today = now.date == LocalDate.now().toString()
+                    val today = now.date == dayNow().toString()
                     holding.dayChange?.let { change ->
                         val ratio = holding.dayChangeRatio?.let { " (${signedPercent(it)})" }.orEmpty()
                         Text(text(if (today) R.string.m_holding_today else R.string.m_holding_lastDay, "amount" to change.text(plus = true)) + ratio, color = changeColor(change))

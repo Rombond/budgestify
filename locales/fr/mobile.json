@@ -329,6 +329,7 @@
   "m.scenario.title": "Et si…",
   "m.scenario.what": "Ce qui change",
   "m.scenario.with": "Avec ce scénario",
+  "m.scenario.without": "Sans ce scénario",
   "m.security.active": "Actif maintenant",
   "m.security.after": "Verrouiller",
   "m.security.devices": "Appareils connectés",

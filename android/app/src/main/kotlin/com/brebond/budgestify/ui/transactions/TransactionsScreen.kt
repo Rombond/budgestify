@@ -136,7 +136,7 @@ fun TransactionsScreen(title: String? = null, start: Filters = Filters()) {
     val lines = load("transactions/$filters/$pages") { api ->
         coroutineScope {
             // As many as the filter shows: the server's own count leaves out the Merchants seen once.
-            val count = async { Filters(uncategorised = true).page(api, null).run { if (nextCursor != null) "$PAGE+" else "${transactions.size}".takeIf { transactions.isNotEmpty() } } }
+            val count = async { if (title != null) null else Filters(uncategorised = true).page(api, null).run { if (nextCursor != null) "$PAGE+" else "${transactions.size}".takeIf { transactions.isNotEmpty() } } }
             val pending = async {
                 if (!filters.isEmpty) emptyList()
                 else (listOf(null) + api.ledger.listHouseholds().map { it.id }).map { async { api.ledger.listPending(it) } }.awaitAll().flatten().sortedByDescending { it.date }
@@ -232,7 +232,8 @@ private fun Chips(filters: Filters, start: Filters, uncategorised: String?, onCh
     val none = text(R.string.tx_filter_uncategorised)
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         Chip(text(R.string.m_tx_all), filters == start) { onChange(start) }
-        Chip(if (uncategorised != null) "$none · $uncategorised" else none, filters.uncategorised) { onChange(filters.copy(uncategorised = !filters.uncategorised)) }
+        // Behind the figure of a category there is none.
+        if (start.categoryId == null) Chip(if (uncategorised != null) "$none · $uncategorised" else none, filters.uncategorised) { onChange(filters.copy(uncategorised = !filters.uncategorised)) }
         Chip(text(R.string.m_tx_sharedOnly), filters.shared) { onChange(filters.copy(shared = !filters.shared)) }
         Chip(text(R.string.m_tx_income), filters.income) { onChange(filters.copy(income = !filters.income, spending = false)) }
         Chip(text(R.string.m_tx_spending), filters.spending) { onChange(filters.copy(spending = !filters.spending, income = false)) }

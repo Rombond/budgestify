@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.budget
 
+import com.brebond.budgestify.ui.monthNow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -104,8 +105,9 @@ fun ScenariosScreen() {
             Column {
                 Rows(scenarios.distinctBy { it.id }, inset = 64.dp) { scenario ->
                     val changes = scenario.lines.size + scenario.removeChargeIds.size + scenario.categories.size
-                    val whose = text(R.string.budget_scenario_personal).takeIf { scenario.householdId == null } ?: text(R.string.budget_scenario_forHousehold, "name" to (book.household(scenario.householdId)?.name ?: ""))
-                    ListRow(scenario.name, subtitle = "$whose · ${text(R.string.m_scenario_changes, "count" to changes)} · ${shortDate(scenario.updatedAt.day())}", leading = { MenuTile(R.drawable.ic_auto_awesome, Hue.VIOLET) }, chevron = true, onClick = { navigator.open(Route.Scenario(scenario.id)) })
+                    // Said when it is not the User's own: the page says it for all.
+                    val whose = book.household(scenario.householdId)?.let { "${it.name} · " }.orEmpty()
+                    ListRow(scenario.name, subtitle = "$whose${text(R.string.m_scenario_changes, "count" to changes)} · ${shortDate(scenario.updatedAt.day())}", leading = { MenuTile(R.drawable.ic_auto_awesome, Hue.VIOLET) }, chevron = true, onClick = { navigator.open(Route.Scenario(scenario.id)) })
                 }
                 Footnote(text(R.string.m_scenario_safe))
             }
@@ -134,7 +136,7 @@ fun ScenarioScreen(id: String) {
     var amountOf by rememberSaveable { mutableStateOf<String?>(null) }
     var amountIn by rememberSaveable { mutableStateOf<String?>(null) }
     // An idea often starts later than this month.
-    var month by rememberFollowed(YearMonth.now().toString())
+    var month by rememberFollowed(monthNow().toString())
     var saved by remember { mutableStateOf<Scenario?>(null) }
     val data = load("scenario/$id/$month") { api ->
         coroutineScope {
@@ -260,7 +262,7 @@ private fun StopSheet(scenario: Scenario, onClose: () -> Unit, onSaved: (Scenari
 private fun Compared(today: Money, then: Money, delta: Money) = GroupCard {
     Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
         val before = @Composable {
-            Text(text(R.string.m_day_today), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text(R.string.m_scenario_without), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(today.text(), style = MaterialTheme.typography.titleLarge)
         }
         val after = @Composable {
@@ -305,7 +307,7 @@ private fun LineForm(route: Route.ScenarioLine, scenario: Scenario) {
     var income by rememberTyped("income") { mutableStateOf(before != null && !before.isNegative) }
     var typed by rememberTyped("typed") { mutableStateOf(before?.abs()?.input(decimal).orEmpty()) }
     var name by rememberTyped("name") { mutableStateOf(firstName) }
-    var schedule by rememberTyped("schedule", ScheduleSaver) { mutableStateOf(line?.schedule ?: charge?.schedule ?: Schedule(1, Schedule.Unit.MONTH, YearMonth.now().atDay(1).toString())) }
+    var schedule by rememberTyped("schedule", ScheduleSaver) { mutableStateOf(line?.schedule ?: charge?.schedule ?: Schedule(1, Schedule.Unit.MONTH, monthNow().atDay(1).toString())) }
     val currency = before?.currency ?: book.household(scenario.householdId)?.referenceCurrency ?: book.currency
     val amount = Money.parse(typed, currency, decimal)?.takeIf { it.minor > 0 }
     val send = { change: (Scenario) -> ScenarioInput -> act(R.string.budget_scenario_saved, then = navigator.closing()) { it.save(scenario, change) } }

@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.budget
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -64,7 +65,7 @@ private const val NEXT = 3
 fun ChargeScreen(id: String) {
     val navigator = LocalNavigator.current
     val act = rememberAct()
-    val today = LocalDate.now()
+    val today = dayNow()
     var history by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val data = load("charge/$id/$today") { api ->

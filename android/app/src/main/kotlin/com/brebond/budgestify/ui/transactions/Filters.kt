@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.transactions
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,7 +74,7 @@ private enum class FilterPick { ACCOUNT, CATEGORY, TAG, FROM, TO }
 
 @Composable
 fun FilterSheet(filters: Filters, start: Filters, onClose: () -> Unit, onApply: (Filters) -> Unit) {
-    val today = LocalDate.now()
+    val today = dayNow()
     var wanted by rememberSaveable(stateSaver = FiltersSaver) { mutableStateOf(filters) }
     var period by rememberSaveable {
         mutableStateOf(

@@ -363,7 +363,7 @@ private fun RuleForm(route: Route.EditRule, start: Start) {
     var min by rememberTyped("min") { mutableStateOf(rule?.amountMin?.input(decimal).orEmpty()) }
     var max by rememberTyped("max") { mutableStateOf(rule?.amountMax?.input(decimal).orEmpty()) }
     var currency by rememberTyped("currency") {
-        mutableStateOf((rule?.amountMin ?: rule?.amountMax ?: line?.amount)?.currency ?: known.household(householdId)?.referenceCurrency ?: known.me.currency ?: known.accounts.firstOrNull()?.currency ?: "CAD")
+        mutableStateOf((rule?.amountMin ?: rule?.amountMax ?: line?.amount)?.currency ?: known.household(householdId)?.referenceCurrency ?: known.currency)
     }
     var shareWith by rememberTyped("shareWith") { mutableStateOf(rule?.shareWithHouseholdId) }
     var chargeId by rememberTyped("chargeId") { mutableStateOf(rule?.chargeId) }

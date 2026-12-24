@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.wealth
 
+import com.brebond.budgestify.ui.dayNow
 import android.icu.text.ListFormatter
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -65,7 +66,7 @@ fun AccountScreen(id: String) {
     val manage = LocalBook.current.state.value?.let { it.account(id) != null && it.canManage(it.account(id)?.householdId) } == true
     val data = load("account/$id") { api ->
         coroutineScope {
-            val today = LocalDate.now()
+            val today = dayNow()
             val from = today.minusMonths(3)
             val read = async { api.ledger.listTransactions(accountId = id, from = from.toString(), limit = 200) }
             val account = api.ledger.getAccount(id)

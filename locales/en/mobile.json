@@ -329,6 +329,7 @@
   "m.scenario.title": "What if…",
   "m.scenario.what": "What changes",
   "m.scenario.with": "With this Scenario",
+  "m.scenario.without": "Without this scenario",
   "m.security.active": "Active now",
   "m.security.after": "Lock",
   "m.security.devices": "Signed-in devices",

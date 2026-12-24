@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.components
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.layout.Arrangement
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.nav.LocalNavigator
@@ -74,7 +75,7 @@ fun DueRow(item: DueItem, subtitle: String, onClick: (() -> Unit)? = null) {
 
 /** "Vendredi · dans 2 jours", "En retard · 3 déc.". */
 @Composable
-fun dueSoon(item: DueItem, today: LocalDate = LocalDate.now()): String {
+fun dueSoon(item: DueItem, today: LocalDate = dayNow()): String {
     val date = LocalDate.parse(item.date)
     val days = ChronoUnit.DAYS.between(today, date)
     val day = if (days in 0..6) dateText(date, "EEEE") else shortDate(date)

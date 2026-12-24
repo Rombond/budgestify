@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.budget
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,9 +100,9 @@ private fun ChargeForm(origin: Origin) {
     var sharedWith by rememberTyped("sharedWith") { mutableStateOf(charge?.householdId?.takeIf { charge.shared } ?: line?.householdId?.takeIf { line.shared } ?: found?.householdId?.takeIf { found.shared }) }
     var setAside by rememberTyped("setAside") { mutableStateOf(charge?.setAside == true || charge?.provisionFrom != null) }
     var varies by rememberTyped("varies") { mutableStateOf(charge?.amountVaries ?: (found?.amountFixed == false)) }
-    var schedule by rememberTyped("schedule", ScheduleSaver) { mutableStateOf(charge?.schedule ?: found?.input()?.schedule ?: Schedule(1, Schedule.Unit.MONTH, line?.date ?: LocalDate.now().toString())) }
+    var schedule by rememberTyped("schedule", ScheduleSaver) { mutableStateOf(charge?.schedule ?: found?.input()?.schedule ?: Schedule(1, Schedule.Unit.MONTH, line?.date ?: dayNow().toString())) }
     var since by rememberTyped("since") { mutableStateOf(Since.TODAY) }
-    var sinceDay by rememberTyped("sinceDay") { mutableStateOf(LocalDate.now().toString()) }
+    var sinceDay by rememberTyped("sinceDay") { mutableStateOf(dayNow().toString()) }
     // What counts when no Account says it.
     var ownCurrency by rememberTyped("ownCurrency") { mutableStateOf(before?.currency) }
     var graceDays by rememberTyped("graceDays") { mutableIntStateOf(charge?.graceDays ?: found?.graceDays ?: 3) }
@@ -123,7 +124,7 @@ private fun ChargeForm(origin: Origin) {
     val changed = charge != null && signed != null && signed != charge.currentAmount
     // The server keeps the former amount only for a charge that has begun, in the same currency and direction, and leaves a price already planned at its date.
     val replaced = changed && (charge!!.amount.currency != signed!!.currency || charge.amount.isNegative != signed.isNegative)
-    val past = changed && !replaced && LocalDate.parse(charge!!.schedule.start) < LocalDate.now()
+    val past = changed && !replaced && LocalDate.parse(charge!!.schedule.start) < dayNow()
     val planned = past && signed == charge!!.amount
     val asks = past && !planned
     val aside = setAside && !income

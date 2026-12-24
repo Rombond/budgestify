@@ -1,5 +1,7 @@
 package com.brebond.budgestify.ui.budget
 
+import com.brebond.budgestify.ui.monthNow
+import com.brebond.budgestify.ui.dayNow
 import android.icu.text.ListFormatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +81,7 @@ private class BudgetData(val leftToLive: LeftToLive, val caps: List<Pair<String?
 @Composable
 fun BudgetScreen() {
     val navigator = LocalNavigator.current
-    var picked by rememberFollowed(YearMonth.now().toString())
+    var picked by rememberFollowed(monthNow().toString())
     val month = YearMonth.parse(picked)
     val data = load("budget/$picked") { api ->
         coroutineScope {
@@ -94,7 +96,7 @@ fun BudgetScreen() {
     }, choices = {
         block("month") { MonthPicker(month) { picked = it.toString() } }
     }) { budget ->
-        block("ltl") { Summary(budget.leftToLive) { navigator.open(Route.LeftToLive(picked.takeIf { month != YearMonth.now() })) } }
+        block("ltl") { Summary(budget.leftToLive) { navigator.open(Route.LeftToLive(picked.takeIf { month != monthNow() })) } }
         val withCaps = budget.caps.filter { it.second.statuses.isNotEmpty() }
         if (withCaps.isEmpty()) block("caps") { Caps(null, null) { navigator.open(Route.NewCap(picked)) } }
         withCaps.forEachIndexed { index, (householdId, report) ->
@@ -210,7 +212,7 @@ private fun capName(categoryId: String) = book.category(categoryId)?.name.orEmpt
 @Composable
 fun LeftToLiveScreen(picked: String?) {
     val navigator = LocalNavigator.current
-    val today = LocalDate.now()
+    val today = dayNow()
     val month = picked?.let(YearMonth::parse) ?: YearMonth.from(today)
     var householdId by rememberSaveable { mutableStateOf<String?>(null) }
     val homes = LocalBook.current.state.value?.homes.orEmpty()

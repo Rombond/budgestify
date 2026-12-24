@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.transactions
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -137,7 +138,7 @@ private fun Form(route: Route.NewTransaction, start: Start) {
     var amountText by rememberTyped("amountText") { mutableStateOf(amountBefore?.abs()?.input(decimal).orEmpty()) }
     var accountId by rememberTyped("accountId") { mutableStateOf(line?.accountId ?: typed?.accountId ?: transfer?.fromAccountId ?: route.accountId ?: usual) }
     var toAccountId by rememberTyped("toAccountId") { mutableStateOf(transfer?.toAccountId) }
-    var day by rememberTyped("day") { mutableStateOf(line?.date ?: typed?.date ?: transfer?.date ?: route.date ?: LocalDate.now().toString()) }
+    var day by rememberTyped("day") { mutableStateOf(line?.date ?: typed?.date ?: transfer?.date ?: route.date ?: dayNow().toString()) }
     var description by rememberTyped("description") { mutableStateOf(line?.description ?: typed?.description ?: transfer?.description ?: route.description.orEmpty()) }
     var note by rememberTyped("note") { mutableStateOf(line?.note ?: typed?.note ?: transfer?.note ?: "") }
     // Only the rate is sent: what was received is found again from it.

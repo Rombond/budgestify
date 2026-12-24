@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.home
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,7 +79,7 @@ private const val LIMIT = 3
 private class HomeData(val month: YearMonth, val leftToLive: LeftToLive, val toReview: Int, val due: List<DueItem>, val caps: List<CapStatus>, val recent: List<Transaction>)
 
 private suspend fun readHome(api: Api): HomeData = coroutineScope {
-    val today = LocalDate.now()
+    val today = dayNow()
     val month = YearMonth.from(today)
     val leftToLive = async { api.budget.getLeftToLive(month.toString()) }
     // The groups also hold possible Transfers, which are not to categorise: the server's count leaves them out.

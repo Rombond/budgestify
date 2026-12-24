@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.household
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -256,7 +257,7 @@ fun SharesFrom(householdId: String, from: String?, onChange: (String?) -> Unit) 
     val settlements = load("settlements/$householdId") { it.sharing.listSettlements(householdId) }.state.value.orEmpty()
     var picking by remember { mutableStateOf(false) }
     GroupTitle(text(R.string.m_trip_shares))
-    Choice(listOf(false to text(R.string.m_trip_sharesAll), true to text(R.string.m_trip_sharesFrom)), from != null) { onChange(if (it) from ?: LocalDate.now().toString() else null) }
+    Choice(listOf(false to text(R.string.m_trip_sharesAll), true to text(R.string.m_trip_sharesFrom)), from != null) { onChange(if (it) from ?: dayNow().toString() else null) }
     if (from == null) Footnote(text(R.string.m_trip_sharesAllHint))
     else GroupCard { PickRow(text(R.string.m_trip_firstDay), shortDate(LocalDate.parse(from))) { picking = true } }
     if (settlements.any { it.status != SettlementStatus.CANCELLED && (from == null || it.date >= from) }) Notice(R.drawable.ic_warning, text(R.string.guests_reopens))

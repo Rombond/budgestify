@@ -100,7 +100,7 @@ fun dateInside(date: TemporalAccessor, skeleton: String): String {
 @Composable
 @ReadOnlyComposable
 fun shortDate(date: LocalDate): String {
-    val today = LocalDate.now()
+    val today = dayNow()
     return dateInside(date, if (date.year == today.year || date > today && date < today.plusMonths(11)) "dMMM" else "dMMMyyyy")
 }
 
@@ -111,7 +111,7 @@ fun shortDate(date: LocalDate): String {
 /** "Hier", "Lundi 21 décembre": the head of a day's Transactions. */
 @Composable
 @ReadOnlyComposable
-fun dayTitle(day: LocalDate, today: LocalDate = LocalDate.now()): String = when (ChronoUnit.DAYS.between(day, today)) {
+fun dayTitle(day: LocalDate, today: LocalDate = dayNow()): String = when (ChronoUnit.DAYS.between(day, today)) {
     0L -> text(R.string.m_day_today)
     1L -> text(R.string.m_day_yesterday)
     else -> date(day, if (day.year == today.year) "EEEEdMMMM" else "EEEEdMMMMyyyy")
@@ -120,7 +120,7 @@ fun dayTitle(day: LocalDate, today: LocalDate = LocalDate.now()): String = when 
 /** The same in a row: "Hier", "21 déc.". */
 @Composable
 @ReadOnlyComposable
-fun dayShort(day: LocalDate, today: LocalDate = LocalDate.now()): String =
+fun dayShort(day: LocalDate, today: LocalDate = dayNow()): String =
     if (ChronoUnit.DAYS.between(day, today) in 0..1) dayTitle(day, today) else shortDate(day)
 
 @Composable

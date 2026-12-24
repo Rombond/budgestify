@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.wealth
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -108,7 +109,7 @@ private fun OperationForm(route: Route.NewOperation, before: Operation?) {
     val offered = OPERATIONS.filter { !fed || it !in MOVES || it == before?.kind }
     val kind = picked?.takeIf { it in offered } ?: offered.first()
     var chosen by rememberTyped("chosen", SecuritySaver) { mutableStateOf(before?.security) }
-    var day by rememberTyped("day") { mutableStateOf(before?.date ?: LocalDate.now().toString()) }
+    var day by rememberTyped("day") { mutableStateOf(before?.date ?: dayNow().toString()) }
     val firstQuantity = before?.quantity.typed(decimal)
     val firstPrice = before?.price.typed(decimal)
     val firstAmount = before?.amount?.abs()?.input(decimal).orEmpty()
@@ -169,7 +170,7 @@ private fun OperationForm(route: Route.NewOperation, before: Operation?) {
         Pick.KIND -> ChoiceSheet(text(R.string.accounts_field_type), close) { Rows(offered, inset = 16.dp) { choice -> ListRow(choice.label(), onClick = { picked = choice; close() }) { Chosen(kind == choice) } } }
         Pick.ACCOUNT -> AccountSheet(accounts, accountId, close) { accountId = it?.id }
         Pick.SECURITY -> SecuritySheet(book.account(accountId)?.currency ?: currency, close) { chosen = it }
-        Pick.DATE -> DateDialog(LocalDate.parse(day), close) { day = minOf(it, LocalDate.now()).toString() }
+        Pick.DATE -> DateDialog(LocalDate.parse(day), close) { day = minOf(it, dayNow()).toString() }
         null -> {}
     }
 }

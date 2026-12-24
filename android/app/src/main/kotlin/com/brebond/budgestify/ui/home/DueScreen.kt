@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.home
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -150,5 +151,5 @@ private fun Candidate(line: Transaction, onPick: (Transaction) -> Unit) = Transa
 /** What the Due item says, to correct before saving. */
 private fun DueItem.asTransaction(charge: RecurringCharge?, book: Book) = Route.NewTransaction(
     accountId = charge?.accountId?.takeIf { id -> book.openAccounts.any { it.id == id } }, householdId = charge?.householdId?.takeIf { charge.shared && book.account(charge.accountId)?.householdId == null },
-    description = chargeName, amount = amount, date = minOf(LocalDate.parse(date), LocalDate.now()).toString(), categoryId = charge?.categoryId,
+    description = chargeName, amount = amount, date = minOf(LocalDate.parse(date), dayNow()).toString(), categoryId = charge?.categoryId,
 )

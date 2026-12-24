@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.wealth
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -74,7 +75,7 @@ fun WealthScreen() {
     val data = key(scope) {
         load("wealth/$scope") { api ->
             coroutineScope {
-                val today = LocalDate.now()
+                val today = dayNow()
                 val now = async { api.portfolio.getNetWorth(householdId = scope) }
                 val lastMonth = async { api.portfolio.getNetWorth(householdId = scope, date = YearMonth.from(today).atDay(1).minusDays(1).toString()) }
                 val portfolio = async {
@@ -90,7 +91,7 @@ fun WealthScreen() {
     }
     val history = key(scope) {
         load("wealth-history/$period/$scope") { api ->
-            api.portfolio.getNetWorthHistory(householdId = scope, from = period.months?.let { LocalDate.now().minusMonths(it).toString() }, all = true.takeIf { period.months == null })
+            api.portfolio.getNetWorthHistory(householdId = scope, from = period.months?.let { dayNow().minusMonths(it).toString() }, all = true.takeIf { period.months == null })
         }
     }
     LoadedPage(text(R.string.nav_group_wealth), data, root = true, actions = {

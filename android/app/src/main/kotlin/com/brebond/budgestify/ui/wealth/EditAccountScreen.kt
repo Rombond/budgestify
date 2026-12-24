@@ -113,7 +113,7 @@ fun EditAccountScreen(route: Route.EditAccount) {
     var name by rememberTyped("name") { mutableStateOf(firstName) }
     var type by rememberTyped("type") { mutableStateOf(account?.type ?: AccountType.CHECKING) }
     var subtype by rememberTyped("subtype") { mutableStateOf(account?.investmentSubtype) }
-    val usual = book.me.currency ?: book.homes.firstOrNull()?.referenceCurrency ?: book.accounts.firstOrNull()?.currency ?: "CAD"
+    val usual = book.currency
     var currency by rememberTyped("currency") { mutableStateOf(account?.currency ?: usual) }
     val firstBalance = account?.openingBalance?.input(decimal).orEmpty()
     var typed by rememberTyped("typed") { mutableStateOf(firstBalance) }

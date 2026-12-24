@@ -2,6 +2,7 @@
 
 package com.brebond.budgestify.ui.nav
 
+import com.brebond.budgestify.ui.userZone
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -137,6 +138,7 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
     val context = LocalContext.current
     val book = load("book/${locale().language}") { Book.read(it, context) }
     val graph = graph()
+    LaunchedEffect(userZone) { graph.settings.update { it.copy(zone = userZone) } }
     val invitations = load("my-invitations") { it.ledger.listMyHouseholdInvitations() }.state.value.orEmpty().size
     // A phone on its side is wide, but too low for a window over another.
     val wide = windowSize().run { isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) && isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND) }

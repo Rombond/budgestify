@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.budget
 
+import com.brebond.budgestify.ui.monthNow
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,7 +43,7 @@ import java.time.YearMonth
 /** What the Recurring charges and Caps of a Household planned for a month, against what happened. */
 @Composable
 fun PlannedScreen(householdId: String) {
-    var picked by rememberFollowed(YearMonth.now().toString())
+    var picked by rememberFollowed(monthNow().toString())
     val data = load("planned/$householdId/$picked") { it.reports.getPlannedVsActual(householdId, picked, picked) }
     val known = LocalBook.current.state.value
     LoadedPage(text(R.string.reports_tab_plan), data, choices = { block("month") { MonthPicker(YearMonth.parse(picked)) { picked = it.toString() } } }) { report ->

@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.household
 
+import com.brebond.budgestify.ui.dayNow
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,7 +68,7 @@ fun SharingScreen(householdId: String) {
     val navigator = LocalNavigator.current
     val admin = LocalBook.current.state.value?.canManage(householdId) == true
     val trip = LocalBook.current.state.value?.household(householdId)?.kind == HouseholdKind.TRIP
-    var from by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var from by rememberSaveable { mutableStateOf(dayNow().toString()) }
     var picking by remember { mutableStateOf(false) }
     val data = load("sharing/$householdId") { it.sharers(householdId) to it.sharing.getHouseholdSplitRule(householdId) }
     val loaded = data.state.value
@@ -84,7 +85,7 @@ fun SharingScreen(householdId: String) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 GroupCard { PickRow(text(R.string.m_sharing_from), dayShort(LocalDate.parse(from))) { picking = true } }
                 val wanted = draft.rule
-                MainButton(text(R.string.common_save), { act(R.string.split_saved) { it.sharing.setHouseholdSplitRule(householdId, wanted!!, from) } }, enabled = wanted != null && (wanted != current || from != LocalDate.now().toString()) && !act.busy)
+                MainButton(text(R.string.common_save), { act(R.string.split_saved) { it.sharing.setHouseholdSplitRule(householdId, wanted!!, from) } }, enabled = wanted != null && (wanted != current || from != dayNow().toString()) && !act.busy)
             }
         }
         block("history") {

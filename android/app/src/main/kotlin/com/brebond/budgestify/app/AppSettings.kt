@@ -20,6 +20,8 @@ class AppSettings(context: Context) {
         val householdId: String? = null,
         /** The Account of the last entry typed here: the next one most likely goes there too. */
         val accountId: String? = null,
+        /** Where the User's days begin, read with the [com.brebond.budgestify.ui.Book]: a widget needs it before that. */
+        val zone: String? = null,
     )
 
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -32,6 +34,7 @@ class AppSettings(context: Context) {
             lockAfter = prefs.getInt("lockAfter", 60),
             householdId = prefs.getString("householdId", null),
             accountId = prefs.getString("accountId", null),
+            zone = prefs.getString("zone", null),
         ),
     )
     val values: StateFlow<Values> = current.asStateFlow()
@@ -39,7 +42,7 @@ class AppSettings(context: Context) {
     fun update(change: (Values) -> Values) {
         val next = change(current.value)
         prefs.edit().putString("theme", next.theme.name).putBoolean("dynamicColor", next.dynamicColor)
-            .putBoolean("hideAmounts", next.hideAmounts).putBoolean("lock", next.lock).putInt("lockAfter", next.lockAfter).putString("householdId", next.householdId).putString("accountId", next.accountId).apply()
+            .putBoolean("hideAmounts", next.hideAmounts).putBoolean("lock", next.lock).putInt("lockAfter", next.lockAfter).putString("householdId", next.householdId).putString("accountId", next.accountId).putString("zone", next.zone).apply()
         current.value = next
     }
 }

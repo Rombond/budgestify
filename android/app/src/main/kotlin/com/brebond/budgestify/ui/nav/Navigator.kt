@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.nav
 
+import com.brebond.budgestify.ui.monthNow
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.material3.SnackbarHostState
@@ -19,7 +20,6 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import com.brebond.budgestify.R
 import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.ui.transactions.Filters
-import java.time.YearMonth
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.serialization.Serializable
@@ -164,7 +164,7 @@ class Navigator private constructor(private val shown: Shown, val stacks: Map<Ta
 
     /** What a notification or a widget was about: its event, see [Opened]. */
     fun openEvent(event: String) = when {
-        event.startsWith(Opened.CAP) -> go(Tab.BUDGET, Route.CapDetail(event.removePrefix(Opened.CAP), YearMonth.now().toString()))
+        event.startsWith(Opened.CAP) -> go(Tab.BUDGET, Route.CapDetail(event.removePrefix(Opened.CAP), monthNow().toString()))
         event.startsWith("cap") || event == "coherence_alert" -> go(Tab.BUDGET, null)
         event.startsWith("due_item") -> go(Tab.HOME, Route.Upcoming)
         event.startsWith("connection") -> go(Tab.HOME, Route.Banks)

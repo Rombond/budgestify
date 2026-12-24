@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.household
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -293,7 +294,8 @@ fun SettleUpScreen(route: Route.SettleUp) {
     var toId by rememberTyped("toId") { mutableStateOf(meant?.toMemberId ?: balances.members.firstOrNull { it.memberId != me }?.memberId) }
     val before = meant?.amount?.input(decimal).orEmpty()
     var typed by rememberTyped("typed") { mutableStateOf(before) }
-    var day by rememberTyped("day") { mutableStateOf(LocalDate.now().toString()) }
+    val today = book.household(route.householdId)?.dayNow() ?: dayNow()
+    var day by rememberTyped("day") { mutableStateOf(today.toString()) }
     var line by rememberTyped("line") { mutableStateOf<String?>(null) }
     var picking by rememberTyped("picking") { mutableStateOf<Settling?>(null) }
     // The server says what to pay in the Reference currency; a payment of one's own can be in any.
@@ -346,7 +348,7 @@ fun SettleUpScreen(route: Route.SettleUp) {
     }
     val close = { picking = null }
     when (picking) {
-        Settling.DATE -> DateDialog(LocalDate.parse(day), close) { day = minOf(it, LocalDate.now()).toString(); line = null }
+        Settling.DATE -> DateDialog(LocalDate.parse(day), close) { day = minOf(it, today).toString(); line = null }
         Settling.LINE -> (amount ?: return).let { LinePicker(route.householdId, if (toId == me) it else -it, day, close) { found -> line = found.id } }
         Settling.CURRENCY -> CurrencySheet(currency, close) { if (it != null) currency = it; line = null }
         Settling.FROM, Settling.TO -> ChoiceSheet(text(if (picking == Settling.FROM) R.string.settlements_field_from else R.string.settlements_field_to), close) {

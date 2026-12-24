@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.home
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,7 +69,7 @@ private val OPEN = setOf(DueItem.State.OVERDUE, DueItem.State.DUE, DueItem.State
 fun UpcomingScreen() {
     val navigator = LocalNavigator.current
     var calendar by rememberSaveable { mutableStateOf(false) }
-    val today = LocalDate.now()
+    val today = dayNow()
     var month by rememberFollowed(YearMonth.from(today).toString())
     var day by rememberFollowed(today.toString())
     // The list goes to the end of next month; the calendar shows the month it is on.

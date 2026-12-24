@@ -1,5 +1,7 @@
 package com.brebond.budgestify.widgets
 
+import com.brebond.budgestify.ui.monthNow
+import com.brebond.budgestify.ui.dayNow
 import android.content.Context
 import android.os.Build
 import android.text.format.DateUtils
@@ -75,7 +77,6 @@ import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
@@ -152,12 +153,12 @@ class LeftText(val amount: String, val perDay: String?)
 
 class LeftToLiveWidget : Widget<LeftText>() {
     override suspend fun read(context: Context, graph: AppGraph, widget: Int): LeftText? {
-        val month = YearMonth.now()
+        val month = monthNow()
         val answer = graph.api.budget.getLeftToLive("$month")
         val totals = answer.together ?: answer.totals
         val usual = if (totals.size > 1) Book.read(graph.api, context).currency else null
         val left = (totals.firstOrNull { it.currency == usual } ?: totals.firstOrNull())?.leftToLive ?: return null
-        val days = month.lengthOfMonth() - LocalDate.now().dayOfMonth + 1
+        val days = month.lengthOfMonth() - dayNow().dayOfMonth + 1
         return LeftText(left.shown(context, graph, whole = true), if (left.isNegative) null else context.text(R.string.m_widget_perDay, "amount" to left.per(days).shown(context, graph, whole = true)))
     }
 
@@ -182,7 +183,7 @@ class CapChoices(context: Context) {
 /** This month's, the User's own and those of their Households. The first is the closest to its limit, or furthest past it. */
 suspend fun capsClosestFirst(api: Api, book: Book): List<CapStatus> {
     val scopes = listOf(null) + book.households.filterNot { it.archived }.map { it.id }
-    return scopes.flatMap { api.budget.getCapStatus("${YearMonth.now()}", it).statuses }.filter { it.cap.minor > 0 }.sortedByDescending { it.share }
+    return scopes.flatMap { api.budget.getCapStatus("${monthNow()}", it).statuses }.filter { it.cap.minor > 0 }.sortedByDescending { it.share }
 }
 
 private val CapStatus.share get() = spent.minor / cap.minor.toFloat()
@@ -231,7 +232,7 @@ class UpcomingWidget : Widget<List<DueText>>() {
 
     override suspend fun read(context: Context, graph: AppGraph, widget: Int): List<DueText> {
         val book = Book.read(graph.api, context)
-        val today = LocalDate.now()
+        val today = dayNow()
         val open = setOf(DueItem.State.OVERDUE, DueItem.State.DUE, DueItem.State.UPCOMING)
         return graph.api.recurring.listDueItems("${today.minusDays(30)}", "${today.plusDays(30)}").filter { it.state in open }.sortedBy { it.date }.take(MOST).map {
             DueText(it.chargeName, book.look(book.charge(it.chargeId)?.categoryId), day(context, LocalDate.parse(it.date), today), it.amount.shown(context, graph, plus = true), !it.amount.isNegative)
@@ -245,7 +246,7 @@ class UpcomingWidget : Widget<List<DueText>>() {
         return DateUtils.formatDateTime(context, date.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), flags).replaceFirstChar(Char::titlecase)
     }
 
-    override fun example(context: Context) = LocalDate.now().let { today ->
+    override fun example(context: Context) = dayNow().let { today ->
         listOf(
             DueText(context.text(R.string.m_widget_salary), Look(R.drawable.ic_payments, Hue.GREEN), day(context, today.plusDays(2), today), cad(198500).format(context.locale(), true), true),
             DueText(context.text(R.string.m_widget_rent), Look(R.drawable.ic_key, Hue.BLUE), day(context, today.plusDays(9), today), cad(-145000).format(context.locale()), false),

@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.household
 
+import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -94,7 +95,7 @@ private fun FxRate.about(): String {
 }
 
 /** Banks publish a rate each working day: past four days something is wrong. */
-private fun FxRate.staleDays(): Long? = if (forced) null else date?.let { ChronoUnit.DAYS.between(LocalDate.parse(it), LocalDate.now()) }?.takeIf { it > 4 }
+private fun FxRate.staleDays(): Long? = if (forced) null else date?.let { ChronoUnit.DAYS.between(LocalDate.parse(it), dayNow()) }?.takeIf { it > 4 }
 
 /** Forces the rate of a currency for every date, or goes back to the automatic one. */
 @Composable
