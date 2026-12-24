@@ -40068,13 +40068,81 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The Cap closest to its limit."
+            "value" : "One Cap: the closest to its limit, or the one you choose."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le plafond le plus près de sa limite."
+            "value" : "Un plafond : le plus près de sa limite, ou celui que tu choisis."
+          }
+        }
+      }
+    },
+    "widgets.capChoice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cap"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plafond"
+          }
+        }
+      }
+    },
+    "widgets.capClosest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closest to its limit"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le plus près de sa limite"
+          }
+        }
+      }
+    },
+    "widgets.capConfiguration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the cap"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir le plafond"
+          }
+        }
+      }
+    },
+    "widgets.capGone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This cap no longer exists. Edit the widget to choose another one."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce plafond n’existe plus. Modifie le widget pour en choisir un autre."
           }
         }
       }

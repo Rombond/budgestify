@@ -57,6 +57,9 @@ struct MainView: View {
             case "upcoming":
                 router.tab = .home
                 router.paths[.home] = [.upcoming]
+            case "cap":
+                router.tab = .budget
+                router.paths[.budget] = directory.category(url.lastPathComponent).map { [.cap(categoryID: $0.id)] } ?? []
             case "budget", "left-to-live":
                 router.tab = .budget
                 router.paths[.budget] = url.host() == "budget" ? [] : [.leftToLive()]

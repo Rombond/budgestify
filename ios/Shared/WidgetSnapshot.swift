@@ -10,6 +10,8 @@ nonisolated struct WidgetSnapshot: Codable, Hashable, Sendable {
         let left: Money
         let cap: Money
         let spent: Money
+        /// The Household's name; the User's own Caps have none.
+        var household: String?
     }
 
     struct Due: Codable, Hashable, Sendable {

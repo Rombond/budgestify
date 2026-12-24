@@ -562,7 +562,7 @@
   "tag.footer": "A tag crosses categories: handy to follow a project.",
   "action.copy": "Copy",
   "widgets.leftToLive": "What is left this month, and per day.",
-  "widgets.cap": "The Cap closest to its limit.",
+  "widgets.cap": "One Cap: the closest to its limit, or the one you choose.",
   "widgets.upcoming": "The next due items.",
   "widgets.perDay": "{amount} a day",
   "widgets.openApp": "Open Budgestify to update.",
@@ -699,5 +699,9 @@
   "tx.waitingElsewhereHint": "You typed them when your server had this address.",
   "tx.waitingBring": "Send here",
   "invest.security.none": "No security matches. Add it as a new security.",
-  "invest.security.noMatch": "No security matches. You can add it."
+  "invest.security.noMatch": "No security matches. You can add it.",
+  "widgets.capChoice": "Cap",
+  "widgets.capClosest": "Closest to its limit",
+  "widgets.capGone": "This cap no longer exists. Edit the widget to choose another one.",
+  "widgets.capConfiguration": "Choose the cap"
 }

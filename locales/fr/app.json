@@ -562,7 +562,7 @@
   "tag.footer": "Une étiquette traverse les catégories : pratique pour suivre un projet.",
   "action.copy": "Copier",
   "widgets.leftToLive": "Ce qui reste ce mois-ci, et par jour.",
-  "widgets.cap": "Le plafond le plus près de sa limite.",
+  "widgets.cap": "Un plafond : le plus près de sa limite, ou celui que tu choisis.",
   "widgets.upcoming": "Les prochaines échéances.",
   "widgets.perDay": "{amount} par jour",
   "widgets.openApp": "Ouvre Budgestify pour mettre à jour.",
@@ -699,5 +699,9 @@
   "tx.waitingElsewhereHint": "Tu les as tapées quand ton serveur avait cette adresse.",
   "tx.waitingBring": "Envoyer ici",
   "invest.security.none": "Aucun titre ne correspond. Ajoute-le comme nouveau titre.",
-  "invest.security.noMatch": "Aucun titre ne correspond. Tu peux l’ajouter."
+  "invest.security.noMatch": "Aucun titre ne correspond. Tu peux l’ajouter.",
+  "widgets.capChoice": "Plafond",
+  "widgets.capClosest": "Le plus près de sa limite",
+  "widgets.capGone": "Ce plafond n’existe plus. Modifie le widget pour en choisir un autre.",
+  "widgets.capConfiguration": "Choisir le plafond"
 }

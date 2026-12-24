@@ -53,12 +53,18 @@ struct SnapshotProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<SnapshotEntry>) -> Void) {
+        completion(Timeline(entries: SnapshotEntry.week(), policy: .atEnd))
+    }
+}
+
+extension SnapshotEntry {
+    static func week() -> [SnapshotEntry] {
         let snapshot = WidgetSnapshot.read()
         var calendar = Calendar.current
         calendar.timeZone = snapshot?.zone ?? .current
         let midnight = calendar.startOfDay(for: .now)
         let days = (1...7).compactMap { calendar.date(byAdding: .day, value: $0, to: midnight) }
-        completion(Timeline(entries: ([.now] + days).map { SnapshotEntry(date: $0, snapshot: snapshot) }, policy: .atEnd))
+        return ([.now] + days).map { SnapshotEntry(date: $0, snapshot: snapshot) }
     }
 }
 
@@ -100,38 +106,6 @@ private struct LeftToLiveContent: View {
             Text(.widgetsPerDay(amount: entry.amounts(daily))).font(.caption).minimumScaleFactor(0.7).lineLimit(1).privacySensitive()
         } else if entry.current == nil {
             Text(.widgetsOpenApp).font(.caption)
-        }
-    }
-}
-
-struct CapWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "cap", provider: SnapshotProvider()) { entry in
-            CapContent(entry: entry).widgetURL(URL(string: "budgestify://budget")).containerBackground(.card, for: .widget)
-        }
-        .configurationDisplayName(Text(.capFormTitle))
-        .description(Text(.widgetsCap))
-        .supportedFamilies([.systemSmall])
-    }
-}
-
-private struct CapContent: View {
-    let entry: SnapshotEntry
-
-    var body: some View {
-        if let cap = entry.current?.caps.first {
-            let isOver = cap.left.isNegative
-            VStack(alignment: .leading, spacing: 4) {
-                IconTile(cap.look, size: 36)
-                Spacer(minLength: 0)
-                Text(cap.name).font(.subheadline).foregroundStyle(.secondaryInk).lineLimit(1)
-                Text(isOver ? .widgetsOver(amount: entry.amounts(cap.left.magnitude)) : .widgetsLeft(amount: entry.amounts(cap.left)))
-                    .font(.headline).minimumScaleFactor(0.6).lineLimit(2).foregroundStyle(isOver ? .danger : .ink).privacySensitive()
-                UsageBar(ratio: cap.spent.ratio(to: cap.cap), color: isOver ? .danger : cap.look.hue.solid)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            Text(entry.current == nil ? .widgetsOpenApp : .budgetNoCaps).font(.footnote).foregroundStyle(.secondaryInk)
         }
     }
 }
