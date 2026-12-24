@@ -119,6 +119,8 @@ fun ListRow(
     chevron: Boolean = false,
     /** Shown beside this list. */
     selected: Boolean = false,
+    /** The title is a short label: when both do not fit, what is trailing is cut, not the title. */
+    label: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -135,7 +137,7 @@ fun ListRow(
             leading()
             Spacer(Modifier.width(16.dp))
         }
-        Column(Modifier.weight(1f)) {
+        Column(if (label && !large) Modifier else Modifier.weight(1f)) {
             Text(title, color = titleColor, style = MaterialTheme.typography.bodyLarge, maxLines = if (large) 3 else 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = subtitleColor, maxLines = if (large) 3 else 1, overflow = TextOverflow.Ellipsis)
@@ -144,7 +146,7 @@ fun ListRow(
         }
         if (!large && trailing != null) {
             Spacer(Modifier.width(12.dp))
-            trailing()
+            if (label) Box(Modifier.weight(1f), Alignment.CenterEnd) { trailing() } else trailing()
         }
         if (chevron) Chevron()
     }

@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import androidx.compose.foundation.layout.Column
@@ -93,7 +94,7 @@ fun CapRow(status: CapStatus, selected: Boolean = false, onClick: (() -> Unit)? 
         Column(Modifier.weight(1f)) {
             val name = @Composable { Text(known?.name.orEmpty(), style = MaterialTheme.typography.bodyLarge) }
             val rest = @Composable { Text(left, style = MaterialTheme.typography.titleMedium, color = if (status.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
-            if (largeText) { name(); rest() } else Row { Column(Modifier.weight(1f)) { name() }; rest() }
+            if (largeText) { name(); rest() } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Column(Modifier.weight(1f)) { name() }; rest() }
             Spacer(Modifier.height(8.dp))
             Bar(status.spent.shareOf(status.cap), color)
             Spacer(Modifier.height(6.dp))

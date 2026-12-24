@@ -177,7 +177,7 @@ fun SwitchRow(title: String, checked: Boolean, enabled: Boolean = true, subtitle
 /** A row that opens a choice, with what is chosen. */
 @Composable
 fun PickRow(title: String, value: String, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
-    ListRow(title, leading = leading, chevron = true, onClick = onClick) { Value(value) }
+    ListRow(title, leading = leading, chevron = true, label = true, onClick = onClick) { Value(value) }
 
 /** The big amount of a form, always positive: what it is for says its sign. */
 @Composable
