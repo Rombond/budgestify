@@ -48,7 +48,7 @@ final class TransactionFeed {
     private(set) var isLoaded = false
     private(set) var failure: Failure?
     private(set) var hasMore = false
-    @ObservationIgnored private var transactions: [API.Transaction] = []
+    private(set) var transactions: [API.Transaction] = []
     @ObservationIgnored private var cursor: String?
     /// What the rows answer to, and what is being asked for.
     private var shown = TransactionFilter()

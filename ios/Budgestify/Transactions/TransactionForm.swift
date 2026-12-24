@@ -63,6 +63,7 @@ struct TransactionForm: View {
     let subject: Subject
     @Environment(Session.self) private var session
     @Environment(Connection.self) private var connection
+    @Environment(Runs.self) private var runs
     @Environment(Directory.self) private var directory
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
@@ -349,7 +350,8 @@ struct TransactionForm: View {
             if let refusal = session.outbox.entries(of: connection).first(where: { $0.id == entry.id })?.refusal { throw Failure.refused(refusal) }
         case .change(let transaction):
             guard case .transaction(let input) = content else { return }
-            _ = try await connection.write { try await $0.updateTransaction(path: .init(transactionId: transaction.id), body: .json(input)).ok }
+            let line = try await connection.write { try await $0.updateTransaction(path: .init(transactionId: transaction.id), body: .json(input)).ok.body.json }
+            Task { await runs.offerSimilar(to: line, before: transaction.categoryId, on: connection) }
         }
     }
 }

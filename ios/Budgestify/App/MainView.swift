@@ -9,6 +9,7 @@ struct MainView: View {
     @Environment(Preferences.self) private var preferences
     @State private var directory: Directory
     @State private var router = Router()
+    @State private var runs = Runs()
     @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var scenePhase
     /// When the server was last asked, and the User's day then.
@@ -30,7 +31,9 @@ struct MainView: View {
         }
         .environment(directory)
         .environment(router)
+        .environment(runs)
         .environment(\.amounts, AmountFormat(isHidden: preferences.hidesAmounts))
+        .modifier(RunAlerts(runs: runs))
         .task(id: connection.revision) {
             await directory.load()
             lastRead = (.now, directory.today)
@@ -71,6 +74,7 @@ struct MainView: View {
             SheetView(sheet: sheet)
                 .environment(directory)
                 .environment(router)
+                .environment(runs)
                 .environment(\.amounts, AmountFormat(isHidden: preferences.hidesAmounts))
         }
         #if DEBUG

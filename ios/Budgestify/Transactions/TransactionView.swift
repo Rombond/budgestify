@@ -18,6 +18,7 @@ struct TransactionView: View {
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @Environment(Router.self) private var router
+    @Environment(Runs.self) private var runs
     @State private var loader = Loader<Content>()
     @State private var submitter = Submitter()
     @State private var sheet: Sheet?
@@ -288,7 +289,9 @@ struct TransactionView: View {
     // MARK: Changes
 
     private func update(_ input: API.TransactionInput) async throws {
-        _ = try await connection.write { [transactionID] in try await $0.updateTransaction(path: .init(transactionId: transactionID), body: .json(input)).ok }
+        let before = loader.value?.transaction.categoryId
+        let line = try await connection.write { [transactionID] in try await $0.updateTransaction(path: .init(transactionId: transactionID), body: .json(input)).ok.body.json }
+        Task { await runs.offerSimilar(to: line, before: before, on: connection) }
     }
 
     private func save(_ input: API.TransactionInput) {

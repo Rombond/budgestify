@@ -642,5 +642,17 @@
   "holding.byAccount": "Par compte",
   "tx.field.personalCharge": "Charge personnelle",
   "tx.personalCharge.none": "Aucune",
-  "room.couldExceed": "Dans ce cas, tu dépasserais le plafond : vérifie avant d’ajouter de l’argent."
+  "room.couldExceed": "Dans ce cas, tu dépasserais le plafond : vérifie avant d’ajouter de l’argent.",
+  "action.select": "Sélectionner",
+  "action.selectAll": "Tout sélectionner",
+  "action.selectNone": "Tout désélectionner",
+  "tx.similar.message": "Même commerçant : {merchant}.",
+  "tx.similar.always": "Appliquer, maintenant et à l’avenir",
+  "tx.select.title": "{count, plural, =0 {Sélectionner} one {# sélectionnée} other {# sélectionnées}}",
+  "tx.select.keepMine": "Les garder",
+  "tx.select.replaceMine": "Les remplacer",
+  "runs.unchanged": "Rien n’a changé",
+  "runs.skipped": "{count, plural, one {# transaction laissée telle quelle.} other {# transactions laissées telles quelles.}}",
+  "review.undoneCount": "{count, plural, one {# transaction remise comme avant.} other {# transactions remises comme avant.}}",
+  "runs.putBack": "Remettre comme avant"
 }

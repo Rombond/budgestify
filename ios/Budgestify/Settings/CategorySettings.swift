@@ -289,6 +289,7 @@ struct RulesView: View {
     @State private var deleted: API.CategorisationRule?
     /// What running the rules just did.
     @State private var applied: API.CategorisationRuleResult?
+    @State private var showsRuns = false
 
     var body: some View {
         AppList(loader, key: householdID) { [householdID] client in
@@ -367,6 +368,14 @@ struct RulesView: View {
                 .listRowBackground(Color.card)
             }
             if !content.suggested.isEmpty { proposals(content.suggested) }
+            Section {
+                Button {
+                    showsRuns = true
+                } label: {
+                    FieldRow(title: .reviewRunsOpen, value: "")
+                }.foregroundStyle(.primary)
+            }
+            .listRowBackground(Color.card)
         }
         .disabled(submitter.isBusy)
         .failureAlert(submitter)
@@ -413,6 +422,7 @@ struct RulesView: View {
         } message: {
             if let settled = applied?.settled, settled > 0 { Text(.rulesAppliedSettled(count: settled)) }
         }
+        .sheet(isPresented: $showsRuns) { RunsSheet() }
         .sheet(item: $edited) { RuleForm(rule: $0.rule, householdID: householdID).environment(directory) }
     }
 

@@ -642,5 +642,17 @@
   "holding.byAccount": "By account",
   "tx.field.personalCharge": "Personal charge",
   "tx.personalCharge.none": "None",
-  "room.couldExceed": "In that case you would be over the limit: check before adding money."
+  "room.couldExceed": "In that case you would be over the limit: check before adding money.",
+  "action.select": "Select",
+  "action.selectAll": "Select all",
+  "action.selectNone": "Deselect all",
+  "tx.similar.message": "Same merchant: {merchant}.",
+  "tx.similar.always": "Apply, now and from now on",
+  "tx.select.title": "{count, plural, =0 {Select transactions} one {# selected} other {# selected}}",
+  "tx.select.keepMine": "Keep them",
+  "tx.select.replaceMine": "Replace them",
+  "runs.unchanged": "Nothing changed",
+  "runs.skipped": "{count, plural, one {# transaction left as it was.} other {# transactions left as they were.}}",
+  "review.undoneCount": "{count, plural, one {# transaction put back as it was.} other {# transactions put back as they were.}}",
+  "runs.putBack": "Undo"
 }

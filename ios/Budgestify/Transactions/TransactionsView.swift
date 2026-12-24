@@ -13,6 +13,8 @@ struct TransactionsView: View {
     @State private var feed = TransactionFeed()
     @State private var pending = Loader<[API.PendingLine]>()
     @State private var isFiltering = false
+    @State private var isSelecting = false
+    @State private var selected: Set<String> = []
 
     init(filter: TransactionFilter? = nil) {
         start = filter
@@ -25,21 +27,24 @@ struct TransactionsView: View {
     }
 
     var body: some View {
-        List {
+        List(selection: $selected) {
             OfflineBanner()
             if start == nil {
                 BareSection { FilterChips(filter: $filter) }
-                if filter.isEmpty {
+                if filter.isEmpty, !isSelecting {
                     WaitingEntries()
                     PendingLines(lines: pending.value ?? [])
                 }
             }
-            // before the rows, not after: rows put above would leave the list scrolled
-            if !feed.isLoaded, feed.failure == nil { SkeletonRows() }
             ForEach(feed.days) { day in
                 Section {
                     ForEach(day.transactions, id: \.id) { transaction in
-                        TransactionActions(transaction: transaction)
+                        if isSelecting {
+                            // a Transfer has no category and is not shared
+                            TransactionRow(transaction: transaction).selectionDisabled(transaction.transferId != nil)
+                        } else {
+                            TransactionActions(transaction: transaction)
+                        }
                     }
                 } header: {
                     GroupTitle(title: day.id.title(today: directory.today), amount: day.total)
@@ -63,7 +68,11 @@ struct TransactionsView: View {
             }
         }
         .appListStyle()
+        .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
         .overlay { emptyState }
+        .modifier(SelectionBar(lines: isSelecting ? feed.transactions.filter { selected.contains($0.id) } : [], isSelecting: isSelecting) { stopSelecting() })
+        // other lines are shown: the ticks no longer mean what they did
+        .onChange(of: filter) { selected = [] }
         .environment(\.isStale, feed.isStale)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(.txSearchPrompt))
         .task(id: search) {
@@ -79,15 +88,57 @@ struct TransactionsView: View {
             await feed.load(filter, connection.client)
             await loadExtras()
         }
-        .navigationTitle(Text(.tabTransactions))
-        .navigationBarTitleDisplayMode(start == nil ? .large : .inline)
+        .navigationTitle(isSelecting ? Text(.txSelectTitle(count: selected.count)) : Text(.tabTransactions))
+        .navigationBarTitleDisplayMode(start == nil && !isSelecting ? .large : .inline)
         .toolbar {
-            if start == nil {
+            if isSelecting {
+                ToolbarItem(placement: .topBarLeading) {
+                    let all = Set(feed.transactions.filter { $0.transferId == nil }.map(\.id))
+                    Button {
+                        selected = selected == all ? [] : all
+                    } label: {
+                        Text(selected == all ? .actionSelectNone : .actionSelectAll)
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(role: .confirm) {
+                        stopSelecting()
+                    } label: {
+                        Label {
+                            Text(.actionDone)
+                        } icon: {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            } else if start == nil {
                 ToolbarItem(placement: .topBarLeading) { filterButton }
+                ToolbarItem(placement: .topBarLeading) { selectButton }
                 RootToolbar { AddTransactionButton() }
             } else {
+                ToolbarItem(placement: .topBarTrailing) { selectButton }
                 ToolbarItem(placement: .topBarTrailing) { filterButton }
             }
+        }
+    }
+
+    private var selectButton: some View {
+        Button {
+            withAnimation { isSelecting = true }
+        } label: {
+            Label {
+                Text(.actionSelect)
+            } icon: {
+                Image(systemName: "checklist")
+            }
+        }
+        .disabled(feed.days.isEmpty)
+    }
+
+    private func stopSelecting() {
+        withAnimation {
+            isSelecting = false
+            selected = []
         }
     }
 
@@ -117,6 +168,9 @@ struct TransactionsView: View {
     @ViewBuilder private var emptyState: some View {
         if let failure = feed.failure, !feed.isLoaded {
             FailureState(failure: failure) { await feed.load(filter, connection.client) }
+        } else if !feed.isLoaded {
+            // over the list, not in it: rows that leave would leave it scrolled, its title folded
+            List { SkeletonRows() }.appListStyle().scrollDisabled(true).allowsHitTesting(false).padding(.top, start == nil ? 60 : 0)
         } else if feed.isLoaded, feed.days.isEmpty {
             if filter.isEmpty || filter == start {
                 if connection.offlineSince == nil {
@@ -137,6 +191,93 @@ struct TransactionsView: View {
                 }
             }
         }
+    }
+}
+
+/// What can be done with the lines that are ticked, all at once.
+private struct SelectionBar: ViewModifier {
+    let lines: [API.Transaction]
+    let isSelecting: Bool
+    let done: () -> Void
+    @Environment(Connection.self) private var connection
+    @Environment(Directory.self) private var directory
+    @Environment(Runs.self) private var runs
+    @State private var picksCategory = false
+    /// Chosen in the picker, filed once it is closed.
+    @State private var category: String?
+    @State private var asksToReplace = false
+
+    /// Those whose category the User set.
+    private var ownChoices: Int { lines.count { $0.categoryId != nil && $0.categorySource == .user } }
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar(isSelecting ? .hidden : .automatic, for: .tabBar)
+            .toolbar {
+                if isSelecting {
+                    ToolbarItem(placement: .bottomBar) {
+                        Button {
+                            picksCategory = true
+                        } label: {
+                            Text(.swipeCategory)
+                        }
+                        .disabled(lines.isEmpty || runs.submitter.isBusy)
+                    }
+                    ToolbarSpacer(.flexible, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) { shareMenu.disabled(lines.isEmpty || runs.submitter.isBusy) }
+                }
+            }
+            .sheet(isPresented: $picksCategory, onDismiss: afterPicking) {
+                let trees = Set(lines.map(\.householdId))
+                CategoryPicker(treeID: trees.first ?? nil, isIncome: lines.allSatisfy { !$0.amount.isNegative }, hasBothKinds: true, hasAllTrees: trees.count > 1) { category = $0 }
+                    .environment(directory)
+            }
+            .confirmationDialog(Text(.txSelectReplaceUser(count: ownChoices)), isPresented: $asksToReplace, titleVisibility: .visible) {
+                Button {
+                    file(replacesOwn: true)
+                } label: {
+                    Text(.txSelectReplaceMine)
+                }
+                Button {
+                    file(replacesOwn: false)
+                } label: {
+                    Text(.txSelectKeepMine)
+                }
+            }
+    }
+
+    private var shareMenu: some View {
+        Menu {
+            ForEach(directory.homes + directory.trips.filter { !$0.archived }, id: \.id) { household in
+                Button {
+                    start(.init(mode: .share, transactionIds: lines.map(\.id), shareWithHouseholdId: household.id), .sharing(with: household.name))
+                } label: {
+                    Text(.txSelectShareWith(household: household.name))
+                }
+            }
+            Button {
+                start(.init(mode: .share, transactionIds: lines.map(\.id)), .sharing(with: nil))
+            } label: {
+                Text(.txSelectPrivate)
+            }
+        } label: {
+            Text(.swipeShare)
+        }
+    }
+
+    private func afterPicking() {
+        guard category != nil else { return }
+        if ownChoices > 0 { asksToReplace = true } else { file(replacesOwn: false) }
+    }
+
+    private func file(replacesOwn: Bool) {
+        guard let category else { return }
+        self.category = nil
+        start(.init(mode: .lines, transactionIds: lines.map(\.id), categoryId: category, replaceAutomatic: true, replaceUser: replacesOwn), .categories)
+    }
+
+    private func start(_ input: API.CategorisationRunInput, _ kind: Runs.Kind) {
+        Task { if await runs.start(input, kind, on: connection) { done() } }
     }
 }
 
@@ -261,6 +402,7 @@ private struct TransactionActions: View {
     @Environment(\.isStale) private var isStale
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
+    @Environment(Runs.self) private var runs
     @State private var submitter = Submitter()
     @State private var picksCategory = false
     @State private var asksToDelete = false
@@ -370,7 +512,9 @@ private struct TransactionActions: View {
     private func save(_ input: API.TransactionInput) {
         Task {
             await submitter.run {
-                _ = try await connection.write { [transaction] in try await $0.updateTransaction(path: .init(transactionId: transaction.id), body: .json(input)).ok }
+                let line = try await connection.write { [transaction] in try await $0.updateTransaction(path: .init(transactionId: transaction.id), body: .json(input)).ok.body.json
+                }
+                Task { await runs.offerSimilar(to: line, before: transaction.categoryId, on: connection) }
             }
         }
     }

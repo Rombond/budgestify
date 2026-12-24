@@ -19,6 +19,7 @@ struct ReviewView: View {
     /// What the person should know once it is done.
     @State private var notice: LocalizedStringResource?
     @State private var showsIgnored = false
+    @State private var showsRuns = false
     @State private var always = true
     @State private var picksCategory = false
 
@@ -73,16 +74,33 @@ struct ReviewView: View {
             }
         ) {}
         .toolbar {
-            if let ignored, !ignored.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
                     Button {
-                        showsIgnored = true
+                        showsRuns = true
                     } label: {
                         Label {
-                            Text(.reviewIgnoredTitle)
+                            Text(.reviewRunsOpen)
                         } icon: {
-                            Image(systemName: "eye.slash")
+                            Image(systemName: "clock.arrow.circlepath")
                         }
+                    }
+                    if let ignored, !ignored.isEmpty {
+                        Button {
+                            showsIgnored = true
+                        } label: {
+                            Label {
+                                Text(.reviewIgnoredTitle)
+                            } icon: {
+                                Image(systemName: "eye.slash")
+                            }
+                        }
+                    }
+                } label: {
+                    Label {
+                        Text(.actionMore)
+                    } icon: {
+                        Image(systemName: "ellipsis")
                     }
                 }
             }
@@ -99,6 +117,7 @@ struct ReviewView: View {
             }
         }
         .sheet(isPresented: $showsIgnored) { IgnoredMerchants(groups: ignored ?? []) { setIgnored($0, false) }.failureAlert(submitter).disabled(submitter.isBusy) }
+        .sheet(isPresented: $showsRuns, onDismiss: { Task { await load() } }) { RunsSheet() }
         .sheet(isPresented: $picksCategory) {
             if let group = left.first {
                 CategoryPicker(treeID: group.householdId, isIncome: group.sign == ._in, hasBothKinds: true, suggestions: suggestions(group)) {
