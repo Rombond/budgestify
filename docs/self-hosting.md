@@ -5,13 +5,27 @@ Budgestify is one container and one directory. No image is published yet: build 
 ```sh
 git clone https://github.com/Rombond/budgestify.git && cd budgestify
 docker build -f deployments/Dockerfile --build-arg VERSION=$(git rev-parse --short HEAD) -t budgestify:local .
-mkdir -p /srv/budgestify && chown 65532:65532 /srv/budgestify
+install -d -m 700 -o 65532 -g 65532 /srv/budgestify   # as root
 docker compose -f deployments/docker-compose.example.yml up -d
 ```
 
 [`deployments/docker-compose.example.yml`](../deployments/docker-compose.example.yml) is a starting point; every setting is
-in [configuration](configuration.md). The **first person to open the app becomes its Admin**: do it before anyone else can
-reach it. Everyone else joins with an invitation (Settings > Users).
+in [configuration](configuration.md). The directory holds every User's data and the key of the bank tokens: only the container's
+user (65532) and root should enter it. If you made it with other rights, `chmod 700 /srv/budgestify`.
+
+## The first Admin
+
+The **first person to open an empty server becomes its Admin**, and a new name is public as soon as it has a certificate.
+Create your account before the proxy knows the server. The example only listens on the machine itself, so go through SSH:
+
+```sh
+ssh -L 8080:127.0.0.1:8080 you@your-server   # then open http://localhost:8080 and register
+```
+
+Everyone else joins with an invitation (Settings > Users).
+
+A server that has Users never offers this setup. If it comes back after an upgrade or a move, the server started on an empty
+database: do not register, stop it and check that `/srv/budgestify` is still mounted on `/data`.
 
 ## HTTPS
 
@@ -21,9 +35,13 @@ public `Host` header. With Caddy:
 
 ```
 budget.example.com {
+	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:8080
 }
 ```
+
+That header (HSTS) tells browsers to refuse plain `http://` for this name for a year. Budgestify leaves it to the proxy, which
+holds the certificate: add it once HTTPS works.
 
 A server that stays on the LAN can still have a certificate: own a domain, point its name to the LAN address, and let the
 proxy prove ownership by DNS instead of HTTP (Caddy's `tls { dns … }`, with the module of your DNS provider).
@@ -49,9 +67,11 @@ The live database is spread over `budgestify.db`, `budgestify.db-wal` and `budge
 server runs may give a damaged copy.
 
 - On demand: `docker exec budgestify /budgestify backup /data/backups/today.db`.
-- Every day: `BUDGESTIFY_BACKUP_DIR=/data/backups`. Point Backrest, restic or Borg at the directory and exclude the three live
-  files.
-- Keep `budgestify.key` somewhere else: with the database, it opens the bank tokens.
+- Every day: `BUDGESTIFY_BACKUP_DIR=/data/backups`. Point Backrest, restic or Borg at **`/srv/budgestify/backups` only**, not at
+  the directory above: it also holds the live files, `budgestify.key` and maybe `.env`. The tool has to run as root to read it.
+- Save `budgestify.key` once, apart from those backups, in a password manager for example: a copy of the database and the key
+  together open the bank tokens. The same goes for `/srv/budgestify/.env` if you made one: it holds your Plaid secret. The
+  key is 32 raw bytes: `base64 /srv/budgestify/budgestify.key` prints it as text, and a file with that text works as well.
 
 To restore: stop the container, put the copy in place as `budgestify.db`, delete the `-wal` and `-shm` files, make sure it
 belongs to 65532, put `budgestify.key` back, start. If the key is lost, the server refuses to start while encrypted tokens
