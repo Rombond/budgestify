@@ -13,6 +13,8 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -60,6 +62,7 @@ import com.brebond.budgestify.ui.Book
 import com.brebond.budgestify.ui.HIDDEN_AMOUNT
 import com.brebond.budgestify.ui.Look
 import com.brebond.budgestify.ui.locale
+import com.brebond.budgestify.ui.nav.Opened
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
 import java.io.IOException
@@ -75,6 +78,8 @@ private val CARD = ColorProvider(day = Color.White, night = Color(0xFF1A221E))
 private val TRACK = ColorProvider(day = Color(0xFFE6EAE8), night = Color(0xFF303B35))
 private val INCOME = ColorProvider(day = Color(0xFF28704A), night = Color(0xFF8AD3A6))
 private val BAD = ColorProvider(day = Color(0xFFB3261E), night = Color(0xFFFFB4AB))
+
+private val EVENT = ActionParameters.Key<String>(Opened.EXTRA)
 
 private val Hue.tint get() = ColorProvider(day = light.background, night = dark.background)
 private val Hue.ink get() = ColorProvider(day = light.ink, night = dark.ink)
@@ -111,14 +116,14 @@ abstract class Widget<T> : GlanceAppWidget() {
         }
         provideContent {
             if (data != null) Show(data)
-            else Frame { Text(context.text(R.string.m_widget_open), style = TextStyle(SOFT, 14.sp)) }
+            else Frame("") { Text(context.text(R.string.m_widget_open), style = TextStyle(SOFT, 14.sp)) }
         }
     }
 }
 
 @Composable
-private fun Frame(background: GlanceModifier = GlanceModifier.background(CARD), content: @Composable ColumnScope.() -> Unit) =
-    Column(GlanceModifier.fillMaxSize().cornerRadius(24.dp).then(background).clickable(actionStartActivity<MainActivity>()).padding(16.dp)) { content() }
+private fun Frame(event: String, background: GlanceModifier = GlanceModifier.background(CARD), content: @Composable ColumnScope.() -> Unit) =
+    Column(GlanceModifier.fillMaxSize().cornerRadius(24.dp).then(background).clickable(actionStartActivity<MainActivity>(actionParametersOf(EVENT to event))).padding(16.dp)) { content() }
 
 class LeftText(val amount: String, val perDay: String?)
 
@@ -133,7 +138,7 @@ class LeftToLiveWidget : Widget<LeftText>() {
 
     override fun example(context: Context) = cad(269200).let { LeftText(it.format(context.locale()), context.text(R.string.m_widget_perDay, "amount" to it.per(9).format(context.locale()))) }
 
-    @Composable override fun Show(data: LeftText) = Frame(GlanceModifier.background(ImageProvider(R.drawable.widget_house), ContentScale.Crop)) {
+    @Composable override fun Show(data: LeftText) = Frame(Opened.LEFT_TO_LIVE, GlanceModifier.background(ImageProvider(R.drawable.widget_house), ContentScale.Crop)) {
         Text(LocalContext.current.text(R.string.home_ltl_heading), style = TextStyle(INK, 14.sp, FontWeight.Medium), maxLines = 1)
         Text(data.amount, style = TextStyle(INK, 22.sp, FontWeight.Bold), maxLines = 1)
         if (data.perDay != null) Text(data.perDay, style = TextStyle(INK, 13.sp), maxLines = 2)
@@ -157,7 +162,7 @@ class CapWidget : Widget<CapText>() {
 
     override fun example(context: Context) = Look(R.drawable.ic_shopping_bag, Hue.YELLOW).let { CapText(context.text(R.string.m_widget_shopping), it, context.text(R.string.budget_caps_remaining, "amount" to cad(1000).format(context.locale())), false, 0.92f) }
 
-    @Composable override fun Show(data: CapText) = Frame {
+    @Composable override fun Show(data: CapText) = Frame(Opened.CAPS) {
         Tile(data.look)
         Spacer(GlanceModifier.defaultWeight())
         Text(data.name, style = TextStyle(SOFT, 13.sp), maxLines = 1)
@@ -191,7 +196,7 @@ class UpcomingWidget : Widget<List<DueText>>() {
         )
     }
 
-    @Composable override fun Show(data: List<DueText>) = Frame {
+    @Composable override fun Show(data: List<DueText>) = Frame(Opened.DUE_ITEMS) {
         val context = LocalContext.current
         Text(context.text(R.string.due_title), style = TextStyle(SOFT, 13.sp, FontWeight.Medium))
         if (data.isEmpty()) Text(context.text(R.string.m_widget_nothing), style = TextStyle(INK, 14.sp))

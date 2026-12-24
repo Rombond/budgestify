@@ -112,9 +112,32 @@ class Navigator(val stacks: Map<Tab, NavBackStack<NavKey>>, tab: MutableState<Ta
         this.tab = tab
     }
 
+    /** What a notification or a widget was about: its event, see [Opened]. */
+    fun openEvent(event: String) = when {
+        event.startsWith("cap") || event == "coherence_alert" -> go(Tab.BUDGET, null)
+        event.startsWith("due_item") -> go(Tab.HOME, Route.Upcoming)
+        event.startsWith("connection") -> go(Tab.HOME, Route.Banks)
+        event == Opened.LEFT_TO_LIVE -> go(Tab.HOME, Route.LeftToLive)
+        else -> {}
+    }
+
+    private fun go(tab: Tab, route: Route?) {
+        this.tab = tab
+        while (stack.size > 1) stack.removeAt(stack.lastIndex)
+        if (route != null) open(route)
+    }
+
     fun back() {
         if (canGoBack) stack.removeAt(stack.lastIndex) else tab = Tab.HOME
     }
+}
+
+/** The extra of the intent that opens the app from a notification (the server's event) or from a widget. */
+object Opened {
+    const val EXTRA = "event"
+    const val LEFT_TO_LIVE = "left_to_live"
+    const val CAPS = "caps"
+    const val DUE_ITEMS = "due_items"
 }
 
 @Composable

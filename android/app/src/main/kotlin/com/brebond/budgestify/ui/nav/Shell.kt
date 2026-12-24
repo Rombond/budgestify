@@ -15,6 +15,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -88,12 +89,17 @@ import kotlinx.coroutines.launch
 
 /** The signed-in app: the five destinations, on a bar or a rail by the room there is, and the screens above them. */
 @Composable
-fun Shell() {
+fun Shell(opened: String?, onOpened: () -> Unit) {
     val navigator = rememberNavigator()
+    LaunchedEffect(opened) {
+        if (opened != null) navigator.openEvent(opened)
+        onOpened()
+    }
     val book = load("book", Book::read)
     val graph = graph()
     val wide = windowSize().isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     val layout = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
+    LaunchedEffect(graph) { graph.push.renewed() }
     LifecycleStartEffect(graph) {
         graph.scope.launch { graph.sendWaiting() }
         onStopOrDispose {}

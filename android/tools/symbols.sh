@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../app/src/main/res/drawable"
 from=https://fonts.gstatic.com/s/i/short-term/release/materialsymbolsrounded
 fetch() {
 	[ -f "$3" ] && return
-	curl -sf "$from/$1/$2/24px.xml" | sed '/android:tint=/d; s|android:viewportHeight="\([0-9]*\)"$|android:viewportHeight="\1">|' | sed 's|>>|>|' >"$3.part" && mv "$3.part" "$3" || { rm -f "$3.part"; echo "missing: $1" >&2; }
+	curl -sf "$from/$1/$2/24px.xml" | sed 's| *android:tint="[^"]*"||' >"$3.part" && mv "$3.part" "$3" || { rm -f "$3.part"; echo "missing: $1" >&2; }
 }
 for name in \
 	home swap_horiz savings account_balance group \

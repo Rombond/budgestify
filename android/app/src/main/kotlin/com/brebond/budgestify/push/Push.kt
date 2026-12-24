@@ -15,6 +15,7 @@ import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.PushDeviceInput
 import com.brebond.budgestify.api.models.PushPlatform
 import com.brebond.budgestify.app.AppGraph
+import com.brebond.budgestify.ui.nav.Opened
 import com.brebond.budgestify.ui.text
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -74,7 +75,7 @@ class Push(private val context: Context, private val graph: AppGraph) {
 
     fun show(event: String, id: String, title: String, body: String) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && android.os.Build.VERSION.SDK_INT >= 33) return
-        val open = PendingIntent.getActivity(context, id.hashCode(), Intent(context, MainActivity::class.java).putExtra(EVENT, event), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(context, id.hashCode(), Intent(context, MainActivity::class.java).putExtra(Opened.EXTRA, event), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, channel(event)).setSmallIcon(R.drawable.ic_home_filled).setContentTitle(title).setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body)).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open).build()
         // The same tag as the system's own notification: one said twice is shown once.
@@ -82,8 +83,6 @@ class Push(private val context: Context, private val graph: AppGraph) {
     }
 
     companion object {
-        /** The event a notification was about, on the intent that opens the app. */
-        const val EVENT = "event"
         private const val DEVICE = "device"
         private val CHANNELS = listOf("due" to R.string.m_push_due, "caps" to R.string.m_push_caps, "banks" to R.string.m_push_banks, "other" to R.string.m_push_other)
 

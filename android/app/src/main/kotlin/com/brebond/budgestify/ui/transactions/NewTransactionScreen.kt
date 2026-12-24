@@ -101,7 +101,7 @@ private fun Form(route: Route.NewTransaction, start: Start) {
     val transfer = start.waiting?.transfer
     val amountBefore = (line?.amount ?: typed?.amount ?: transfer?.amount)
 
-    val last = graph.settings.values.value.accountId
+    val last = remember { graph.settings.values.value.accountId }
     val usual = (accounts.firstOrNull { it.id == last } ?: accounts.firstOrNull { it.type == AccountType.CHECKING && it.householdId == null } ?: accounts.firstOrNull())?.id
     var kind by rememberSaveable { mutableStateOf(if (transfer != null) Kind.TRANSFER else if (amountBefore != null && !amountBefore.isNegative) Kind.INCOME else Kind.SPENDING) }
     var amountText by rememberSaveable { mutableStateOf(amountBefore?.abs()?.input(decimal).orEmpty()) }
