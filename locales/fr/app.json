@@ -591,5 +591,6 @@
   "people.resetHeadline": "Un lien, une personne, 24 heures",
   "invest.operation": "Opération",
   "invest.ratio": "Ratio",
-  "invest.ratioHint": "2 pour un fractionnement 2 pour 1."
+  "invest.ratioHint": "2 pour un fractionnement 2 pour 1.",
+  "rule.previewWithout": "{count, plural, =0 {Toutes ont déjà une catégorie.} one {# n’a pas encore de catégorie.} other {# n’ont pas encore de catégorie.}}"
 }

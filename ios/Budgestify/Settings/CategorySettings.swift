@@ -33,6 +33,10 @@ struct CategoriesView: View {
     @State private var isIncome = false
     @State private var householdID: String?
     @State private var edited: Edited?
+    /// Kinds of spending the server found inside a category; without them the screen is still whole.
+    @State private var found = Loader<[API.SubcategorySuggestion]>()
+    @State private var submitter = Submitter()
+    @Environment(Connection.self) private var connection
 
     var body: some View {
         List {
@@ -46,11 +50,20 @@ struct CategoriesView: View {
                 .pickerStyle(.segmented)
             }
             ScopePicker(householdID: $householdID)
+            if !isIncome, found.key == AnyHashable(householdID), let suggestions = found.value, !suggestions.isEmpty { proposals(suggestions) }
             ForEach((directory.trees[householdID ?? ""] ?? []).filter { ($0.kind == .income) == isIncome }, id: \.id) { top in
                 Section { ForEach(flat(top), id: \.category.id) { item in row(item.category, item.depth) } }.listRowBackground(Color.card)
             }
         }
         .appListStyle()
+        .disabled(submitter.isBusy)
+        .failureAlert(submitter)
+        .task(id: householdID) {
+            await found.open(connection.client, key: householdID) { [householdID] in
+                // without a Household, the server lists those of them all
+                try await $0.listSubcategorySuggestions(query: .init(householdId: householdID)).ok.body.json.filter { $0.householdId == householdID }
+            }
+        }
         .screenTitle(.categoriesTitle)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -66,6 +79,41 @@ struct CategoriesView: View {
             }
         }
         .sheet(item: $edited) { CategoryForm(category: $0.category, householdID: householdID, isIncome: isIncome).environment(directory) }
+    }
+
+    private func proposals(_ suggestions: [API.SubcategorySuggestion]) -> some View {
+        Section {
+            ForEach(suggestions, id: \.key) { suggestion in
+                let name = Bundle.main.localizedString(forKey: "category.seed.\(suggestion.key)", value: suggestion.name, table: nil)
+                SubcategoryProposal(
+                    title: name,
+                    details: [directory.category(suggestion.parentId)?.name, String(localized: .reviewLines(count: suggestion.count))].compactMap(\.self),
+                    merchants: suggestion.merchants, look: directory.category(suggestion.parentId)?.look
+                ) {
+                    answer(suggestion, true)
+                } decline: {
+                    answer(suggestion, false)
+                }
+            }
+        } header: {
+            GroupTitle(title: String(localized: .reviewSubTitle))
+        } footer: {
+            Text(.reviewSubHint)
+        }
+        .listRowBackground(Color.card)
+    }
+
+    private func answer(_ suggestion: API.SubcategorySuggestion, _ accept: Bool) {
+        Task {
+            await submitter.run {
+                _ = try await connection.write {
+                    try await $0.answerSubcategorySuggestion(body: .json(.init(householdId: suggestion.householdId, key: suggestion.key, accept: accept))).ok
+                }
+            }
+            await found.load(connection.client, key: householdID) { [householdID] in
+                try await $0.listSubcategorySuggestions(query: .init(householdId: householdID)).ok.body.json.filter { $0.householdId == householdID }
+            }
+        }
     }
 
     private func flat(_ category: API.Category, _ depth: Int = 0) -> [(category: API.Category, depth: Int)] {
@@ -84,8 +132,36 @@ struct CategoriesView: View {
                 }
                 Chevron()
             }
+            // the card already groups the first two levels
+            .padding(.leading, CGFloat(max(depth - 1, 0)) * 24)
         }
         .foregroundStyle(.primary)
+    }
+}
+
+/// A subcategory the server proposes: nothing is made before it is accepted.
+private struct SubcategoryProposal: View {
+    let title: String
+    let details: [String]
+    let merchants: [String]
+    let look: Look?
+    let accept: () -> Void
+    let decline: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Row(title: Text(title), subtitle: Text(details.joined(separator: " · "))) {
+                IconTile(look ?? .noCategory)
+            } trailing: {
+                EmptyView()
+            }
+            if !merchants.isEmpty { Text(merchants.formatted(.list(type: .and))).font(.footnote).foregroundStyle(.secondaryInk) }
+            HStack(spacing: 10) {
+                PillButton(title: .reviewSubCreate, isMain: true, action: accept).accessibilityLabel(Text(.reviewSubCreateLabel(name: title)))
+                PillButton(title: .reviewSubDecline, isMain: false, action: decline).accessibilityLabel(Text(.reviewSubDeclineLabel(name: title)))
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -178,6 +254,7 @@ struct RulesView: View {
     struct Content: Sendable {
         let settings: API.CategorisationSettings
         let rules: [API.CategorisationRule]
+        let suggested: [API.SuggestedRule]
     }
 
     @Environment(Connection.self) private var connection
@@ -187,13 +264,20 @@ struct RulesView: View {
     @State private var householdID: String?
     @State private var edited: Edited?
     @State private var deleted: API.CategorisationRule?
+    /// What running the rules just did.
+    @State private var applied: API.CategorisationRuleResult?
 
     var body: some View {
         AppList(loader, key: householdID) { [householdID] client in
             async let settings = client.getCategorisationSettings(query: .init(householdId: householdID)).ok.body.json
             async let rules = client.listCategorisationRules(query: .init(householdId: householdID)).ok.body.json
+            async let suggested = client.listSuggestedRules(query: .init(householdId: householdID)).ok.body.json
+            // the screen is complete without them
+            let proposals = (try? await suggested) ?? []
             // without a Household, the server lists the rules of them all
-            return try await Content(settings: settings, rules: rules.filter { $0.householdId == householdID }.sorted { $0.position < $1.position })
+            return try await Content(
+                settings: settings, rules: rules.filter { $0.householdId == householdID }.sorted { $0.position < $1.position },
+                suggested: proposals.filter { $0.householdId == householdID })
         } header: {
             ScopePicker(householdID: $householdID)
         } content: { content in
@@ -247,6 +331,19 @@ struct RulesView: View {
                 Text(.ruleFooter)
             }
             .listRowBackground(Color.card)
+            if !content.rules.isEmpty {
+                Section {
+                    Button {
+                        apply()
+                    } label: {
+                        Text(.rulesApply)
+                    }
+                } footer: {
+                    Text(.rulesApplyHint)
+                }
+                .listRowBackground(Color.card)
+            }
+            if !content.suggested.isEmpty { proposals(content.suggested) }
         }
         .disabled(submitter.isBusy)
         .failureAlert(submitter)
@@ -271,7 +368,67 @@ struct RulesView: View {
                 Text(.actionDelete)
             }
         }
+        .alert(
+            Text(.rulesApplied(count: applied?.categorised ?? 0)),
+            isPresented: Binding {
+                applied != nil
+            } set: {
+                if !$0 { applied = nil }
+            }
+        ) {
+            Button(role: .close) {
+            } label: {
+                Text(.actionClose)
+            }
+            if let runID = applied?.runId {
+                Button {
+                    run { _ = try await $0.undoCategorisationRun(path: .init(runId: runID)).ok }
+                } label: {
+                    Text(.reviewUndo)
+                }
+            }
+        } message: {
+            if let settled = applied?.settled, settled > 0 { Text(.rulesAppliedSettled(count: settled)) }
+        }
         .sheet(item: $edited) { RuleForm(rule: $0.rule, householdID: householdID).environment(directory) }
+    }
+
+    private func proposals(_ suggested: [API.SuggestedRule]) -> some View {
+        Section {
+            ForEach(suggested, id: \.self) { rule in
+                let category = directory.category(rule.categoryId)
+                let details =
+                    [String(localized: .rulesSuggestedDetail(count: rule.count.formatted(), percent: rule.agreement.formatted(), category: category?.name ?? ""))]
+                    + (rule.uncategorised > 0 ? [String(localized: .rulesSuggestedWaiting(count: rule.uncategorised))] : [])
+                Button {
+                    run {
+                        _ = try await $0.createCategorisationRule(
+                            body: .json(
+                                .init(
+                                    householdId: rule.householdId, name: rule.merchant, merchantKey: rule.merchantKey, sign: rule.sign == ._in ? ._in : .out,
+                                    categoryId: rule.categoryId))
+                        ).created
+                    }
+                } label: {
+                    Row(title: Text(rule.merchant), subtitle: Text(details.joined(separator: " · "))) {
+                        IconTile(category?.look ?? .noCategory)
+                    } trailing: {
+                        Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(.accent)
+                    }
+                }
+                .foregroundStyle(.primary)
+                .accessibilityHint(Text(.rulesSuggestedCreate))
+            }
+        } header: {
+            GroupTitle(title: String(localized: .rulesSuggestedTitle))
+        } footer: {
+            Text(.rulesSuggestedHint)
+        }
+        .listRowBackground(Color.card)
+    }
+
+    private func apply() {
+        Task { await submitter.run { applied = try await connection.write { try await $0.applyCategorisationRules().ok.body.json } } }
     }
 
     private func run(_ call: @escaping (Client) async throws -> Void) {
@@ -289,9 +446,17 @@ private struct RuleForm: View {
     @State private var categoryID: String?
     @State private var sign = API.RuleSign.any
     @State private var picksCategory = false
+    /// What the conditions match today.
+    @State private var preview = Loader<API.CategorisationRulePreview>()
+
+    private struct Conditions: Hashable {
+        let text: String
+        let sign: API.RuleSign
+    }
 
     var body: some View {
         let trimmed = contains.trimmingCharacters(in: .whitespaces)
+        let conditions = Conditions(text: trimmed, sign: sign)
         // a rule on the Merchant has no text of its own
         let hasCondition = !trimmed.isEmpty || rule?.merchantKey != nil || rule?.startsWith != nil || rule?.accountId != nil || rule?.amountMin != nil || rule?.amountMax != nil
         FormSheet(.ruleTitle, canSave: hasCondition && categoryID != nil) {
@@ -325,6 +490,14 @@ private struct RuleForm: View {
                 } label: {
                     Text(.ruleDirection)
                 }
+            } footer: {
+                if hasCondition, preview.key == AnyHashable(conditions), let found = preview.value {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(.rulesPreviewMatches(count: found.matches))
+                        if found.matches > 0 { Text(.rulePreviewWithout(count: found.uncategorised)) }
+                        if found.truncated == true { Text(.rulesPreviewTruncated) }
+                    }
+                }
             }
             .listRowBackground(Color.card)
             Section {
@@ -337,6 +510,19 @@ private struct RuleForm: View {
             .listRowBackground(Color.card)
         }
         .presentationDetents([.medium, .large])
+        .task(id: conditions) {
+            // the server is asked once the typing stops
+            try? await Task.sleep(for: .milliseconds(500))
+            guard hasCondition, !Task.isCancelled else { return }
+            await preview.open(connection.client, key: conditions) { [rule, householdID] in
+                try await $0.previewCategorisationRule(
+                    body: .json(
+                        .init(
+                            householdId: householdID, contains: trimmed.isEmpty ? nil : trimmed, startsWith: rule?.startsWith, merchantKey: rule?.merchantKey,
+                            accountId: rule?.accountId, sign: conditions.sign, amountMin: rule?.amountMin, amountMax: rule?.amountMax))
+                ).ok.body.json
+            }
+        }
         .onAppear {
             guard let rule, categoryID == nil else { return }
             contains = rule.contains ?? ""

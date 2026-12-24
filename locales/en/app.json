@@ -591,5 +591,6 @@
   "people.resetHeadline": "One link, one person, 24 hours",
   "invest.operation": "Operation",
   "invest.ratio": "Ratio",
-  "invest.ratioHint": "2 for a 2-for-1 split."
+  "invest.ratioHint": "2 for a 2-for-1 split.",
+  "rule.previewWithout": "{count, plural, =0 {All of them already have a category.} one {# has no category yet.} other {# have no category yet.}}"
 }
