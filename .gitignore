@@ -1,5 +1,8 @@
 .env
 *.db
+*.db-wal
+*.db-shm
+budgestify.key
 *.sqlite
 node_modules/
 build/

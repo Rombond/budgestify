@@ -1,7 +1,9 @@
 # Build from the repository root: docker build -f deployments/Dockerfile .
+# The base images are pinned: to update one, put the digest that
+# `docker buildx imagetools inspect <image:tag> --format '{{.Manifest.Digest}}'` prints.
 
 # 1) build the SvelteKit SPA (same on every architecture, so always built natively)
-FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS frontend
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
@@ -11,7 +13,7 @@ COPY locales/ /app/locales/
 RUN npm run build
 
 # 2) build the Go binary with the SPA embedded (pure Go, no CGO), cross-compiled for the target
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS backend
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS backend
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
@@ -26,7 +28,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 RUN mkdir /data-empty
 
 # 3) tiny runtime, non-root
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=backend /budgestify /budgestify
 COPY --from=backend --chown=65532:65532 /data-empty /data
 # settings come from the environment (compose env_file); an optional /data/.env is read too

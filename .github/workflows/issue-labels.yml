@@ -9,16 +9,17 @@ on:
     types: [closed]
     branches: [develop, master]
 
-permissions:
-  issues: write
-  contents: write
+permissions: {} # each job asks for its own
 
 jobs:
   label-fixed:
     if: github.event.pull_request.merged && github.event.pull_request.base.ref == 'develop'
+    permissions:
+      issues: write
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const pr = context.payload.pull_request;
@@ -36,9 +37,11 @@ jobs:
 
   close-released:
     if: github.event.pull_request.merged && github.event.pull_request.base.ref == 'master' && github.event.pull_request.head.ref == 'develop'
+    permissions:
+      issues: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const pr = context.payload.pull_request;
@@ -56,9 +59,11 @@ jobs:
   delete-branch:
     # Repo setting delete_branch_on_merge is off so develop survives the release PR; delete other merged heads here.
     if: github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != 'develop' && github.event.pull_request.head.ref != 'master'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const ref = context.payload.pull_request.head.ref;
