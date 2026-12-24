@@ -2756,15 +2756,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search the shared catalogue of Securities
-         * @description Securities are shared by every User. `q` matches the start of a symbol or any part of a name, ignoring
+         * Search the Securities of the User and of their Households
+         * @description A Security belongs to a User or to a Household, whose Accounts use it: nobody else's is ever listed. One that
+         *     both the User and a Household have is listed once. `q` matches the start of a symbol or any part of a name, ignoring
          *     case (wildcards are literal); without it the first 50 by symbol are listed. At most 50.
          */
         get: operations["listSecurities"];
         put?: never;
         /**
-         * Add a Security to the catalogue
-         * @description 409 `conflict` when the symbol already exists in that currency. The symbol is stored upper-case.
+         * Add a Security of the User's own
+         * @description 409 `conflict` when the User already has this symbol, currency and kind. The symbol is stored upper-case. An
+         *     Operation on a joint Account uses the Household's Security of the same symbol, currency and kind instead, created
+         *     then if needed: its `securityId` may differ from the one sent.
          */
         post: operations["createSecurity"];
         delete?: never;

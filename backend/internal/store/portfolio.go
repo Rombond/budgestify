@@ -9,8 +9,9 @@ import (
 // Portfolio and net worth (ADR 0014): securities, investment operations, positions, prices, contribution room
 // and net worth snapshots. internal/portfolio owns the rules.
 
-// SecurityRow is a row of securities.
+// SecurityRow is a row of securities. Exactly one of OwnerUserID and HouseholdID is set: whose Accounts it is used in.
 type SecurityRow struct {
+	OwnerUserID, HouseholdID                    string
 	ID, Symbol, Name, Currency, Kind, CreatedBy string
 	ISIN, CUSIP                                 string // "" when unknown
 	Source                                      string // "user" (default) or "connector"
@@ -19,11 +20,13 @@ type SecurityRow struct {
 	CreatedAt                                   int64
 }
 
-const securityCols = `id, symbol, name, currency, kind, COALESCE(created_by, ''), created_at, COALESCE(isin, ''), COALESCE(cusip, ''), source, trading_currency, provider_symbol`
+const securityCols = `id, symbol, name, currency, kind, COALESCE(created_by, ''), created_at, COALESCE(isin, ''), COALESCE(cusip, ''), source, trading_currency, provider_symbol,
+	COALESCE(owner_user_id, ''), COALESCE(household_id, '')`
 
 func scanSecurity(row interface{ Scan(...any) error }) (SecurityRow, error) {
 	var s SecurityRow
-	err := row.Scan(&s.ID, &s.Symbol, &s.Name, &s.Currency, &s.Kind, &s.CreatedBy, &s.CreatedAt, &s.ISIN, &s.CUSIP, &s.Source, &s.TradingCurrency, &s.ProviderSymbol)
+	err := row.Scan(&s.ID, &s.Symbol, &s.Name, &s.Currency, &s.Kind, &s.CreatedBy, &s.CreatedAt, &s.ISIN, &s.CUSIP, &s.Source, &s.TradingCurrency, &s.ProviderSymbol,
+		&s.OwnerUserID, &s.HouseholdID)
 	return s, one(err)
 }
 
@@ -44,23 +47,21 @@ func (l Ledger) querySecurities(ctx context.Context, q string, args ...any) ([]S
 	return out, rows.Err()
 }
 
-// InsertSecurity adds a Security (a unique violation on (symbol, currency) is the caller's to detect first).
+// InsertSecurity adds a Security (a unique violation on (owner, symbol, currency, kind) is the caller's to detect first).
 func (l Ledger) InsertSecurity(ctx context.Context, s SecurityRow) error {
 	source := s.Source
 	if source == "" {
 		source = "user"
 	}
-	_, err := l.q.ExecContext(ctx, `INSERT INTO securities (id, symbol, name, currency, kind, created_by, created_at, isin, cusip, source)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, s.ID, s.Symbol, s.Name, s.Currency, s.Kind, nullable(s.CreatedBy), s.CreatedAt,
-		nullable(s.ISIN), nullable(s.CUSIP), source)
+	_, err := l.q.ExecContext(ctx, `INSERT INTO securities (id, symbol, name, currency, kind, created_by, created_at, isin, cusip, source,
+		owner_user_id, household_id) VALUES (`+placeholders(12)+`)`, s.ID, s.Symbol, s.Name, s.Currency, s.Kind, nullable(s.CreatedBy), s.CreatedAt,
+		nullable(s.ISIN), nullable(s.CUSIP), source, nullable(s.OwnerUserID), nullable(s.HouseholdID))
 	return err
 }
 
-// AdoptSecurity turns a connector-created Security into a user's own (visible in search): source 'user', the name
-// they typed.
-func (l Ledger) AdoptSecurity(ctx context.Context, id, name, actor string) error {
-	return affected(l.q.ExecContext(ctx, `UPDATE securities SET source = 'user', name = ?, created_by = ? WHERE id = ?`,
-		name, nullable(actor), id))
+// SetSecurityFromConnector gives a typed Security the name and kind a Connector reports for it.
+func (l Ledger) SetSecurityFromConnector(ctx context.Context, id, name, kind string) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE securities SET source = 'connector', name = ?, kind = ? WHERE id = ?`, name, kind, id))
 }
 
 // FillSecurityIDs sets the ISIN and CUSIP of a Security that has none yet (never overwrites one).
@@ -75,19 +76,82 @@ func (l Ledger) Security(ctx context.Context, id string) (SecurityRow, error) {
 	return scanSecurity(l.q.QueryRowContext(ctx, `SELECT `+securityCols+` FROM securities WHERE id = ?`, id))
 }
 
-// SecurityBySymbol reads the Security of a symbol and currency.
-func (l Ledger) SecurityBySymbol(ctx context.Context, symbol, currency string) (SecurityRow, error) {
-	return scanSecurity(l.q.QueryRowContext(ctx, `SELECT `+securityCols+` FROM securities WHERE symbol = ? AND currency = ?`, symbol, currency))
+// SecuritiesBySymbol lists the Securities of a User or a Household (one of the two) with a symbol and currency: at most one
+// per kind.
+func (l Ledger) SecuritiesBySymbol(ctx context.Context, ownerUserID, householdID, symbol, currency string) ([]SecurityRow, error) {
+	return l.querySecurities(ctx, `SELECT `+securityCols+` FROM securities WHERE symbol = ? AND currency = ?
+		AND (owner_user_id = ? OR household_id = ?) ORDER BY kind`, symbol, currency, nullable(ownerUserID), nullable(householdID))
 }
 
-// SearchSecurities lists Securities whose symbol starts with, or whose name contains, q (all when empty).
-func (l Ledger) SearchSecurities(ctx context.Context, q string, limit int) ([]SecurityRow, error) {
+// SearchSecurities lists the Securities of a User and of Households whose symbol starts with, or whose name contains, q (all
+// when empty), the User's own first among those of one symbol, currency and kind.
+func (l Ledger) SearchSecurities(ctx context.Context, userID string, householdIDs []string, q string) ([]SecurityRow, error) {
 	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToLower(q))
-	// a Security a Connector created without any identifier stays out of the shared search: it would tell what
-	// someone holds
-	return l.querySecurities(ctx, `SELECT `+securityCols+` FROM securities WHERE (? = '' OR lower(symbol) LIKE ? ESCAPE '\'
-		OR lower(name) LIKE ? ESCAPE '\') AND NOT (source = 'connector' AND isin IS NULL AND cusip IS NULL)
-		ORDER BY symbol, currency LIMIT ?`, q, esc+"%", "%"+esc+"%", limit)
+	args := append([]any{userID}, anys(householdIDs)...)
+	in := `NULL`
+	if len(householdIDs) > 0 {
+		in = placeholders(len(householdIDs))
+	}
+	return l.querySecurities(ctx, `SELECT `+securityCols+` FROM securities WHERE (owner_user_id = ? OR household_id IN (`+in+`))
+		AND (? = '' OR lower(symbol) LIKE ? ESCAPE '\' OR lower(name) LIKE ? ESCAPE '\')
+		ORDER BY symbol, currency, kind, household_id IS NOT NULL, household_id`, append(args, q, esc+"%", "%"+esc+"%")...)
+}
+
+// RescopeSecurities makes the Operations and Positions of an Account use the Securities of its new owner (a User or a
+// Household): the one with the same symbol, currency and kind, else a copy. One without Prices takes those the Account had.
+func (l Ledger) RescopeSecurities(ctx context.Context, accountID, ownerUserID, householdID string, newID func() string) error {
+	used, err := l.querySecurities(ctx, `SELECT `+securityCols+` FROM securities WHERE id IN (
+		SELECT security_id FROM investment_operations WHERE account_id = ? UNION SELECT security_id FROM positions WHERE account_id = ?)`,
+		accountID, accountID)
+	if err != nil {
+		return err
+	}
+	for _, from := range used {
+		if from.OwnerUserID == ownerUserID && from.HouseholdID == householdID {
+			continue
+		}
+		to, err := l.SecurityIn(ctx, from, ownerUserID, householdID, newID)
+		if err != nil {
+			return err
+		}
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{`UPDATE securities SET trading_currency = ?, provider_symbol = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM security_prices
+				WHERE security_id = ?)`, []any{from.TradingCurrency, from.ProviderSymbol, to.ID, to.ID}},
+			{`INSERT INTO security_price_backfills (security_id, provider, from_date, done_at) SELECT ?, provider, from_date, done_at
+				FROM security_price_backfills WHERE security_id = ? AND NOT EXISTS (SELECT 1 FROM security_prices WHERE security_id = ?)
+				AND NOT EXISTS (SELECT 1 FROM security_price_backfills WHERE security_id = ?)`, []any{to.ID, from.ID, to.ID, to.ID}},
+			{`INSERT INTO security_prices (security_id, date, price, source, trading_price) SELECT ?, date, price, source, trading_price
+				FROM security_prices WHERE security_id = ? AND NOT EXISTS (SELECT 1 FROM security_prices WHERE security_id = ?)`,
+				[]any{to.ID, from.ID, to.ID}},
+			{`UPDATE investment_operations SET security_id = ? WHERE account_id = ? AND security_id = ?`, []any{to.ID, accountID, from.ID}},
+			{`UPDATE positions SET security_id = ? WHERE account_id = ? AND security_id = ?`, []any{to.ID, accountID, from.ID}},
+		} {
+			if _, err := l.q.ExecContext(ctx, q.sql, q.args...); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// SecurityIn is the Security of a User or a Household that is the same as from (symbol, currency and kind), created when they
+// have none. Its Prices are not copied: they tell when its first owner's bank reported them.
+func (l Ledger) SecurityIn(ctx context.Context, from SecurityRow, ownerUserID, householdID string, newID func() string) (SecurityRow, error) {
+	have, err := l.SecuritiesBySymbol(ctx, ownerUserID, householdID, from.Symbol, from.Currency)
+	if err != nil {
+		return from, err
+	}
+	for _, s := range have {
+		if s.Kind == from.Kind {
+			return s, nil
+		}
+	}
+	to := from
+	to.ID, to.OwnerUserID, to.HouseholdID, to.TradingCurrency, to.ProviderSymbol = newID(), ownerUserID, householdID, "", ""
+	return to, l.InsertSecurity(ctx, to)
 }
 
 // HeldSecurities lists the Securities with at least one live Operation, by symbol.
@@ -698,10 +762,10 @@ func (l Ledger) LastTradeOnOrBefore(ctx context.Context, accountIDs []string, se
 		placeholders(len(accountIDs))+`) ORDER BY date DESC, created_at DESC, id DESC LIMIT 1`, args...))
 }
 
-// CountSecuritiesBy counts the Securities a User created at or after since (unix seconds).
+// CountSecuritiesBy counts the Securities a User typed at or after since (unix seconds).
 func (l Ledger) CountSecuritiesBy(ctx context.Context, userID string, since int64) (int, error) {
 	var n int
-	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM securities WHERE created_by = ? AND created_at >= ?`, userID, since).Scan(&n)
+	err := l.q.QueryRowContext(ctx, `SELECT count(*) FROM securities WHERE owner_user_id = ? AND source = 'user' AND created_at >= ?`, userID, since).Scan(&n)
 	return n, err
 }
 

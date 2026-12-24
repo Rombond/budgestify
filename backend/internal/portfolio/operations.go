@@ -37,8 +37,8 @@ func operationOf(r store.OperationRow) Operation {
 }
 
 // build validates in against its Account and Security and returns the row to store.
-func (s *Service) build(ctx context.Context, l store.Ledger, a acct, in OperationInput) (store.OperationRow, error) {
-	row := store.OperationRow{AccountID: a.ID, Kind: string(in.Kind), Date: in.Date, SecurityID: in.SecurityID,
+func (s *Service) build(ctx context.Context, l store.Ledger, a acct, actor string, in OperationInput) (store.OperationRow, error) {
+	row := store.OperationRow{AccountID: a.ID, Kind: string(in.Kind), Date: in.Date,
 		ExternalID: in.ExternalID, Currency: a.Currency}
 	today, err := s.todayOf(ctx, a.OwnerUserID, a.HouseholdID)
 	if err != nil {
@@ -61,11 +61,11 @@ func (s *Service) build(ctx context.Context, l store.Ledger, a acct, in Operatio
 		return row, invalid("securityId: a %s concerns the Account, not a Security", in.Kind)
 	}
 	if in.SecurityID != "" {
-		sec, err := l.Security(ctx, in.SecurityID)
+		sec, err := accountSecurity(ctx, l, a, actor, in.SecurityID)
 		if err != nil {
-			return row, invalid("securityId: unknown Security")
+			return row, err
 		}
-		row.Currency = sec.Currency
+		row.SecurityID, row.Currency = sec.ID, sec.Currency
 	}
 	if in.Fees != nil && in.Kind != Buy && in.Kind != Sell {
 		return row, invalid("fees are only for a buy or a sale")
@@ -236,7 +236,7 @@ func (s *Service) RecordOperation(ctx context.Context, actor, accountID string, 
 		if err = refuseIfFed(ctx, l, a.ID, in.Kind); err != nil {
 			return err
 		}
-		if row, err = s.build(ctx, l, a, in); err != nil {
+		if row, err = s.build(ctx, l, a, actor, in); err != nil {
 			return err
 		}
 		if row.ExternalID != "" {
@@ -292,7 +292,7 @@ func (s *Service) UpdateOperation(ctx context.Context, actor, accountID, id stri
 			return err
 		}
 		in.ExternalID = before.ExternalID
-		row, err := s.build(ctx, l, a, in)
+		row, err := s.build(ctx, l, a, actor, in)
 		if err != nil {
 			return err
 		}
@@ -458,28 +458,29 @@ func (s *Service) ImportOperations(ctx context.Context, actor, accountID string,
 	return n, nil
 }
 
+// securityFor is actor's own Security for an imported Operation (recording it makes it the Account's).
 func (s *Service) securityFor(ctx context.Context, actor string, o ImportedOperation, fallbackCurrency string) (Security, error) {
 	cur := o.Curr
 	if cur == "" {
 		cur = fallbackCurrency
 	}
-	sym := o.SecuritySymbol
-	if row, err := s.st.LedgerRead().SecurityBySymbol(ctx, upper(sym), cur); err == nil {
-		return securityOf(row), nil
+	have, err := s.st.LedgerRead().SecuritiesBySymbol(ctx, actor, "", upper(o.SecuritySymbol), cur)
+	if err != nil {
+		return Security{}, err
+	}
+	for _, r := range have {
+		if o.SecurityKind == "" || o.SecurityKind == r.Kind {
+			return securityOf(r), nil
+		}
 	}
 	name, kind := o.SecurityName, o.SecurityKind
 	if name == "" {
-		name = sym
+		name = o.SecuritySymbol
 	}
 	if kind == "" {
 		kind = KindStock
 	}
-	sec, err := s.CreateSecurity(ctx, actor, SecurityInput{Symbol: sym, Name: name, Currency: cur, Kind: kind})
-	if errors.Is(err, ledger.ErrConflict) { // created meanwhile
-		row, err2 := s.st.LedgerRead().SecurityBySymbol(ctx, upper(sym), cur)
-		return securityOf(row), err2
-	}
-	return sec, err
+	return s.CreateSecurity(ctx, actor, SecurityInput{Symbol: o.SecuritySymbol, Name: name, Currency: cur, Kind: kind})
 }
 
 func upper(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }

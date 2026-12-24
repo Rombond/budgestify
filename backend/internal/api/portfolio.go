@@ -86,9 +86,9 @@ func netWorthJSON(n portfolio.NetWorth) NetWorth {
 
 func dateParam(p *string) string { return str(p) }
 
-// ListSecurities searches the shared catalogue.
+// ListSecurities searches the current User's Securities and their Households'.
 func (s Server) ListSecurities(ctx context.Context, req ListSecuritiesRequestObject) (ListSecuritiesResponseObject, error) {
-	secs, err := s.portfolio.SearchSecurities(ctx, str(req.Params.Q))
+	secs, err := s.portfolio.SearchSecurities(ctx, actor(ctx), str(req.Params.Q))
 	if err != nil {
 		code, body, err := ledgerError(err)
 		return ListSecuritiesdefaultJSONResponse{StatusCode: code, Body: body}, err
@@ -100,7 +100,7 @@ func (s Server) ListSecurities(ctx context.Context, req ListSecuritiesRequestObj
 	return out, nil
 }
 
-// CreateSecurity adds a Security to the catalogue.
+// CreateSecurity adds a Security of the current User's.
 func (s Server) CreateSecurity(ctx context.Context, req CreateSecurityRequestObject) (CreateSecurityResponseObject, error) {
 	b := req.Body
 	sec, err := s.portfolio.CreateSecurity(ctx, actor(ctx), portfolio.SecurityInput{Symbol: b.Symbol, Name: b.Name,

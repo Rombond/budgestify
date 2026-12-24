@@ -232,26 +232,40 @@ func TestHoldingsReconcilePositionsAndPrices(t *testing.T) {
 		ps["XEQT"].Value.Minor() != 37200 || ps["ZAG"].Quantity != "3" || ps["CASH-CAD"].Quantity != "-40" || ps["CASH-CAD"].Value.Minor() != -4000 {
 		t.Fatalf("after reconcile = %v", ps)
 	}
-	// the Security keeps its identity (ISIN kept); one with an identifier is in the shared search
-	secs := ok[[]portfolio.Security](t)(h.pf.SearchSecurities(ctx, "XEQT"))
+	// the Security keeps its identity (ISIN kept) and is ann's: with an identifier or not, bob learns nothing of it by
+	// searching or typing it, and what bob types changes nothing for ann (#186)
+	secs := ok[[]portfolio.Security](t)(h.pf.SearchSecurities(ctx, "ann", "XEQT"))
 	if len(secs) != 1 || secs[0].ISIN != "CA46435G1054" {
 		t.Fatalf("securities = %+v", secs)
 	}
-	// a connector Security with no identifier stays out of the shared search; typing it adopts it (no revealing
-	// 409), keeping the typed name, and from then on it is the User's: searchable
-	if secs := ok[[]portfolio.Security](t)(h.pf.SearchSecurities(ctx, "ZAG")); len(secs) != 0 {
-		t.Fatalf("anonymous connector security is searchable: %+v", secs)
+	if secs := ok[[]portfolio.Security](t)(h.pf.SearchSecurities(ctx, "bob", "")); len(secs) != 0 {
+		t.Fatalf("bob lists what ann holds: %+v", secs)
 	}
-	zag := ps["ZAG"].Security
-	got := ok[portfolio.Security](t)(h.pf.CreateSecurity(ctx, "bob", portfolio.SecurityInput{Symbol: "zag", Name: "BMO Aggregate Bond", Currency: "CAD", Kind: "etf"}))
-	if got.ID != zag.ID || got.Name != "BMO Aggregate Bond" {
-		t.Fatalf("adopted = %+v, want id %s", got, zag.ID)
+	for _, sym := range []string{"XEQT", "ZAG"} {
+		got := ok[portfolio.Security](t)(h.pf.CreateSecurity(ctx, "bob", portfolio.SecurityInput{Symbol: sym, Name: "BOB WAS HERE", Currency: "CAD", Kind: "stock"}))
+		if got.ID == ps[sym].Security.ID || got.Kind != "stock" || got.ISIN != "" {
+			t.Fatalf("bob's own = %+v, ann's %+v", got, ps[sym].Security)
+		}
 	}
-	if secs := ok[[]portfolio.Security](t)(h.pf.SearchSecurities(ctx, "ZAG")); len(secs) != 1 {
-		t.Fatalf("adopted security not searchable: %+v", secs)
+	if after := h.positions("ann"); after["ZAG"].Security != ps["ZAG"].Security || after["XEQT"].Security != ps["XEQT"].Security {
+		t.Fatalf("ann's securities changed: %+v", after)
 	}
-	if _, err := h.pf.CreateSecurity(ctx, "bob", portfolio.SecurityInput{Symbol: "ZAG", Name: "again", Currency: "CAD", Kind: "etf"}); !errors.Is(err, ledger.ErrConflict) {
-		t.Fatalf("second create: %v", err)
+}
+
+// #186: a typed kind never decides what a bank's holding is worth, whoever typed it.
+func TestABanksKindWinsOverATypedOne(t *testing.T) {
+	h := newHoldingsFixture(t)
+	for _, who := range []string{"bob", "ann"} {
+		ok[portfolio.Security](t)(h.pf.CreateSecurity(ctx, who, portfolio.SecurityInput{Symbol: "XEQT", Name: "Mine", Currency: "CAD", Kind: "cash"}))
+	}
+	h.snapshot(hold("XEQT", "Equity ETF", "etf", "10", "30", "2026-11-17", 29000))
+	h.enable()
+	p := h.positions("ann")["XEQT"]
+	if p.Value == nil || p.Value.Minor() != 30000 || p.Security.Kind != "etf" || p.Security.Name != "Mine" {
+		t.Fatalf("position = %+v", p)
+	}
+	if secs := ok[[]portfolio.Security](t)(h.pf.SearchSecurities(ctx, "bob", "")); len(secs) != 1 || secs[0].Kind != "cash" {
+		t.Fatalf("bob's = %+v", secs)
 	}
 }
 

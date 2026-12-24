@@ -97,3 +97,9 @@ stay the truth for hand-kept Accounts (0014); a Connector can only say what an A
   investment account ever call it.
 - Cash balance of the Account itself is the `CASH-` Position when Plaid lists one; otherwise not tracked (0014).
 - Later: Operations import for contribution room, a Connector-fed history of Positions.
+
+## Addendum (2026-12-24): Securities are each owner's (#186)
+Supersedes "Securities" above for sharing: a snapshot finds or creates the Security among those of the Account's User or
+Household (0014 addendum), so nothing is hidden from search or adopted any more. `source = 'connector'` now says that its name
+and kind come from a bank, which a later snapshot leaves alone; a typed one whose kind differs, or that another Member typed,
+takes the bank's.

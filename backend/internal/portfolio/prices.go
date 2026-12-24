@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -439,10 +440,10 @@ type SecurityInput struct {
 	Symbol, Name, Currency, Kind string
 }
 
-// CreateSecurity adds a Security to the shared catalogue (ErrConflict when the symbol already exists in that
-// currency). The symbol is stored upper-case.
+// CreateSecurity adds a Security of actor's own (ErrConflict when they have one with that symbol, currency and kind). Used
+// on a joint Account it becomes the Household's (see accountSecurity). The symbol is stored upper-case.
 func (s *Service) CreateSecurity(ctx context.Context, actor string, in SecurityInput) (Security, error) {
-	sym := strings.ToUpper(strings.TrimSpace(in.Symbol))
+	sym := upper(in.Symbol)
 	name := strings.TrimSpace(in.Name)
 	switch {
 	case !symbolPattern.MatchString(sym):
@@ -455,8 +456,8 @@ func (s *Service) CreateSecurity(ctx context.Context, actor string, in SecurityI
 	if _, err := money.ParseCurrency(in.Currency); err != nil {
 		return Security{}, invalid("currency")
 	}
-	row := store.SecurityRow{ID: newID(), Symbol: sym, Name: name, Currency: in.Currency, Kind: in.Kind, CreatedBy: actor,
-		CreatedAt: s.now().Unix()}
+	row := store.SecurityRow{ID: newID(), OwnerUserID: actor, Symbol: sym, Name: name, Currency: in.Currency, Kind: in.Kind,
+		CreatedBy: actor, CreatedAt: s.now().Unix()}
 	err := s.st.LedgerWrite(ctx, func(l store.Ledger) error {
 		if n, err := l.CountSecuritiesBy(ctx, actor, s.now().Add(-time.Hour).Unix()); err != nil || n >= MaxSecuritiesPerHour {
 			if err == nil {
@@ -464,35 +465,75 @@ func (s *Service) CreateSecurity(ctx context.Context, actor string, in SecurityI
 			}
 			return err
 		}
-		if have, err := l.SecurityBySymbol(ctx, sym, in.Currency); err == nil {
-			if have.Source == "connector" && have.ISIN == "" && have.CUSIP == "" {
-				// invisible in search, so the User cannot know it exists: they adopt it (with the name they typed)
-				// rather than meet a 409 that would reveal someone holds it
-				if err := l.AdoptSecurity(ctx, have.ID, name, actor); err != nil {
-					return err
-				}
-				have.Name, have.Source = name, "user"
-				row = have
-				return nil
-			}
-			return conflict("%s in %s already exists", sym, in.Currency)
-		} else if !errors.Is(err, store.ErrNotFound) {
+		have, err := l.SecuritiesBySymbol(ctx, actor, "", sym, in.Currency)
+		if err != nil {
 			return err
+		}
+		for _, h := range have {
+			if h.Kind == in.Kind {
+				return conflict("%s in %s already exists", sym, in.Currency)
+			}
 		}
 		return l.InsertSecurity(ctx, row)
 	})
 	return securityOf(row), err
 }
 
-// SearchSecurities lists Securities whose symbol starts with, or whose name contains, q (at most 50).
-func (s *Service) SearchSecurities(ctx context.Context, q string) ([]Security, error) {
+// maxSearchResults bounds SearchSecurities.
+const maxSearchResults = 50
+
+// SearchSecurities lists the Securities of actor and of their Households whose symbol starts with, or whose name contains, q
+// (at most 50). One that both have is listed once: an Operation uses its Account's either way.
+func (s *Service) SearchSecurities(ctx context.Context, actor, q string) ([]Security, error) {
 	if len(q) > 100 {
 		return nil, invalid("q")
 	}
-	rows, err := s.st.LedgerRead().SearchSecurities(ctx, strings.TrimSpace(q), 50)
-	out := make([]Security, 0, len(rows))
-	for _, r := range rows {
+	l := s.st.LedgerRead()
+	hs, err := householdsOf(ctx, l, actor)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := l.SearchSecurities(ctx, actor, hs, strings.TrimSpace(q))
+	out := []Security{}
+	for i, r := range rows {
+		if i > 0 && r.Symbol == rows[i-1].Symbol && r.Currency == rows[i-1].Currency && r.Kind == rows[i-1].Kind {
+			continue
+		}
+		if len(out) == maxSearchResults {
+			break
+		}
 		out = append(out, securityOf(r))
 	}
 	return out, err
+}
+
+func householdsOf(ctx context.Context, l store.Ledger, user string) ([]string, error) {
+	ms, err := l.Memberships(ctx, user)
+	out := make([]string, len(ms))
+	for i, m := range ms {
+		out[i] = m.HouseholdID
+	}
+	return out, err
+}
+
+// accountSecurity is the Security id as a's owner has it: a joint Account uses its Household's, a personal one its User's, so
+// what one User types never shows on another's holdings and Members see the same one. actor picks among those they see.
+func accountSecurity(ctx context.Context, l store.Ledger, a acct, actor, id string) (store.SecurityRow, error) {
+	unknown := invalid("securityId: unknown Security")
+	sec, err := l.Security(ctx, id)
+	if err != nil {
+		return sec, unknown
+	}
+	if sec.OwnerUserID == a.OwnerUserID && sec.HouseholdID == a.HouseholdID {
+		return sec, nil
+	}
+	hs, err := householdsOf(ctx, l, actor)
+	if err != nil {
+		return sec, err
+	}
+	if sec.OwnerUserID != actor && !slices.Contains(hs, sec.HouseholdID) {
+		return sec, unknown
+	}
+	sec.CreatedBy, sec.Source = actor, "user"
+	return l.SecurityIn(ctx, sec, a.OwnerUserID, a.HouseholdID, newID)
 }

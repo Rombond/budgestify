@@ -21,7 +21,7 @@ nothing can be inconsistent in storage.
   a broker is a `cash` Security, or simply not tracked).
 - **Currencies.** An Operation on a Security is in the Security's currency (a Security has exactly one); without a
   Security (contribution, withdrawal) in the Account's. Mixed currencies are `currency_mismatch`.
-- **Securities** are a catalogue shared by every User (symbol, name, currency, kind stock/etf/fund/crypto/cash;
+- **Securities** (first a catalogue shared by every User, now each owner's: see the addendum of 2026-12-24) (symbol, name, currency, kind stock/etf/fund/crypto/cash;
   unique per symbol and currency, symbol upper-cased). Search is local (symbol prefix or name substring). No
   provider-side symbol search yet.
 
@@ -71,7 +71,7 @@ Members' personal ones, in its Reference currency (another `currency` is 400). A
 are a shared catalogue, but their Prices reveal holdings, so `GET /securities/{id}/prices` answers only for a Security
 with an Operation in an Account the User can see (404 otherwise); a Security carries no creation date, and the oldest Price returned is never older than the five-year fetch
  window, so it does not reveal when anyone first held it. Residual: the catalogue is shared, so a symbol's existence
- (search, a 409 on create) says that some User added it.
+ (search, a 409 on create) says that some User added it. (No longer: see the addendum of 2026-12-24.)
 
 **Contribution room.** Per User, Account kind (TFSA, RRSP, FHSA) and year: the limit is entered by hand
 (`contribution_room`, never derived from the CRA), `used` is the sum of the year's contribution Operations on the
@@ -134,3 +134,18 @@ ratio is now at most 1,000,000 for one either way, an amount or fee at most 10^1
 leaves a Position beyond that (or 10^15 units) is refused. A Position already beyond it is returned without a value and
 counted `incomplete`, like one without a Price: it never fails its Account, the Portfolio or Net worth. Deleting an
 Operation is never refused for that reason.
+
+## Addendum (2026-12-24): a Security belongs to its Accounts' owner (#186)
+The shared catalogue let any User falsify another's holdings (a ticker typed as `cash` before a bank reported it) and guess
+them (search, the kind, id or 409 a creation answered). A Security now belongs to one User or one Household, unique per
+symbol, currency and kind there (migration 056).
+- **Seen**: a User's own and their Households'. Typing a symbol somebody else holds creates one's own, whatever they hold.
+- **Used**: a personal Account uses its User's, a joint Account its Household's. An Operation recorded on a joint Account with a
+  Security of the User's own is stored on the Household's one of the same symbol, currency and kind, created then without
+  Prices, so Members share it. `MoveAccount` does the same to a whole Account, which keeps its Prices.
+- **A bank's word wins**: a snapshot reuses the owner's Security but corrects a typed kind, and a name another Member typed (0017).
+- **A wrong kind** on a hand-kept Account is corrected by adding the symbol with the right kind and editing the Operations.
+- **Migration**: each owner that uses a Security, deleted Operations included, gets its own row with every Price; whoever only
+  typed it keeps an empty one. The first holder keeps the id, a copy's is `<id>-<owner id>`.
+- **Cost**: Prices of a symbol two owners hold are fetched and stored twice. Accepted: a self-hosted server has few Users, and
+  one stored history would tell each when the other's bank reported it.
