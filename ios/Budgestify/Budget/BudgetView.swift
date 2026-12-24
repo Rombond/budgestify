@@ -42,6 +42,25 @@ struct BudgetView: View {
                 }
             }
             Section {
+                RouteLink(.cashflow) {
+                    Row(title: Text(.budgetCashflow)) {
+                        SolidTile("point.topleft.down.to.point.bottomright.curvepath", .hueTealSolid)
+                    } trailing: {
+                        EmptyView()
+                    }
+                }
+                RouteLink(.reports) {
+                    Row(title: Text(.budgetReports)) {
+                        SolidTile("chart.bar", .huePinkSolid)
+                    } trailing: {
+                        EmptyView()
+                    }
+                }
+            } header: {
+                SectionTitle(.budgetUnderstand)
+            }
+            .listRowBackground(Color.card)
+            Section {
                 RouteLink(.charges) {
                     Row(title: Text(.budgetLtlCharges)) {
                         SolidTile("repeat", .hueGreenSolid)

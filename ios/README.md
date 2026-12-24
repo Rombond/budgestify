@@ -186,6 +186,7 @@ Because of the system or its guidelines:
   `UITabBarController.sidebar.preferredLayout = .tile` changes nothing there. The top bar shows three tabs, then an arrow.
 - The User's button is a plain symbol in the same glass as the action beside it, not their initial (asked by the owner). The initial stays in the iPad sidebar.
 - Choosing a category: one card per category of the first level, with those under it inside, instead of one flat grid (asked by the owner).
+- Cash flow and Reports are in Budget, under "Comprendre", not in Patrimoine, which keeps what is owned and owed (asked by the owner).
 - A pending line opens a sheet with its details and what "pending" means; the images have no such screen.
 - Transactions: filters and the selection of several lines are buttons of the toolbar; the search field stays in sight.
 - Tab icons are the system's filled ones; Budget is a pie chart.

@@ -44,8 +44,8 @@ enum AppTab: String, Hashable, CaseIterable {
         case .toCategorise: (.home, nil)
         case .upcoming: (.home, .upcoming)
         case .charges: (.budget, .charges)
-        case .cashflow: (.wealth, .cashflow)
-        case .reports: (.wealth, .reports)
+        case .cashflow: (.budget, .cashflow)
+        case .reports: (.budget, .reports)
         default: nil
         }
     }

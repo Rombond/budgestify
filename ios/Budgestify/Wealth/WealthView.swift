@@ -107,10 +107,8 @@ struct WealthView: View {
             Section {
                 link(.portfolio, .wealthPortfolio, "briefcase", .hueBlueSolid)
                 link(.room, .wealthRoom, "gauge.with.dots.needle.33percent", .hueTealSolid)
-                link(.cashflow, .wealthCashflow, "point.topleft.down.to.point.bottomright.curvepath", .hueGreenSolid)
-                link(.reports, .wealthReports, "chart.bar", .huePinkSolid)
             } header: {
-                SectionTitle(.wealthUnderstand)
+                SectionTitle(.wealthInvestments)
             }
             .listRowBackground(Color.card)
             let away = directory.accounts.filter { $0.hidden || $0.archived }

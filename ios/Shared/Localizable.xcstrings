@@ -5979,6 +5979,23 @@
         }
       }
     },
+    "budget.cashflow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cash flow"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flux de trésorerie"
+          }
+        }
+      }
+    },
     "budget.delta" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6264,6 +6281,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un plafond te prévient avant qu’une catégorie n’aille trop loin."
+          }
+        }
+      }
+    },
+    "budget.reports" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reports"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapports"
           }
         }
       }
@@ -7947,6 +7981,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Budget"
+          }
+        }
+      }
+    },
+    "budget.understand" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Understand"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprendre"
           }
         }
       }
@@ -39518,23 +39569,6 @@
         }
       }
     },
-    "wealth.cashflow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cash flow"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Flux de trésorerie"
-          }
-        }
-      }
-    },
     "wealth.incomplete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39548,6 +39582,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il manque un cours ou un taux de change à certains montants."
+          }
+        }
+      }
+    },
+    "wealth.investments" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Investments"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Placements"
           }
         }
       }
@@ -39671,23 +39722,6 @@
         }
       }
     },
-    "wealth.reports" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reports"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rapports"
-          }
-        }
-      }
-    },
     "wealth.room" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39718,23 +39752,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$(amount)@ ce mois-ci"
-          }
-        }
-      }
-    },
-    "wealth.understand" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Understand"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comprendre"
           }
         }
       }
