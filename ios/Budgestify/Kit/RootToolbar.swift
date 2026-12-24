@@ -1,26 +1,26 @@
-import BudgestifyAPI
 import SwiftUI
 
 /// The top right of the first screens: their one action, then the User, who opens the settings. On iPad with the sidebar, the User is in it.
 struct RootToolbar<Action: View>: ToolbarContent {
     @ViewBuilder var action: Action
     @Environment(Router.self) private var router
-    @Environment(Directory.self) private var directory
     @Environment(\.tabBarPlacement) private var placement
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) { action }
         if placement != .sidebar {
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            // a plain symbol, in the same glass as the action
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     router.sheet = .settings()
                 } label: {
-                    Avatar(directory.me?.displayName ?? "", hue: .green, size: 36)
+                    Label {
+                        Text(.settingsTitle)
+                    } icon: {
+                        Image(systemName: "person.crop.circle")
+                    }
                 }
-                .accessibilityLabel(Text(.settingsTitle))
             }
-            .sharedBackgroundVisibility(.hidden)
         }
     }
 }
