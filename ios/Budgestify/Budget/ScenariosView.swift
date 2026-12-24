@@ -269,18 +269,18 @@ struct ScenarioView: View {
                         Image(systemName: "ellipsis")
                     }
                 }
-            }
-        }
-        .confirmationDialog(Text(.whatIfDeleteQuestion), isPresented: $asksToDelete, titleVisibility: .visible) {
-            Button(role: .destructive) {
-                Task {
-                    let isDeleted = await submitter.run {
-                        _ = try await connection.write { [scenarioID] in try await $0.deleteScenario(path: .init(scenarioId: scenarioID)).noContent }
+                .confirmationDialog(Text(.whatIfDeleteQuestion), isPresented: $asksToDelete, titleVisibility: .visible) {
+                    Button(role: .destructive) {
+                        Task {
+                            let isDeleted = await submitter.run {
+                                _ = try await connection.write { [scenarioID] in try await $0.deleteScenario(path: .init(scenarioId: scenarioID)).noContent }
+                            }
+                            if isDeleted { router.close(.scenario(id: scenarioID)) }
+                        }
+                    } label: {
+                        Text(.actionDelete)
                     }
-                    if isDeleted { router.close(.scenario(id: scenarioID)) }
                 }
-            } label: {
-                Text(.actionDelete)
             }
         }
         .sheet(item: $sheet) { sheet in

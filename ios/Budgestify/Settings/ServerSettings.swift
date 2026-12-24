@@ -195,21 +195,6 @@ struct UsersView: View {
             }
         }
         .sheet(item: $link) { LinkSheet(link: $0) }
-        .confirmationDialog(
-            Text(.usersConfirmDisable(name: disabling?.displayName ?? "")),
-            isPresented: Binding {
-                disabling != nil
-            } set: {
-                if !$0 { disabling = nil }
-            }, titleVisibility: .visible,
-            presenting: disabling
-        ) { user in
-            Button(role: .destructive) {
-                set(user, disabled: true)
-            } label: {
-                Text(.usersDisable)
-            }
-        }
     }
 
     private func row(_ user: API.ManagedUser) -> some View {
@@ -260,6 +245,13 @@ struct UsersView: View {
                         }
                     }
                 }
+            }
+        }
+        .confirmationDialog(Text(.usersConfirmDisable(name: user.displayName)), isPresented: $disabling.isSet(to: user), titleVisibility: .visible) {
+            Button(role: .destructive) {
+                set(user, disabled: true)
+            } label: {
+                Text(.usersDisable)
             }
         }
     }
@@ -371,15 +363,6 @@ struct BanksView: View {
         .disabled(submitter.isBusy)
         .failureAlert(submitter)
         .screenTitle(.setBanks)
-        .confirmationDialog(Text(.bankRemoveQuestion(name: removed?.institutionName ?? "")), item: $removed, titleVisibility: .visible) { bank in
-            Button(role: .destructive) {
-                run { _ = try await $0.deleteConnection(path: .init(connectionId: bank.id)).noContent }
-            } label: {
-                Text(.bankRemove)
-            }
-        } message: { _ in
-            Text(.bankRemoveMessage)
-        }
         .sheet(item: $mapped) { BankMapping(bank: $0.bank, banks: loader.value ?? []).environment(directory) }
         .sheet(item: $page, onDismiss: { connection.changed() }) { SafariView(url: $0.url).ignoresSafeArea() }
     }
@@ -419,6 +402,15 @@ struct BanksView: View {
                 EmptyView()
             }
             menu(bank)
+        }
+        .confirmationDialog(Text(.bankRemoveQuestion(name: bank.institutionName)), isPresented: $removed.isSet(to: bank), titleVisibility: .visible) {
+            Button(role: .destructive) {
+                run { _ = try await $0.deleteConnection(path: .init(connectionId: bank.id)).noContent }
+            } label: {
+                Text(.bankRemove)
+            }
+        } message: {
+            Text(.bankRemoveMessage)
         }
         if bank.attention == .loginRequired || bank.status == .loginRequired {
             Button {

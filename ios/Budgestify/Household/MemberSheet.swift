@@ -46,6 +46,13 @@ struct MemberSheet: View {
                         } label: {
                             Text(.inviteRole)
                         }
+                        .confirmationDialog(Text(.householdsConfirmLowerRole), isPresented: $asksToStepDown, titleVisibility: .visible) {
+                            Button(role: .destructive) {
+                                set(.member)
+                            } label: {
+                                Text(.memberStepDown)
+                            }
+                        }
                     } else {
                         LabeledContent {
                             Text(role == .admin ? .inviteAdmin : .inviteMember)
@@ -79,13 +86,6 @@ struct MemberSheet: View {
                 }
             }
             .appListStyle()
-            .confirmationDialog(Text(.householdsConfirmLowerRole), isPresented: $asksToStepDown, titleVisibility: .visible) {
-                Button(role: .destructive) {
-                    set(.member)
-                } label: {
-                    Text(.memberStepDown)
-                }
-            }
             .screenTitle(.householdMember)
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
         }
@@ -164,6 +164,17 @@ struct PeopleSection<Trailing: View>: View {
                 }
                 .swipeActions(allowsFullSwipe: false) { if isAdmin { remove(guest) } }
                 .contextMenu { if isAdmin { remove(guest) } }
+                .confirmationDialog(Text(.guestsConfirmRemove), isPresented: $leaving.isSet(to: guest), titleVisibility: .visible) {
+                    Button(role: .destructive) {
+                        Task {
+                            await submitter.run { [household] in
+                                _ = try await connection.write { try await $0.removeGuest(path: .init(householdId: household.id, guestId: guest.id)).noContent }
+                            }
+                        }
+                    } label: {
+                        Text(.guestsRemove)
+                    }
+                }
             }
         } header: {
             SectionTitle(title: .householdMembers) {
@@ -179,17 +190,6 @@ struct PeopleSection<Trailing: View>: View {
         .listRowBackground(Color.card)
         .disabled(submitter.isBusy)
         .failureAlert(submitter)
-        .confirmationDialog(Text(.guestsConfirmRemove), item: $leaving, titleVisibility: .visible) { guest in
-            Button(role: .destructive) {
-                Task {
-                    await submitter.run { [household] in
-                        _ = try await connection.write { try await $0.removeGuest(path: .init(householdId: household.id, guestId: guest.id)).noContent }
-                    }
-                }
-            } label: {
-                Text(.guestsRemove)
-            }
-        }
     }
 
     private func remove(_ guest: API.Guest) -> some View {

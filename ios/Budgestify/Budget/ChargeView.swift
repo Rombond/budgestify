@@ -48,20 +48,6 @@ struct ChargeView: View {
         .failureAlert(submitter)
         .screenTitle(.chargeFormTitle)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { if let charge = directory.charge(chargeID) { menu(charge) } } }
-        .confirmationDialog(Text(.chargeDeleteQuestion), isPresented: $asksToDelete, titleVisibility: .visible) {
-            Button(role: .destructive) {
-                Task {
-                    let isDeleted = await submitter.run {
-                        _ = try await connection.write { [chargeID] in try await $0.deleteRecurringCharge(path: .init(chargeId: chargeID)).noContent }
-                    }
-                    if isDeleted { router.close(.charge(id: chargeID)) }
-                }
-            } label: {
-                Text(.actionDelete)
-            }
-        } message: {
-            Text(.chargeDeleteMessage)
-        }
         .sheet(isPresented: $isEditing) { if let charge = directory.charge(chargeID) { ChargeForm(.change(charge), today: today).environment(directory) } }
         .sheet(isPresented: $showsHistory) {
             HistoryView { [chargeID] in try await $0.getRecurringChargeHistory(path: .init(chargeId: chargeID)).ok.body.json }.environment(directory)
@@ -179,6 +165,20 @@ struct ChargeView: View {
             } icon: {
                 Image(systemName: "ellipsis")
             }
+        }
+        .confirmationDialog(Text(.chargeDeleteQuestion), isPresented: $asksToDelete, titleVisibility: .visible) {
+            Button(role: .destructive) {
+                Task {
+                    let isDeleted = await submitter.run {
+                        _ = try await connection.write { [chargeID] in try await $0.deleteRecurringCharge(path: .init(chargeId: chargeID)).noContent }
+                    }
+                    if isDeleted { router.close(.charge(id: chargeID)) }
+                }
+            } label: {
+                Text(.actionDelete)
+            }
+        } message: {
+            Text(.chargeDeleteMessage)
         }
     }
 

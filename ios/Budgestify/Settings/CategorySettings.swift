@@ -347,6 +347,13 @@ struct RulesView: View {
                         }
                     }
                     .foregroundStyle(.primary)
+                    .confirmationDialog(Text(.rulesConfirmDelete), isPresented: $deleted.isSet(to: rule), titleVisibility: .visible) {
+                        Button(role: .destructive) {
+                            run { _ = try await $0.deleteCategorisationRule(path: .init(ruleId: rule.id)).noContent }
+                        } label: {
+                            Text(.actionDelete)
+                        }
+                    }
                 }
                 .onDelete { offsets in
                     deleted = offsets.first.map { content.rules[$0] }
@@ -398,13 +405,6 @@ struct RulesView: View {
                         Image(systemName: "plus")
                     }
                 }
-            }
-        }
-        .confirmationDialog(Text(.rulesConfirmDelete), item: $deleted, titleVisibility: .visible) { rule in
-            Button(role: .destructive) {
-                run { _ = try await $0.deleteCategorisationRule(path: .init(ruleId: rule.id)).noContent }
-            } label: {
-                Text(.actionDelete)
             }
         }
         .alert(

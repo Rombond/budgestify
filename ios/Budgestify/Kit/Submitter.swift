@@ -182,3 +182,14 @@ extension Locale {
     /// "$5" in English, "5 $" in French.
     func writesSymbolFirst(_ currency: String) -> Bool { 0.formatted(.currency(code: currency).locale(self)).first?.isNumber == false }
 }
+
+extension Binding {
+    /// True for the item a question is about: the row it was asked from shows it, not the whole screen.
+    func isSet<Item: Equatable & Sendable>(to item: Item) -> Binding<Bool> where Value == Item? {
+        Binding<Bool> {
+            wrappedValue == item
+        } set: {
+            if !$0 { wrappedValue = nil }
+        }
+    }
+}
