@@ -141,6 +141,12 @@ The Human Interface Guidelines can be read as JSON:
   meanwhile says so, entries typed under a former address can be sent to the new one; no widget or shortcut takes away a form; one lock for every
   window; a question points at its row; a Scenario that names a deleted Recurring charge can still be changed; the only Household, once archived, can
   be brought back; a contribution cannot be recorded twice.
+- A Cap widget where the Cap is chosen, with a ring for the Lock Screen; invitations in the Household tab, with a badge.
+- A Scenario compared by category and income, for any month, and the amount a category comes to in it. There is no image of this screen: it follows the
+  others. A typical month entered by hand stays on the web.
+- After a restart of the device the app may start before the first unlock: the lock stays closed and the preferences are read again. Covered by a test
+  for the session only, never seen on a device.
+- On iPad in landscape the full keyboard no longer turns the two columns into one, which closed the form.
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
 ### Next
