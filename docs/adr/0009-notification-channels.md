@@ -55,3 +55,14 @@ apps (later) need a way to receive alerts without Apple/Google credentials insid
 - No retry queue, like Web Push. Telegram and ntfy.sh see alert text (charge and category names): the User chose them.
 - Moving a device token to another User needs only the token (the holder is the device), and rebinds it to that session.
 - Password change and session revocation do not exist yet; when they do, they must delete the session's devices as logout does.
+  (Done since, with 0003's addendum of 2026-12-16.)
+
+## Addendum (2026-12-24): channels and ended sessions (#191)
+A channel outlived the session that added it, so an intruder's kept receiving alerts after a password change. A channel now
+records the session that added or last changed it.
+- A password change and "log out everywhere else" turn off every channel but this session's; a reset (link or command line) and
+  disabling the User turn off all of them; ending one session turns off that session's. They are turned off, not deleted, and say
+  why (`lastError` `sessions ended`); the User turns their own back on.
+- That includes the channels whose session is already gone, as for devices: an intruder may have logged out first. The price is
+  that a User turns an old channel back on after changing their password; the screens say so.
+- Logging out, expiry and a new login on the same browser turn nothing off.

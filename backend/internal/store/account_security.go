@@ -8,7 +8,7 @@ import (
 
 // endSessions deletes a User's sessions in tx, with the push subscriptions and devices they enabled (ADR 0007, 0009):
 // only the session of hash only, or every one but keep. Without only, the subscriptions and devices of sessions already
-// gone are deleted too.
+// gone are deleted too. The same channels (ntfy, Telegram) are turned off, not deleted: a User may have typed them long ago.
 func endSessions(ctx context.Context, tx *sql.Tx, userID, only, keep string) error {
 	cond, arg := `<> ?`, keep
 	if only != "" {
@@ -18,6 +18,10 @@ func endSessions(ctx context.Context, tx *sql.Tx, userID, only, keep string) err
 		if _, err := tx.ExecContext(ctx, `DELETE FROM app_login_codes WHERE user_id = ?`, userID); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE notification_channels SET enabled = ?, last_error = ? WHERE enabled = ? AND user_id = ?
+		AND COALESCE(session_id, '') `+cond, false, ChannelSessionsEnded, true, userID, arg); err != nil {
+		return err
 	}
 	for _, q := range []string{
 		`DELETE FROM push_devices WHERE user_id = ? AND COALESCE(session_id, '') ` + cond,

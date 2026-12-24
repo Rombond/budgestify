@@ -389,7 +389,8 @@ paths:
       operationId: changePassword
       summary: Change the current User's password
       description: |
-        Ends every other session of the User, with its push subscriptions and devices. 403 `invalid_credentials` for a wrong
+        Ends every other session of the User, with its push subscriptions and devices, and turns off the notification
+        channels that this session did not add or last change (`lastError` is then `sessions ended`). 403 `invalid_credentials` for a wrong
         `currentPassword` (429 `rate_limited` after too many). A User without password (OIDC) sends none and needs a session
         opened less than 15 minutes ago, else 403 `recent_login_required`.
       tags: [auth]
@@ -434,7 +435,8 @@ paths:
       operationId: endOtherSessions
       summary: End every session of the current User but this one
       description: |
-        Their push subscriptions and devices are deleted too.
+        Their push subscriptions and devices are deleted too, and the notification channels that this session did not add or
+        last change are turned off, as by a password change.
       tags: [auth]
       responses:
         '204':
@@ -452,6 +454,8 @@ paths:
     delete:
       operationId: endSession
       summary: End one session of the current User
+      description: |
+        Its push subscriptions and devices are deleted, and the notification channels it added or last changed are turned off.
       tags: [auth]
       responses:
         '204':
@@ -499,7 +503,7 @@ paths:
       operationId: resetPassword
       summary: Set a new password with an Admin's reset link
       description: |
-        The link works once; every session of the User ends. 403 `reset_invalid` for an unknown, used or expired one.
+        The link works once; every session of the User ends and their notification channels are turned off. 403 `reset_invalid` for an unknown, used or expired one.
       tags: [auth]
       security: []
       requestBody:
@@ -4556,7 +4560,7 @@ components:
           description: Absent until a send worked.
         lastError:
           type: string
-          description: Short reason the last send failed (absent when it worked).
+          description: Short reason the last send failed (absent when it worked), or `sessions ended` when ending sessions turned the channel off.
         createdAt:
           type: string
           format: date-time

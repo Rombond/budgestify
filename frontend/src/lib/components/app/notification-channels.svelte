@@ -343,7 +343,9 @@
 				</Card.Description>
 			</Card.Header>
 			<Card.Content class="flex flex-col gap-3">
-				{#if c.lastError}
+				{#if c.lastError === 'sessions ended'}
+					<p class="text-sm">{t('notifications.channels.sessionsEnded')}</p>
+				{:else if c.lastError}
 					<p class="text-sm text-destructive">
 						{t('notifications.channels.lastError', { reason: reasonText(c.lastError) })}
 					</p>

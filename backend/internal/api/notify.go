@@ -135,7 +135,7 @@ func (s Server) ListNotificationChannels(ctx context.Context, _ ListNotification
 
 // CreateNotificationChannel adds a channel.
 func (s Server) CreateNotificationChannel(ctx context.Context, req CreateNotificationChannelRequestObject) (CreateNotificationChannelResponseObject, error) {
-	c, err := s.notify.CreateChannel(ctx, actor(ctx), channelInput(req.Body))
+	c, err := s.notify.CreateChannel(ctx, actor(ctx), auth.SessionID(s.sessionToken(ctx)), channelInput(req.Body))
 	if err != nil {
 		code, body, err := notifyError(err)
 		return CreateNotificationChanneldefaultJSONResponse{StatusCode: code, Body: body}, err
@@ -145,7 +145,7 @@ func (s Server) CreateNotificationChannel(ctx context.Context, req CreateNotific
 
 // UpdateNotificationChannel replaces a channel's settings.
 func (s Server) UpdateNotificationChannel(ctx context.Context, req UpdateNotificationChannelRequestObject) (UpdateNotificationChannelResponseObject, error) {
-	c, err := s.notify.UpdateChannel(ctx, actor(ctx), req.ChannelId, channelInput(req.Body))
+	c, err := s.notify.UpdateChannel(ctx, actor(ctx), auth.SessionID(s.sessionToken(ctx)), req.ChannelId, channelInput(req.Body))
 	if err != nil {
 		code, body, err := notifyError(err)
 		return UpdateNotificationChanneldefaultJSONResponse{StatusCode: code, Body: body}, err

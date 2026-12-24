@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/Rombond/budgestify/backend/internal/notify"
+	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
 // fakeChannels records deliveries by target; a target in fail answers with that error.
@@ -461,4 +463,57 @@ func TestAlertTextFollowsEachChannelsLocale(t *testing.T) {
 	if !sameSet(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
+}
+
+// Someone who had a session for a moment may leave a channel behind, or point one at themselves: the actions that put them
+// out turn it off. Logging out and expiry touch nothing.
+func TestEndingSessionsTurnsTheirChannelsOff(t *testing.T) {
+	e, ann, _ := ledgerUsers(t)
+	v1 := "/api/v1"
+	add := func(c *http.Client, topic string) string {
+		r := e.do(c, "POST", v1+"/notifications/channels", map[string]any{"kind": "ntfy", "target": topic, "enabled": true})
+		e.expect(r, 201, "")
+		return r.body["id"].(string)
+	}
+	login := func(password string) *http.Client {
+		c := e.client()
+		e.expect(e.do(c, "POST", v1+"/auth/login", map[string]any{"login": "ann", "password": password}), 200, "")
+		return c
+	}
+	check := func(want map[string]bool) {
+		t.Helper()
+		for _, x := range e.do(ann, "GET", v1+"/notifications/channels", nil).list {
+			m := x.(map[string]any)
+			on := want[m["target"].(string)]
+			if m["enabled"] != on || (m["lastError"] == store.ChannelSessionsEnded) == on {
+				t.Errorf("channel = %v, want enabled %v", m, on)
+			}
+		}
+	}
+	add(ann, "mine")
+	phone := login(testPassword)
+	add(phone, "phone")
+	e.expect(e.do(phone, "POST", v1+"/auth/logout", nil), 204, "")
+	check(map[string]bool{"mine": true, "phone": true})
+
+	eve := login(testPassword)
+	hers := add(eve, "eve")
+	e.expect(e.do(ann, "PUT", v1+"/me/password", map[string]any{"currentPassword": testPassword, "newPassword": pw2}), 204, "")
+	check(map[string]bool{"mine": true}) // "phone" too: nobody can tell it from one an intruder left before logging out
+
+	// turned on again, it is this session's
+	turnOn := map[string]any{"kind": "ntfy", "target": "eve", "enabled": true}
+	e.expect(e.do(ann, "PUT", v1+"/notifications/channels/"+hers, turnOn), 200, "")
+	e.expect(e.do(ann, "DELETE", v1+"/me/sessions", nil), 204, "")
+	check(map[string]bool{"mine": true, "eve": true})
+
+	// changed by another session, it goes with that one
+	eve = login(pw2)
+	e.expect(e.do(eve, "PUT", v1+"/notifications/channels/"+hers, turnOn), 200, "")
+	for _, s := range e.do(ann, "GET", v1+"/me/sessions", nil).list {
+		if m := s.(map[string]any); m["current"] != true {
+			e.expect(e.do(ann, "DELETE", v1+"/me/sessions/"+m["id"].(string), nil), 204, "")
+		}
+	}
+	check(map[string]bool{"mine": true})
 }

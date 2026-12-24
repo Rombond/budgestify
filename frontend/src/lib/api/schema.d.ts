@@ -293,7 +293,8 @@ export interface paths {
         get?: never;
         /**
          * Change the current User's password
-         * @description Ends every other session of the User, with its push subscriptions and devices. 403 `invalid_credentials` for a wrong
+         * @description Ends every other session of the User, with its push subscriptions and devices, and turns off the notification
+         *     channels that this session did not add or last change (`lastError` is then `sessions ended`). 403 `invalid_credentials` for a wrong
          *     `currentPassword` (429 `rate_limited` after too many). A User without password (OIDC) sends none and needs a session
          *     opened less than 15 minutes ago, else 403 `recent_login_required`.
          */
@@ -318,7 +319,8 @@ export interface paths {
         post?: never;
         /**
          * End every session of the current User but this one
-         * @description Their push subscriptions and devices are deleted too.
+         * @description Their push subscriptions and devices are deleted too, and the notification channels that this session did not add or
+         *     last change are turned off, as by a password change.
          */
         delete: operations["endOtherSessions"];
         options?: never;
@@ -338,7 +340,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** End one session of the current User */
+        /**
+         * End one session of the current User
+         * @description Its push subscriptions and devices are deleted, and the notification channels it added or last changed are turned off.
+         */
         delete: operations["endSession"];
         options?: never;
         head?: never;
@@ -396,7 +401,7 @@ export interface paths {
         put?: never;
         /**
          * Set a new password with an Admin's reset link
-         * @description The link works once; every session of the User ends. 403 `reset_invalid` for an unknown, used or expired one.
+         * @description The link works once; every session of the User ends and their notification channels are turned off. 403 `reset_invalid` for an unknown, used or expired one.
          */
         post: operations["resetPassword"];
         delete?: never;
@@ -3317,7 +3322,7 @@ export interface components {
              * @description Absent until a send worked.
              */
             lastSuccessAt?: string;
-            /** @description Short reason the last send failed (absent when it worked). */
+            /** @description Short reason the last send failed (absent when it worked), or `sessions ended` when ending sessions turned the channel off. */
             lastError?: string;
             /** Format: date-time */
             createdAt: string;

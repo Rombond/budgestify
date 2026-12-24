@@ -142,8 +142,9 @@ func (s *Service) validate(in ChannelInput) (ChannelInput, error) {
 	return in, nil
 }
 
-// CreateChannel adds a channel (at most MaxChannels per User: ErrTooMany).
-func (s *Service) CreateChannel(ctx context.Context, userID string, in ChannelInput) (Channel, error) {
+// CreateChannel adds a channel (at most MaxChannels per User: ErrTooMany). sessionID is the session asking: when it is ended
+// from another one, the channel is turned off.
+func (s *Service) CreateChannel(ctx context.Context, userID, sessionID string, in ChannelInput) (Channel, error) {
 	if s.box == nil {
 		return Channel{}, ErrUnavailable
 	}
@@ -164,7 +165,7 @@ func (s *Service) CreateChannel(ctx context.Context, userID string, in ChannelIn
 	}
 	now := s.now().Unix()
 	r := store.NotificationChannel{ID: id, UserID: userID, Kind: in.Kind, Name: in.Name, Enabled: in.Enabled,
-		ServerURL: in.ServerURL, Target: in.Target, Secret: sealed, Locale: in.Locale, CreatedAt: now, UpdatedAt: now}
+		ServerURL: in.ServerURL, Target: in.Target, Secret: sealed, Locale: in.Locale, CreatedAt: now, UpdatedAt: now, SessionID: sessionID}
 	if err := s.st.InsertNotificationChannel(ctx, r, MaxChannels); err != nil {
 		if errors.Is(err, store.ErrTooMany) {
 			return Channel{}, ErrTooMany
@@ -174,8 +175,8 @@ func (s *Service) CreateChannel(ctx context.Context, userID string, in ChannelIn
 	return channelOf(r), nil
 }
 
-// UpdateChannel replaces a channel's settings (its kind cannot change). ErrNotFound for another User's.
-func (s *Service) UpdateChannel(ctx context.Context, userID, id string, in ChannelInput) (Channel, error) {
+// UpdateChannel replaces a channel's settings (its kind cannot change); it is then sessionID's, as if it had added it. ErrNotFound for another User's.
+func (s *Service) UpdateChannel(ctx context.Context, userID, sessionID, id string, in ChannelInput) (Channel, error) {
 	if s.box == nil {
 		return Channel{}, ErrUnavailable
 	}
@@ -212,7 +213,7 @@ func (s *Service) UpdateChannel(ctx context.Context, userID, id string, in Chann
 	}
 	cur.Name, cur.Enabled, cur.ServerURL, cur.Target, cur.Secret, cur.Locale = in.Name, in.Enabled, in.ServerURL,
 		in.Target, sealed, in.Locale
-	cur.UpdatedAt = s.now().Unix()
+	cur.UpdatedAt, cur.SessionID = s.now().Unix(), sessionID
 	if err := s.st.UpdateNotificationChannel(ctx, cur); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return Channel{}, ErrNotFound

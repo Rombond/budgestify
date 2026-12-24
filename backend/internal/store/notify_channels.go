@@ -16,7 +16,11 @@ type NotificationChannel struct {
 	LastSuccessAt                     int64
 	LastError                         string
 	CreatedAt, UpdatedAt              int64
+	SessionID                         string // written only: the session that adds or changes it
 }
+
+// ChannelSessionsEnded is the last_error of a channel that endSessions turned off.
+const ChannelSessionsEnded = "sessions ended"
 
 const channelCols = `id, user_id, kind, name, enabled, server_url, target, secret, locale, failures, last_success_at,
 	last_error, created_at, updated_at`
@@ -38,8 +42,8 @@ func (s *Store) InsertNotificationChannel(ctx context.Context, c NotificationCha
 		if n >= max {
 			return ErrTooMany
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO notification_channels (`+channelCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, '', ?, ?)`,
-			c.ID, c.UserID, c.Kind, c.Name, c.Enabled, c.ServerURL, c.Target, c.Secret, c.Locale, c.CreatedAt, c.UpdatedAt)
+		_, err := tx.ExecContext(ctx, `INSERT INTO notification_channels (`+channelCols+`, session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, '', ?, ?, ?)`,
+			c.ID, c.UserID, c.Kind, c.Name, c.Enabled, c.ServerURL, c.Target, c.Secret, c.Locale, c.CreatedAt, c.UpdatedAt, nullable(c.SessionID))
 		return err
 	})
 }
@@ -48,8 +52,8 @@ func (s *Store) InsertNotificationChannel(ctx context.Context, c NotificationCha
 // resets its failure state.
 func (s *Store) UpdateNotificationChannel(ctx context.Context, c NotificationChannel) error {
 	r, err := s.write.ExecContext(ctx, `UPDATE notification_channels SET name = ?, enabled = ?, server_url = ?,
-		target = ?, secret = ?, locale = ?, failures = 0, last_error = '', updated_at = ? WHERE id = ? AND user_id = ?`,
-		c.Name, c.Enabled, c.ServerURL, c.Target, c.Secret, c.Locale, c.UpdatedAt, c.ID, c.UserID)
+		target = ?, secret = ?, locale = ?, failures = 0, last_error = '', updated_at = ?, session_id = ? WHERE id = ? AND user_id = ?`,
+		c.Name, c.Enabled, c.ServerURL, c.Target, c.Secret, c.Locale, c.UpdatedAt, nullable(c.SessionID), c.ID, c.UserID)
 	if err != nil {
 		return err
 	}
