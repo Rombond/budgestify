@@ -1,0 +1,77 @@
+name: Preview image
+
+# Testable images before a release (amd64 and arm64, unsigned):
+#   push to develop          -> ghcr.io/<owner>/budgestify:develop
+#   pull request (this repo) -> ghcr.io/<owner>/budgestify:pr-<number>, deleted when the PR is closed
+# Releases stay in release.yml: tags vX.Y.Z on master publish :X.Y.Z, :X.Y and :latest.
+# Fork PRs get no image (their token cannot write packages).
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag and version
+        id: tag
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ -n "$PR" ]; then tag="pr-$PR"; else tag=develop; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # the version /api/v1/health shows
+          echo "version=$tag-${SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${OWNER,,}/budgestify:$tag" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deployments/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.tag.outputs.version }}
+          push: true
+          tags: ${{ steps.tag.outputs.image }}
+          cache-from: |
+            type=gha,scope=preview
+            type=gha,scope=budgestify
+          cache-to: type=gha,mode=max,scope=preview
+      - name: Summary
+        run: echo "Image \`${{ steps.tag.outputs.image }}\` (version ${{ steps.tag.outputs.version }})" >> "$GITHUB_STEP_SUMMARY"
+
+  cleanup:
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the pr-<number> image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: pr-${{ github.event.pull_request.number }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          kind=$(gh api "users/$OWNER" --jq .type)
+          [ "$kind" = Organization ] && base="orgs/$OWNER" || base="users/$OWNER"
+          ids=$(gh api --paginate "$base/packages/container/budgestify/versions" \
+            --jq ".[] | select(.metadata.container.tags | index(\"$TAG\")) | .id")
+          for id in $ids; do gh api -X DELETE "$base/packages/container/budgestify/versions/$id"; echo "deleted $TAG ($id)"; done
