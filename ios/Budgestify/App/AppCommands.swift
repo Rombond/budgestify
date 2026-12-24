@@ -12,6 +12,8 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         let router = isLocked ? nil : router
+        // a form may also be open from a screen, not only from here
+        let isBusy = router.map { $0.sheet != nil || $0.openForms > 0 } ?? true
         CommandGroup(replacing: .newItem) {
             Button {
                 router?.sheet = .newTransaction()
@@ -19,7 +21,7 @@ struct AppCommands: Commands {
                 Text(.intentsNewTransaction)
             }
             .keyboardShortcut("n")
-            .disabled(router == nil || router?.sheet != nil)
+            .disabled(isBusy)
         }
         CommandGroup(replacing: .appSettings) {
             Button {
@@ -28,7 +30,7 @@ struct AppCommands: Commands {
                 Text(.settingsTitle)
             }
             .keyboardShortcut(",")
-            .disabled(router == nil || router?.sheet != nil)
+            .disabled(isBusy)
         }
         CommandMenu(Text(.menuGoTo)) {
             ForEach(Array([AppTab.home, .transactions, .budget, .wealth, .household].enumerated()), id: \.element) { index, tab in
@@ -39,7 +41,7 @@ struct AppCommands: Commands {
                 }
                 .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
             }
-            .disabled(router == nil || router?.sheet != nil)
+            .disabled(isBusy)
         }
     }
 }
