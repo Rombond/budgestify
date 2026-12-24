@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -247,6 +250,7 @@ private fun providers(serverUrl: String): AuthProviders? {
     return providers
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginScreen(session: Session.SignedOut, answer: MainActivity.LoginAnswer?, onAnswerUsed: () -> Unit, onRegister: () -> Unit) {
     val sessions = graph().sessions
@@ -262,7 +266,14 @@ private fun LoginScreen(session: Session.SignedOut, answer: MainActivity.LoginAn
         onAnswerUsed()
         if (answer.code != null) attempt { sessions.finishOidc(answer.code) } else attempt.problem = refusal(answer.error.orEmpty())
     }
+    // While typing on a low screen, what was refused and the button would be under the keyboard: they take the place of the links.
+    val typing = WindowInsets.isImeVisible
+    val signIn = @Composable {
+        Problem(attempt.problem)
+        if (providers?.password != false) MainButton(text(R.string.auth_login_submit), submit, enabled = !attempt.busy && login.isNotBlank() && password.isNotEmpty())
+    }
     StartPage(actions = {
+        if (typing) return@StartPage signIn()
         if (providers?.setupRequired == true) TextButton(onRegister, Modifier.heightIn(min = 48.dp)) { Text(text(R.string.auth_setup_submit)) }
         else TextButton(onRegister, Modifier.heightIn(min = 48.dp)) { Text(text(R.string.m_start_invitation)) }
         TextButton(sessions::changeServer, Modifier.heightIn(min = 48.dp)) { Text(text(R.string.m_login_changeServer)) }
@@ -278,9 +289,8 @@ private fun LoginScreen(session: Session.SignedOut, answer: MainActivity.LoginAn
             Spacer(Modifier.height(8.dp))
             Field(text(R.string.auth_field_password), password, { password = it }, ContentType.Password, secret = true, last = true, onDone = submit)
         }
-        Problem(attempt.problem)
         Spacer(Modifier.height(16.dp))
-        if (providers?.password != false) MainButton(text(R.string.auth_login_submit), submit, enabled = !attempt.busy && login.isNotBlank() && password.isNotEmpty())
+        if (!typing) signIn()
         if (providers?.oidc == true) {
             Spacer(Modifier.height(8.dp))
             OutlinedButton({ CustomTabsIntent.Builder().build().launchUrl(context, sessions.oidcUrl().toUri()) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = !attempt.busy) {
