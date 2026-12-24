@@ -24,7 +24,7 @@ Its look and gestures must be Android's, with Material 3:
 | Floating tab bar, sidebar | Navigation bar on phones, navigation rail on wider windows (`NavigationSuiteScaffold`) |
 | List and detail on iPad and Duo | List-detail pane scaffold, by window size class |
 | Sheet with ✕ and ✓ | Bottom sheet for a choice, full-screen dialog for a form |
-| "+" in the title bar | Floating action button for a new Transaction |
+| "+" in the title bar | Action in the top app bar: the owner chose it over a floating button, which hid amounts |
 | Back button in the title bar | Top app bar arrow and the system's predictive back |
 | Confirmation at the bottom | Alert dialog |
 | Face ID | `BiometricPrompt` |
@@ -143,7 +143,7 @@ To add a language or correct one, see [`locales/README.md`](../locales/README.md
 
 Because Android does it differently:
 
-- A large top bar that shrinks, with the avatar as an action; "+" beside it, as the owner chose over a floating button; a navigation bar, or a rail instead of the sidebar and its shortcuts; a back arrow.
+- A large top bar that shrinks, with a person icon for the settings, like the actions beside it (the owner's choice over the avatar); "+" next to it, as the owner chose over a floating button; a navigation bar, or a rail instead of the sidebar and its shortcuts; a back arrow.
 - Wide windows show a list with its detail; forms are full screen on a phone and a window on a tablet.
 - Roboto and Material Symbols. The system's keyboard, not a drawn one. The system's own sheet for fingerprint or code, and its settings for the language.
 - One swipe action per direction, the others on a long press.

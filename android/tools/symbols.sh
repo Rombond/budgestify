@@ -13,7 +13,7 @@ for name in \
 	add close check more_vert arrow_back arrow_forward chevron_right chevron_left expand_more search tune delete edit \
 	arrow_upward arrow_downward drag_handle visibility visibility_off open_in_new content_copy share info refresh cancel \
 	sell label auto_awesome event event_repeat repeat check_circle error warning link link_off cloud_off help history \
-	person lock lock_open fingerprint dns qr_code logout notifications palette language shield key power category rule \
+	account_circle person lock lock_open fingerprint dns qr_code logout notifications palette language shield key power category rule \
 	account_tree call_split balance flight calculate speed bar_chart show_chart trending_up work cases \
 	bolt wifi restaurant shopping_basket directions_car local_gas_station directions_bus cardiology verified_user \
 	movie tv shopping_bag paid payments chair content_cut pets redeem receipt_long more_horiz school local_cafe build \

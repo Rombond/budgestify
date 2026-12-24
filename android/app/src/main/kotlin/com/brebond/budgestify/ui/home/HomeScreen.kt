@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,8 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.CapReport
@@ -45,7 +42,6 @@ import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.Look
 import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.components.ActionIcon
-import com.brebond.budgestify.ui.components.Avatar
 import com.brebond.budgestify.ui.components.CapRow
 import com.brebond.budgestify.ui.components.DueRow
 import com.brebond.budgestify.ui.components.Footnote
@@ -145,14 +141,11 @@ fun HomeScreen() {
     }
 }
 
-/** The User, at the top of every destination: settings are behind it. */
+/** At the top of every destination: the settings. */
 @Composable
 fun AccountButton() {
     val navigator = LocalNavigator.current
-    val label = text(R.string.nav_group_settings)
-    IconButton({ navigator.open(Route.Settings) }, Modifier.semantics { contentDescription = label }) {
-        Avatar(LocalBook.current.state.value?.me?.displayName ?: "", size = 36.dp)
-    }
+    ActionIcon(R.drawable.ic_account_circle, text(R.string.nav_group_settings)) { navigator.open(Route.Settings) }
 }
 
 @Composable
