@@ -66,21 +66,37 @@ struct FormSheet<Content: View>: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { CloseButton() }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(role: .confirm) {
-                            Task { if await submitter.run(save) { dismiss() } }
-                        } label: {
-                            Label {
-                                Text(.actionSave)
-                            } icon: {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                        .disabled(!canSave || submitter.isBusy)
+                        SaveButton(isBusy: submitter.isBusy) { Task { if await submitter.run(save) { dismiss() } } }
+                            .disabled(!canSave || submitter.isBusy)
                     }
                 }
         }
         .failureAlert(submitter)
         .interactiveDismissDisabled(submitter.isBusy)
+    }
+}
+
+/// The check mark that saves a sheet; it turns while the server answers.
+struct SaveButton: View {
+    let isBusy: Bool
+    let action: () -> Void
+
+    /// The green of the light mode in both: the system always draws a white check mark, too pale on the light green of the dark mode.
+    private static let green = Color(UIColor(Color.accent).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)))
+
+    var body: some View {
+        Button(role: .confirm, action: action) {
+            if isBusy {
+                ProgressView().accessibilityLabel(Text(.actionSave))
+            } else {
+                Label {
+                    Text(.actionSave)
+                } icon: {
+                    Image(systemName: "checkmark")
+                }
+            }
+        }
+        .tint(Self.green)
     }
 }
 

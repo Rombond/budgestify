@@ -181,15 +181,7 @@ private struct ProfileView: View {
         .screenTitle(.meTitle)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(role: .confirm) {
-                    save(trimmed)
-                } label: {
-                    Label {
-                        Text(.actionSave)
-                    } icon: {
-                        Image(systemName: "checkmark")
-                    }
-                }.disabled(trimmed.isEmpty || !isChanged || submitter.isBusy)
+                SaveButton(isBusy: submitter.isBusy) { save(trimmed) }.disabled(trimmed.isEmpty || !isChanged || submitter.isBusy)
             }
         }
         .failureAlert(submitter)

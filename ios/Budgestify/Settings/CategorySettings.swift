@@ -155,6 +155,7 @@ private struct SubcategoryProposal: View {
             } trailing: {
                 EmptyView()
             }
+            .fixedSize(horizontal: false, vertical: true)
             if !merchants.isEmpty { Text(merchants.formatted(.list(type: .and))).font(.footnote).foregroundStyle(.secondaryInk) }
             HStack(spacing: 10) {
                 PillButton(title: .reviewSubCreate, isMain: true, action: accept).accessibilityLabel(Text(.reviewSubCreateLabel(name: title)))

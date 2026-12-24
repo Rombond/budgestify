@@ -286,16 +286,8 @@ private struct SecurityForm: View {
         .screenTitle(.investSecurityNew)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(role: .confirm) {
-                    save(symbol, name)
-                } label: {
-                    Label {
-                        Text(.actionSave)
-                    } icon: {
-                        Image(systemName: "checkmark")
-                    }
-                }
-                .disabled(symbol.isEmpty || name.isEmpty || submitter.isBusy)
+                SaveButton(isBusy: submitter.isBusy) { save(symbol, name) }
+                    .disabled(symbol.isEmpty || name.isEmpty || submitter.isBusy)
             }
         }
         .failureAlert(submitter)

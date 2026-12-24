@@ -89,6 +89,7 @@ private struct PlannedLine: View {
     /// Receiving more than planned is no overrun.
     var isIncome = false
     @Environment(\.amounts) private var amounts
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if planned.isZero {
@@ -98,9 +99,9 @@ private struct PlannedLine: View {
             let isOver = !isIncome && gap.map { $0.minor > 0 } == true
             VStack(alignment: .leading, spacing: 6) {
                 UsageBar(ratio: actual.ratio(to: planned), color: isOver ? .danger : color)
-                HStack {
-                    Text(.plannedOf(amount: amounts(planned)))
-                    Spacer()
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                layout {
+                    Text(.plannedOf(amount: amounts(planned))).frame(maxWidth: .infinity, alignment: .leading)
                     if let gap, !gap.isZero { Text(amounts(gap, sign: .always)).foregroundStyle(isOver ? AnyShapeStyle(.danger) : AnyShapeStyle(.secondaryInk)) }
                 }
                 .font(.footnote).foregroundStyle(.secondaryInk)
