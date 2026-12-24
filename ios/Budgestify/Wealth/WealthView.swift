@@ -38,8 +38,28 @@ struct WealthView: View {
     @State private var period = Period.year
 
     var body: some View {
+        Group {
+            if directory.accounts.isEmpty { NoAccountState() } else { list }
+        }
+        .rootTitle(Text(.tabWealth))
+        .toolbar {
+            RootToolbar {
+                Button {
+                    router.sheet = .newAccount
+                } label: {
+                    Label {
+                        Text(.actionAdd)
+                    } icon: {
+                        Image(systemName: "plus")
+                    }
+                }
+            }
+        }
+    }
+
+    private var list: some View {
         let today = directory.today
-        AppList(loader, key: period) { [period] client in
+        return AppList(loader, key: period) { [period] client in
             async let now = client.getNetWorth().ok.body.json
             async let before = client.getNetWorth(query: .init(date: today.firstOfMonth.adding(days: -1))).ok.body.json
             async let history = client.getNetWorthHistory(query: .init(from: period.months.map { today.adding(months: -$0) }, all: period.months == nil ? true : nil)).ok.body.json
@@ -78,20 +98,6 @@ struct WealthView: View {
                 SectionTitle(.wealthUnderstand)
             }
             .listRowBackground(Color.card)
-        }
-        .rootTitle(Text(.tabWealth))
-        .toolbar {
-            RootToolbar {
-                Button {
-                    router.sheet = .newAccount
-                } label: {
-                    Label {
-                        Text(.actionAdd)
-                    } icon: {
-                        Image(systemName: "plus")
-                    }
-                }
-            }
         }
     }
 

@@ -75,7 +75,6 @@
   "upcoming.dueItems": "{count, plural, one {# échéance} other {# échéances}}",
   "tx.searchPrompt": "Marchand, montant…",
   "tx.all": "Toutes",
-  "tx.uncategorisedCount": "Sans catégorie · {count}",
   "tx.sharedOnes": "Partagées",
   "tx.income": "Revenus",
   "tx.spending": "Dépenses",

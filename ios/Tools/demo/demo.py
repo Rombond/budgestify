@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A Budgestify server with invented data, to look at the app in the simulator.
 
-    python3 ios/Tools/demo/demo.py            # http://127.0.0.1:8090, camille / demo-password (and alex)
+    python3 ios/Tools/demo/demo.py            # http://127.0.0.1:8090, camille / demo-password (and alex; sam has nothing yet)
     python3 ios/Tools/demo/demo.py --empty    # no User yet: the first launch of a server
 
 Builds the server, fills a temporary database through the API, and stops with Ctrl-C. Nothing is kept.
@@ -77,6 +77,7 @@ def upcoming(d):
 def fill():
     camille, camille_id = register("camille", "Camille")
     alex, alex_id = register("alex", "Alex", camille("POST", "/invitations", {})["token"])
+    register("sam", "Sam", camille("POST", "/invitations", {})["token"])
     home = camille("POST", "/households", {"name": "Maison", "referenceCurrency": "CAD", "timezone": "America/Toronto"})["id"]
     camille("POST", f"/households/{home}/invitations", {"login": "alex"})
     alex("POST", f"/me/household-invitations/{alex('GET', '/me/household-invitations')[0]['id']}/accept")

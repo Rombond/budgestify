@@ -25,6 +25,8 @@ struct MessageState<Actions: View>: View {
     let look: Look
     let title: LocalizedStringResource
     var message: LocalizedStringResource?
+    /// Clear where what is behind stays in use, like the quick filters.
+    var background = Color.appBackground
     @ViewBuilder var actions: Actions
 
     var body: some View {
@@ -38,7 +40,7 @@ struct MessageState<Actions: View>: View {
         } actions: {
             VStack(spacing: 12) { actions }.controlSize(.large)
         }
-        .background(.appBackground)
+        .background(background)
     }
 }
 

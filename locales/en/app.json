@@ -75,7 +75,6 @@
   "upcoming.dueItems": "{count, plural, one {# Due item} other {# Due items}}",
   "tx.searchPrompt": "Merchant, amount…",
   "tx.all": "All",
-  "tx.uncategorisedCount": "Uncategorised · {count}",
   "tx.sharedOnes": "Shared",
   "tx.income": "Income",
   "tx.spending": "Spending",

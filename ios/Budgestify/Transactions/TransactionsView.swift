@@ -12,7 +12,6 @@ struct TransactionsView: View {
     @State private var search = ""
     @State private var feed = TransactionFeed()
     @State private var pending = Loader<[API.PendingLine]>()
-    @State private var toCategorise = Loader<Int>()
     @State private var isFiltering = false
 
     init(filter: TransactionFilter? = nil) {
@@ -29,7 +28,7 @@ struct TransactionsView: View {
         List {
             OfflineBanner()
             if start == nil {
-                BareSection { FilterChips(filter: $filter, uncategorised: toCategorise.value ?? 0) }
+                BareSection { FilterChips(filter: $filter) }
                 if filter.isEmpty {
                     WaitingEntries()
                     PendingLines(lines: pending.value ?? [])
@@ -94,7 +93,6 @@ struct TransactionsView: View {
 
     private func loadExtras() async {
         guard start == nil else { return }
-        await toCategorise.load(connection.client) { try await $0.listCategorySuggestions(query: .init(countOnly: true)).ok.body.json.uncategorised }
         let homes = directory.homes.map(\.id)
         await pending.load(connection.client) { client in
             var lines = try await client.listPending().ok.body.json
@@ -113,7 +111,7 @@ struct TransactionsView: View {
                 }
             } else {
                 MessageState(
-                    look: Look("magnifyingglass", .slate), title: filter.search.isEmpty ? .txNoResultFiltered : .txNoResult(query: filter.search), message: .txNoResultHint
+                    look: Look("magnifyingglass", .slate), title: filter.search.isEmpty ? .txNoResultFiltered : .txNoResult(query: filter.search), message: .txNoResultHint, background: .clear
                 ) {
                     Button {
                         search = ""
@@ -131,16 +129,13 @@ struct TransactionsView: View {
 /// The filters used every day, one tap away.
 private struct FilterChips: View {
     @Binding var filter: TransactionFilter
-    let uncategorised: Int
 
     var body: some View {
         ScrollView(.horizontal) {
             GlassEffectContainer {
                 HStack(spacing: 8) {
                     chip(.txAll, isOn: !filter.isUncategorised && !filter.isShared && filter.kind == nil) { _ in }
-                    if uncategorised > 0 || filter.isUncategorised {
-                        chip(.txUncategorisedCount(count: String(uncategorised)), isOn: filter.isUncategorised) { $0.isUncategorised = true }
-                    }
+                    chip(.txFilterUncategorised, isOn: filter.isUncategorised) { $0.isUncategorised = true }
                     chip(.txSharedOnes, isOn: filter.isShared) { $0.isShared = true }
                     chip(.txIncome, isOn: filter.kind == .income) { $0.kind = .income }
                     chip(.txSpending, isOn: filter.kind == .spending) { $0.kind = .spending }

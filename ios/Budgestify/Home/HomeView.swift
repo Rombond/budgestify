@@ -19,7 +19,7 @@ struct HomeView: View {
 
     var body: some View {
         Group {
-            if directory.accounts.isEmpty { EmptyHome() } else { list }
+            if directory.accounts.isEmpty { NoAccountState() } else { list }
         }
         .rootTitle(Text(.greeting(name: directory.me?.displayName ?? "")))
         .toolbar { RootToolbar { AddTransactionButton() } }
@@ -202,7 +202,8 @@ private struct ToCategoriseCard: View {
     private var time: LocalizedStringResource { count < 6 ? .homeLessThanAMinute : .homeMinutes(count: (count + 5) / 6) }
 }
 
-private struct EmptyHome: View {
+/// Nothing to show before a first Account.
+struct NoAccountState: View {
     @Environment(Router.self) private var router
 
     var body: some View {

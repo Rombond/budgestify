@@ -11962,23 +11962,6 @@
         }
       }
     },
-    "due.state.skipped" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skipped"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ignorée"
-          }
-        }
-      }
-    },
     "due.state.upcoming" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12043,6 +12026,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Payée"
+          }
+        }
+      }
+    },
+    "due.stateSkipped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipped"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passée"
           }
         }
       }
@@ -36854,23 +36854,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mouvement d'un transfert (%1$(amount)@). Un transfert ne se modifie pas : supprime-le et saisis-le à nouveau."
-          }
-        }
-      }
-    },
-    "tx.uncategorisedCount" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uncategorised · %1$(count)@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sans catégorie · %1$(count)@"
           }
         }
       }

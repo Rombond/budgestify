@@ -43,6 +43,7 @@ struct ReviewView: View {
                 .disabled(submitter.isBusy)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.appBackground)
         .overlay {
             if let failure = loader.failure, loader.value == nil {
