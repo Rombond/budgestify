@@ -319,7 +319,13 @@ struct BanksView: View {
     @State private var loader = Loader<[API.BankConnection]>()
     @State private var submitter = Submitter()
     @State private var page: Page?
+    @State private var mapped: Mapped?
+    @State private var removed: API.BankConnection?
 
+    private struct Mapped: Identifiable {
+        let bank: API.BankConnection
+        var id: String { bank.id }
+    }
     struct Page: Identifiable {
         let url: URL
         var id: URL { url }
@@ -345,6 +351,16 @@ struct BanksView: View {
         .disabled(submitter.isBusy)
         .failureAlert(submitter)
         .screenTitle(.setBanks)
+        .confirmationDialog(Text(.bankRemoveQuestion(name: removed?.institutionName ?? "")), item: $removed, titleVisibility: .visible) { bank in
+            Button(role: .destructive) {
+                run { _ = try await $0.deleteConnection(path: .init(connectionId: bank.id)).noContent }
+            } label: {
+                Text(.bankRemove)
+            }
+        } message: { _ in
+            Text(.bankRemoveMessage)
+        }
+        .sheet(item: $mapped) { BankMapping(bank: $0.bank, banks: loader.value ?? []).environment(directory) }
         .sheet(item: $page, onDismiss: { connection.changed() }) { SafariView(url: $0.url).ignoresSafeArea() }
     }
 
@@ -364,7 +380,12 @@ struct BanksView: View {
     /// Asks every bank for its last lines, then reads the list again.
     private func sync() async {
         await submitter.run {
-            for bank in loader.value ?? [] where bank.status != .loginRequired { _ = try await connection.client.syncConnection(path: .init(connectionId: bank.id)).ok }
+            var failure: (any Error)?
+            // a bank that waits for its User is not asked, and one that fails does not stop the others
+            for bank in loader.value ?? [] where bank.status != .loginRequired && bank.attention != .loginRequired && bank.attention != .toMap {
+                do { _ = try await connection.client.syncConnection(path: .init(connectionId: bank.id)).ok } catch { failure = error }
+            }
+            if let failure { throw failure }
         }
         connection.changed()
     }
@@ -374,18 +395,7 @@ struct BanksView: View {
         Row(title: Text(bank.institutionName).fontWeight(.semibold), subtitle: Text(state(bank)).foregroundStyle(isWrong ? AnyShapeStyle(.danger) : AnyShapeStyle(.accent))) {
             IconTile(isWrong ? Look("bolt.horizontal", .red) : Look("building.columns", .green))
         } trailing: {
-            EmptyView()
-        }
-        .contextMenu {
-            Button {
-                open(bank.id)
-            } label: {
-                Label {
-                    Text(.serverWeb)
-                } icon: {
-                    Image(systemName: "safari")
-                }
-            }
+            menu(bank)
         }
         if bank.attention == .loginRequired || bank.status == .loginRequired {
             Button {
@@ -395,7 +405,7 @@ struct BanksView: View {
             }.buttonStyle(.main)
         } else if bank.attention == .toMap {
             Button {
-                open(bank.id)
+                mapped = Mapped(bank: bank)
             } label: {
                 Text(.bankFinish).mainAction()
             }.buttonStyle(.main)
@@ -408,6 +418,45 @@ struct BanksView: View {
                 Text(account?.name ?? linked.name)
             }
         }
+        if bank.resyncing == true { Text(.bankRefreshRunning).font(.footnote).foregroundStyle(.secondaryInk) }
+        if bank.skipped > 0 { Text(.bankSkipped(count: bank.skipped)).font(.footnote).foregroundStyle(.secondaryInk) }
+    }
+
+    private func menu(_ bank: API.BankConnection) -> some View {
+        Menu {
+            item(.bankManageAccounts, "creditcard") { mapped = Mapped(bank: bank) }
+            if bank.resyncing != true, bank.attention != .toMap {
+                item(.bankRefresh, "arrow.clockwise") { run { _ = try await $0.refreshConnection(path: .init(connectionId: bank.id)).accepted } }
+            }
+            item(.serverWeb, "safari") { open(bank.id) }
+            Button(role: .destructive) {
+                removed = bank
+            } label: {
+                Label {
+                    Text(.bankRemove)
+                } icon: {
+                    Image(systemName: "trash")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(Text(.actionMore))
+    }
+
+    private func item(_ title: LocalizedStringResource, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: symbol)
+            }
+        }
+    }
+
+    private func run(_ call: @escaping (Client) async throws -> Void) {
+        Task { await submitter.run { try await connection.write(call) } }
     }
 
     private func state(_ bank: API.BankConnection) -> LocalizedStringResource {
