@@ -35,12 +35,14 @@ import com.brebond.budgestify.ui.components.LineChart
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.MainButton
+import com.brebond.budgestify.ui.components.Notice
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.TransactionRow
 import com.brebond.budgestify.ui.components.Value
 import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.components.clickableRow
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.locale
@@ -85,6 +87,11 @@ fun AccountScreen(id: String) {
                 Text(accountState(account), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        val bank = account.bankBalance
+        if (account.driftPersistent == true && bank != null) block("drift") {
+            Notice(R.drawable.ic_warning, text(R.string.accounts_drift_title), text(R.string.m_account_drift, "amount" to bank.text()), modifier = Modifier.clickableRow(if (manage) ({ reading = true }) else null))
+        }
+        if (account.balanceIncomplete == true) block("partial") { Notice(R.drawable.ic_warning, text(R.string.networth_incomplete, "count" to 1)) }
         if (projection != null && projection.points.size > 1) block("projection") {
             GroupCard {
                 val last = projection.points.last().balance.text()

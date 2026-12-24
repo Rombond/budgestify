@@ -27,6 +27,7 @@ import com.brebond.budgestify.ui.components.LineChart
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.MenuRow
+import com.brebond.budgestify.ui.components.Notice
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
@@ -91,6 +92,8 @@ fun WealthScreen() {
                 }
             }
         }
+        val partial = wealth.now.incompleteAccountIds.size
+        if (partial > 0) block("partial") { Notice(R.drawable.ic_warning, text(R.string.networth_incomplete, "count" to partial)) }
         block("history") {
             GroupCard {
                 val first = wealth.history.firstOrNull()?.total?.text().orEmpty()

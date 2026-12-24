@@ -107,6 +107,7 @@ private fun RoomCard(room: RoomStatus) = GroupCard {
             Bar(room.used.shareOf(limit), if (left.isNegative) MaterialTheme.colorScheme.error else room.subtype.hue.colors.solid, Modifier.padding(vertical = 4.dp))
             Text(text(R.string.m_room_used, "used" to room.used.text(), "limit" to limit.text()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (room.notReported == true) Text(text(R.string.room_notReported), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (room.unconverted > 0) Text(text(R.string.m_room_unconverted, "count" to room.unconverted), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
     }
 }
