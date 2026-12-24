@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,8 +43,10 @@ import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.PickRow
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.TextDialog
+import com.brebond.budgestify.ui.components.Value
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.components.isAutomatic
+import com.brebond.budgestify.ui.components.rowTitle
 import com.brebond.budgestify.ui.components.title
 import com.brebond.budgestify.ui.household.splitKind
 import com.brebond.budgestify.ui.fullDate
@@ -110,7 +113,7 @@ fun TransactionScreen(id: String) {
             GroupCard {
                 val account = book.account(line.accountId)
                 // The server moves no line away from a joint Account.
-                if (transfer || account == null || account.householdId != null) ListRow(text(R.string.tx_field_account)) { com.brebond.budgestify.ui.components.Value(account?.name ?: text(R.string.tx_otherMemberAccount)) }
+                if (transfer || account == null || account.householdId != null) ListRow(text(R.string.tx_field_account)) { Value(account?.name ?: text(R.string.tx_otherMemberAccount)) }
                 else PickRow(text(R.string.tx_field_account), account.name) { editing = Editing.ACCOUNT }
                 if (!transfer) {
                     RowDivider()
@@ -142,7 +145,7 @@ fun TransactionScreen(id: String) {
                     RowDivider()
                     val payer = book.members[household.id]?.firstOrNull { it.userId == data.sharing?.paidByMemberId }?.displayName
                     if (household.kind == HouseholdKind.TRIP && payer != null) {
-                        ListRow(text(R.string.split_payer_label)) { com.brebond.budgestify.ui.components.Value(payer) }
+                        ListRow(text(R.string.split_payer_label)) { Value(payer) }
                         RowDivider()
                     }
                 }
@@ -150,14 +153,23 @@ fun TransactionScreen(id: String) {
                 RowDivider()
                 AddRow(text(R.string.tx_field_note), line.note) { editing = Editing.NOTE }
             }
+        } else if (line.tags.isNotEmpty() || line.note.isNotEmpty()) block("more") {
+            // The server changes neither on a Transfer.
+            GroupCard {
+                if (line.tags.isNotEmpty()) Words(text(R.string.tx_field_tags), line.tags.joinToString(" ") { "#$it" })
+                if (line.tags.isNotEmpty() && line.note.isNotEmpty()) RowDivider()
+                if (line.note.isNotEmpty()) Words(text(R.string.tx_field_note), line.note)
+            }
         }
         block("origin") {
             GroupCard {
                 line.bankDescription?.let {
-                    ListRow(text(R.string.m_tx_bankText), subtitle = it)
+                    Words(text(R.string.m_tx_bankText), it)
                     RowDivider()
                 }
                 if (!transfer) {
+                    ListRow(text(R.string.rules_fromTransaction), chevron = true, onClick = { navigator.open(Route.EditRule(householdId = line.householdId, merchantKey = line.merchantKey, transactionId = id)) })
+                    RowDivider()
                     ListRow(text(R.string.tx_link_open), chevron = true, onClick = { editing = Editing.LINK })
                     RowDivider()
                 } else {
@@ -173,7 +185,7 @@ fun TransactionScreen(id: String) {
     val known = book
     val close = { editing = null }
     when (editing) {
-        Editing.ACCOUNT -> AccountSheet(book.openAccounts.filter { it.currency == line.amount.currency }, line.accountId, close) { account ->
+        Editing.ACCOUNT -> AccountSheet(book.lineAccounts.filter { it.currency == line.amount.currency }, line.accountId, close) { account ->
             // The categories and the sharing are those of the Account's Household.
             val home = account!!.householdId
             act(R.string.tx_saved) { it.ledger.updateTransaction(id, line.input().copy(accountId = account.id, householdId = home ?: line.householdId, shared = home != null || line.shared, categoryId = known.sameCategory(line.categoryId, home ?: line.householdId))) }
@@ -195,6 +207,13 @@ fun TransactionScreen(id: String) {
 private fun AddRow(title: String, value: String, onClick: () -> Unit) =
     if (value.isNotEmpty()) PickRow(title, value, onClick = onClick)
     else ListRow(title, onClick = onClick) { Text(text(R.string.m_add), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary) }
+
+/** Shown whole, to read and to copy. */
+@Composable
+private fun Words(title: String, words: String) = Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Text(title, style = rowTitle)
+    SelectionContainer { Text(words, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
 
 /** What was found for the User: agree in one tap, or choose something else. */
 @Composable
