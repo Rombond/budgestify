@@ -62,7 +62,12 @@ struct RootView: View {
             }
             .onChange(of: session.connection == nil) { _, isSignedOut in
                 // a password was just typed: no need for Face ID on top of it
-                if isSignedOut { PushRegistration.shared.forget() } else { lock.open() }
+                if isSignedOut {
+                    PushRegistration.shared.forget()
+                    WidgetFeed.clear()
+                } else {
+                    lock.open()
+                }
             }
     }
 

@@ -561,5 +561,12 @@
   "tag.none": "No tag yet",
   "tag.noneMessage": "Add one from a transaction.",
   "tag.footer": "A tag crosses categories: handy to follow a project.",
-  "action.copy": "Copy"
+  "action.copy": "Copy",
+  "widgets.leftToLive": "What is left this month, and per day.",
+  "widgets.cap": "The Cap closest to its limit.",
+  "widgets.upcoming": "The next due items.",
+  "widgets.perDay": "{amount} a day",
+  "widgets.openApp": "Open Budgestify to update.",
+  "widgets.left": "{amount} left",
+  "widgets.over": "{amount} over"
 }

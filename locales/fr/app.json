@@ -561,5 +561,12 @@
   "tag.none": "Aucune étiquette",
   "tag.noneMessage": "Ajoutes-en une depuis une transaction.",
   "tag.footer": "Une étiquette traverse les catégories : pratique pour suivre un projet.",
-  "action.copy": "Copier"
+  "action.copy": "Copier",
+  "widgets.leftToLive": "Ce qui reste ce mois-ci, et par jour.",
+  "widgets.cap": "Le plafond le plus près de sa limite.",
+  "widgets.upcoming": "Les prochaines échéances.",
+  "widgets.perDay": "{amount} par jour",
+  "widgets.openApp": "Ouvre Budgestify pour mettre à jour.",
+  "widgets.left": "Reste {amount}",
+  "widgets.over": "{amount} de trop"
 }

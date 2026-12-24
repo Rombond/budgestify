@@ -28,7 +28,24 @@ struct MainView: View {
         .environment(directory)
         .environment(router)
         .environment(\.amounts, AmountFormat(isHidden: preferences.hidesAmounts))
-        .task(id: connection.revision) { await directory.load() }
+        .task(id: connection.revision) {
+            await directory.load()
+            await WidgetFeed.update(connection, directory, hidesAmounts: preferences.hidesAmounts)
+        }
+        .onChange(of: preferences.hidesAmounts) { Task { await WidgetFeed.update(connection, directory, hidesAmounts: preferences.hidesAmounts) } }
+        .onOpenURL { url in
+            // the widgets
+            router.sheet = nil
+            switch url.host() {
+            case "upcoming":
+                router.tab = .home
+                router.paths[.home] = [.upcoming]
+            case "budget", "left-to-live":
+                router.tab = .budget
+                router.paths[.budget] = url.host() == "budget" ? [] : [.leftToLive]
+            default: break
+            }
+        }
         .task { await PushRegistration.shared.refresh(connection) }
         .task(id: scenePhase) {
             // what was typed without network leaves when the app comes back, then as soon as the network does
