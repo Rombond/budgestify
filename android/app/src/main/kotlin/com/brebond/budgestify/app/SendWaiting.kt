@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 class SendWaiting(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val graph = (applicationContext as BudgestifyApp).graph
-        return when (graph.sendWaiting()) {
+        return when (graph.trySending()) {
             Outbox.Sent.LATER -> Result.retry()
             else -> Result.success()
         }

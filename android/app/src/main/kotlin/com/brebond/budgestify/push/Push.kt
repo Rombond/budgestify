@@ -34,7 +34,8 @@ class Push(private val context: Context, private val graph: AppGraph) {
     /** This build can receive notifications at all. */
     val supported get() = source != null
     val allowed get() = NotificationManagerCompat.from(context).areNotificationsEnabled()
-    val on get() = prefs.getString(DEVICE, null) != null
+    /** For the User signed in now: another one on this phone chooses for themselves. */
+    val on get() = prefs.getString(DEVICE, null) != null && prefs.getString(OWNER, null) == graph.signedIn?.owner
 
     init {
         context.getSystemService(NotificationManager::class.java).createNotificationChannels(
@@ -47,7 +48,7 @@ class Push(private val context: Context, private val graph: AppGraph) {
         val token = source?.token() ?: throw IOException("no push token")
         val language = context.resources.configuration.locales[0].language
         val device = graph.api.notifications.registerPushDevice(PushDeviceInput(PushPlatform.ANDROID, token, language))
-        prefs.edit().putString(DEVICE, device.id).apply()
+        prefs.edit().putString(DEVICE, device.id).putString(OWNER, graph.signedIn?.owner).apply()
     }
 
     suspend fun turnOff() {
@@ -57,8 +58,8 @@ class Push(private val context: Context, private val graph: AppGraph) {
 
     /** The server dropped the device with its session. */
     fun signedOut() {
-        if (!on) return
-        prefs.edit().remove(DEVICE).apply()
+        if (prefs.getString(DEVICE, null) == null) return
+        prefs.edit().remove(DEVICE).remove(OWNER).apply()
         source?.forget()
     }
 
@@ -84,6 +85,7 @@ class Push(private val context: Context, private val graph: AppGraph) {
 
     companion object {
         private const val DEVICE = "device"
+        private const val OWNER = "owner"
         private val CHANNELS = listOf("due" to R.string.m_push_due, "caps" to R.string.m_push_caps, "banks" to R.string.m_push_banks, "other" to R.string.m_push_other)
 
         private fun channel(event: String) = when {

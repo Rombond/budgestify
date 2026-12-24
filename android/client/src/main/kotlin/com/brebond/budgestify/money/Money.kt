@@ -120,7 +120,12 @@ data class Money(
 /** How [locale] writes amounts of [currency]: every amount and price on screen goes through it. */
 fun currencyFormat(locale: Locale, currency: String): NumberFormat {
     val format = NumberFormat.getCurrencyInstance(locale)
-    val known = currencyOf(currency) ?: return format
+    val known = currencyOf(currency)
+    if (known == null) {
+        // Its code at least: never the symbol of the locale's own currency.
+        if (format is DecimalFormat) format.decimalFormatSymbols = format.decimalFormatSymbols.apply { currencySymbol = currency }
+        return format
+    }
     format.currency = known
     if (format is DecimalFormat && locale.country.isNotEmpty() && currencyOf(locale) == known) {
         val symbols = format.decimalFormatSymbols

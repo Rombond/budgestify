@@ -11,8 +11,10 @@ import com.brebond.budgestify.session.SavedAnswers
 import com.brebond.budgestify.session.Session
 import com.brebond.budgestify.session.SessionManager
 import com.brebond.budgestify.push.Push
+import com.brebond.budgestify.widgets.RefreshWidgets
 import com.brebond.budgestify.widgets.refreshWidgets
 import com.brebond.budgestify.widgets.showWidgetPreviews
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -30,7 +33,7 @@ import okhttp3.OkHttpClient
 import java.time.Duration
 
 /** The app's long-lived objects, made once by [BudgestifyApp]. */
-class AppGraph(context: Context) {
+class AppGraph(private val context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = AppSettings(context)
     val savedAnswers = SavedAnswers(context.noBackupFilesDir.resolve("answers"))
@@ -59,14 +62,32 @@ class AppGraph(context: Context) {
                 refreshWidgets(context)
             }
         }
+        // Amounts that must no longer be seen leave the home screen even when the app is closed at once.
+        scope.launch {
+            combine(settings.values, sessions.session) { values, session -> Triple(values.lock, values.hideAmounts, (session as? Session.SignedIn)?.owner) }
+                .distinctUntilChanged().drop(1).collect { RefreshWidgets.now(context) }
+        }
+        scope.launch(Dispatchers.IO) { savedAnswers.prune() }
     }
 
-    /** Sends what was typed offline by whoever is signed in. */
-    suspend fun sendWaiting(): Outbox.Sent {
-        val owner = signedIn?.owner ?: return Outbox.Sent.SIGNED_OUT
-        if (outbox.entries(owner).first().none { it.refusal == null }) return Outbox.Sent.ALL
-        return outbox.send(owner, api).also { changed() }
+    /** Sends what was typed offline by whoever is signed in; what is left goes in the background, see [SendWaiting]. */
+    suspend fun sendWaiting() {
+        if (trySending() == Outbox.Sent.LATER) SendWaiting.schedule(context)
     }
+
+    /** Never fails: a full disk or an answer nobody expected leaves the entries for later. */
+    suspend fun trySending(): Outbox.Sent = try {
+        val owner = signedIn?.owner
+        if (owner == null) Outbox.Sent.SIGNED_OUT
+        else if (outbox.entries(owner).first().none { it.refusal == null }) Outbox.Sent.ALL
+        else send(owner).also { changed() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        Outbox.Sent.LATER
+    }
+
+    suspend fun send(owner: String) = outbox.send(owner, api) { signedIn?.owner == owner }
 
     private fun deviceName(context: Context): String {
         val given = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)

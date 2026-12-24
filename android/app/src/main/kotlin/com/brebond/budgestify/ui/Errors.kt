@@ -18,6 +18,7 @@ fun refusal(code: String): Int = when (code) {
     "login_taken" -> R.string.error_login_taken
     "invitation_required" -> R.string.error_invitation_required
     "invitation_invalid" -> R.string.error_invitation_invalid
+    "key_reused" -> R.string.m_waiting_sentMeanwhile
     "bad_request" -> R.string.error_bad_request
     "caps_exist" -> R.string.error_caps_exist
     "forbidden" -> R.string.error_forbidden

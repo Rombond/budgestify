@@ -85,6 +85,11 @@ class MoneyTest {
         assertThrows(IllegalArgumentException::class.java) { Json.decodeFromString<Money>("""{"minor":1.5,"currency":"CAD"}""") }
     }
 
+    @Test fun `a currency the phone does not know goes by its code, never by the phone's own`() {
+        assertEquals("ZZZ25.00", currencyFormat(Locale.US, "ZZZ").format(25))
+        assertEquals("25,00 ZZZ", currencyFormat(Locale.CANADA_FRENCH, "ZZZ").format(25).plainSpaces())
+    }
+
     private fun String.plainSpaces() = replace('\u00a0', ' ').replace('\u202f', ' ')
 
     @Test fun `a country writes its own currency without its name`() {

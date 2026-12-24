@@ -12,6 +12,7 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -24,7 +25,7 @@ class SavedAnswers(private val directory: File, private val clock: Clock = Clock
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val file = if (request.method == "GET") File(directory, name(request.url.toString() + request.header("Authorization"))) else null
+        val file = if (request.method == "GET" && !request.url.encodedPath.endsWith(TYPING)) File(directory, name(request.url.toString() + request.header("Authorization"))) else null
         val response = try {
             chain.proceed(request)
         } catch (e: ApiException) {
@@ -57,6 +58,12 @@ class SavedAnswers(private val directory: File, private val clock: Clock = Clock
         }
     }
 
+    /** Drops the answers of screens not opened for two months: each day and each search leaves its own. */
+    fun prune() {
+        val limit = clock.millis() - Duration.ofDays(60).toMillis()
+        directory.listFiles()?.filter { it.lastModified() < limit }?.forEach(File::delete)
+    }
+
     /** Forgets everything, when the User signs out. */
     fun clear() {
         directory.deleteRecursively()
@@ -66,6 +73,8 @@ class SavedAnswers(private val directory: File, private val clock: Clock = Clock
     private fun name(key: String) = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private companion object {
+        /** Asked at each pause while typing: useless later. */
+        const val TYPING = "/categorisation/suggest"
         const val JSON = "application/json"
     }
 }

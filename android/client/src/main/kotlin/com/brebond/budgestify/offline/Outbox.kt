@@ -4,6 +4,7 @@ import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.brebond.budgestify.api.models.TransactionInput
 import com.brebond.budgestify.api.models.TransferInput
 import com.brebond.budgestify.session.Api
@@ -44,7 +45,16 @@ data class WaitingEntry(
 /** The entries waiting to be sent, oldest first, in one file written atomically. */
 class Outbox(private val store: DataStore<List<WaitingEntry>>, private val now: () -> Instant = Instant::now) {
     constructor(file: File, scope: CoroutineScope, now: () -> Instant = Instant::now) :
-        this(DataStoreFactory.create(serializer = Entries, scope = scope, produceFile = { file }), now)
+        this(
+            DataStoreFactory.create(
+                serializer = Entries,
+                // Starting again empty is better than an app that no longer opens; what could not be read is kept beside.
+                corruptionHandler = ReplaceFileCorruptionHandler { file.copyTo(File("$file.unreadable"), overwrite = true); emptyList() },
+                scope = scope,
+                produceFile = { file },
+            ),
+            now,
+        )
 
     private val sending = Mutex()
 
@@ -59,23 +69,23 @@ class Outbox(private val store: DataStore<List<WaitingEntry>>, private val now: 
 
     fun entries(owner: String): Flow<List<WaitingEntry>> = store.data.map { all -> all.filter { it.owner == owner } }
 
-    suspend fun add(owner: String, transaction: TransactionInput) = add(WaitingEntry(newKey(), owner, now().toEpochMilli(), transaction = transaction))
-    suspend fun add(owner: String, transfer: TransferInput) = add(WaitingEntry(newKey(), owner, now().toEpochMilli(), transfer = transfer))
-
-    private fun newKey() = UUID.randomUUID().toString()
+    /** A form that may be found again after the app stopped gives its own [key]: saved twice, it is one entry. */
+    suspend fun add(owner: String, transaction: TransactionInput, key: String = newKey()) = add(WaitingEntry(key, owner, now().toEpochMilli(), transaction = transaction))
+    suspend fun add(owner: String, transfer: TransferInput, key: String = newKey()) = add(WaitingEntry(key, owner, now().toEpochMilli(), transfer = transfer))
 
     private suspend fun add(entry: WaitingEntry): WaitingEntry {
-        store.updateData { it + entry }
+        store.updateData { all -> if (all.any { it.key == entry.key }) all else all + entry }
         return entry
     }
 
-    /** Changes an entry the server does not have. False when it may have it: it must be sent as it is first. */
+    /** Changes an entry the server does not have. False when it may have it and something changes: it must be sent as it is first. */
     suspend fun edit(key: String, transaction: TransactionInput? = null, transfer: TransferInput? = null): Boolean = sending.withLock {
         var changed = false
         store.updateData { all ->
             all.map {
-                if (it.key != key || it.maybeRecorded) return@map it
-                changed = true
+                if (it.key != key) return@map it
+                changed = !it.maybeRecorded || it.transaction == transaction && it.transfer == transfer
+                if (it.maybeRecorded) return@map it
                 it.copy(transaction = transaction, transfer = transfer, refusal = null)
             }
         }
@@ -92,10 +102,14 @@ class Outbox(private val store: DataStore<List<WaitingEntry>>, private val now: 
         store.updateData { all -> all.map { if (it.key == key) change(it) else it } }
     }
 
-    /** Sends the owner's entries in order, until one gets no answer. Calls at the same time wait for each other. */
-    suspend fun send(owner: String, api: Api): Sent = sending.withLock {
+    /**
+     * Sends the owner's entries in order, until one gets no answer or the owner is no longer [signedIn]. Calls at the same
+     * time wait for each other.
+     */
+    suspend fun send(owner: String, api: Api, signedIn: () -> Boolean = { true }): Sent = sending.withLock {
         for (entry in entries(owner).first()) {
             if (entry.refusal != null) continue
+            if (!signedIn()) return Sent.SIGNED_OUT
             update(entry.key) { it.copy(maybeRecorded = true) }
             try {
                 entry.transaction?.let { api.ledger.createTransaction(it, entry.key) }
@@ -125,6 +139,10 @@ class Outbox(private val store: DataStore<List<WaitingEntry>>, private val now: 
     private suspend fun notSent(entry: WaitingEntry, result: Sent): Sent {
         update(entry.key) { it.copy(maybeRecorded = entry.maybeRecorded) }
         return result
+    }
+
+    companion object {
+        fun newKey() = UUID.randomUUID().toString()
     }
 
     private object Entries : Serializer<List<WaitingEntry>> {

@@ -46,10 +46,10 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -234,12 +234,12 @@ private fun Tile(look: Look) = Box(GlanceModifier.size(36.dp).cornerRadius(10.dp
     Image(ImageProvider(look.icon), null, GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(look.hue.ink))
 }
 
-/** Read again every few hours while a widget is on the home screen. */
+/** Drawn again every few hours while a widget is on the home screen: without network the days still go by. */
 abstract class Receiver(override val glanceAppWidget: GlanceAppWidget) : GlanceAppWidgetReceiver() {
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        val request = PeriodicWorkRequestBuilder<RefreshWidgets>(3, TimeUnit.HOURS).setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED)).build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork("widgets", ExistingPeriodicWorkPolicy.KEEP, request)
+        val request = PeriodicWorkRequestBuilder<RefreshWidgets>(3, TimeUnit.HOURS).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork("widgets", ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 }
 
@@ -261,6 +261,12 @@ class RefreshWidgets(context: Context, parameters: WorkerParameters) : Coroutine
     override suspend fun doWork(): Result {
         if (!refreshWidgets(applicationContext)) WorkManager.getInstance(applicationContext).cancelUniqueWork("widgets")
         return Result.success()
+    }
+
+    companion object {
+        fun now(context: Context) {
+            WorkManager.getInstance(context).enqueueUniqueWork("widgets-now", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<RefreshWidgets>().build())
+        }
     }
 }
 

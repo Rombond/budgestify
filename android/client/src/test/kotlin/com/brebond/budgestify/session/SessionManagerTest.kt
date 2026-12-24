@@ -17,6 +17,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
+import java.time.Clock
+import java.time.Duration
 
 class MemorySecrets : SecretStore {
     val values = mutableMapOf<String, String>()
@@ -186,5 +188,19 @@ class SessionManagerTest {
         server.enqueue(json(SESSION.replace("secret-1", "secret-2")))
         manager.login("camille", "a password")
         assertEquals(0, answers.list().orEmpty().size)
+    }
+
+    @Test fun `keeps no answer to what is being typed, and drops the old ones`() = runTest {
+        val manager = signedIn()
+        val folder = folder.root.resolve("answers")
+        server.enqueue(json("""{"alternatives":[],"possibleTransfer":false}"""))
+        manager.api!!.rules.suggestCategory("Café du Coin", "a1")
+        assertEquals(0, folder.list().orEmpty().size)
+        server.enqueue(json("[]"))
+        manager.api!!.ledger.listAccounts()
+        SavedAnswers(folder).prune()
+        assertEquals(1, folder.list()!!.size)
+        SavedAnswers(folder, Clock.offset(Clock.systemUTC(), Duration.ofDays(61))).prune()
+        assertEquals(0, folder.list()!!.size)
     }
 }

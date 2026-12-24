@@ -162,4 +162,35 @@ class OutboxTest {
         assertEquals(Outbox.Sent.ALL, outbox.send(me, api))
         assertEquals(emptyList<WaitingEntry>(), outbox.waiting())
     }
+
+    @Test fun `a form saved again after the app was stopped is still one entry`() = runTest {
+        val key = outbox().add(me, coffee(), "form-1").key
+        assertEquals("form-1", key)
+        server.enqueue(noAnswer)
+        outbox().send(me, api)
+        val again = outbox()
+        assertTrue("nothing changed: it can be sent as it is", again.edit(key, transaction = coffee()))
+        again.add(me, coffee(), key)
+        assertEquals(1, again.waiting().size)
+        assertTrue(again.waiting().single().maybeRecorded)
+    }
+
+    @Test fun `stops when someone else signs in meanwhile`() = runTest {
+        val outbox = outbox()
+        repeat(2) { outbox.add(me, coffee()) }
+        server.enqueue(recorded)
+        assertEquals(Outbox.Sent.SIGNED_OUT, outbox.send(me, api) { server.requestCount == 0 })
+        assertEquals(1, outbox.waiting().size)
+        assertFalse(outbox.waiting().single().maybeRecorded)
+    }
+
+    @Test fun `a file that cannot be read is set aside`() = runTest {
+        val file = folder.root.resolve("outbox.json")
+        file.writeText("not the entries")
+        val outbox = outbox()
+        assertEquals(emptyList<WaitingEntry>(), outbox.waiting())
+        outbox.add(me, coffee())
+        assertEquals(1, outbox().waiting().size)
+        assertEquals("not the entries", folder.root.resolve("outbox.json.unreadable").readText())
+    }
 }

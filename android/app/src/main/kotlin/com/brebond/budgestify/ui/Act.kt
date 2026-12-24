@@ -64,6 +64,11 @@ class Act(private val graph: AppGraph) : ViewModel() {
         graph.scope.launch(Dispatchers.Main) {
             try {
                 work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A full disk, for one: what was typed stays on screen.
+                return@launch say(R.string.error_generic)
             } finally {
                 busy = false
             }

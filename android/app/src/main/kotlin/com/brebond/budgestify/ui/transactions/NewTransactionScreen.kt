@@ -123,6 +123,8 @@ private fun Form(route: Route.NewTransaction, start: Start) {
     var chosen by rememberTyped("chosen") { mutableStateOf(categoryId != null) }
     var sharedWith by rememberTyped("sharedWith") { mutableStateOf(line?.householdId?.takeIf { line.shared } ?: typed?.householdId?.takeIf { typed.shared == true } ?: route.householdId) }
     var asking by rememberTyped("asking") { mutableStateOf<Picking?>(null) }
+    // Found again with the form when the app was stopped while saving: the same entry is not recorded twice.
+    var key by rememberTyped("key") { mutableStateOf(start.waiting?.key ?: Outbox.newKey()) }
 
     val account = book.account(accountId)
     val toAccount = book.account(toAccountId)
@@ -165,11 +167,13 @@ private fun Form(route: Route.NewTransaction, start: Start) {
         act.run({
             val waiting = start.waiting
             // An entry the server may already have cannot change: what was typed here is not what was sent.
-            if (waiting != null && !graph.outbox.edit(waiting.key, asLine, asTransfer)) {
+            if ((waiting != null || graph.outbox.entries(owner).first().any { it.key == key }) && !graph.outbox.edit(key, asLine, asTransfer)) {
                 return@run act.say(R.string.m_waiting_sentMeanwhile)
             }
-            val key = if (waiting != null) waiting.key else (asLine?.let { graph.outbox.add(owner, it) } ?: graph.outbox.add(owner, asTransfer!!)).key
-            val sent = graph.outbox.send(owner, graph.api)
+            if (waiting == null) asLine?.let { graph.outbox.add(owner, it, key) } ?: graph.outbox.add(owner, asTransfer!!, key)
+            // Before sending: the app may be stopped while it waits for the answer.
+            SendWaiting.schedule(context)
+            val sent = graph.send(owner)
             val refused = graph.outbox.entries(owner).first().firstOrNull { it.key == key }?.refusal
             graph.settings.update { it.copy(accountId = accountId) }
             if (refused != null && waiting == null) {
@@ -177,8 +181,8 @@ private fun Form(route: Route.NewTransaction, start: Start) {
                 return@run act.say(refusal(refused))
             }
             graph.changed()
+            key = Outbox.newKey()
             close()
-            if (sent != Outbox.Sent.ALL) SendWaiting.schedule(context)
             act.say(if (refused != null) refusal(refused) else if (sent == Outbox.Sent.ALL) R.string.tx_created else R.string.m_waiting_saved)
         })
     }
