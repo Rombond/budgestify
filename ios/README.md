@@ -149,7 +149,10 @@ The Human Interface Guidelines can be read as JSON:
 - On iPad the full keyboard no longer turns the two columns into one, and turning an iPad mini waits for the form to close: both lost what was typed.
   The same rule holds when an iPhone Duo is folded, not seen.
 - A server that never answers (away from home, without the VPN): a reading waits 5 seconds, then 1, and shows its last known answer. It was 20 seconds
-  for each. Tried with a relay that stays silent.
+  for each. A form closes after the same time, its entry kept and still on its way. An answer that comes late and differs is shown; after a write, the
+  old answer is not used in a hurry. Tried with a relay that stays silent.
+- A change to a Scenario starts from what the server has: if it was changed elsewhere in the meantime, the app says so instead of erasing that change.
+- Not seen on a device: narrowing a window on iPad while a form opened from a shortcut of the sidebar is open (the shortcuts now wait for it to close).
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
 ### Next

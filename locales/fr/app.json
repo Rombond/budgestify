@@ -713,5 +713,6 @@
   "whatIf.unsetAmount": "Ne plus fixer ce montant",
   "whatIf.lookBack": "Mois type calculé sur",
   "whatIf.lookBackMonths": "{count, plural, one {# mois} other {# mois}}",
-  "whatIf.ignored": "{count, plural, one {# changement est ignoré : sa charge ou sa catégorie n’est plus dans le plan.} other {# changements sont ignorés : leur charge ou leur catégorie n’est plus dans le plan.}}"
+  "whatIf.ignored": "{count, plural, one {# changement est ignoré : sa charge ou sa catégorie n’est plus dans le plan.} other {# changements sont ignorés : leur charge ou leur catégorie n’est plus dans le plan.}}",
+  "error.scenario_changed": "Ce scénario a changé depuis que tu l’as ouvert. Regarde-le à nouveau, puis refais ta modification."
 }

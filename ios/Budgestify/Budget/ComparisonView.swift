@@ -231,7 +231,7 @@ private struct CategoryAmountForm: View {
     }
 
     private func save(_ change: API.ScenarioCategoryOverride?) async throws {
-        var input = try await scenario.input(directory)
+        var input = try await scenario.input(connection, directory)
         input.categories = (input.categories ?? []).filter { !isThis($0) } + (change.map { [$0] } ?? [])
         saved(try await connection.update(scenario, input))
     }

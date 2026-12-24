@@ -13702,6 +13702,23 @@
         }
       }
     },
+    "error.scenario_changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This scenario has changed since you opened it. Look at it again, then redo your change."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce scénario a changé depuis que tu l’as ouvert. Regarde-le à nouveau, puis refais ta modification."
+          }
+        }
+      }
+    },
     "error.sync_in_progress" : {
       "extractionState" : "manual",
       "localizations" : {

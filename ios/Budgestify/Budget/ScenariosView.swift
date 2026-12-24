@@ -79,7 +79,7 @@ private struct ScenarioNameForm: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         FormSheet(scenario == nil ? .whatIfNew : .whatIfRename, canSave: !trimmed.isEmpty, typed: [name]) {
             if let scenario {
-                var input = try await scenario.input(directory)
+                var input = try await scenario.input(connection, directory)
                 input.name = trimmed
                 saved(try await connection.update(scenario, input))
             } else {
@@ -184,7 +184,7 @@ struct ScenarioView: View {
                 }
                 .onDelete { offsets in
                     let gone = offsets.map { scenario.lines[$0].id }
-                    save(scenario) { try await scenario.input(directory) { !gone.contains($0.id) } }
+                    save(scenario) { try await scenario.input(connection, directory) { !gone.contains($0.id) } }
                 }
                 ForEach(scenario.removeChargeIds.compactMap(directory.charge), id: \.id) { charge in
                     Button {
@@ -201,7 +201,7 @@ struct ScenarioView: View {
                 .onDelete { offsets in
                     let gone = offsets.map { scenario.removeChargeIds.filter { directory.charge($0) != nil }[$0] }
                     save(scenario) {
-                        var input = try await scenario.input(directory)
+                        var input = try await scenario.input(connection, directory)
                         input.removeChargeIds?.removeAll { gone.contains($0) }
                         return input
                     }
@@ -359,14 +359,19 @@ extension API.Scenario {
         directory.category(change.categoryId).map { householdId == nil || $0.householdID == householdId } == true
     }
 
-    /// An update replaces all of it, and the server refuses one that names what no longer counts.
-    func input(_ directory: Directory, keeping isKept: (API.ScenarioLine) -> Bool = { _ in true }) async throws -> API.ScenarioInput {
+    /// An update replaces all of it: it is built on what the server has now. The server refuses one that names what no longer counts.
+    func input(_ connection: Connection, _ directory: Directory, keeping isKept: (API.ScenarioLine) -> Bool = { _ in true }) async throws -> API.ScenarioInput {
+        let now = try await Failure.unwrapping { try await connection.serverClient.getScenario(path: .init(scenarioId: id)).ok.body.json }
+        guard now == self else {
+            connection.changed()
+            throw Failure.refused(APIRefusal(status: 409, code: "scenario_changed"))
+        }
         let isAllKnown =
             removeChargeIds.allSatisfy { directory.charge($0).map(covers) == true } && lines.allSatisfy { isUsable($0, directory) }
             && categories.allSatisfy { isUsable($0, directory) }
         if !isAllKnown {
             // deleted, or added by someone else since the last reading: only the server knows
-            await directory.load()
+            await directory.load(isStrict: true)
             if let failure = directory.failure { throw failure }
         }
         return .init(
@@ -414,7 +419,7 @@ private struct ScenarioLineForm: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         FormSheet(.whatIfLine, canSave: typed != nil && !trimmed.isEmpty && schedule.isValid, typed: [amount, name]) {
             guard let typed else { return }
-            var input = try await scenario.input(directory)
+            var input = try await scenario.input(connection, directory)
             // one whose Recurring charge was deleted becomes a line of its own
             let new = API.ScenarioLineInput(
                 chargeId: directory.charge(line?.chargeId).flatMap { scenario.covers($0) ? $0.id : nil }, name: trimmed, kind: kind, amount: typed, schedule: schedule)
@@ -457,7 +462,7 @@ private struct ScenarioLineForm: View {
 extension ScenarioLineForm {
     fileprivate func remove(_ line: API.ScenarioLine) {
         Task {
-            let isRemoved = await submitter.run { saved(try await connection.update(scenario, scenario.input(directory) { $0.id != line.id })) }
+            let isRemoved = await submitter.run { saved(try await connection.update(scenario, scenario.input(connection, directory) { $0.id != line.id })) }
             if isRemoved { dismiss() }
         }
     }
@@ -485,7 +490,7 @@ private struct StopCharge: View {
 
     var body: some View {
         FormSheet(.whatIfStop, canSave: true) {
-            var input = try await scenario.input(directory)
+            var input = try await scenario.input(connection, directory)
             input.removeChargeIds = stopped.filter { id in charges.contains { $0.id == id } }.sorted()
             saved(try await connection.update(scenario, input))
         } content: {

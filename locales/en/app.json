@@ -713,5 +713,6 @@
   "whatIf.unsetAmount": "No longer set this amount",
   "whatIf.lookBack": "Typical month over",
   "whatIf.lookBackMonths": "{count, plural, one {# month} other {# months}}",
-  "whatIf.ignored": "{count, plural, one {# change is ignored: its charge or category is no longer in the plan.} other {# changes are ignored: their charge or category is no longer in the plan.}}"
+  "whatIf.ignored": "{count, plural, one {# change is ignored: its charge or category is no longer in the plan.} other {# changes are ignored: their charge or category is no longer in the plan.}}",
+  "error.scenario_changed": "This scenario has changed since you opened it. Look at it again, then redo your change."
 }

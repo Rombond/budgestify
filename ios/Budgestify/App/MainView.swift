@@ -105,6 +105,10 @@ struct AppTabs: View {
     @Environment(Directory.self) private var directory
     @Environment(\.horizontalSizeClass) private var horizontal
 
+    /// Kept while a form is open, which may belong to one of the shortcuts.
+    @State private var keptShortcuts: Bool?
+    private var hasShortcuts: Bool { router.openForms > 0 ? keptShortcuts ?? (horizontal == .regular) : horizontal == .regular }
+
     private var placement: AdaptableTabBarPlacement {
         #if DEBUG
             if UserDefaults.standard.bool(forKey: "demoTopBar") { return .tabBar }
@@ -127,7 +131,7 @@ struct AppTabs: View {
                 }
                 .badge(tab == .household ? directory.invitations.count : 0)
             }
-            if horizontal == .regular {
+            if hasShortcuts {
                 TabSection {
                     ForEach([AppTab.toCategorise, .upcoming, .charges, .cashflow, .reports], id: \.self) { tab in
                         Tab(value: tab) {
@@ -147,9 +151,10 @@ struct AppTabs: View {
                 }
             }
         }
-        .onChange(of: horizontal) {
+        .onChange(of: hasShortcuts, initial: true) {
+            keptShortcuts = hasShortcuts
             // the shortcuts are only in the sidebar: without one, their screen is reached from a tab
-            if horizontal != .regular, let (tab, route) = router.tab.withoutSidebar {
+            if !hasShortcuts, let (tab, route) = router.tab.withoutSidebar {
                 router.paths[tab] = route.map { [$0] } ?? []
                 router.tab = tab
             }

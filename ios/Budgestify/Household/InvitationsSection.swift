@@ -43,7 +43,10 @@ private struct InvitationCard: View {
                 let joined = try await connection.write { [invitation] in try await $0.acceptHouseholdInvitation(path: .init(invitationId: invitation.id)).ok.body.json }
                 await directory.load()
                 if joined.kind != .trip { directory.householdID = joined.id }
-                router.sheet = nil
+                // what was opened in the meantime stays
+                guard router.openForms == 0 else { return }
+                if case .settings = router.sheet { router.sheet = nil }
+                guard router.sheet == nil else { return }
                 router.tab = .household
                 router.paths[.household] = joined.kind == .trip ? [.trip(id: joined.id)] : []
             }
