@@ -184,6 +184,9 @@ Because of the system or its guidelines:
 - Switches keep the system's green: iOS 27 ignores a tint on them. Amounts use the system's minus sign.
 - iPad in portrait: the system lays the sidebar over the screen, which it dims, instead of beside it; closing it leaves the top bar and two columns.
   `UITabBarController.sidebar.preferredLayout = .tile` changes nothing there. The top bar shows three tabs, then an arrow.
+- The User's button is a plain symbol in the same glass as the action beside it, not their initial (asked by the owner). The initial stays in the iPad sidebar.
+- Choosing a category: one card per category of the first level, with those under it inside, instead of one flat grid (asked by the owner).
+- A pending line opens a sheet with its details and what "pending" means; the images have no such screen.
 - Transactions: filters and the selection of several lines are buttons of the toolbar; the search field stays in sight.
 - Tab icons are the system's filled ones; Budget is a pie chart.
 - The lock opens by itself, with a button to try again. Language opens the system's settings. There is one app icon, no choice.
