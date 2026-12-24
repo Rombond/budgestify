@@ -126,7 +126,7 @@ The whole branch was then reviewed for bugs and corrected; every form was looked
 
 **Left to do**
 
-- Notifications were never received for real: they wait for the Firebase project and the relay's configuration (see "Notifications"). The code compiles with a dummy file.
+- Notifications are set aside by the owner ([#174](https://github.com/Rombond/budgestify/issues/174)): never received for real, the code only compiles with a dummy file.
 - Never tried: OIDC login, the bank's own page (Plaid) in the browser, registering from an invitation, a real fingerprint (the device's PIN was), TalkBack by ear
   (names and sizes of touch targets were checked by script on the main screens), Android 13 to 15, the workflow `android.yml`.
 - Checked by reading only, not in the emulator: undoing "Toujours" in "À catégoriser" removes its rule too, naming who paid on a trip's joint Account, a Security held
