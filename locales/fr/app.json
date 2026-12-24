@@ -659,5 +659,17 @@
   "cashflow.from": "D’où vient l’argent",
   "scope.label": "Affiché pour",
   "wealth.mine": "Mes comptes personnels",
-  "wealth.joint": "Comptes joints de {household}"
+  "wealth.joint": "Comptes joints de {household}",
+  "rule.more": "Plus de conditions",
+  "rule.name": "Nom de la règle",
+  "rule.if": "Si",
+  "rule.contains": "Le texte contient",
+  "rule.makeOne": "Créer une règle",
+  "rule.badAmounts": "Le montant le plus petit va en premier.",
+  "rule.autoSure": "Seulement si c’est presque sûr",
+  "rule.charge": "Paie la charge",
+  "rule.noCharge": "Aucune",
+  "rule.starts": "Le texte commence par",
+  "rule.noLimit": "Sans limite",
+  "rule.noText": "Peu importe"
 }

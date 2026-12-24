@@ -309,10 +309,8 @@ struct RulesView: View {
                 Toggle(
                     isOn: Binding {
                         content.settings.autoApply != .off
-                    } set: { isOn in
-                        run { [householdID] in
-                            _ = try await $0.setCategorisationSettings(query: .init(householdId: householdID), body: .json(.init(autoApply: isOn ? .all : .off))).ok
-                        }
+                    } set: {
+                        file($0 ? .all : .off)
                     }
                 ) {
                     Row(title: Text(.ruleAuto), subtitle: Text(.ruleAutoHint)) {
@@ -320,6 +318,15 @@ struct RulesView: View {
                     } trailing: {
                         EmptyView()
                     }
+                }
+                if content.settings.autoApply != .off {
+                    Toggle(
+                        isOn: Binding {
+                            content.settings.autoApply == .high
+                        } set: {
+                            file($0 ? .high : .all)
+                        }
+                    ) { Text(.ruleAutoSure) }
                 }
             }
             .listRowBackground(Color.card)
@@ -423,7 +430,9 @@ struct RulesView: View {
             if let settled = applied?.settled, settled > 0 { Text(.rulesAppliedSettled(count: settled)) }
         }
         .sheet(isPresented: $showsRuns) { RunsSheet() }
-        .sheet(item: $edited) { RuleForm(rule: $0.rule, householdID: householdID).environment(directory) }
+        .sheet(item: $edited) {
+            RuleForm(rule: $0.rule, householdID: householdID, currency: directory.household(householdID)?.referenceCurrency ?? directory.currency).environment(directory)
+        }
     }
 
     private func proposals(_ suggested: [API.SuggestedRule]) -> some View {
@@ -460,140 +469,15 @@ struct RulesView: View {
         .listRowBackground(Color.card)
     }
 
+    private func file(_ mode: API.CategorisationSettingsInput.AutoApplyPayload) {
+        run { [householdID] in _ = try await $0.setCategorisationSettings(query: .init(householdId: householdID), body: .json(.init(autoApply: mode))).ok }
+    }
+
     private func apply() {
         Task { await submitter.run { applied = try await connection.write { try await $0.applyCategorisationRules().ok.body.json } } }
     }
 
     private func run(_ call: @escaping (Client) async throws -> Void) {
         Task { await submitter.run { try await connection.write(call) } }
-    }
-}
-
-/// A rule by its text. What it holds besides (amounts, Account, charge) is kept as it is.
-private struct RuleForm: View {
-    let rule: API.CategorisationRule?
-    let householdID: String?
-    @Environment(Connection.self) private var connection
-    @Environment(Directory.self) private var directory
-    @State private var contains = ""
-    @State private var categoryID: String?
-    @State private var sign = API.RuleSign.any
-    @State private var picksCategory = false
-    @State private var asksToDelete = false
-    @State private var submitter = Submitter()
-    @Environment(\.dismiss) private var dismiss
-    /// What the conditions match today.
-    @State private var preview = Loader<API.CategorisationRulePreview>()
-
-    private func delete(_ rule: API.CategorisationRule) {
-        Task {
-            if await submitter.run({ _ = try await connection.write { try await $0.deleteCategorisationRule(path: .init(ruleId: rule.id)).noContent } }) { dismiss() }
-        }
-    }
-
-    private struct Conditions: Hashable {
-        let text: String
-        let sign: API.RuleSign
-    }
-
-    var body: some View {
-        let trimmed = contains.trimmingCharacters(in: .whitespaces)
-        let conditions = Conditions(text: trimmed, sign: sign)
-        // a rule on the Merchant has no text of its own
-        let hasCondition = !trimmed.isEmpty || rule?.merchantKey != nil || rule?.startsWith != nil || rule?.accountId != nil || rule?.amountMin != nil || rule?.amountMax != nil
-        FormSheet(.ruleTitle, canSave: hasCondition && categoryID != nil, typed: [contains]) {
-            guard let categoryID else { return }
-            let input = API.CategorisationRuleInput(
-                householdId: householdID, name: rule.map { $0.contains == $0.name ? trimmed : $0.name } ?? trimmed, contains: trimmed.isEmpty ? nil : trimmed,
-                startsWith: rule?.startsWith,
-                merchantKey: rule?.merchantKey, accountId: rule?.accountId, sign: sign, amountMin: rule?.amountMin, amountMax: rule?.amountMax, categoryId: categoryID,
-                shareWithHouseholdId: rule?.shareWithHouseholdId, chargeId: rule?.chargeId)
-            _ = try await connection.write { [rule] client in
-                if let rule {
-                    _ = try await client.updateCategorisationRule(path: .init(ruleId: rule.id), body: .json(input)).ok
-                } else {
-                    _ = try await client.createCategorisationRule(body: .json(input)).created
-                }
-            }
-        } content: {
-            Section {
-                if rule?.merchantKey != nil {
-                    LabeledContent {
-                        Text(rule?.name ?? "")
-                    } label: {
-                        Text(.ruleMerchant)
-                    }
-                }
-                TextField(text: $contains, prompt: Text(.ruleWhen)) { Text(.ruleWhen) }.accessibilityLabel(Text(.ruleWhen)).autocorrectionDisabled()
-                Picker(selection: $sign) {
-                    Text(.ruleAnyDirection).tag(API.RuleSign.any)
-                    Text(.rulesSignOut).tag(API.RuleSign.out)
-                    Text(.rulesSignIn).tag(API.RuleSign._in)
-                } label: {
-                    Text(.ruleDirection)
-                }
-            } footer: {
-                if hasCondition, preview.key == AnyHashable(conditions), let found = preview.value {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(.rulesPreviewMatches(count: found.matches))
-                        if found.matches > 0 { Text(.rulePreviewWithout(count: found.uncategorised)) }
-                        if found.truncated == true { Text(.rulesPreviewTruncated) }
-                    }
-                }
-            }
-            .listRowBackground(Color.card)
-            Section {
-                Button {
-                    picksCategory = true
-                } label: {
-                    FieldRow(title: .ruleThen, value: directory.category(categoryID)?.fullName ?? String(localized: .actionChoose))
-                }.foregroundStyle(.primary)
-            }
-            .listRowBackground(Color.card)
-            if let rule {
-                Section {
-                    Button(role: .destructive) {
-                        asksToDelete = true
-                    } label: {
-                        Text(.rulesDelete).frame(maxWidth: .infinity)
-                    }
-                    .tint(.danger)
-                    .confirmationDialog(Text(.rulesConfirmDelete), isPresented: $asksToDelete, titleVisibility: .visible) {
-                        Button(role: .destructive) {
-                            delete(rule)
-                        } label: {
-                            Text(.rulesDelete)
-                        }
-                    }
-                }
-                .listRowBackground(Color.card)
-            }
-        }
-        .failureAlert(submitter)
-        .presentationDetents([.medium, .large])
-        .task(id: conditions) {
-            // the server is asked once the typing stops
-            try? await Task.sleep(for: .milliseconds(500))
-            guard hasCondition, !Task.isCancelled else { return }
-            await preview.open(connection.client, key: conditions) { [rule, householdID] in
-                try await $0.previewCategorisationRule(
-                    body: .json(
-                        .init(
-                            householdId: householdID, contains: trimmed.isEmpty ? nil : trimmed, startsWith: rule?.startsWith, merchantKey: rule?.merchantKey,
-                            accountId: rule?.accountId, sign: conditions.sign, amountMin: rule?.amountMin, amountMax: rule?.amountMax))
-                ).ok.body.json
-            }
-        }
-        .onAppear {
-            guard let rule, categoryID == nil else { return }
-            contains = rule.contains ?? ""
-            categoryID = rule.categoryId
-            sign = rule.sign
-        }
-        .sheet(isPresented: $picksCategory) {
-            CategoryPicker(treeID: householdID ?? rule?.shareWithHouseholdId, isIncome: directory.category(categoryID)?.isIncome ?? (sign == ._in), hasBothKinds: true) {
-                categoryID = $0
-            }.environment(directory)
-        }
     }
 }

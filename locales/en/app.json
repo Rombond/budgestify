@@ -659,5 +659,17 @@
   "cashflow.from": "Where the money comes from",
   "scope.label": "Shown for",
   "wealth.mine": "My own accounts",
-  "wealth.joint": "Joint accounts of {household}"
+  "wealth.joint": "Joint accounts of {household}",
+  "rule.more": "More conditions",
+  "rule.name": "Name of the rule",
+  "rule.if": "If",
+  "rule.contains": "Text contains",
+  "rule.makeOne": "Create a rule",
+  "rule.badAmounts": "The lowest amount goes first.",
+  "rule.autoSure": "Only when nearly certain",
+  "rule.charge": "Pays the charge",
+  "rule.noCharge": "None",
+  "rule.starts": "Text starts with",
+  "rule.noLimit": "No limit",
+  "rule.noText": "Any"
 }

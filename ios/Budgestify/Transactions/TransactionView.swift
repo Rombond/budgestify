@@ -25,7 +25,7 @@ struct TransactionView: View {
     @State private var asksToDelete = false
 
     private enum Sheet: Identifiable {
-        case category, edit, note, tags, link, history, split
+        case category, edit, note, tags, link, history, split, rule
         var id: Self { self }
     }
 
@@ -210,6 +210,15 @@ struct TransactionView: View {
                     }
                 }
                 Button {
+                    sheet = .rule
+                } label: {
+                    Label {
+                        Text(.ruleMakeOne)
+                    } icon: {
+                        Image(systemName: "wand.and.sparkles")
+                    }
+                }
+                Button {
                     sheet = .link
                 } label: {
                     Label {
@@ -257,6 +266,7 @@ struct TransactionView: View {
                 save(input)
             }
         case .edit: TransactionForm(.change(transaction), directory)
+        case .rule: RuleForm(like: transaction)
         case .note:
             TextSheet(title: .detailNote, text: transaction.note) { text in
                 var input = transaction.input
