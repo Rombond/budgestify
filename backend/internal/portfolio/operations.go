@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -87,18 +88,21 @@ func (s *Service) build(ctx context.Context, l store.Ledger, a acct, in Operatio
 			return row, invalid("amount is computed from quantity and price")
 		}
 		gross, err := roundMinor(q.Mul(p), row.Currency)
-		if err != nil {
+		if err != nil || tooLarge(gross) {
 			return row, invalid("amount too large")
 		}
 		row.AmountMinor, row.Quantity, row.Price = gross, q.String(), p.String()
 	case Split:
-		if _, err := parsePositive("quantity (the split ratio)", in.Quantity); err != nil {
+		r, err := parsePositive("quantity (the split ratio)", in.Quantity)
+		if err != nil {
 			return row, err
+		}
+		if r.GreaterThan(maxSplitRatio) || r.Mul(maxSplitRatio).LessThan(decimal.NewFromInt(1)) {
+			return row, invalid("quantity (the split ratio): at most %s for one, either way", maxSplitRatio)
 		}
 		if in.Price != "" || in.Amount != nil {
 			return row, invalid("a split has a ratio only")
 		}
-		r, _ := decimal.NewFromString(in.Quantity)
 		row.Quantity = r.String()
 	default:
 		if in.Amount == nil || in.Amount.Minor() <= 0 {
@@ -106,6 +110,9 @@ func (s *Service) build(ctx context.Context, l store.Ledger, a acct, in Operatio
 		}
 		if in.Amount.Currency().Code() != row.Currency {
 			return row, ledger.ErrCurrencyMismatch
+		}
+		if tooLarge(in.Amount.Minor()) {
+			return row, invalid("amount too large")
 		}
 		row.AmountMinor = in.Amount.Minor()
 	}
@@ -115,6 +122,9 @@ func (s *Service) build(ctx context.Context, l store.Ledger, a acct, in Operatio
 		}
 		if in.Fees.Currency().Code() != row.Currency {
 			return row, ledger.ErrCurrencyMismatch
+		}
+		if tooLarge(in.Fees.Minor()) {
+			return row, invalid("fees: too large")
 		}
 		row.FeesMinor = in.Fees.Minor()
 	}
@@ -148,6 +158,46 @@ func (s *Service) recompute(ctx context.Context, l store.Ledger, accountID strin
 			CostBasisMinor: h.CostBasis.Minor(), RealizedMinor: h.Realized.Minor(), Currency: h.CostBasis.Currency().Code(), UpdatedAt: now})
 	}
 	return l.ReplacePositions(ctx, accountID, out)
+}
+
+// refuseTooLarge is an ErrInvalid when what the Account now holds of one of the Securities cannot be valued. Only
+// what an Operation touches is checked, and never on a delete: that is the way back from a Position already too large.
+func (s *Service) refuseTooLarge(ctx context.Context, l store.Ledger, a acct, securityIDs ...string) error {
+	hs, err := storedHoldings(ctx, l, a.ID)
+	if err != nil {
+		return err
+	}
+	today, err := s.todayOf(ctx, a.OwnerUserID, a.HouseholdID)
+	if err != nil {
+		return err
+	}
+	for _, h := range hs {
+		if !slices.Contains(securityIDs, h.SecurityID) {
+			continue
+		}
+		if h.Quantity.GreaterThanOrEqual(maxMagnitude) || tooLarge(h.CostBasis.Minor()) {
+			return errTooLarge
+		}
+		sec, err := l.Security(ctx, h.SecurityID)
+		if err != nil {
+			return err
+		}
+		price, ok, err := priceOn(ctx, l, sec, []string{a.ID}, today)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		p, err := decimal.NewFromString(price.Price)
+		if err != nil {
+			return fmt.Errorf("stored price of %s is corrupt", sec.Symbol)
+		}
+		if v, err := roundMinor(h.Quantity.Mul(p), sec.Currency); err != nil || tooLarge(v) {
+			return errTooLarge
+		}
+	}
+	return nil
 }
 
 // ErrConnectorPositions: the Account's Positions come from its bank connection (ADR 0017), so an Operation that
@@ -205,7 +255,10 @@ func (s *Service) RecordOperation(ctx context.Context, actor, accountID string, 
 		if err := s.audit(ctx, l, actor, row.ID, "create", nil, &row); err != nil {
 			return err
 		}
-		return s.recompute(ctx, l, a.ID)
+		if err := s.recompute(ctx, l, a.ID); err != nil || !movesPositions(in.Kind) {
+			return err
+		}
+		return s.refuseTooLarge(ctx, l, a, row.SecurityID)
 	})
 	return s.withSecurity(ctx, operationOf(row)), err
 }
@@ -251,7 +304,10 @@ func (s *Service) UpdateOperation(ctx context.Context, actor, accountID, id stri
 			return err
 		}
 		out = row
-		return s.recompute(ctx, l, a.ID)
+		if err := s.recompute(ctx, l, a.ID); err != nil || (!movesPositions(in.Kind) && !movesPositions(OpKind(before.Kind))) {
+			return err
+		}
+		return s.refuseTooLarge(ctx, l, a, before.SecurityID, row.SecurityID)
 	})
 	return s.withSecurity(ctx, operationOf(out)), err
 }

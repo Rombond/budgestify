@@ -275,12 +275,81 @@ func TestOperationValidation(t *testing.T) {
 		"not an investment account": {chq, portfolio.OperationInput{Kind: portfolio.Contribution, Date: "2026-01-05", Amount: &cad}, ledger.ErrInvalid},
 		"unknown account":           {"nope", portfolio.OperationInput{Kind: portfolio.Contribution, Date: "2026-01-05", Amount: &cad}, ledger.ErrNotFound},
 		"too many decimals":         {acc, portfolio.OperationInput{Kind: portfolio.Buy, Date: "2026-01-05", SecurityID: s.ID, Quantity: "1.0000000000001", Price: "1"}, ledger.ErrInvalid},
+		"split beyond any real one": {acc, portfolio.OperationInput{Kind: portfolio.Split, Date: "2026-01-05", SecurityID: s.ID, Quantity: "999999999999999"}, ledger.ErrInvalid},
+		"fees that cannot add up":   {acc, portfolio.OperationInput{Kind: portfolio.Buy, Date: "2026-01-05", SecurityID: s.ID, Quantity: "1", Price: "1", Fees: ptrAmt(amt(t, 9e18, "USD"))}, ledger.ErrInvalid},
 	}
 	for name, c := range cases {
 		if _, err := f.p.RecordOperation(ctx, "ann", c.acc, c.in); !errors.Is(err, c.is) {
 			t.Errorf("%s: err = %v, want %v", name, err, c.is)
 		}
 	}
+}
+
+// #187: an Operation whose result cannot be valued is refused, and one stored before that rule leaves its Account
+// incomplete instead of failing every list it is in; deleting it is the way back.
+func TestAPositionTooLargeToValueFailsNothingElse(t *testing.T) {
+	f := newFixture(t)
+	h, err := f.led.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Home", ReferenceCurrency: "CAD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joint := f.account("ann", h.ID, "Joint", ledger.Investment, ledger.NonRegistered, "CAD", 0)
+	other := f.account("ann", h.ID, "Other", ledger.Investment, ledger.NonRegistered, "CAD", 0)
+	bad, good := f.security("BAD", "CAD", "stock"), f.security("GOOD", "CAD", "stock")
+	f.buy("ann", joint, bad.ID, "2026-11-01", "1", "1", 0)
+	f.buy("ann", joint, good.ID, "2026-11-01", "10", "1", 0)
+	f.buy("ann", other, good.ID, "2026-11-01", "5", "1", 0)
+	split := portfolio.OperationInput{Kind: portfolio.Split, Date: "2026-11-02", SecurityID: bad.ID, Quantity: "1000000"}
+	var n int
+	for ; n < 5; n++ {
+		if _, err = f.p.RecordOperation(ctx, "ann", joint, split); err != nil {
+			break
+		}
+	}
+	if n != 2 || !errors.Is(err, ledger.ErrInvalid) { // the third makes 10^18 units
+		t.Fatalf("%d splits accepted, then %v", n, err)
+	}
+
+	row := store.OperationRow{ID: "old", AccountID: joint, SecurityID: bad.ID, Kind: "split", Date: "2026-11-03", Quantity: "999999999999999", Currency: "CAD"}
+	if err := f.st.LedgerWrite(ctx, func(l store.Ledger) error {
+		if err := l.InsertOperation(ctx, row); err != nil {
+			return err
+		}
+		return l.ReplacePositions(ctx, joint, []store.PositionRow{
+			{AccountID: joint, SecurityID: bad.ID, Quantity: "999999999999999000000000000", CostBasisMinor: 100, Currency: "CAD"},
+			{AccountID: joint, SecurityID: good.ID, Quantity: "10", CostBasisMinor: 1000, Currency: "CAD"}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(incomplete bool, worth int64) {
+		t.Helper()
+		as, err := f.led.Accounts(ctx, "ann")
+		if err != nil {
+			t.Fatal(err)
+		}
+		vals, err := f.p.AccountValues(ctx, as)
+		if err != nil || vals[joint].Incomplete != incomplete || vals[joint].Value.Minor() != worth || vals[other].Incomplete || vals[other].Value.Minor() != 500 {
+			t.Errorf("account values = %+v, %v", vals, err)
+		}
+		if p, err := f.p.Portfolio(ctx, "ann", h.ID, "", ""); err != nil || (p.Incomplete > 0) != incomplete || p.Value.Minor() != worth+500 {
+			t.Errorf("portfolio = %+v, %v", p, err)
+		}
+		if nw, err := f.p.NetWorth(ctx, "ann", h.ID, "", ""); err != nil || (len(nw.Incomplete) > 0) != incomplete || nw.Total.Minor() != worth+500 {
+			t.Errorf("net worth = %+v, %v", nw, err)
+		}
+		if _, err := f.p.NetWorthHistory(ctx, "ann", h.ID, "2026-10-01", "", portfolio.IntervalDay, ""); err != nil {
+			t.Errorf("history: %v", err)
+		}
+		if _, err := f.p.HoldingDetail(ctx, "ann", bad.ID, "", h.ID, ""); err != nil {
+			t.Errorf("holding: %v", err)
+		}
+	}
+	check(true, 1000)
+	f.buy("ann", joint, good.ID, "2026-11-04", "1", "1", 0) // the rest of the Account stays usable
+	if err := f.p.DeleteOperation(ctx, "ann", joint, "old"); err != nil {
+		t.Fatal(err)
+	}
+	check(false, 1100+100_000_000_000_000)
 }
 
 func ptrAmt(a money.Amount) *money.Amount { return &a }

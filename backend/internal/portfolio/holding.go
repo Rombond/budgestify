@@ -108,8 +108,8 @@ func (s *Service) HoldingDetail(ctx context.Context, actor, securityID, accountI
 			d.Accounts = append(d.Accounts, HoldingAccount{AccountID: a.ID, AccountName: a.Name, Source: v.Source, Position: p})
 			q, _ := decimal.NewFromString(p.Quantity)
 			qty = qty.Add(q)
-			if d.Realized, err = d.Realized.Add(p.Realized); err != nil {
-				return d, wrapMoney(err)
+			if !plus(&d.Realized, p.Realized) {
+				d.Incomplete = true
 			}
 			if p.Price == nil || p.Value == nil {
 				d.Incomplete = true

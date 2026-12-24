@@ -127,3 +127,10 @@ snapshot, when every fed Account was already fed. Correcting an old line changes
 Contribution room counts contribution Operations only, which no bank reports. The year's inflows of the User's own Accounts
 of a kind that no contribution covers (same Account and amount, within 3 days) are now proposed, with what would be used if
 they all were contributions. They are never counted alone: a move between two such Accounts or interest is not one.
+
+## Addendum (2026-12-24): what cannot be valued (#187)
+Two typed splits made a quantity whose value does not fit 64 bits, and every list holding that Account failed. A split's
+ratio is now at most 1,000,000 for one either way, an amount or fee at most 10^15 minor units, and a buy, sale or split that
+leaves a Position beyond that (or 10^15 units) is refused. A Position already beyond it is returned without a value and
+counted `incomplete`, like one without a Price: it never fails its Account, the Portfolio or Net worth. Deleting an
+Operation is never refused for that reason.

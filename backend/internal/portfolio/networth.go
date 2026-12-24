@@ -83,8 +83,8 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 					return nw, err
 				}
 				if ok {
-					if nw.Investments, err = nw.Investments.Add(c); err != nil {
-						return nw, wrapMoney(err)
+					if !plus(&nw.Investments, c) {
+						incomplete()
 					}
 					continue
 				}
@@ -94,11 +94,9 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 				if err != nil {
 					return nw, err
 				}
-				if f, fed := feeds[a.ID]; v.Incomplete > 0 || (fed && date >= t.today && s.staleFeed(f)) {
+				added := plus(&nw.Investments, v.Value)
+				if f, fed := feeds[a.ID]; !added || v.Incomplete > 0 || (fed && date >= t.today && s.staleFeed(f)) {
 					incomplete() // (a snapshot older than StaleFeedAfter is not trusted as complete)
-				}
-				if nw.Investments, err = nw.Investments.Add(v.Value); err != nil {
-					return nw, wrapMoney(err)
 				}
 				continue
 			}
@@ -123,16 +121,15 @@ func (s *Service) netWorthOf(ctx context.Context, l store.Ledger, t tree, date s
 			incomplete()
 			continue
 		}
+		into := &nw.Assets
 		switch {
 		case liability:
-			nw.Liabilities, err = nw.Liabilities.Add(c)
+			into = &nw.Liabilities
 		case a.Type == string(ledger.Investment):
-			nw.Investments, err = nw.Investments.Add(c)
-		default:
-			nw.Assets, err = nw.Assets.Add(c)
+			into = &nw.Investments
 		}
-		if err != nil {
-			return nw, wrapMoney(err)
+		if !plus(into, c) {
+			incomplete()
 		}
 	}
 	sum, err := nw.Assets.Add(nw.Investments)
