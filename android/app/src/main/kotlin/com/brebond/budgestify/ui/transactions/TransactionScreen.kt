@@ -178,7 +178,7 @@ fun TransactionScreen(id: String) {
             val home = account!!.householdId
             act(R.string.tx_saved) { it.ledger.updateTransaction(id, line.input().copy(accountId = account.id, householdId = home ?: line.householdId, shared = home != null || line.shared, categoryId = known.sameCategory(line.categoryId, home ?: line.householdId))) }
         }
-        Editing.CATEGORY -> CategorySheet(line.householdId, line.categoryId, close, income = !line.amount.isNegative) { act.categorise(line, it) }
+        Editing.CATEGORY -> CategorySheet(line.householdId, line.categoryId, close, income = !line.amount.isNegative, removable = true) { act.categorise(line, it) }
         Editing.TAGS -> TextDialog(text(R.string.tx_field_tags), line.tags.joinToString(", "), close, R.string.tx_saved, hint = text(R.string.tx_field_tagsHint), words = false) { api, typed ->
             api.ledger.updateTransaction(id, line.input().copy(tags = typed.split(',').map { tag -> tag.trim().removePrefix("#") }.filter(String::isNotEmpty)))
         }

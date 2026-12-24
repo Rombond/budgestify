@@ -237,7 +237,7 @@ private fun Form(route: Route.NewTransaction, start: Start) {
             accountId = picked?.id
         }
         Picking.TO_ACCOUNT -> AccountSheet(accounts.filter { it.id != accountId }, toAccountId, { asking = null }) { toAccountId = it?.id }
-        Picking.CATEGORY -> CategorySheet(householdId, categoryId, { asking = null }, suggestions?.let { listOfNotNull(it.suggestion) + it.alternatives }.orEmpty().map { it.categoryId }, income = kind == Kind.INCOME) { categoryId = it; chosen = true }
+        Picking.CATEGORY -> CategorySheet(householdId, categoryId, { asking = null }, suggestions?.let { listOfNotNull(it.suggestion) + it.alternatives }.orEmpty().map { it.categoryId }, income = kind == Kind.INCOME, removable = true) { categoryId = it; chosen = true }
         Picking.DATE -> DateDialog(LocalDate.parse(day), { asking = null }) { day = it.toString() }
         null -> {}
     }

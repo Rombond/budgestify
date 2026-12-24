@@ -58,6 +58,7 @@ import com.brebond.budgestify.api.models.CategoryKind
 import com.brebond.budgestify.api.models.Household
 import com.brebond.budgestify.ui.Categories
 import com.brebond.budgestify.ui.Categories.Known
+import com.brebond.budgestify.ui.NO_CATEGORY
 import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.plain
 import com.brebond.budgestify.ui.rememberAct
@@ -68,10 +69,10 @@ import com.brebond.budgestify.ui.theme.LocalPalette
  * The categories of [householdId], or the User's own, gone down like folders: every level is the same page, whatever the
  * depth. The first one has those [suggested], then all of them, the ones for the other kind of money apart. A search goes
  * through every level, and offers to create a name that does not exist, as one of [income] when it is for money that came in.
- * With [all], a choice for "any", it is to look for lines: those of [others] can be chosen too, and none created.
+ * With [removable], a category there is can be taken away. With [all], a choice for "any", it is to look for lines: those of [others] can be chosen too, and none created.
  */
 @Composable
-fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, suggested: List<String> = emptyList(), all: String? = null, kind: CategoryKind? = null, income: Boolean = false, others: List<Household> = emptyList(), onPick: (String?) -> Unit) {
+fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, suggested: List<String> = emptyList(), all: String? = null, kind: CategoryKind? = null, income: Boolean = false, others: List<Household> = emptyList(), removable: Boolean = false, onPick: (String?) -> Unit) {
     val own = book.categories(householdId)
     val sets = listOf(own) + others.map { book.categories(it.id) }
     val expected = kind ?: if (income) CategoryKind.INCOME else CategoryKind.EXPENSE
@@ -141,6 +142,7 @@ fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, 
                         if (same.isNotEmpty()) Group(name ?: text(R.string.m_category_all)) { Lines(same) { LevelRow(it, set, current, down, pick) } }
                         if (other.isNotEmpty()) Group(if (name == null) otherKind else "$name · $otherKind") { Lines(other) { LevelRow(it, set, current, down, pick) } }
                     }
+                    if (removable && selected != null) GroupCard { ListRow(text(R.string.tx_noCategory), leading = { IconTile(NO_CATEGORY) }, onClick = { pick(null) }) }
                 }
             }
         }

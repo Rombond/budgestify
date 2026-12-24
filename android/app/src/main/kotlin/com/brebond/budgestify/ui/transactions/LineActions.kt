@@ -129,7 +129,7 @@ fun LineSheet(line: Transaction, asking: Asking, ask: (Asking?) -> Unit) {
                 Action(text(R.string.tx_delete), R.drawable.ic_delete, danger = true) { ask(Asking.DELETE) }
             }
         }
-        Asking.CATEGORY -> CategorySheet(line.householdId, line.categoryId, close, income = !line.amount.isNegative) { act.categorise(line, it) }
+        Asking.CATEGORY -> CategorySheet(line.householdId, line.categoryId, close, income = !line.amount.isNegative, removable = true) { act.categorise(line, it) }
         Asking.LINK -> LinkSheet(line, close, act)
         Asking.DELETE -> DeleteDialog(line, close, act) {}
     }
