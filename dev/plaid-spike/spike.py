@@ -4,7 +4,9 @@
 Run from repo root:  python3 -I dev/plaid-spike/spike.py
 Open http://localhost:8765, connect one institution per click.
 Each successful connection consumes 1 of the 10 lifetime Trial Items.
-Dumps raw JSON to dev/plaid-spike/out/<institution>/ (gitignored).
+Dumps raw JSON to dev/plaid-spike/out/<institution>/ (gitignored): real bank data in clear, delete it after use.
+The access token is never written to disk (ADR 0008): it is lost when the script ends, and with
+it the use of that Item.
 """
 import json, os, pathlib, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -111,7 +113,7 @@ class H(BaseHTTPRequestHandler):
         if "access_token" not in r:
             return self._json(r)
         inst = "".join(c for c in body["institution"] if c.isalnum()) or "unknown"
-        save(inst, "item", {"item_id": r["item_id"], "access_token": r["access_token"]})
+        save(inst, "item", {"item_id": r["item_id"]})
         n = dump(r["access_token"], inst)
         self._json({"institution": inst, "transactions": n, "saved_to": str(OUT / inst)})
 
