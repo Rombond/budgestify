@@ -28951,13 +28951,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With them you would be over the limit: check before adding money."
+            "value" : "In that case you would be over the limit: check before adding money."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avec elles, tu dépasserais le plafond : vérifie avant d’ajouter de l’argent."
+            "value" : "Dans ce cas, tu dépasserais le plafond : vérifie avant d’ajouter de l’argent."
           }
         }
       }
@@ -36387,13 +36387,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Personal charge of"
+            "value" : "Personal charge"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Charge personnelle de"
+            "value" : "Charge personnelle"
           }
         }
       }
@@ -37203,13 +37203,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "None (Shared)"
+            "value" : "None"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune (partagé)"
+            "value" : "Aucune"
           }
         }
       }

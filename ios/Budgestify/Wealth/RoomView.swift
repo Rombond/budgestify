@@ -10,11 +10,14 @@ struct RoomView: View {
     @Environment(Connection.self) private var connection
     @State private var submitter = Submitter()
     @State private var isEditing = false
+    @State private var chosenYear: Int?
 
     var body: some View {
-        let year = directory.today.year
+        let year = chosenYear ?? directory.today.year
         AppList(loader, key: year) {
             try await $0.getContributionRoom(query: .init(year: year)).ok.body.json
+        } header: {
+            BareSection { PeriodPicker(title: String(year), previous: .roomPrevious, next: .roomNext) { chosenYear = year + $0 } }
         } content: { rooms in
             ForEach(rooms, id: \.subtype) { room in
                 Section {
@@ -60,7 +63,7 @@ struct RoomView: View {
                     } icon: {
                         Image(systemName: "pencil")
                     }
-                }.disabled(loader.value?.isEmpty != false)
+                }.disabled(loader.value?.isEmpty != false || loader.key != AnyHashable(year))
             }
         }
         .sheet(isPresented: $isEditing) {

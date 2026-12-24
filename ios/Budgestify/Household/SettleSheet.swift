@@ -5,25 +5,45 @@ import SwiftUI
 
 /// A payment between two Members, to record.
 struct Payment: Hashable, Sendable {
+    struct Party: Hashable, Sendable {
+        let id: String
+        let name: String
+    }
+
     let householdID: String
-    let from: String
-    let fromName: String
-    let to: String
-    let toName: String
-    let amount: Money
+    var from: Party
+    var to: Party
+    var amount: Money
+    /// Who can be chosen on each side, when the payment is not one the server suggests.
+    var free: Free?
+
+    struct Free: Hashable, Sendable {
+        let parties: [Party]
+        let rights: SettlementRights
+
+        func receivers(from: String) -> [Party] { parties.filter { $0.id != from && rights.action(from: from, to: $0.id) != nil } }
+        var payers: [Party] { parties.filter { !receivers(from: $0.id).isEmpty } }
+    }
 }
 
 extension Payment {
     init(_ payment: API.SuggestedSettlement, _ balances: API.Balances, _ household: API.Household) {
         self.init(
-            householdID: household.id, from: payment.fromMemberId, fromName: balances.name(payment.fromMemberId), to: payment.toMemberId, toName: balances.name(payment.toMemberId),
-            amount: payment.amount)
+            householdID: household.id, from: Party(id: payment.fromMemberId, name: balances.name(payment.fromMemberId)),
+            to: Party(id: payment.toMemberId, name: balances.name(payment.toMemberId)), amount: payment.amount)
+    }
+
+    /// Any payment, whatever the balances say: nil when the User can record none.
+    init?(in household: API.Household, _ balances: API.Balances, _ directory: Directory) {
+        let free = Free(parties: balances.sorted(me: directory.me?.id).map { Party(id: $0.memberId, name: $0.name) }, rights: SettlementRights(household, balances, directory))
+        guard let from = free.payers.first, let to = free.receivers(from: from.id).first else { return nil }
+        self.init(householdID: household.id, from: from, to: to, amount: Money(minor: 0, currency: household.referenceCurrency), free: free)
     }
 }
 
 /// Records that someone paid back: the app moves no money.
 struct SettleSheet: View {
-    let payment: Payment
+    @State private var payment: Payment
     /// The Household's: the server takes no later date.
     let today: Day
     @Environment(Connection.self) private var connection
@@ -38,9 +58,9 @@ struct SettleSheet: View {
     @State private var lines = Loader<[API.Transaction]>()
 
     init(payment: Payment, today: Day) {
-        self.payment = payment
+        _payment = State(initialValue: payment)
         self.today = today
-        _amount = State(initialValue: payment.amount.fieldText())
+        _amount = State(initialValue: payment.amount.isZero ? "" : payment.amount.fieldText())
         _date = State(initialValue: today)
     }
 
@@ -53,18 +73,38 @@ struct SettleSheet: View {
                 BareSection {
                     VStack(spacing: 10) {
                         HStack(spacing: 16) {
-                            Avatar(payment.fromName, hue: directory.hue(of: payment.from), size: 56)
+                            Avatar(payment.from.name, hue: directory.hue(of: payment.from.id), size: 56)
                             Image(systemName: "chevron.forward").foregroundStyle(.secondaryInk)
-                            Avatar(payment.toName, hue: directory.hue(of: payment.to), size: 56)
+                            Avatar(payment.to.name, hue: directory.hue(of: payment.to.id), size: 56)
                         }
                         .accessibilityHidden(true)
                         Text(
-                            payment.from == me
-                                ? .balancesYouTo(name: payment.toName)
-                                : payment.to == me ? .balancesToYou(name: payment.fromName) : .balancesFromTo(name: payment.fromName, other: payment.toName)
+                            payment.from.id == me
+                                ? .balancesYouTo(name: payment.to.name)
+                                : payment.to.id == me ? .balancesToYou(name: payment.from.name) : .balancesFromTo(name: payment.from.name, other: payment.to.name)
                         )
                         .foregroundStyle(.secondaryInk)
                         AmountField(text: $amount, currency: payment.amount.currency)
+                    }
+                }
+                if let free = payment.free {
+                    Section {
+                        PartyPicker(title: .settlementsFieldFrom, parties: free.payers, me: me, party: $payment.from)
+                        PartyPicker(title: .settlementsFieldTo, parties: free.receivers(from: payment.from.id), me: me, party: $payment.to)
+                        CurrencyPicker(
+                            title: .settlementsFieldCurrency,
+                            currency: Binding {
+                                payment.amount.currency
+                            } set: {
+                                payment.amount = Money(minor: 0, currency: $0)
+                            })
+                    } footer: {
+                        if payment.to.id == me { Text(.settlementsForgiveHint) }
+                    }
+                    .listRowBackground(Color.card)
+                    .onChange(of: payment.from) {
+                        let receivers = free.receivers(from: payment.from.id)
+                        if !receivers.contains(payment.to), let first = receivers.first { payment.to = first }
                     }
                 }
                 Section {
@@ -85,7 +125,7 @@ struct SettleSheet: View {
                         Button {
                             Task { if await submitter.run(save) { dismiss() } }
                         } label: {
-                            Text(payment.from == me ? .settlePaid : payment.to == me ? .settleReceived : .settleRecord).mainAction(isBusy: submitter.isBusy)
+                            Text(payment.from.id == me ? .settlePaid : payment.to.id == me ? .settleReceived : .settleRecord).mainAction(isBusy: submitter.isBusy)
                         }
                         .buttonStyle(.main)
                         .disabled(typed == nil || submitter.isBusy)
@@ -94,10 +134,10 @@ struct SettleSheet: View {
                 }
             }
             .appListStyle()
-            .screenTitle(.settleTitle)
+            .screenTitle(payment.free == nil ? .settleTitle : .settlementsNewTitle)
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(payment.free == nil ? [.medium, .large] : [.large])
         .failureAlert(submitter)
         .alert(Text(.settleUnlinked), isPresented: $isUnlinked) {
             Button(role: .close) { dismiss() }
@@ -106,22 +146,24 @@ struct SettleSheet: View {
         }
         .task(id: wanted) {
             transactionID = nil
-            guard let typed, payment.from == me || payment.to == me else { return }
-            await lines.open(connection.client, key: wanted) { [household = payment.householdID, isPayer = payment.from == me] in
+            guard let typed, payment.from.id == me || payment.to.id == me else { return }
+            await lines.open(connection.client, key: wanted) { [household = payment.householdID, isPayer = payment.from.id == me] in
                 try await $0.proofs(of: isPayer ? typed.negated : typed, on: date, in: household, me: me)
             }
         }
     }
 
     private struct Wanted: Hashable {
+        let from: String
+        let to: String
         let amount: Money?
         let date: Day
     }
-    private var wanted: Wanted { Wanted(amount: typed, date: date) }
+    private var wanted: Wanted { Wanted(from: payment.from.id, to: payment.to.id, amount: typed, date: date) }
 
     private func save() async throws {
         guard let typed else { return }
-        let input = API.SettlementInput(fromMemberId: payment.from, toMemberId: payment.to, amount: typed, date: date)
+        let input = API.SettlementInput(fromMemberId: payment.from.id, toMemberId: payment.to.id, amount: typed, date: date)
         // a write of its own: the balances know about it even when the link fails
         let id = try await connection.write { [payment] in try await $0.createSettlement(path: .init(householdId: payment.householdID), body: .json(input)).created.body.json.id }
         guard let transactionID else { return }
@@ -131,6 +173,21 @@ struct SettleSheet: View {
             // recorded: nothing here sends it a second time
             isUnlinked = true
             throw CancellationError()
+        }
+    }
+}
+
+private struct PartyPicker: View {
+    let title: LocalizedStringResource
+    let parties: [Payment.Party]
+    let me: String?
+    @Binding var party: Payment.Party
+
+    var body: some View {
+        Picker(selection: $party) {
+            ForEach(parties, id: \.id) { choice in Text(choice.id == me ? String(localized: .balancesYou) : choice.name).tag(choice) }
+        } label: {
+            Text(title)
         }
     }
 }

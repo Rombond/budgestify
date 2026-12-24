@@ -639,5 +639,8 @@
   "filters.active": "Actifs",
   "whatIf.removeLine": "Retirer cette ligne",
   "holding.dayMove": "{amount} ({percent}) ce jour-là",
-  "holding.byAccount": "Par compte"
+  "holding.byAccount": "Par compte",
+  "tx.field.personalCharge": "Charge personnelle",
+  "tx.personalCharge.none": "Aucune",
+  "room.couldExceed": "Dans ce cas, tu dépasserais le plafond : vérifie avant d’ajouter de l’argent."
 }

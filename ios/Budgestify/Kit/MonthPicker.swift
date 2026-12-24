@@ -7,13 +7,26 @@ struct MonthPicker: View {
     @Binding var month: Day
 
     var body: some View {
+        PeriodPicker(title: month.monthTitle, previous: .monthPrevious, next: .monthNext) { month = month.firstOfMonth.adding(months: $0) }
+    }
+}
+
+/// What is shown between two arrows: a month, a year.
+struct PeriodPicker: View {
+    let title: String
+    let previous: LocalizedStringResource
+    let next: LocalizedStringResource
+    /// Moves by one, forward or back.
+    let move: (Int) -> Void
+
+    var body: some View {
         HStack(spacing: 4) {
-            step(-1, "chevron.backward", .monthPrevious)
-            Text(month.monthTitle)
+            step(-1, "chevron.backward", previous)
+            Text(title)
                 .font(.body.weight(.semibold))
                 .frame(minWidth: 150)
                 .contentTransition(.identity)
-            step(1, "chevron.forward", .monthNext)
+            step(1, "chevron.forward", next)
         }
         .padding(.horizontal, 4)
         .glassEffect(.regular.interactive(), in: .capsule)
@@ -23,7 +36,7 @@ struct MonthPicker: View {
 
     private func step(_ count: Int, _ symbol: String, _ label: LocalizedStringResource) -> some View {
         Button {
-            month = month.firstOfMonth.adding(months: count)
+            move(count)
         } label: {
             Image(systemName: symbol).font(.body.weight(.medium)).frame(width: 44, height: 44).contentShape(.rect)
         }

@@ -19,6 +19,8 @@ struct TransactionDraft {
     var description = ""
     var note = ""
     var householdID: String?
+    /// On a joint Account, the Member whose own expense it is.
+    var personalChargeUserID: String?
 
     init(today: Day, accountID: String?, householdID: String? = nil) {
         date = today
@@ -35,6 +37,7 @@ struct TransactionDraft {
         description = input.description ?? ""
         note = input.note ?? ""
         householdID = input.shared == true ? input.householdId : nil
+        personalChargeUserID = input.personalChargeUserId.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// The currency of the Account that receives gives back the amount typed: only the rate is sent.
@@ -104,11 +107,11 @@ struct TransactionForm: View {
             }
             BareSection {
                 VStack(spacing: 16) {
-                    if !isChange {
+                    if changed?.transferId == nil {
                         Picker(selection: $draft.kind) {
                             Text(.entryExpense).tag(TransactionDraft.Kind.expense)
                             Text(.entryIncome).tag(TransactionDraft.Kind.income)
-                            Text(.entryTransfer).tag(TransactionDraft.Kind.transfer)
+                            if !isChange { Text(.entryTransfer).tag(TransactionDraft.Kind.transfer) }
                         } label: {
                             Text(.entryTitle)
                         }
@@ -168,6 +171,11 @@ struct TransactionForm: View {
     /// What was suggested for other words is not for these.
     private var isSuggestionCurrent: Bool { suggestion.key == AnyHashable(suggestionKey) }
 
+    /// Only an admin of the Household takes the mark away or gives it to someone else.
+    private var keepsCharge: Bool {
+        guard let changed, changed.personalChargeUserId != nil, let household = changed.householdId else { return false }
+        return !directory.isAdmin(of: household)
+    }
     private var isChange: Bool { if case .change = subject { true } else { false } }
     /// It may have reached the server: another content under the same key is refused there.
     private var isLocked: Bool { if case .waiting(let entry) = subject { !entry.canChange } else { false } }
@@ -219,13 +227,24 @@ struct TransactionForm: View {
                     } trailing: {
                         EmptyView()
                     }
+                    Picker(selection: $draft.personalChargeUserID) {
+                        Text(.txPersonalChargeNone).tag(String?.none)
+                        ForEach(directory.members[account.householdId ?? ""] ?? [], id: \.userId) { Text($0.displayName).tag(Optional($0.userId)) }
+                    } label: {
+                        Text(.txFieldPersonalCharge)
+                    }
+                    .disabled(keepsCharge)
                 } else {
                     ShareField(householdID: $draft.householdID)
                 }
             }
+        } footer: {
+            if draft.personalChargeUserID != nil { Text(keepsCharge ? .txPersonalChargeAdminOnly : .txPersonalChargeHint) }
         }
         .listRowBackground(Color.card)
         .onChange(of: treeID) {
+            // a Member of another Household owes nothing here
+            if directory.account(draft.accountID)?.householdId != changed?.householdId { draft.personalChargeUserID = nil }
             // a category belongs to one tree
             if directory.category(draft.categoryID)?.householdID != treeID {
                 draft.categoryID = nil
@@ -309,7 +328,10 @@ struct TransactionForm: View {
         }
         if let changed {
             input.tags = changed.tags
-            input.personalChargeUserId = changed.personalChargeUserId
+        }
+        if account?.householdId != nil {
+            // unsaid, the server keeps what it has; empty, it takes the mark away
+            input.personalChargeUserId = draft.personalChargeUserID ?? (changed?.personalChargeUserId == nil ? nil : "")
         }
         return .transaction(input)
     }

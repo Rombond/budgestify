@@ -117,6 +117,13 @@ struct TransactionView: View {
                     Text(.entryCategory)
                 }
             }
+            if let member = transaction.personalChargeUserId {
+                LabeledContent {
+                    Text(directory.name(of: member) ?? String(localized: .splitFormer))
+                } label: {
+                    Text(.txFieldPersonalCharge)
+                }
+            }
             if let charge = directory.charge(content.chargeID) {
                 RouteLink(.charge(id: charge.id)) { FieldRow(title: .detailCharge, value: charge.name, hasChevron: false) }
             }

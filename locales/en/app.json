@@ -639,5 +639,8 @@
   "filters.active": "Active",
   "whatIf.removeLine": "Remove this line",
   "holding.dayMove": "{amount} ({percent}) that day",
-  "holding.byAccount": "By account"
+  "holding.byAccount": "By account",
+  "tx.field.personalCharge": "Personal charge",
+  "tx.personalCharge.none": "None",
+  "room.couldExceed": "In that case you would be over the limit: check before adding money."
 }

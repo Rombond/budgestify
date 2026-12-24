@@ -296,21 +296,45 @@ struct DueActions<Content: View>: View {
     }
 }
 
+nonisolated extension API.Transaction {
+    /// Same owner, currency and direction as the charge, and not a Transfer.
+    fileprivate func canSettle(_ item: API.DueItem, of charge: API.RecurringCharge?) -> Bool {
+        guard amount.currency == item.amount.currency, amount.isNegative == item.amount.isNegative, transferId == nil else { return false }
+        guard let charge else { return true }
+        return charge.shared ? shared && householdId == charge.householdId : !shared && ownerUserId == charge.ownerUserId
+    }
+}
+
 /// Chooses the Transaction that settled a Due item.
 private struct MatchView: View {
+    struct Content: Sendable {
+        let suggestions: [API.MatchSuggestion]
+        /// The other lines around that day that could settle it.
+        let recent: [API.Transaction]
+    }
+
     let item: API.DueItem
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @Environment(\.dismiss) private var dismiss
-    @State private var loader = Loader<[API.MatchSuggestion]>()
+    @State private var loader = Loader<Content>()
     @State private var submitter = Submitter()
     @State private var isAdding = false
 
     var body: some View {
         NavigationStack {
-            AppList(loader) { [item] in
-                try await $0.listDueItemSuggestions(path: .init(chargeId: item.chargeId, date: item.date)).ok.body.json
-            } content: { found in
+            let charge = directory.charge(item.chargeId)
+            AppList(loader) { [item] client in
+                async let suggested = client.listDueItemSuggestions(path: .init(chargeId: item.chargeId, date: item.date)).ok.body.json
+                async let around = client.listTransactions(
+                    query: .init(
+                        householdId: charge?.shared == true ? charge?.householdId : nil, from: item.date.adding(days: -14), to: item.graceEnd.adding(days: 14), limit: 50)
+                ).ok.body.json
+                let suggestions = try await suggested
+                let known = Set(suggestions.map(\.transaction.id))
+                return try await Content(suggestions: suggestions, recent: around.transactions.filter { !known.contains($0.id) && $0.canSettle(item, of: charge) })
+            } content: { content in
+                let found = content.suggestions
                 Section { DueRow(item: item, subtitle: item.date.title(today: directory.today)) }.listRowBackground(Color.card)
                 Section {
                     if found.isEmpty { Text(.dueMatchNone).foregroundStyle(.secondaryInk) }
@@ -336,6 +360,20 @@ private struct MatchView: View {
                     Text(.dueMatchHint)
                 }
                 .listRowBackground(Color.card)
+                if !content.recent.isEmpty {
+                    Section {
+                        ForEach(content.recent, id: \.id) { transaction in
+                            Button {
+                                pay(with: transaction.id)
+                            } label: {
+                                TransactionRow(transaction: transaction, subtitle: .date)
+                            }.foregroundStyle(.primary)
+                        }
+                    } header: {
+                        GroupTitle(title: String(localized: .dueRecent))
+                    }
+                    .listRowBackground(Color.card)
+                }
             }
             .screenTitle("\(item.chargeName)")
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }

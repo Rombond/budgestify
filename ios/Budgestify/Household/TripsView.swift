@@ -196,6 +196,9 @@ struct TripView: View {
             if directory.isAdmin(of: householdID) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        if let trip, let content = loader.value, let payment = Payment(in: trip, content.balances, directory) {
+                            RecordPaymentButton(payment: payment, symbol: "arrow.left.arrow.right")
+                        }
                         Button {
                             router.sheet = .guest(householdID: householdID)
                         } label: {

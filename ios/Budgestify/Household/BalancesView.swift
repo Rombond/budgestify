@@ -35,6 +35,30 @@ struct BalancesView: View {
             }
         }
         .screenTitle(.balancesTitle)
+        .toolbar {
+            if let household = directory.household, let content = loader.value, let payment = Payment(in: household, content.balances, directory) {
+                ToolbarItem(placement: .topBarTrailing) { RecordPaymentButton(payment: payment, symbol: "plus") }
+            }
+        }
+    }
+}
+
+/// Records a payment the server did not suggest.
+struct RecordPaymentButton: View {
+    let payment: Payment
+    let symbol: String
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        Button {
+            router.sheet = .settle(payment)
+        } label: {
+            Label {
+                Text(.settlementsNewTitle)
+            } icon: {
+                Image(systemName: symbol)
+            }
+        }
     }
 }
 

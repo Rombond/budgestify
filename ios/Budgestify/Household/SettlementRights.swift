@@ -2,7 +2,7 @@ import BudgestifyAPI
 import BudgestifyCore
 
 /// What the User may do about a payment, as in the web app. The server decides: this only hides what it would refuse.
-struct SettlementRights {
+struct SettlementRights: Hashable, Sendable {
     enum Suggestion { case pay, forgive }
 
     let me: String?
@@ -24,10 +24,12 @@ struct SettlementRights {
     }
 
     /// The one who owes notes the payment; the one who is owed may say it is settled.
-    func action(on payment: API.SuggestedSettlement) -> Suggestion? {
-        if payment.fromMemberId == me { return .pay }
-        if payment.toMemberId == me { return .forgive }
-        return actsFor(payment.fromMemberId, facing: payment.toMemberId) ? .pay : nil
+    func action(on payment: API.SuggestedSettlement) -> Suggestion? { action(from: payment.fromMemberId, to: payment.toMemberId) }
+
+    func action(from: String, to: String) -> Suggestion? {
+        if from == me { return .pay }
+        if to == me { return .forgive }
+        return actsFor(from, facing: to) ? .pay : nil
     }
 
     func canConfirm(_ payment: API.Settlement) -> Bool { payment.status == .paid && actsFor(payment.toMemberId, facing: payment.fromMemberId) }

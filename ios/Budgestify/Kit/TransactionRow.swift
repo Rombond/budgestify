@@ -31,6 +31,7 @@ struct TransactionRow: View {
 
     private var note: LocalizedStringResource? {
         guard subtitle == .category else { return nil }
+        if transaction.personalChargeUserId != nil { return .txPersonalCharge }
         return transaction.isCategorisedAutomatically ? .txAuto : transaction.shared ? .txShared : nil
     }
 
