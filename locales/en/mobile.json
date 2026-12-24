@@ -389,5 +389,15 @@
   "m.wealth.portfolio": "Portfolio",
   "m.wealth.securities": "{count, plural, one {# security} other {# securities}}",
   "m.wealth.thisMonth": "{amount} this month",
-  "m.wealth.understand": "Understand"
+  "m.wealth.understand": "Understand",
+  "m.widget.cap": "The Cap closest to its limit",
+  "m.widget.capName": "Cap",
+  "m.widget.left": "What is left until the end of the month",
+  "m.widget.nothing": "Nothing in the next 30 days",
+  "m.widget.open": "Open Budgestify",
+  "m.widget.perDay": "{amount} per day",
+  "m.widget.rent": "Rent",
+  "m.widget.salary": "Salary",
+  "m.widget.shopping": "Shopping",
+  "m.widget.upcoming": "The next Due items"
 }

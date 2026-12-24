@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The hills of the house scene, at sunset. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="160dp" android:height="160dp" android:viewportWidth="160" android:viewportHeight="160">
+    <path android:fillColor="#F6CF9C" android:pathData="M0,0H160V160H0Z" />
+    <path android:fillColor="#7FB08C" android:pathData="M0,124C40,112 90,128 160,110V160H0Z" />
+    <path android:fillColor="#3F7D5B" android:pathData="M0,136C50,126 100,142 160,128V160H0Z" />
+</vector>

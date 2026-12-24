@@ -21,7 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 @Immutable
 data class HueColors(val background: Color, val ink: Color, val solid: Color)
 
-enum class Hue(private val light: HueColors, private val dark: HueColors) {
+enum class Hue(val light: HueColors, val dark: HueColors) {
     GREEN(hue(0xFFE0EFE3, 0xFF235C38, 0xFF4F9468), hue(0xFF1F4A33, 0xFF9BE8B8, 0xFF52B980)),
     ORANGE(hue(0xFFFAE8D8, 0xFF8A430F, 0xFFD9853F), hue(0xFF5A3514, 0xFFFFC08A, 0xFFF0954A)),
     BLUE(hue(0xFFE1E9F7, 0xFF294F8C, 0xFF5479B8), hue(0xFF21406F, 0xFFAACBFF, 0xFF6A9BF0)),

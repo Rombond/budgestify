@@ -33,5 +33,17 @@
                 <data android:scheme="budgestify" android:host="auth" />
             </intent-filter>
         </activity>
+        <receiver android:name=".widgets.LeftToLiveReceiver" android:exported="true" android:label="@string/home_ltl_heading">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_left" />
+        </receiver>
+        <receiver android:name=".widgets.CapReceiver" android:exported="true" android:label="@string/m_widget_capName">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cap" />
+        </receiver>
+        <receiver android:name=".widgets.UpcomingReceiver" android:exported="true" android:label="@string/due_title">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_upcoming" />
+        </receiver>
     </application>
 </manifest>

@@ -11,14 +11,21 @@ import com.brebond.budgestify.session.SavedAnswers
 import com.brebond.budgestify.session.Session
 import com.brebond.budgestify.session.SessionManager
 import com.brebond.budgestify.push.Push
+import com.brebond.budgestify.widgets.refreshWidgets
+import com.brebond.budgestify.widgets.showWidgetPreviews
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.time.Duration
 
@@ -41,6 +48,17 @@ class AppGraph(context: Context) {
     /** The client of the chosen server. Screens only exist once there is one. */
     val api: Api get() = checkNotNull(sessions.api) { "no server chosen" }
     val signedIn: Session.SignedIn? get() = sessions.session.value as? Session.SignedIn
+
+    init {
+        scope.launch { showWidgetPreviews(context) }
+        // The widgets follow what is changed here, what they hide, and who is signed in.
+        scope.launch {
+            combine(changes, settings.values, sessions.session) { _, _, _ -> }.drop(1).collectLatest {
+                delay(2_000)
+                refreshWidgets(context)
+            }
+        }
+    }
 
     /** Sends what was typed offline by whoever is signed in. */
     suspend fun sendWaiting(): Outbox.Sent {

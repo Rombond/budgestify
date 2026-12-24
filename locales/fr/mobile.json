@@ -389,5 +389,15 @@
   "m.wealth.portfolio": "Portefeuille",
   "m.wealth.securities": "{count, plural, one {# titre} other {# titres}}",
   "m.wealth.thisMonth": "{amount} ce mois-ci",
-  "m.wealth.understand": "Comprendre"
+  "m.wealth.understand": "Comprendre",
+  "m.widget.cap": "Le plafond le plus près de sa limite",
+  "m.widget.capName": "Plafond",
+  "m.widget.left": "Ce qu’il reste jusqu’à la fin du mois",
+  "m.widget.nothing": "Rien dans les 30 prochains jours",
+  "m.widget.open": "Ouvre Budgestify",
+  "m.widget.perDay": "{amount} par jour",
+  "m.widget.rent": "Loyer",
+  "m.widget.salary": "Salaire",
+  "m.widget.shopping": "Achats",
+  "m.widget.upcoming": "Les prochaines échéances"
 }

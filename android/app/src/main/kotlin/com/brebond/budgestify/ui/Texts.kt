@@ -31,6 +31,9 @@ fun text(@StringRes id: Int, vararg args: Pair<String, Any>): String = message(s
 
 fun Context.text(@StringRes id: Int, vararg args: Pair<String, Any>): String = message(getString(id), resources.configuration.locales[0].withRegion(), args)
 
+/** The same as [locale] outside of a composition. */
+fun Context.locale(): Locale = resources.configuration.locales[0].withRegion()
+
 private fun message(pattern: String, locale: Locale, args: Array<out Pair<String, Any>>): String =
     if ('{' in pattern || "''" in pattern) MessageFormat(pattern, locale).format(args.toMap()) else pattern
 

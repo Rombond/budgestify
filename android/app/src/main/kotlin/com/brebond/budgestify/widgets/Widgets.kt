@@ -1,0 +1,251 @@
+package com.brebond.budgestify.widgets
+
+import android.content.Context
+import android.os.Build
+import android.text.format.DateUtils
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
+import androidx.glance.action.actionStartActivity
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LinearProgressIndicator
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
+import androidx.glance.background
+import androidx.glance.color.ColorProvider
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.ColumnScope
+import androidx.glance.layout.ContentScale
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.brebond.budgestify.BudgestifyApp
+import com.brebond.budgestify.BuildConfig
+import com.brebond.budgestify.MainActivity
+import com.brebond.budgestify.R
+import com.brebond.budgestify.api.models.CapStatus
+import com.brebond.budgestify.api.models.DueItem
+import com.brebond.budgestify.app.AppGraph
+import com.brebond.budgestify.money.Money
+import com.brebond.budgestify.ui.Book
+import com.brebond.budgestify.ui.HIDDEN_AMOUNT
+import com.brebond.budgestify.ui.Look
+import com.brebond.budgestify.ui.locale
+import com.brebond.budgestify.ui.text
+import com.brebond.budgestify.ui.theme.Hue
+import java.io.IOException
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.TimeUnit
+
+private val INK = ColorProvider(day = Color(0xFF16231D), night = Color(0xFFE6EEE9))
+private val SOFT = ColorProvider(day = Color(0xFF5C6B63), night = Color(0xFFA9B8B0))
+private val CARD = ColorProvider(day = Color.White, night = Color(0xFF1A221E))
+private val TRACK = ColorProvider(day = Color(0xFFE6EAE8), night = Color(0xFF303B35))
+private val INCOME = ColorProvider(day = Color(0xFF28704A), night = Color(0xFF8AD3A6))
+private val BAD = ColorProvider(day = Color(0xFFB3261E), night = Color(0xFFFFB4AB))
+
+private val Hue.tint get() = ColorProvider(day = light.background, night = dark.background)
+private val Hue.ink get() = ColorProvider(day = light.ink, night = dark.ink)
+private val Hue.bar get() = ColorProvider(day = light.solid, night = dark.solid)
+
+private fun cad(minor: Long) = Money(minor, "CAD")
+
+/** Amounts stay hidden here when they are in the app, and when the app is locked: anyone holding the phone sees this. */
+private fun Money.shown(context: Context, graph: AppGraph, plus: Boolean = false): String {
+    val settings = graph.settings.values.value
+    return if (settings.hideAmounts || settings.lock) HIDDEN_AMOUNT else format(context.locale(), plus)
+}
+
+/**
+ * A widget shows what [read] found, from the last saved answers when the server cannot be reached. Signed out or with
+ * nothing saved, it says to open the app.
+ */
+abstract class Widget<T> : GlanceAppWidget() {
+    abstract suspend fun read(context: Context, graph: AppGraph): T?
+
+    /** Invented figures, for the list of widgets of the home screen. */
+    abstract fun example(context: Context): T
+
+    @Composable abstract fun Show(data: T)
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent { Show(example(context)) }
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val graph = (context.applicationContext as BudgestifyApp).graph
+        val data = if (graph.signedIn == null) null else try {
+            read(context, graph)
+        } catch (_: IOException) {
+            null
+        }
+        provideContent {
+            if (data != null) Show(data)
+            else Frame { Text(context.text(R.string.m_widget_open), style = TextStyle(SOFT, 14.sp)) }
+        }
+    }
+}
+
+@Composable
+private fun Frame(background: GlanceModifier = GlanceModifier.background(CARD), content: @Composable ColumnScope.() -> Unit) =
+    Column(GlanceModifier.fillMaxSize().cornerRadius(24.dp).then(background).clickable(actionStartActivity<MainActivity>()).padding(16.dp)) { content() }
+
+class LeftText(val amount: String, val perDay: String?)
+
+class LeftToLiveWidget : Widget<LeftText>() {
+    override suspend fun read(context: Context, graph: AppGraph): LeftText? {
+        val month = YearMonth.now()
+        val answer = graph.api.budget.getLeftToLive("$month")
+        val left = (answer.together ?: answer.totals).firstOrNull()?.leftToLive ?: return null
+        val days = month.lengthOfMonth() - LocalDate.now().dayOfMonth + 1
+        return LeftText(left.shown(context, graph), if (left.isNegative) null else context.text(R.string.m_widget_perDay, "amount" to left.per(days).shown(context, graph)))
+    }
+
+    override fun example(context: Context) = cad(269200).let { LeftText(it.format(context.locale()), context.text(R.string.m_widget_perDay, "amount" to it.per(9).format(context.locale()))) }
+
+    @Composable override fun Show(data: LeftText) = Frame(GlanceModifier.background(ImageProvider(R.drawable.widget_house), ContentScale.Crop)) {
+        Text(LocalContext.current.text(R.string.home_ltl_heading), style = TextStyle(INK, 14.sp, FontWeight.Medium), maxLines = 1)
+        Text(data.amount, style = TextStyle(INK, 22.sp, FontWeight.Bold), maxLines = 1)
+        if (data.perDay != null) Text(data.perDay, style = TextStyle(INK, 13.sp), maxLines = 2)
+    }
+}
+
+class CapText(val name: String, val look: Look, val left: String, val over: Boolean, val share: Float)
+
+/** The Cap closest to its end, or furthest past it. */
+class CapWidget : Widget<CapText>() {
+    override suspend fun read(context: Context, graph: AppGraph): CapText? {
+        val book = Book.read(graph.api)
+        val month = "${YearMonth.now()}"
+        val scopes = listOf(null) + book.households.filterNot { it.archived }.map { it.id }
+        val worst = scopes.flatMap { graph.api.budget.getCapStatus(month, it).statuses }.filter { it.cap.minor > 0 }.maxByOrNull(::share) ?: return null
+        val words = if (worst.over) R.string.budget_caps_overBy else R.string.budget_caps_remaining
+        return CapText(book.category(worst.categoryId)?.name.orEmpty(), book.look(worst.categoryId), context.text(words, "amount" to worst.remaining.abs().shown(context, graph)), worst.over, share(worst))
+    }
+
+    private fun share(status: CapStatus) = status.spent.minor / status.cap.minor.toFloat()
+
+    override fun example(context: Context) = Look(R.drawable.ic_shopping_bag, Hue.YELLOW).let { CapText(context.text(R.string.m_widget_shopping), it, context.text(R.string.budget_caps_remaining, "amount" to cad(1000).format(context.locale())), false, 0.92f) }
+
+    @Composable override fun Show(data: CapText) = Frame {
+        Tile(data.look)
+        Spacer(GlanceModifier.defaultWeight())
+        Text(data.name, style = TextStyle(SOFT, 13.sp), maxLines = 1)
+        Text(data.left, style = TextStyle(if (data.over) BAD else INK, 16.sp, FontWeight.Bold), maxLines = 2)
+        Spacer(GlanceModifier.height(8.dp))
+        LinearProgressIndicator(data.share.coerceIn(0f, 1f), GlanceModifier.fillMaxWidth().height(8.dp), if (data.over) BAD else data.look.hue.bar, TRACK)
+    }
+}
+
+class DueText(val name: String, val look: Look, val day: String, val amount: String, val income: Boolean)
+
+class UpcomingWidget : Widget<List<DueText>>() {
+    override suspend fun read(context: Context, graph: AppGraph): List<DueText> {
+        val book = Book.read(graph.api)
+        val today = LocalDate.now()
+        val open = setOf(DueItem.State.OVERDUE, DueItem.State.DUE, DueItem.State.UPCOMING)
+        return graph.api.recurring.listDueItems("${today.minusDays(30)}", "${today.plusDays(30)}").filter { it.state in open }.sortedBy { it.date }.take(3).map {
+            DueText(it.chargeName, book.look(book.charge(it.chargeId)?.categoryId), day(context, LocalDate.parse(it.date), today), it.amount.shown(context, graph, plus = true), !it.amount.isNegative)
+        }
+    }
+
+    private fun day(context: Context, date: LocalDate, today: LocalDate): String {
+        val flags = if (ChronoUnit.DAYS.between(today, date) in 0..6) DateUtils.FORMAT_SHOW_WEEKDAY else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR
+        return DateUtils.formatDateTime(context, date.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), flags).replaceFirstChar(Char::titlecase)
+    }
+
+    override fun example(context: Context) = LocalDate.now().let { today ->
+        listOf(
+            DueText(context.text(R.string.m_widget_salary), Look(R.drawable.ic_payments, Hue.GREEN), day(context, today.plusDays(2), today), cad(198500).format(context.locale(), true), true),
+            DueText(context.text(R.string.m_widget_rent), Look(R.drawable.ic_key, Hue.BLUE), day(context, today.plusDays(9), today), cad(-145000).format(context.locale()), false),
+        )
+    }
+
+    @Composable override fun Show(data: List<DueText>) = Frame {
+        val context = LocalContext.current
+        Text(context.text(R.string.due_title), style = TextStyle(SOFT, 13.sp, FontWeight.Medium))
+        if (data.isEmpty()) Text(context.text(R.string.m_widget_nothing), style = TextStyle(INK, 14.sp))
+        for (item in data) Row(GlanceModifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tile(item.look)
+            Spacer(GlanceModifier.width(12.dp))
+            Column(GlanceModifier.defaultWeight()) {
+                Text(item.name, style = TextStyle(INK, 14.sp, FontWeight.Medium), maxLines = 1)
+                Text(item.day, style = TextStyle(SOFT, 12.sp), maxLines = 1)
+            }
+            Text(item.amount, style = TextStyle(if (item.income) INCOME else INK, 14.sp, FontWeight.Medium), maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun Tile(look: Look) = Box(GlanceModifier.size(36.dp).cornerRadius(10.dp).background(look.hue.tint), Alignment.Center) {
+    Image(ImageProvider(look.icon), null, GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(look.hue.ink))
+}
+
+/** Read again every few hours while a widget is on the home screen. */
+abstract class Receiver(override val glanceAppWidget: GlanceAppWidget) : GlanceAppWidgetReceiver() {
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        val request = PeriodicWorkRequestBuilder<RefreshWidgets>(3, TimeUnit.HOURS).setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED)).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork("widgets", ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+}
+
+class LeftToLiveReceiver : Receiver(LeftToLiveWidget())
+class CapReceiver : Receiver(CapWidget())
+class UpcomingReceiver : Receiver(UpcomingWidget())
+
+private val ALL = listOf(LeftToLiveWidget(), CapWidget(), UpcomingWidget())
+
+/** Draws again the widgets that are on the home screen; without one this reads nothing. Says whether there was one. */
+suspend fun refreshWidgets(context: Context): Boolean {
+    val placed = ALL.filter { GlanceAppWidgetManager(context).getGlanceIds(it.javaClass).isNotEmpty() }
+    for (widget in placed) widget.updateAll(context)
+    return placed.isNotEmpty()
+}
+
+class RefreshWidgets(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        if (!refreshWidgets(applicationContext)) WorkManager.getInstance(applicationContext).cancelUniqueWork("widgets")
+        return Result.success()
+    }
+}
+
+/** Hands the pictures of the widgets to the home screen, once per version: the system limits how often. */
+suspend fun showWidgetPreviews(context: Context) {
+    val prefs = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
+    if (Build.VERSION.SDK_INT < 35 || prefs.getInt("previews", 0) == BuildConfig.VERSION_CODE) return
+    val manager = GlanceAppWidgetManager(context)
+    for (receiver in listOf(LeftToLiveReceiver::class, CapReceiver::class, UpcomingReceiver::class)) manager.setWidgetPreviews(receiver)
+    prefs.edit().putInt("previews", BuildConfig.VERSION_CODE).apply()
+}
