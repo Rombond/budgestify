@@ -130,7 +130,7 @@ fun UsersScreen() {
         block("users") {
             Rows(people.users) { user ->
                 val you = user.id == book.me.id
-                val about = listOfNotNull(text(R.string.users_admin).takeIf { user.isAdmin }, text(R.string.balances_you).lowercase().takeIf { you }, text(R.string.users_disabledBadge).takeIf { user.disabled }).ifEmpty { listOf(text(R.string.users_since, "date" to shortDate(user.createdAt.day()))) }
+                val about = listOfNotNull(text(R.string.users_admin).takeIf { user.isAdmin }, text(R.string.balances_you).takeIf { you }, text(R.string.users_disabledBadge).takeIf { user.disabled }).ifEmpty { listOf(text(R.string.users_since, "date" to shortDate(user.createdAt.day()))) }
                 ListRow(user.displayName, subtitle = about.joinToString(" · "), leading = { Avatar(user.displayName, people.users.indexOf(user)) }, chevron = !you, onClick = if (you) null else ({ opened = user }))
             }
         }

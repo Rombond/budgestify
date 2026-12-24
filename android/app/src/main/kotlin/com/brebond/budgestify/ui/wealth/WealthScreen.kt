@@ -143,14 +143,15 @@ fun accountState(account: Account): String {
     return when {
         account.archived -> text(R.string.accounts_archived)
         household != null -> "${text(R.string.accounts_joint)} · ${household.name}"
-        updated != null -> text(R.string.m_account_updated, "when" to ago(updated))
+        updated != null -> text(R.string.m_account_updated, "when" to agoInside(updated))
         else -> accountType(account.type)
     }
 }
 
+/** "il y a 3 h", inside a sentence. */
 @Composable
-fun ago(time: OffsetDateTime): String {
-    val minutes = ChronoUnit.MINUTES.between(time, OffsetDateTime.now()).coerceAtLeast(0)
+fun agoInside(time: OffsetDateTime): String {
+    val minutes = ChronoUnit.MINUTES.between(time, OffsetDateTime.now()).coerceAtLeast(1)
     return when {
         minutes < 60 -> text(R.string.m_ago_minutes, "count" to minutes)
         minutes < 60 * 24 -> text(R.string.m_ago_hours, "count" to minutes / 60)

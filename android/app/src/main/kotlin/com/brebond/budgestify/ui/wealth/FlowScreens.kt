@@ -47,8 +47,8 @@ import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.dateInside
 import com.brebond.budgestify.ui.load
-import com.brebond.budgestify.ui.monthName
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.percent
@@ -150,7 +150,7 @@ private fun start(period: Pace): YearMonth {
 
 @Composable
 private fun Span.name(period: Pace, short: Boolean) = when (period) {
-    Pace.MONTH -> if (short) shortMonth(first) else monthName(first).lowercase()
+    Pace.MONTH -> if (short) shortMonth(first) else dateInside(first.atDay(1), "LLLL")
     Pace.QUARTER -> text(R.string.m_reports_quarterName, "number" to (first.monthValue + 2) / 3, "year" to if (short) "${first.year % 100}" else "${first.year}")
     Pace.YEAR -> "${first.year}"
 }

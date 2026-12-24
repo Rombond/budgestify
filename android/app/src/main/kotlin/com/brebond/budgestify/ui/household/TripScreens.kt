@@ -167,7 +167,7 @@ fun TripScreen(householdId: String) {
                 SectionTitle(text(R.string.m_trip_expenses))
                 Rows(trip.summary.lines) { line ->
                     val payer = trip.payers[line.id] ?: book.me.id.takeIf { book.account(line.accountId)?.householdId == null && book.account(line.accountId) != null }
-                    val about = if (payer != null) text(R.string.m_trip_paidBy, "name" to names[payer].let { if (payer == book.me.id) it.lowercase() else it }) else shortDate(LocalDate.parse(line.date))
+                    val about = if (payer != null) (if (payer == book.me.id) text(R.string.m_trip_paidByYou) else text(R.string.m_trip_paidBy, "name" to names[payer])) else shortDate(LocalDate.parse(line.date))
                     ListRow(line.title(), subtitle = about, leading = { IconTile(book.look(line.categoryId)) }, onClick = { navigator.open(Route.TransactionDetail(line.id)) }) { Amount(line.amount.abs()) }
                 }
             }

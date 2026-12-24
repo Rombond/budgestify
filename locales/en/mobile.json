@@ -349,6 +349,7 @@
   "m.trip.none": "No trip yet",
   "m.trip.owed": "You are owed",
   "m.trip.paidBy": "Paid by {name}",
+  "m.trip.paidByYou": "Paid by you",
   "m.trip.participants": "Participants",
   "m.trip.past": "Past",
   "m.trip.people": "{count, plural, one {# person} other {# people}}",

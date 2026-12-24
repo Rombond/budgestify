@@ -48,11 +48,11 @@ import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.TransactionRow
 import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.dateInside
 import com.brebond.budgestify.ui.dayShort
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.locale
-import com.brebond.budgestify.ui.monthName
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
@@ -99,7 +99,7 @@ fun CapScreen(route: Route.CapDetail) {
                         if (now.over) text(R.string.budget_caps_overBy, "amount" to now.remaining.abs().text()) else text(R.string.budget_caps_remaining, "amount" to now.remaining.text()),
                         style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center, color = if (now.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground,
                     )
-                    Text(text(R.string.m_cap_inMonth, "spent" to now.spent.text(), "cap" to now.cap.text(), "month" to monthName(month).replaceFirstChar(Char::lowercase)), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text(R.string.m_cap_inMonth, "spent" to now.spent.text(), "cap" to now.cap.text(), "month" to dateInside(month.atDay(1), "LLLL")), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(16.dp))
                     Bar(now.spent.shareOf(now.cap), color, height = 12.dp)
                 }

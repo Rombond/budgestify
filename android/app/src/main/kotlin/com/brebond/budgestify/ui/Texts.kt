@@ -86,12 +86,17 @@ fun OffsetDateTime.day(): LocalDate = atZoneSameInstant(ZoneId.systemDefault()).
 
 @Composable
 @ReadOnlyComposable
-fun date(date: TemporalAccessor, skeleton: String): String {
+fun date(date: TemporalAccessor, skeleton: String): String = dateInside(date, skeleton).replaceFirstChar { it.titlecase(locale()) }
+
+/** A date inside a sentence, with the capitals of the language: "lundi" in French, "Monday" in English. Never change its case. */
+@Composable
+@ReadOnlyComposable
+fun dateInside(date: TemporalAccessor, skeleton: String): String {
     val locale = locale()
-    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(date).replaceFirstChar { it.titlecase(locale) }
+    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(date)
 }
 
-@Composable @ReadOnlyComposable fun shortDate(date: LocalDate) = date(date, if (date.year == LocalDate.now().year || date.isAfter(LocalDate.now())) "dMMM" else "dMMMyyyy").lowercase(locale())
+@Composable @ReadOnlyComposable fun shortDate(date: LocalDate) = dateInside(date, if (date.year == LocalDate.now().year || date.isAfter(LocalDate.now())) "dMMM" else "dMMMyyyy")
 @Composable @ReadOnlyComposable fun fullDate(date: LocalDate) = date(date, "EEEEdMMMMyyyy")
 @Composable @ReadOnlyComposable fun monthName(month: YearMonth) = date(month.atDay(1), "LLLL")
 @Composable @ReadOnlyComposable fun monthAndYear(month: YearMonth) = date(month.atDay(1), "LLLLyyyy")

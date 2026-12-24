@@ -51,6 +51,7 @@ import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
 import com.brebond.budgestify.ui.theme.LocalPalette
+import com.brebond.budgestify.ui.wealth.agoInside
 
 /** A bank account nobody has said where to put yet. */
 private val BankConnectionAccount.waiting get() = accountId == null && sharedAccountId == null && !ignored
@@ -97,7 +98,7 @@ fun BanksScreen() {
                     bank.status == BankConnectionStatus.LOGIN_REQUIRED || bank.attention == BankConnection.Attention.LOGIN_REQUIRED -> text(R.string.m_bank_relogin)
                     broken -> text(R.string.bank_failed)
                     bank.resyncing == true -> text(R.string.bank_refresh_inProgress)
-                    else -> bank.lastSyncAt?.let { text(R.string.m_bank_upToDate, "when" to ago(it).lowercase()) } ?: text(R.string.bank_neverSynced)
+                    else -> bank.lastSyncAt?.let { text(R.string.m_bank_upToDate, "when" to agoInside(it)) } ?: text(R.string.bank_neverSynced)
                 }
                 ListRow(
                     bank.institutionName, subtitle = state, subtitleColor = if (broken) MaterialTheme.colorScheme.error else LocalPalette.current.income, chevron = true, onClick = { managing = bank.id },

@@ -11,9 +11,9 @@ fun Schedule.text(): String {
     val from = LocalDate.parse(start)
     val mode = dayMode ?: Schedule.DayMode.FIXED
     val rule = when (unit) {
-        Schedule.Unit.WEEK -> text(R.string.recurring_rule_week, "every" to every, "on" to date(from, "EEEE").replaceFirstChar(Char::lowercase))
+        Schedule.Unit.WEEK -> text(R.string.recurring_rule_week, "every" to every, "on" to dateInside(from, "EEEE"))
         Schedule.Unit.MONTH -> text(R.string.recurring_rule_month, "every" to every, "mode" to mode.value, "on" to "${from.dayOfMonth}")
-        Schedule.Unit.YEAR -> text(R.string.recurring_rule_year, "every" to every, "mode" to mode.value, "on" to if (mode == Schedule.DayMode.FIXED) date(from, "dMMMM") else date(from, "LLLL").replaceFirstChar(Char::lowercase))
+        Schedule.Unit.YEAR -> text(R.string.recurring_rule_year, "every" to every, "mode" to mode.value, "on" to if (mode == Schedule.DayMode.FIXED) dateInside(from, "dMMMM") else dateInside(from, "LLLL"))
         else -> text(R.string.recurring_rule_day, "every" to every)
     }
     val ends = end?.let { text(R.string.recurring_rule_until, "date" to shortDate(LocalDate.parse(it))) } ?: count?.let { text(R.string.recurring_rule_times, "count" to it) }
