@@ -63,6 +63,8 @@ import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
 import com.brebond.budgestify.ui.theme.LocalPalette
 import java.time.LocalDate
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 private val CategorySuggestionGroup.key get() = "$householdId/$merchantKey/$sign"
 
@@ -78,7 +80,12 @@ fun ReviewScreen() {
     var choosing by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(false) }
     var ruleFailed by rememberSaveable { mutableStateOf(false) }
-    val data = load("review") { it.rules.listCategorySuggestions() }
+    val data = load("review") { api ->
+        coroutineScope {
+            val lines = async { api.ledger.listTransactions(limit = 200).transactions }
+            Review(api.rules.listCategorySuggestions().groups, lines.await().groupingBy { it.categoryId }.eachCount())
+        }
+    }
     val groups = data.state.value?.groups.orEmpty().filterNot { it.ignored }
     val group = groups.firstOrNull { it.key !in later }
 
@@ -126,7 +133,7 @@ fun ReviewScreen() {
         } else block("choices") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionTitle(text(R.string.m_review_what))
-                for (row in book.choices(group).chunked(if (largeText) 1 else 2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (row in book.choices(group, data.state.value!!.uses).chunked(if (largeText) 1 else 2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (known in row) Surface({ file(known.category.id) }, Modifier.weight(1f).heightIn(min = 64.dp), !act.busy, RoundedCornerShape(20.dp), LocalPalette.current.card) {
                         Row(Modifier.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                             IconTile(known.look)
@@ -154,12 +161,16 @@ fun ReviewScreen() {
     if (history) RunsSheet { history = false }
 }
 
+/** [uses]: how many of the last lines each category has. */
+private class Review(val groups: List<CategorySuggestionGroup>, val uses: Map<String?, Int>)
+
 /** What the server suggests, filled up to four with the categories used most for this kind of line. */
-private fun Book.choices(group: CategorySuggestionGroup): List<com.brebond.budgestify.ui.Categories.Known> {
+private fun Book.choices(group: CategorySuggestionGroup, uses: Map<String?, Int>): List<com.brebond.budgestify.ui.Categories.Known> {
     val categories = categories(group.householdId)
     val kind = if (group.sign == CategorySuggestionGroup.Sign.IN) CategoryKind.INCOME else CategoryKind.EXPENSE
     val suggested = (listOfNotNull(group.suggestion) + group.alternatives).mapNotNull { categories[it.categoryId] }
-    return (suggested + categories.all.filter { it.category.kind == kind && it.parent == null }).distinctBy { it.category.id }.take(4)
+    val (used, others) = categories.all.filter { it.category.kind == kind }.partition { it.category.id in uses }
+    return (suggested + used.sortedByDescending { uses[it.category.id] } + others.filter { it.parent == null }).distinctBy { it.category.id }.take(4)
 }
 
 @Composable
