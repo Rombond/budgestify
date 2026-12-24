@@ -120,20 +120,22 @@ struct SettleSheet: View {
                     }
                 }
                 .listRowBackground(Color.card)
-                BareSection {
-                    VStack(spacing: 14) {
-                        Button {
-                            Task { if await submitter.run(save) { dismiss() } }
-                        } label: {
-                            Text(payment.from.id == me ? .settlePaid : payment.to.id == me ? .settleReceived : .settleRecord).mainAction(isBusy: submitter.isBusy)
-                        }
-                        .buttonStyle(.main)
-                        .disabled(typed == nil || submitter.isBusy)
-                        Text(.settleHint).font(.footnote).foregroundStyle(.secondaryInk).multilineTextAlignment(.center)
-                    }
-                }
+                BareSection { Text(.settleHint).font(.footnote).foregroundStyle(.secondaryInk).multilineTextAlignment(.center).frame(maxWidth: .infinity) }
             }
             .appListStyle()
+            .scrollDismissesKeyboard(.interactively)
+            // above the number pad, which has no key to put it away
+            .safeAreaBar(edge: .bottom) {
+                Button {
+                    Task { if await submitter.run(save) { dismiss() } }
+                } label: {
+                    Text(payment.from.id == me ? .settlePaid : payment.to.id == me ? .settleReceived : .settleRecord).mainAction(isBusy: submitter.isBusy)
+                }
+                .buttonStyle(.main)
+                .disabled(typed == nil || submitter.isBusy)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
             .screenTitle(payment.free == nil ? .settleTitle : .settlementsNewTitle)
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
         }
