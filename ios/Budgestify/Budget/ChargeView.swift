@@ -79,6 +79,7 @@ struct ChargeView: View {
             Text(charge.name).font(.headline)
             Text(charge.schedule.summary).font(.subheadline).foregroundStyle(.secondaryInk)
         }
+        .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
@@ -90,7 +91,7 @@ struct ChargeView: View {
                     Text(.chargePriceNow(amount: amounts(change.amount), date: change.since.short)).font(.subheadline.weight(.semibold))
                     Text(.chargePriceYear(amount: amounts(change.yearly, sign: .always))).font(.footnote)
                 }
-                HStack(spacing: 10) {
+                Reflow(spacing: 10) {
                     PillButton(title: .chargePriceTake, isMain: true) { run { [chargeID] in _ = try await $0.acceptPriceChange(path: .init(chargeId: chargeID)).ok } }
                     PillButton(title: .chargePriceKeep, isMain: false) { run { [chargeID] in _ = try await $0.ignorePriceChange(path: .init(chargeId: chargeID)).noContent } }
                 }

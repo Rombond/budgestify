@@ -211,7 +211,7 @@ struct ChargeSuggestionsView: View {
             } trailing: {
                 AmountText(movement: suggestion.amount)
             }
-            HStack(spacing: 10) {
+            Reflow(spacing: 10) {
                 PillButton(title: .actionConfirm, isMain: true) { run { _ = try await $0.acceptChargeSuggestion(body: .json(suggestion.acceptance(suggestion.charge))).created } }
                     .about(Text(suggestion.merchant))
                 PillButton(title: .actionChange, isMain: false, isOnCard: true) { changed = suggestion }.about(Text(suggestion.merchant))

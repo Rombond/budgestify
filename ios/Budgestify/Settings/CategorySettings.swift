@@ -159,7 +159,7 @@ private struct SubcategoryProposal: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             if !merchants.isEmpty { Text(merchants.formatted(.list(type: .and))).font(.footnote).foregroundStyle(.secondaryInk) }
-            HStack(spacing: 10) {
+            Reflow(spacing: 10) {
                 PillButton(title: .reviewSubCreate, isMain: true, action: accept).accessibilityLabel(Text(.reviewSubCreateLabel(name: title)))
                 PillButton(title: .reviewSubDecline, isMain: false, action: decline).accessibilityLabel(Text(.reviewSubDeclineLabel(name: title)))
             }

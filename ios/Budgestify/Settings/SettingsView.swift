@@ -131,7 +131,7 @@ struct SettingsView: View {
             } icon: {
                 Image(systemName: "envelope")
             }
-            HStack(spacing: 10) {
+            Reflow(spacing: 10) {
                 PillButton(title: .setAccept, isMain: true) { run { _ = try await $0.acceptHouseholdInvitation(path: .init(invitationId: invitation.id)).ok } }
                 PillButton(title: .setDecline, isMain: false) { run { _ = try await $0.declineHouseholdInvitation(path: .init(invitationId: invitation.id)).noContent } }
             }
