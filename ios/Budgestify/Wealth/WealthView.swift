@@ -148,6 +148,7 @@ struct WealthView: View {
                 Image(systemName: "chevron.up.chevron.down").imageScale(.small)
             }
             .font(.subheadline)
+            .multilineTextAlignment(.leading)
             .frame(minHeight: 44)
             .contentShape(.rect)
         }

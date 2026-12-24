@@ -241,7 +241,10 @@ struct TripView: View {
     }
 
     private func payer(_ transaction: API.Transaction) -> LocalizedStringResource {
-        let owner = directory.account(transaction.accountId)?.ownerUserId ?? transaction.ownerUserId
+        let account = directory.account(transaction.accountId)
+        // a joint Account pays for all its Members
+        if let account, account.ownerUserId == nil { return "\(account.name)" }
+        let owner = account?.ownerUserId ?? transaction.ownerUserId
         guard let name = directory.name(of: owner) else { return .tripPaidByOther }
         return owner == directory.me?.id ? .tripPaidByYou : .tripPaidBy(name: name)
     }
