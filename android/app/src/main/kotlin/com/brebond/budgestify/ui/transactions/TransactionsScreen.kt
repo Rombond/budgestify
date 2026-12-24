@@ -88,7 +88,7 @@ data class Filters(
 
 private const val PAGE = 50
 
-private class Lines(val transactions: List<Transaction>, val more: Boolean, val uncategorised: Int, val pending: List<PendingLine>)
+private class Lines(val transactions: List<Transaction>, val more: Boolean, val uncategorised: String?, val pending: List<PendingLine>)
 
 @Composable
 fun TransactionsScreen() {
@@ -103,7 +103,8 @@ fun TransactionsScreen() {
     }
     val lines = load("transactions/$filters/$pages") { api ->
         coroutineScope {
-            val count = async { api.rules.listCategorySuggestions(countOnly = true).uncategorised }
+            // As many as the filter shows: the server's own count leaves out the Merchants seen once.
+            val count = async { Filters(uncategorised = true).page(api, null).run { if (nextCursor != null) "$PAGE+" else "${transactions.size}".takeIf { transactions.isNotEmpty() } } }
             val pending = async {
                 if (!filters.isEmpty) emptyList()
                 else (listOf(null) + api.ledger.listHouseholds().map { it.id }).map { async { api.ledger.listPending(it) } }.awaitAll().flatten().sortedByDescending { it.date }
@@ -176,11 +177,11 @@ private fun Search(value: String, onChange: (String) -> Unit, onFilters: () -> U
 }
 
 @Composable
-private fun Chips(filters: Filters, uncategorised: Int, onChange: (Filters) -> Unit) {
+private fun Chips(filters: Filters, uncategorised: String?, onChange: (Filters) -> Unit) {
     val none = text(R.string.tx_filter_uncategorised)
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         Chip(text(R.string.m_tx_all), filters.isEmpty) { onChange(Filters()) }
-        Chip(if (uncategorised > 0) "$none · $uncategorised" else none, filters.uncategorised) { onChange(filters.copy(uncategorised = !filters.uncategorised)) }
+        Chip(if (uncategorised != null) "$none · $uncategorised" else none, filters.uncategorised) { onChange(filters.copy(uncategorised = !filters.uncategorised)) }
         Chip(text(R.string.m_tx_sharedOnly), filters.shared) { onChange(filters.copy(shared = !filters.shared)) }
         Chip(text(R.string.m_tx_income), filters.income) { onChange(filters.copy(income = !filters.income)) }
         filters.accountId?.let { id -> Chip(book.account(id)?.name.orEmpty(), true) { onChange(filters.copy(accountId = null)) } }
