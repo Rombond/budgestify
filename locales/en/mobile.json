@@ -53,7 +53,7 @@
   "m.category.suggested": "Suggested",
   "m.charge.day": "Day",
   "m.charge.onDate": "On a date",
-  "m.charge.onThe": "The {day}",
+  "m.charge.onThe": "The {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
   "m.charge.planned": "This price is already planned: it holds from its own date.",
   "m.charge.repeat": "Repeat",
   "m.charge.setAside": "Set aside every month",
