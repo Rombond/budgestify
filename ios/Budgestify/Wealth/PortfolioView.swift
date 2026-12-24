@@ -8,10 +8,11 @@ struct PortfolioView: View {
     @Environment(Directory.self) private var directory
     @Environment(\.amounts) private var amounts
     @State private var loader = Loader<API.Portfolio>()
+    @State private var householdID: String?
 
     var body: some View {
-        AppList(loader) {
-            try await $0.getPortfolio().ok.body.json
+        AppList(loader, key: householdID) { [householdID] in
+            try await $0.getPortfolio(query: .init(householdId: householdID)).ok.body.json
         } content: { portfolio in
             BareSection {
                 Headline(caption: String(localized: .portfolioValue(currency: portfolio.currency)), money: portfolio.value) {
@@ -35,11 +36,11 @@ struct PortfolioView: View {
             }
         }
         .overlay {
-            if let portfolio = loader.value, portfolio.accounts.allSatisfy(\.positions.isEmpty) {
+            if let portfolio = loader.value, loader.key == AnyHashable(householdID), portfolio.accounts.allSatisfy(\.positions.isEmpty) {
                 MessageState(look: Look("briefcase", .blue), title: .portfolioEmpty, message: .portfolioEmptyMessage)
             }
         }
-        .screenTitle(.wealthPortfolio)
+        .scopedTitle(.wealthPortfolio, householdID: $householdID)
     }
 
     /// What the holdings are, by kind.

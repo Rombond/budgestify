@@ -654,5 +654,10 @@
   "runs.unchanged": "Nothing changed",
   "runs.skipped": "{count, plural, one {# transaction left as it was.} other {# transactions left as they were.}}",
   "review.undoneCount": "{count, plural, one {# transaction put back as it was.} other {# transactions put back as they were.}}",
-  "runs.putBack": "Undo"
+  "runs.putBack": "Undo",
+  "ltl.footerHousehold": "A charge counts in full in the month it falls, unless it is set aside a little each month. Only what is shared in {household} counts here.",
+  "cashflow.from": "Where the money comes from",
+  "scope.label": "Shown for",
+  "wealth.mine": "My own accounts",
+  "wealth.joint": "Joint accounts of {household}"
 }

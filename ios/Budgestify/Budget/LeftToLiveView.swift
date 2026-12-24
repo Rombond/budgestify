@@ -9,16 +9,19 @@ struct LeftToLiveView: View {
     let month: Day?
     @Environment(Directory.self) private var directory
     @State private var loader = Loader<API.LeftToLive>()
+    @State private var householdID: String?
 
     var body: some View {
         let shown = month ?? directory.today
-        AppList(loader, key: shown) {
-            try await $0.getLeftToLive(query: .init(month: shown.monthText)).ok.body.json
+        let scope = Scope(householdID: householdID, month: shown)
+        AppList(loader, key: scope) {
+            try await $0.getLeftToLive(query: .init(householdId: scope.householdID, month: shown.monthText)).ok.body.json
         } content: { value in
             let all = value.together ?? value.totals
             if all.isEmpty { Section { Text(.budgetLtlEmpty).foregroundStyle(.secondaryInk).listRowBackground(Color.card) } }
-            ForEach(all.main(directory.currency).map { main in [main] + all.filter { $0 != main } } ?? [], id: \.currency) { totals in
-                Calculation(totals: totals, month: shown, isNow: month == nil)
+            ForEach(all.main(directory.household(householdID)?.referenceCurrency ?? directory.currency).map { main in [main] + all.filter { $0 != main } } ?? [], id: \.currency) {
+                totals in
+                Calculation(totals: totals, month: shown, householdID: householdID, isNow: month == nil)
             }
             if let parts = value.parts, !parts.isEmpty { Parts(own: value.totals, parts: parts) }
             Section {
@@ -26,17 +29,18 @@ struct LeftToLiveView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     let unresolved = (value.parts ?? []).reduce(0) { $0 + $1.unresolved }
                     if unresolved > 0 { Text(.ltlUnresolved(count: unresolved)).foregroundStyle(.danger) }
-                    Text(.ltlFooter)
+                    Text(directory.household(householdID).map { .ltlFooterHousehold(household: $0.name) } ?? .ltlFooter)
                 }
             }
         }
-        .screenTitle(.budgetLtlTitle)
+        .scopedTitle(.budgetLtlTitle, householdID: $householdID)
     }
 
     private struct Calculation: View {
         let totals: API.ForecastTotals
         /// A day of the month, today in the current one.
         let month: Day
+        let householdID: String?
         let isNow: Bool
         @Environment(\.amounts) private var amounts
 
@@ -52,11 +56,11 @@ struct LeftToLiveView: View {
                 }
             }
             Section {
-                RouteLink(.transactions(TransactionFilter(from: month.firstOfMonth, to: month.lastOfMonth, kind: .income))) {
+                RouteLink(.transactions(lines(.income))) {
                     line(.budgetLtlIncome, AmountText(totals.income).foregroundStyle(.income))
                 }
                 RouteLink(.charges) { line(.budgetLtlCharges, AmountText(totals.charges.magnitude.negated)) }
-                RouteLink(.transactions(TransactionFilter(from: month.firstOfMonth, to: month.lastOfMonth, kind: .spending))) {
+                RouteLink(.transactions(lines(.spending))) {
                     line(.budgetLtlSpentOutside, AmountText(totals.spentOutsideCharges.magnitude.negated))
                 }
                 line(.budgetLtlTitle, AmountText(totals.leftToLive)).fontWeight(.semibold)
@@ -64,6 +68,11 @@ struct LeftToLiveView: View {
                 SectionTitle(.ltlCalculation)
             }
             .listRowBackground(Color.card)
+        }
+
+        /// The User's figures hold their part of what is shared: its lines are listed with their own.
+        private func lines(_ kind: TransactionFilter.Kind) -> TransactionFilter {
+            TransactionFilter(householdID: householdID, from: month.firstOfMonth, to: month.lastOfMonth, isShared: householdID != nil, kind: kind)
         }
 
         private func line(_ title: LocalizedStringResource, _ amount: some View) -> some View {

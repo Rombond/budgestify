@@ -654,5 +654,10 @@
   "runs.unchanged": "Rien n’a changé",
   "runs.skipped": "{count, plural, one {# transaction laissée telle quelle.} other {# transactions laissées telles quelles.}}",
   "review.undoneCount": "{count, plural, one {# transaction remise comme avant.} other {# transactions remises comme avant.}}",
-  "runs.putBack": "Remettre comme avant"
+  "runs.putBack": "Remettre comme avant",
+  "ltl.footerHousehold": "Une charge compte en entier le mois où elle tombe, sauf si elle est mise de côté un peu chaque mois. Seul ce qui est partagé dans {household} compte ici.",
+  "cashflow.from": "D’où vient l’argent",
+  "scope.label": "Affiché pour",
+  "wealth.mine": "Mes comptes personnels",
+  "wealth.joint": "Comptes joints de {household}"
 }

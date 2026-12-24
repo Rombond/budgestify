@@ -37,6 +37,8 @@ struct WealthView: View {
     @State private var loader = Loader<Content>()
     @State private var history = Loader<[API.NetWorth]>()
     @State private var period = Period.year
+    /// Whose net worth: the joint Accounts of a Household are not in the User's.
+    @State private var householdID: String?
 
     var body: some View {
         Group {
@@ -60,27 +62,29 @@ struct WealthView: View {
 
     private var list: some View {
         let today = directory.today
-        return AppList(loader) { client in
-            async let now = client.getNetWorth().ok.body.json
-            async let before = client.getNetWorth(query: .init(date: today.firstOfMonth.adding(days: -1))).ok.body.json
+        let joint = directory.homes.filter { home in directory.accounts.contains { $0.householdId == home.id && !$0.archived } }
+        return AppList(loader, key: householdID) { [householdID] client in
+            async let now = client.getNetWorth(query: .init(householdId: householdID)).ok.body.json
+            async let before = client.getNetWorth(query: .init(householdId: householdID, date: today.firstOfMonth.adding(days: -1))).ok.body.json
             return try await Content(now: now, lastMonth: before)
         } content: { content in
             BareSection {
-                Headline(caption: String(localized: .networthTitle) + " · " + content.now.currency, money: content.now.total) {
-                    if let change = Money.sum([content.now.total, content.lastMonth.total.negated]) {
-                        Text(.wealthThisMonth(amount: amounts(change, sign: .always)))
-                            .font(.subheadline).foregroundStyle(change.isNegative ? .danger : .income)
+                VStack(spacing: 0) {
+                    Headline(caption: String(localized: .networthTitle) + " · " + content.now.currency, money: content.now.total) {
+                        if let change = Money.sum([content.now.total, content.lastMonth.total.negated]) {
+                            Text(.wealthThisMonth(amount: amounts(change, sign: .always)))
+                                .font(.subheadline).foregroundStyle(change.isNegative ? .danger : .income)
+                        }
+                        if !content.now.incompleteAccountIds.isEmpty { Text(.wealthIncomplete).font(.footnote).foregroundStyle(.secondaryInk) }
                     }
-                    if directory.accounts.contains(where: { $0.householdId != nil && !$0.archived }) {
-                        Text(.wealthPersonalOnly).font(.footnote).foregroundStyle(.secondaryInk)
-                    }
-                    if !content.now.incompleteAccountIds.isEmpty { Text(.wealthIncomplete).font(.footnote).foregroundStyle(.secondaryInk) }
+                    // the User's net worth leaves the joint Accounts out: each Household has its own
+                    if !joint.isEmpty { whose(joint) }
                 }
             }
             Section {
                 VStack(spacing: 12) {
                     ChartOrReason(
-                        failure: history.key == AnyHashable(period) ? nil : history.failure,
+                        failure: history.key == AnyHashable(HistoryKey(period: period, householdID: householdID)) ? nil : history.failure,
                         points: (history.value ?? []).map { .init(day: $0.date, value: $0.total.plotted, text: amounts($0.total)) }, label: .networthChart)
                     Picker(selection: $period) {
                         ForEach(Period.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -114,15 +118,42 @@ struct WealthView: View {
                 .listRowBackground(Color.card)
             }
         }
-        .task(id: HistoryID(period: period, revision: connection.revision)) { [period] in
-            await history.open(connection.client, key: period) {
-                try await $0.getNetWorthHistory(query: .init(from: period.months.map { today.adding(months: -$0) }, all: period.months == nil ? true : nil)).ok.body.json
+        .task(id: HistoryID(key: HistoryKey(period: period, householdID: householdID), revision: connection.revision)) { [period, householdID] in
+            await history.open(connection.client, key: HistoryKey(period: period, householdID: householdID)) {
+                try await $0.getNetWorthHistory(
+                    query: .init(householdId: householdID, from: period.months.map { today.adding(months: -$0) }, all: period.months == nil ? true : nil)
+                ).ok.body.json
             }
         }
     }
 
-    private struct HistoryID: Hashable {
+    private func whose(_ joint: [API.Household]) -> some View {
+        Menu {
+            Picker(selection: $householdID) {
+                Text(.wealthMine).tag(String?.none)
+                ForEach(joint, id: \.id) { Text(.wealthJoint(household: $0.name)).tag(Optional($0.id)) }
+            } label: {
+                Text(.scopeLabel)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(directory.household(householdID).map { .wealthJoint(household: $0.name) } ?? .wealthMine)
+                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+            }
+            .font(.subheadline)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private struct HistoryKey: Hashable {
         let period: Period
+        let householdID: String?
+    }
+
+    private struct HistoryID: Hashable {
+        let key: HistoryKey
         let revision: Int
     }
 

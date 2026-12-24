@@ -8638,6 +8638,23 @@
         }
       }
     },
+    "cashflow.from" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where the money comes from"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D’où vient l’argent"
+          }
+        }
+      }
+    },
     "cashflow.in" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21466,6 +21483,23 @@
         }
       }
     },
+    "ltl.footerHousehold" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A charge counts in full in the month it falls, unless it is set aside a little each month. Only what is shared in %1$(household)@ counts here."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une charge compte en entier le mois où elle tombe, sauf si elle est mise de côté un peu chaque mois. Seul ce qui est partagé dans %1$(household)@ compte ici."
+          }
+        }
+      }
+    },
     "ltl.perDay" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31668,6 +31702,23 @@
         }
       }
     },
+    "scope.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shown for"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiché pour"
+          }
+        }
+      }
+    },
     "security.oidc.description" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38733,6 +38784,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masqué"
+          }
+        }
+      }
+    },
+    "wealth.joint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joint accounts of %1$(household)@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comptes joints de %1$(household)@"
+          }
+        }
+      }
+    },
+    "wealth.mine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My own accounts"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mes comptes personnels"
           }
         }
       }
