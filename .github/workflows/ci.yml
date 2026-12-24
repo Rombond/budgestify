@@ -1,6 +1,6 @@
 name: CI
 
-# Private repo: Actions minutes are limited. PRs are the gate; a merge into develop does not re-run CI.
+# PRs are the gate; a merge into develop does not re-run CI.
 # Docs-only changes skip CI, and the Docker build only runs for master.
 on:
   push:

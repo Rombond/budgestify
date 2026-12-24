@@ -141,7 +141,7 @@ in dark with the largest text, in English and in the shrunken build.
 
 - Written but not tried to the end on a screen: moving an Account (its question was), saving a Personal charge, placing the Accounts of a new bank, joining by a link,
   choosing the Cap while placing its widget, today across two time zones.
-- Notifications are set aside by the owner ([#174](https://github.com/Rombond/budgestify/issues/174)): never received for real, the code only compiles with a dummy file.
+- Notifications are set aside by the owner ([#1](https://github.com/Rombond/budgestify/issues/1)): never received for real, the code only compiles with a dummy file.
 - Never tried: the bank's own page (Plaid) in the browser, a real fingerprint (the device's PIN was), TalkBack by ear (names and sizes of touch targets were
   checked by script on the main screens), a real phone, the workflow `android.yml`.
 - No release yet: the signing key is the owner's to create.
