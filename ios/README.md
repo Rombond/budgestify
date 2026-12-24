@@ -112,6 +112,9 @@ The Human Interface Guidelines can be read as JSON:
 - Calendar, category picker, filters, swipe and long-press actions, split, matching a Due item, rule, category and password forms, invitation link.
 - Dark mode on every screen; the largest text size on the tabs, main forms and a dozen other screens.
 - Languages: German and Arabic were tried as incomplete languages (English fills in, right-to-left layout), then removed.
+- A second pass over every screen (2026-12-24): figures never shown under another month, rights of a plain Member, refunds, exact shares, payments
+  linked to a Transaction, roles and departures, Household settings, balance of the bank, history of an Account, a charge, a Cap and a Scenario.
+- Operations of an investment Account, suggested rules and subcategories, what a rule matches, the accounts of a bank, savings, planned against actual.
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
 ### Next
@@ -124,7 +127,8 @@ The Human Interface Guidelines can be read as JSON:
 ### For the owner
 
 - **Notifications** are set aside (2026-12-23): what is left is in issue #175. Tapping an alert only opens the app for now.
-- **Connecting a bank** opens the server's page: Plaid's native SDK is closed source, a licence question for an AGPL app.
+- **Connecting a bank**, or signing in to it again, opens the server's page: Plaid's native SDK is closed source, a licence question for an AGPL app.
+  The rest (which accounts, synchronise, disconnect) is in the app.
 - No CI job builds the app or checks that its generated code is up to date.
 
 ### Differences from the images
@@ -145,7 +149,7 @@ Because the API does not give it:
 - An Account's curve is computed from its Transactions over three months. Allocation is by kind of security, without bonds. Reports are for a Household.
 - Filters: no "Catégorie automatique", no count of what matches. "Sans catégorie" has no number: the server only counts Merchants that come back,
   the filter lists every line. Tags: names only. Users: login instead of last seen.
-- Notifications: no "Cacher les montants". ntfy and Telegram are set in the web app. Investment operations are not typed in the app.
+- Notifications: no "Cacher les montants". ntfy and Telegram are set in the web app.
 
 Choices to confirm:
 
