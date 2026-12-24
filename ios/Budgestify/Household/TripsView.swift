@@ -177,7 +177,8 @@ struct TripView: View {
                         Row(title: Text(transaction.title), subtitle: Text(payer(transaction))) {
                             IconTile(directory.category(transaction.categoryId)?.look ?? .noCategory)
                         } trailing: {
-                            AmountText(transaction.amount.magnitude)
+                            // a refund takes away from what the trip cost
+                            AmountText(transaction.amount.negated)
                         }
                     }
                 }

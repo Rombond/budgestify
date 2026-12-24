@@ -6,6 +6,11 @@ import SwiftUI
 /// The Due items to come, as a list or on a calendar.
 struct UpcomingView: View {
     private enum Mode { case list, calendar }
+    /// On the 1st, the list and the calendar start on the same day.
+    private struct Shown: Hashable {
+        let mode: Mode
+        let day: Day
+    }
 
     @Environment(Directory.self) private var directory
     @State private var loader = Loader<[API.DueItem]>()
@@ -15,7 +20,8 @@ struct UpcomingView: View {
     var body: some View {
         let today = directory.today
         let shown = month ?? today
-        AppList(loader, key: mode == .list ? today : shown.firstOfMonth) { client in
+        let key = Shown(mode: mode, day: mode == .list ? today : shown.firstOfMonth)
+        AppList(loader, key: key) { client in
             let (from, to) = mode == .list ? (today.adding(days: -60), today.adding(days: 62)) : (shown.firstOfMonth, shown.lastOfMonth)
             return try await client.listDueItems(query: .init(from: from, to: to)).ok.body.json
         } header: {
@@ -29,7 +35,7 @@ struct UpcomingView: View {
                 .pickerStyle(.segmented)
             }
             // the calendar changes month by itself, unless it could not be read
-            if mode == .calendar, loader.failure != nil, loader.key != AnyHashable(shown.firstOfMonth) {
+            if mode == .calendar, loader.failure != nil, loader.key != AnyHashable(key) {
                 BareSection {
                     MonthPicker(
                         month: Binding {

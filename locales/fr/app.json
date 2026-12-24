@@ -697,5 +697,7 @@
   "error.already_sent": "Le serveur a reçu cette saisie, sans ta dernière modification. Corrige-la dans Transactions.",
   "tx.waitingElsewhere": "{count, plural, one {# saisie attend {address}} other {# saisies attendent {address}}}",
   "tx.waitingElsewhereHint": "Tu les as tapées quand ton serveur avait cette adresse.",
-  "tx.waitingBring": "Envoyer ici"
+  "tx.waitingBring": "Envoyer ici",
+  "invest.security.none": "Aucun titre ne correspond. Ajoute-le comme nouveau titre.",
+  "invest.security.noMatch": "Aucun titre ne correspond. Tu peux l’ajouter."
 }

@@ -51,6 +51,7 @@ struct SettleSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var submitter = Submitter()
     @State private var amount: String
+    private let suggested: String
     @State private var date: Day
     @State private var transactionID: String?
     /// The payment is recorded, only its Transaction could not be linked.
@@ -60,10 +61,12 @@ struct SettleSheet: View {
     init(payment: Payment, today: Day) {
         _payment = State(initialValue: payment)
         self.today = today
-        _amount = State(initialValue: payment.amount.isZero ? "" : payment.amount.fieldText())
+        suggested = payment.amount.isZero ? "" : payment.amount.fieldText()
+        _amount = State(initialValue: suggested)
         _date = State(initialValue: today)
     }
 
+    private var hasChanged: Bool { amount != suggested || date != today || transactionID != nil }
     private var typed: Money? { Money(typed: amount, currency: payment.amount.currency).flatMap { $0.minor > 0 ? $0 : nil } }
 
     var body: some View {
@@ -137,8 +140,9 @@ struct SettleSheet: View {
                 .padding(.vertical, 8)
             }
             .screenTitle(payment.free == nil ? .settleTitle : .settlementsNewTitle)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { FormCloseButton(hasChanged: hasChanged).disabled(submitter.isBusy) } }
         }
+        .interactiveDismissDisabled(submitter.isBusy || hasChanged)
         .presentationDetents(payment.free == nil ? [.medium, .large] : [.large])
         .failureAlert(submitter)
         .alert(Text(.settleUnlinked), isPresented: $isUnlinked) {
@@ -195,10 +199,13 @@ private struct PartyPicker: View {
 }
 
 extension Client {
-    /// The User's own lines that can show a payment: that very amount on a personal Account, at most five days away.
+    /// The User's own lines that can show a payment: that very amount on a personal Account, at most five days away,
+    /// and not already the proof of another one.
     fileprivate func proofs(of amount: Money, on date: Day, in household: String, me: String?) async throws -> [API.Transaction] {
-        try await listTransactions(query: .init(owner: .me, from: date.adding(days: -5), to: date.adding(days: 5), limit: 200)).ok.body.json.transactions
-            .filter { $0.amount == amount && $0.ownerUserId == me && !$0.shared && ($0.householdId == nil || $0.householdId == household) }
+        async let settlements = listSettlements(path: .init(householdId: household)).ok.body.json
+        let lines = try await listTransactions(query: .init(owner: .me, from: date.adding(days: -5), to: date.adding(days: 5), limit: 200)).ok.body.json.transactions
+        let taken = Set(try await settlements.filter { $0.status != .cancelled }.flatMap { [$0.transactionId, $0.paidTransactionId].compactMap(\.self) })
+        return lines.filter { !taken.contains($0.id) && $0.amount == amount && $0.ownerUserId == me && !$0.shared && ($0.householdId == nil || $0.householdId == household) }
     }
 }
 

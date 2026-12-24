@@ -9,6 +9,8 @@ struct RoomView: View {
     @State private var loader = Loader<[API.RoomStatus]>()
     @Environment(Connection.self) private var connection
     @State private var submitter = Submitter()
+    /// Recorded once: they stay on screen until the figures are read again.
+    @State private var confirmed: Set<String> = []
     @State private var isEditing = false
     @State private var chosenYear: Int?
 
@@ -36,7 +38,7 @@ struct RoomView: View {
                             }
                             .buttonStyle(.borderless)
                             .about(Text(inflow.description))
-                            .disabled(submitter.isBusy)
+                            .disabled(submitter.isBusy || confirmed.contains(inflow.transactionId))
                         }
                     }
                 } footer: {
@@ -76,13 +78,14 @@ struct RoomView: View {
     /// Records the inflow as a contribution, which then counts.
     private func confirm(_ inflow: API.PossibleContribution) {
         Task {
-            _ = await submitter.run {
+            let isRecorded = await submitter.run {
                 _ = try await connection.write {
                     try await $0.createOperation(
                         path: .init(accountId: inflow.accountId), body: .json(.init(kind: .contribution, date: inflow.date, amount: inflow.amount))
                     ).created
                 }
             }
+            if isRecorded { confirmed.insert(inflow.transactionId) }
         }
     }
 

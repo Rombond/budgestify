@@ -62,10 +62,11 @@ struct AccountForm: View {
                 } label: {
                     Text(title)
                 }
-                if account == nil, !directory.homes.isEmpty {
+                let homes = directory.homes.filter { directory.isAdmin(of: $0.id) }
+                if account == nil, !homes.isEmpty {
                     Picker(selection: $householdID) {
                         Text(.accountFormPersonal).tag(String?.none)
-                        ForEach(directory.homes, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                        ForEach(homes, id: \.id) { Text($0.name).tag(Optional($0.id)) }
                     } label: {
                         Text(.accountFormJoint)
                     }
@@ -174,7 +175,7 @@ struct RoomForm: View {
         let room = rooms.first { $0.subtype == subtype }
         let currency = room?.used.currency ?? "CAD"
         let typed = Money(typed: limit, currency: currency).flatMap { $0.isNegative ? nil : $0 }
-        FormSheet(.roomFormTitle, canSave: typed != nil) {
+        FormSheet(.roomFormTitle, canSave: typed != nil, typed: [limit == known(subtype) ? "" : limit]) {
             guard let typed else { return }
             _ = try await connection.write { [subtype, year] in try await $0.setContributionRoom(path: .init(subtype: subtype, year: year), body: .json(.init(limit: typed))).ok }
         } content: {
@@ -196,6 +197,8 @@ struct RoomForm: View {
             .listRowBackground(Color.card)
         }
         .presentationDetents([.medium, .large])
-        .onChange(of: subtype, initial: true) { limit = rooms.first { $0.subtype == subtype }?.limit?.fieldText() ?? "" }
+        .onChange(of: subtype, initial: true) { limit = known(subtype) }
     }
+
+    private func known(_ subtype: API.RoomSubtype) -> String { rooms.first { $0.subtype == subtype }?.limit?.fieldText() ?? "" }
 }

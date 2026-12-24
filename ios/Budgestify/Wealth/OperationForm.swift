@@ -22,6 +22,7 @@ private struct OperationFields {
 struct OperationForm: View {
     let account: API.Account
     var operation: API.Operation?
+    let today: Day
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @Environment(\.dismiss) private var dismiss
@@ -43,6 +44,7 @@ struct OperationForm: View {
     init(account: API.Account, operation: API.Operation? = nil, security: API.Security? = nil, today: Day) {
         self.account = account
         self.operation = operation
+        self.today = today
         _date = State(initialValue: operation?.date ?? today)
         _security = State(initialValue: operation?.security ?? security)
         guard let operation else { return }
@@ -67,7 +69,7 @@ struct OperationForm: View {
                 } label: {
                     Text(.investFieldKind)
                 }
-                DayPicker(title: .investFieldDate, day: $date, upTo: directory.today)
+                DayPicker(title: .investFieldDate, day: $date, upTo: today)
                 if fields.hasSecurity {
                     Button {
                         picksSecurity = true
@@ -226,7 +228,7 @@ private struct SecurityPicker: View {
                 .listRowBackground(Color.card)
             } content: { found in
                 Section {
-                    if found.isEmpty { Text(.investSecurityNone).foregroundStyle(.secondaryInk) }
+                    if found.isEmpty { Text(.investSecurityNoMatch).foregroundStyle(.secondaryInk) }
                     ForEach(found, id: \.id) { security in
                         Button {
                             choose(security)
@@ -384,7 +386,7 @@ struct OperationsSection: View {
                 if let title { SectionTitle(title: title) { if let seeAll { SeeAll(action: seeAll) } } }
             }
             .listRowBackground(Color.card)
-            .sheet(item: $edited) { OperationForm(account: $0.account, operation: $0.operation, today: directory.today).environment(directory) }
+            .sheet(item: $edited) { OperationForm(account: $0.account, operation: $0.operation, today: directory.today(for: $0.account)).environment(directory) }
         }
     }
 }
@@ -406,7 +408,7 @@ struct AddOperationButton: View {
                     Image(systemName: "plus")
                 }
             }
-            .sheet(isPresented: $isAdding) { OperationForm(account: account, security: security, today: directory.today).environment(directory) }
+            .sheet(isPresented: $isAdding) { OperationForm(account: account, security: security, today: directory.today(for: account)).environment(directory) }
         }
     }
 }

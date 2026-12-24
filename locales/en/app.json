@@ -697,5 +697,7 @@
   "error.already_sent": "The server has received this entry, without your last change. Correct it in Transactions.",
   "tx.waitingElsewhere": "{count, plural, one {# entry waits for {address}} other {# entries wait for {address}}}",
   "tx.waitingElsewhereHint": "You typed them when your server had this address.",
-  "tx.waitingBring": "Send here"
+  "tx.waitingBring": "Send here",
+  "invest.security.none": "No security matches. Add it as a new security.",
+  "invest.security.noMatch": "No security matches. You can add it."
 }

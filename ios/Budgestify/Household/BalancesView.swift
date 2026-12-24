@@ -36,7 +36,9 @@ struct BalancesView: View {
         }
         .screenTitle(.balancesTitle)
         .toolbar {
-            if let household = directory.household, let content = loader.value, let payment = Payment(in: household, content.balances, directory) {
+            if let household = directory.household, loader.key == AnyHashable(household.id), let content = loader.value,
+                let payment = Payment(in: household, content.balances, directory)
+            {
                 ToolbarItem(placement: .topBarTrailing) { RecordPaymentButton(payment: payment, symbol: "plus") }
             }
         }

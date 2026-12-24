@@ -314,7 +314,7 @@ struct GuestForm: View {
 
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        FormSheet(.newHouseholdGuest, canSave: !trimmed.isEmpty) {
+        FormSheet(.newHouseholdGuest, canSave: !trimmed.isEmpty, typed: [name]) {
             _ = try await connection.write { [householdID, from] in
                 try await $0.createGuest(path: .init(householdId: householdID), body: .json(.init(name: trimmed, from: from))).created
             }

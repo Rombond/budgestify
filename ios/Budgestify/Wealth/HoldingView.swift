@@ -33,6 +33,7 @@ struct HoldingView: View {
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @Environment(\.amounts) private var amounts
+    @Environment(Router.self) private var router
     @State private var loader = Loader<API.HoldingDetail>()
     @State private var prices = Loader<[API.SecurityPrice]>()
     @State private var period = Period.year
@@ -74,7 +75,7 @@ struct HoldingView: View {
             }
             Section {
                 LabeledContent {
-                    Text(amounts.isHidden ? "•••" : holding.quantity.decimalText)
+                    Text(amounts.isHidden ? "•••" : holding.quantity.decimalText).foregroundStyle(.ink)
                 } label: {
                     Text(.holdingQuantity)
                 }
@@ -87,14 +88,14 @@ struct HoldingView: View {
                 }
                 if let cost = holding.averageCost {
                     LabeledContent {
-                        Text(amounts.isHidden ? "•••" : cost.price(in: holding.costBasis.currency))
+                        Text(amounts.isHidden ? "•••" : cost.price(in: holding.costBasis.currency)).foregroundStyle(.ink)
                     } label: {
                         Text(.holdingAverageCost)
                     }
                 }
                 if holding.costUnknown == true {
                     LabeledContent {
-                        Text(.investCostUnknown)
+                        Text(.investCostUnknown).foregroundStyle(.ink)
                     } label: {
                         Text(.investColCost)
                     }
@@ -114,7 +115,7 @@ struct HoldingView: View {
                 }
                 if let simple = holding.simpleReturn?.signedPercent {
                     LabeledContent {
-                        Text(simple)
+                        Text(simple).foregroundStyle(.ink)
                     } label: {
                         Text(.investColReturn)
                     }
@@ -137,6 +138,7 @@ struct HoldingView: View {
             }
             OperationsSection(operations: holding.operations.sorted { $0.date > $1.date })
         }
+        .onChange(of: isGone) { if isGone { router.close(.holding(securityID: securityID, accountID: accountID)) } }
         .task(id: period) { await readPrices() }
         .task(id: lacksHistory) { if lacksHistory { await fetchHistory() } }
         .navigationTitle(loader.value?.security.symbol ?? "")
@@ -145,6 +147,11 @@ struct HoldingView: View {
     }
 
     private var lacksHistory: Bool { loader.value.map { $0.priceProvider != nil && $0.pricesBackfilled != true } ?? false }
+
+    /// It was on screen, and the last of it was sold: the server knows no such holding any more.
+    private var isGone: Bool {
+        if loader.value != nil, case .refused(let refusal) = loader.failure { refusal.status == 404 } else { false }
+    }
 
     private func readHolding(_ client: Client) async throws -> API.HoldingDetail {
         try await client.getHolding(path: .init(securityId: securityID), query: .init(accountId: accountID)).ok.body.json

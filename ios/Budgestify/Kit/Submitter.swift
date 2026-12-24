@@ -54,7 +54,6 @@ struct FormSheet<Content: View>: View {
     /// What the texts were before the person changed them.
     @State private var original: [String]?
     @State private var isFilled = false
-    @State private var asksToDiscard = false
 
     init(_ title: LocalizedStringResource, canSave: Bool, typed: [String] = [], save: @escaping () async throws -> Void, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -73,14 +72,7 @@ struct FormSheet<Content: View>: View {
                 .screenTitle(title)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        CloseButton { if hasChanged { asksToDiscard = true } else { dismiss() } }
-                            .confirmationDialog(Text(.formDiscardQuestion), isPresented: $asksToDiscard, titleVisibility: .visible) {
-                                Button(role: .destructive) {
-                                    dismiss()
-                                } label: {
-                                    Text(.formDiscard)
-                                }
-                            }
+                        FormCloseButton(hasChanged: hasChanged)
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         SaveButton(isBusy: submitter.isBusy) { Task { if await submitter.run(save) { dismiss() } } }
@@ -141,6 +133,24 @@ struct CloseButton: View {
             }
         }
         .keyboardShortcut(.cancelAction)
+    }
+}
+
+/// Closes a form, after a question once something was typed.
+struct FormCloseButton: View {
+    let hasChanged: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var asksToDiscard = false
+
+    var body: some View {
+        CloseButton { if hasChanged { asksToDiscard = true } else { dismiss() } }
+            .confirmationDialog(Text(.formDiscardQuestion), isPresented: $asksToDiscard, titleVisibility: .visible) {
+                Button(role: .destructive) {
+                    dismiss()
+                } label: {
+                    Text(.formDiscard)
+                }
+            }
     }
 }
 

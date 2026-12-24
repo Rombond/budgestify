@@ -53,12 +53,12 @@ struct SharingView: View {
                         } icon: {
                             Image(systemName: "pencil")
                         }
-                    }.disabled(loader.value == nil)
+                    }.disabled(loader.value == nil || loader.key != AnyHashable(household.id))
                 }
             }
         }
         .sheet(isPresented: $isEditing) {
-            if let household = directory.household, let rule = loader.value {
+            if let household = directory.household, loader.key == AnyHashable(household.id), let rule = loader.value {
                 SplitSheet(household: household, rule: rule, hasUsual: false) { rule, _ in
                     guard let rule else { return }
                     _ = try await connection.write { try await $0.setHouseholdSplitRule(path: .init(householdId: household.id), body: .json(rule)).ok }

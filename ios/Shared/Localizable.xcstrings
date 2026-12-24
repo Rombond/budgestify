@@ -20550,19 +20550,36 @@
         }
       }
     },
+    "invest.security.noMatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No security matches. You can add it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun titre ne correspond. Tu peux l’ajouter."
+          }
+        }
+      }
+    },
     "invest.security.none" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No security matches. Add it below."
+            "value" : "No security matches. Add it as a new security."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun titre ne correspond. Ajoute-le ci-dessous."
+            "value" : "Aucun titre ne correspond. Ajoute-le comme nouveau titre."
           }
         }
       }
