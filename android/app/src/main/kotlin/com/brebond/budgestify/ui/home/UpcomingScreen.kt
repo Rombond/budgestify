@@ -45,6 +45,7 @@ import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.date
+import com.brebond.budgestify.ui.keeping
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.monthAndYear
@@ -74,16 +75,22 @@ fun UpcomingScreen() {
     val shown = YearMonth.parse(month)
     val from = if (calendar) shown.atDay(1) else today.minusDays(330)
     val to = if (calendar) shown.atEndOfMonth() else YearMonth.from(today).plusMonths(1).atEndOfMonth()
-    val items = load("due/$from/$to") { it.recurring.listDueItems(from.toString(), to.toString()) }
-    LoadedPage(text(R.string.due_title), items, actions = { ActionIcon(R.drawable.ic_add, text(R.string.home_due_addCharge)) { navigator.open(Route.EditCharge()) } }) { due ->
+    val items = load("due/$from/$to") { Shown(from, it.recurring.listDueItems(from.toString(), to.toString())) }.keeping()
+    LoadedPage(text(R.string.due_title), items, actions = { ActionIcon(R.drawable.ic_add, text(R.string.home_due_addCharge)) { navigator.open(Route.EditCharge()) } }, choices = {
         block("view") { Choice(listOf(false to text(R.string.m_due_list), true to text(R.string.m_due_calendar)), calendar) { calendar = it } }
+        // The calendar has its own way to another month, unless it could not be read.
+        if (calendar && items.state.value == null && items.state.error != null) block("month") { GroupCard { MonthBar(shown, Modifier.padding(12.dp)) { month = it.toString() } } }
+    }) { read ->
+        val due = read.items
+        // What was read before stays while another month, or the list, is on its way: it says nothing of this one.
+        val current = read.from == from
         if (calendar) {
             val picked = LocalDate.parse(day).takeIf { YearMonth.from(it) == shown } ?: today.takeIf { YearMonth.from(it) == shown } ?: shown.atDay(1)
             val byDay = due.filter { YearMonth.from(LocalDate.parse(it.date)) == shown }.groupBy { LocalDate.parse(it.date) }
             block("calendar") {
                 MonthCard(shown, byDay, picked, { day = it.toString() }) { month = it.toString() }
             }
-            block("day") {
+            if (current) block("day") {
                 Column {
                     SectionTitle(date(picked, "EEEEdMMMM"))
                     val items = byDay[picked].orEmpty()
@@ -91,9 +98,14 @@ fun UpcomingScreen() {
                     else Rows(items) { DueRow(it, state(it) ?: book.category(book.charge(it.chargeId)?.categoryId)?.name.orEmpty()) { navigator.open(Route.Due(it.chargeId, it.date)) } }
                 }
             }
+        } else if (!current) {
+            if (items.state.error == null) block("wait") { Footnote(text(R.string.common_loading)) }
         } else list(due.filter { it.state in OPEN }, today) { navigator.open(Route.Due(it.chargeId, it.date)) }
     }
 }
+
+/** Due items, and the day they were read [from]. */
+private class Shown(val from: LocalDate, val items: List<DueItem>)
 
 private fun LazyListScope.list(items: List<DueItem>, today: LocalDate, onClick: (DueItem) -> Unit) {
     if (items.isEmpty()) {
@@ -135,17 +147,20 @@ private fun state(item: DueItem): String? = when (item.state) {
 }
 
 @Composable
+private fun MonthBar(month: YearMonth, modifier: Modifier = Modifier, onMonth: (YearMonth) -> Unit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    Text(monthAndYear(month), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+    ActionIcon(R.drawable.ic_chevron_left, text(R.string.due_previous)) { onMonth(month.minusMonths(1)) }
+    ActionIcon(R.drawable.ic_chevron_right, text(R.string.due_next)) { onMonth(month.plusMonths(1)) }
+}
+
+@Composable
 private fun MonthCard(month: YearMonth, due: Map<LocalDate, List<DueItem>>, picked: LocalDate, onPick: (LocalDate) -> Unit, onMonth: (YearMonth) -> Unit) {
     val locale = locale()
     val first: DayOfWeek = WeekFields.of(locale).firstDayOfWeek
     val book = book
     GroupCard {
         Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(monthAndYear(month), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
-                ActionIcon(R.drawable.ic_chevron_left, text(R.string.due_previous)) { onMonth(month.minusMonths(1)) }
-                ActionIcon(R.drawable.ic_chevron_right, text(R.string.due_next)) { onMonth(month.plusMonths(1)) }
-            }
+            MonthBar(month, onMonth = onMonth)
             Row(Modifier.clearAndSetSemantics {}) {
                 for (i in 0L..6L) Text(first.plus(i).getDisplayName(TextStyle.NARROW_STANDALONE, locale).uppercase(locale), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

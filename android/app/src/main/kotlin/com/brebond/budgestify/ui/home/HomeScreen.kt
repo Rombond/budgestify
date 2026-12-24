@@ -105,6 +105,7 @@ fun HomeScreen() {
     val navigator = LocalNavigator.current
     val home = load("home", ::readHome)
     val name = LocalBook.current.state.value?.me?.displayName
+    val hasAccounts = LocalBook.current.state.value?.accounts?.isNotEmpty() == true
     val title = if (name == null || largeText || name.length > 12) text(R.string.m_home_hello) else text(R.string.m_home_helloName, "name" to name)
     LoadedPage(title, home, root = true, actions = { AddButton(); AccountButton() }) { data ->
         val month = data.month
@@ -114,16 +115,18 @@ fun HomeScreen() {
         }
         val unresolved = data.leftToLive.parts.orEmpty().sumOf { it.unresolved }
         if (unresolved > 0) block("unresolved", gap = false) { Footnote(text(R.string.home_ltl_unresolved, "count" to unresolved)) }
+        block("warnings", gap = false) { HomeWarnings() }
         if (data.toReview > 0) block("review") {
             GroupCard {
                 ListRow(text(R.string.home_review_count, "count" to data.toReview), subtitle = text(R.string.m_home_reviewTime, "minutes" to (data.toReview + 11) / 12),
                     leading = { IconTile(Look(R.drawable.ic_sell, Hue.YELLOW)) }, chevron = true, onClick = { navigator.open(Route.Review) })
             }
         }
-        if (data.due.isNotEmpty()) block("due") {
+        if (hasAccounts || data.due.isNotEmpty()) block("due") {
             Column {
                 SectionTitle(text(R.string.due_title), action = text(R.string.home_seeAll)) { navigator.open(Route.Upcoming) }
-                Rows(data.due) { DueRow(it, dueSoon(it)) { navigator.open(Route.Upcoming) } }
+                if (data.due.isEmpty()) Footnote(text(R.string.home_due_empty))
+                else Rows(data.due) { DueRow(it, dueSoon(it)) { navigator.open(Route.Upcoming) } }
             }
         }
         if (data.caps.isNotEmpty()) block("caps") {
@@ -165,7 +168,8 @@ fun NoAccount(onOpen: () -> Unit = {}) {
 /** The Left to live over the house: the User's own and their part of each Household added together. */
 @Composable
 private fun LeftToLiveCard(data: LeftToLive, month: YearMonth, onClick: () -> Unit) {
-    val totals = data.together ?: data.totals
+    val usual = book.currency
+    val totals = (data.together ?: data.totals).sortedByDescending { it.currency == usual }
     val main = totals.firstOrNull()
     val dark = LocalPalette.current.dark
     val ink = if (dark) Color(0xFFEFF5F1) else Color(0xFF16241C)
