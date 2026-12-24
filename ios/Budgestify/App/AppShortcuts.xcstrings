@@ -1,0 +1,55 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "New transaction in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "New transaction in ${applicationName}",
+              "Add a transaction in ${applicationName}",
+              "Add an expense in ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Nouvelle transaction dans ${applicationName}",
+              "Ajoute une transaction dans ${applicationName}",
+              "Ajoute une dépense dans ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "What is left to live in ${applicationName}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "What is left to live in ${applicationName}",
+              "How much can I spend with ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Reste à vivre dans ${applicationName}",
+              "Combien il me reste dans ${applicationName}",
+              "Combien je peux dépenser avec ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

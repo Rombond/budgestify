@@ -28,7 +28,10 @@ type NtfyTarget struct{ Server, Topic, Token string }
 type TelegramTarget struct{ BotToken, ChatID string }
 
 // RelayTarget is a native app device behind the Push relay.
-type RelayTarget struct{ Platform, Token string }
+type RelayTarget struct {
+	Platform, Token string
+	Sandbox         bool // the token belongs to Apple's sandbox push service
+}
 
 // Channels delivers a Notice to the outbound channels. Errors never quote a URL or secret (they are logged and
 // shown to the User); ErrGone means the target no longer exists.
@@ -154,9 +157,12 @@ func (h *HTTPChannels) Relay(ctx context.Context, t RelayTarget, n Notice) error
 		Status string `json:"status"`
 		Error  string `json:"error"`
 	}
-	code, err := h.postJSON(ctx, h.RelayClient, strings.TrimRight(h.RelayURL, "/")+"/v1/push", h.RelayKey,
-		map[string]string{"platform": t.Platform, "token": t.Token, "event": string(n.Event), "id": n.ID,
-			"lang": n.Lang, "title": n.Title, "body": n.Body}, &out)
+	msg := map[string]any{"platform": t.Platform, "token": t.Token, "event": string(n.Event), "id": n.ID,
+		"lang": n.Lang, "title": n.Title, "body": n.Body}
+	if t.Sandbox {
+		msg["sandbox"] = true
+	}
+	code, err := h.postJSON(ctx, h.RelayClient, strings.TrimRight(h.RelayURL, "/")+"/v1/push", h.RelayKey, msg, &out)
 	if err != nil {
 		return err
 	}

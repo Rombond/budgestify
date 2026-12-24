@@ -190,7 +190,8 @@ func (s Server) ListPushDevices(ctx context.Context, _ ListPushDevicesRequestObj
 
 // RegisterPushDevice registers a native app device.
 func (s Server) RegisterPushDevice(ctx context.Context, req RegisterPushDeviceRequestObject) (RegisterPushDeviceResponseObject, error) {
-	d, err := s.notify.RegisterDevice(ctx, actor(ctx), auth.SessionID(s.sessionToken(ctx)), string(req.Body.Platform), req.Body.Token, str(req.Body.Locale))
+	d, err := s.notify.RegisterDevice(ctx, actor(ctx), auth.SessionID(s.sessionToken(ctx)), string(req.Body.Platform), req.Body.Token, str(req.Body.Locale),
+		req.Body.Sandbox != nil && *req.Body.Sandbox)
 	if err != nil {
 		code, body, err := relayError(err)
 		return RegisterPushDevicedefaultJSONResponse{StatusCode: code, Body: body}, err

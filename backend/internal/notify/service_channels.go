@@ -361,7 +361,7 @@ func (s *Service) RelayAvailable() bool { return s.relay }
 
 // RegisterDevice stores (or refreshes) a native app device token for the Push relay, for the User's current
 // session (sessionID): logging out of it deletes the device. A token of another User moves to this one.
-func (s *Service) RegisterDevice(ctx context.Context, userID, sessionID, platform, token, locale string) (Device, error) {
+func (s *Service) RegisterDevice(ctx context.Context, userID, sessionID, platform, token, locale string, sandbox bool) (Device, error) {
 	if !s.relay {
 		return Device{}, ErrUnavailable
 	}
@@ -377,7 +377,8 @@ func (s *Service) RegisterDevice(ctx context.Context, userID, sessionID, platfor
 	h := sha256.Sum256([]byte(token))
 	now := s.now().Unix()
 	d := store.PushDevice{ID: uuid.Must(uuid.NewV7()).String(), UserID: userID, Platform: platform, Token: token,
-		TokenHash: hex.EncodeToString(h[:]), Locale: cmp.Or(locale, "en"), SessionID: sessionID, CreatedAt: now, UpdatedAt: now}
+		TokenHash: hex.EncodeToString(h[:]), Locale: cmp.Or(locale, "en"), SessionID: sessionID, CreatedAt: now, UpdatedAt: now,
+		Sandbox: sandbox && platform == "ios"}
 	if err := s.st.PutPushDevice(ctx, d, MaxDevices); err != nil {
 		if errors.Is(err, store.ErrTooMany) {
 			return Device{}, ErrTooMany
@@ -454,7 +455,7 @@ func (s *Service) sendDevice(ctx context.Context, d store.PushDevice, a Alert) (
 	}()
 	sctx, cancel := context.WithTimeout(ctx, SendTimeout)
 	defer cancel()
-	err := s.out.Relay(sctx, RelayTarget{Platform: d.Platform, Token: d.Token}, notice(a, d.Locale))
+	err := s.out.Relay(sctx, RelayTarget{Platform: d.Platform, Token: d.Token, Sandbox: d.Sandbox}, notice(a, d.Locale))
 	bg := context.WithoutCancel(ctx)
 	switch {
 	case err == nil:

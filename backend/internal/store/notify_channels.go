@@ -124,6 +124,7 @@ type PushDevice struct {
 	ID, UserID, Platform, Token, TokenHash, Locale, SessionID string
 	Failures                                                  int
 	LastSuccessAt, CreatedAt, UpdatedAt                       int64
+	Sandbox                                                   bool // Apple's sandbox push service
 }
 
 // PutPushDevice stores d, or refreshes it when its token is already registered (moving it to d.UserID: the
@@ -139,10 +140,11 @@ func (s *Store) PutPushDevice(ctx context.Context, d PushDevice, max int) error 
 			return ErrTooMany
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO push_devices (id, user_id, platform, token, token_hash, locale,
-			session_id, failures, last_success_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
+			session_id, failures, last_success_at, created_at, updated_at, sandbox) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)
 			ON CONFLICT (token_hash) DO UPDATE SET user_id = excluded.user_id, platform = excluded.platform,
-			locale = excluded.locale, session_id = excluded.session_id, failures = 0, updated_at = excluded.updated_at`,
-			d.ID, d.UserID, d.Platform, d.Token, d.TokenHash, d.Locale, nullable(d.SessionID), d.CreatedAt, d.UpdatedAt)
+			locale = excluded.locale, session_id = excluded.session_id, failures = 0, updated_at = excluded.updated_at,
+			sandbox = excluded.sandbox`,
+			d.ID, d.UserID, d.Platform, d.Token, d.TokenHash, d.Locale, nullable(d.SessionID), d.CreatedAt, d.UpdatedAt, d.Sandbox)
 		return err
 	})
 }
@@ -160,7 +162,7 @@ func (s *Store) DeletePushDevice(ctx context.Context, userID, tokenHash string) 
 // PushDevices lists a User's devices (userID "" for every User's), by User then creation.
 func (s *Store) PushDevices(ctx context.Context, userID string) ([]PushDevice, error) {
 	q, args := `SELECT id, user_id, platform, token, token_hash, locale, session_id, failures, last_success_at,
-		created_at, updated_at FROM push_devices`, []any{}
+		created_at, updated_at, sandbox FROM push_devices`, []any{}
 	if userID != "" {
 		q, args = q+` WHERE user_id = ?`, append(args, userID)
 	}
@@ -174,7 +176,7 @@ func (s *Store) PushDevices(ctx context.Context, userID string) ([]PushDevice, e
 		var d PushDevice
 		var session sql.NullString
 		if err := rows.Scan(&d.ID, &d.UserID, &d.Platform, &d.Token, &d.TokenHash, &d.Locale, &session, &d.Failures,
-			&d.LastSuccessAt, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			&d.LastSuccessAt, &d.CreatedAt, &d.UpdatedAt, &d.Sandbox); err != nil {
 			return nil, err
 		}
 		d.SessionID = session.String

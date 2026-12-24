@@ -12,7 +12,8 @@ apps (later) need a way to receive alerts without Apple/Google credentials insid
   (`POST /notifications/channels/{id}/test`, 30 s per channel, 502 `channel_failed` with a short reason).
 - **Push relay:** a self-hosted service the Admin configures with `BUDGESTIFY_PUSH_RELAY_URL` and `_KEY` (both or
   neither; plain `http` only when its origin is in `BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS`). The server POSTs
-  `{base}/v1/push` with `Authorization: Bearer <key>` and `{platform, token, event, id, lang, title, body}`.
+  `{base}/v1/push` with `Authorization: Bearer <key>` and `{platform, token, event, id, lang, title, body}`, plus
+  `sandbox: true` for a device registered by an iOS app signed for development (Apple's sandbox push service).
   Only a 200 `{"status":"sent"}` is success; **only `{"status":"invalid_token"}` deletes a device** (a 404 is a
   wrong relay URL, a plain failure). Any other answer is a failure whose short reason keeps the relay's sanitised
   `error` text. Native apps register their token (`POST /notifications/devices`, ios | android, formats of the relay:

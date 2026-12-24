@@ -36,5 +36,28 @@ a worked example, not values recomputed the way the code does.
 
 ## Translations
 
-Web strings live in `locales/<lang>/web.json` (ICU MessageFormat). English is the reference; `make test` fails when a
-key is missing or a placeholder differs.
+You do not need to write code, nor a Mac: every text of the web app and the native apps is in `locales/<lang>/`.
+
+- `web.json`: the web app, and most of the native apps. `app.json`: the native apps only.
+- English is the source. A text that is not translated yet shows in English, so an incomplete language is welcome.
+- Texts use [ICU MessageFormat](https://unicode-org.github.io/icu/userguide/format_parse/messages/). Keep what is
+  in braces as it is (`{name}`), move it where your language needs it, and use the plural forms your language has:
+  `{count, plural, one {# day} few {# days} other {# days}}`.
+- Keys starting with `Siri.` are sentences said to Siri, separated by `;`. Write as many as people would say, each with `{app}`, the name of the
+  app.
+- The words of the domain are in `GLOSSARY.md`: pick one translation for each and keep it everywhere.
+
+**To correct a text**, change it in its file and open a pull request.
+
+**To add a language** (German here):
+
+1. Add a line to `locales/languages.json`: `{ "code": "de", "name": "Deutsch", "tag": "de-DE" }`.
+2. Create `locales/de/web.json` and `locales/de/app.json`, each with `{}`.
+3. `cd frontend && npm ci && npm run --silent check:i18n -- de` prints what is left to translate, in English. Copy
+   the texts into the two files and translate them, a few at a time if you like.
+4. `npm run check:i18n` finds a broken message or a changed placeholder, and counts what is missing.
+
+The web app picks the language up by itself. For the iOS app, a maintainer with Xcode runs `make generate-ios`; the
+app then offers it in the iPhone's settings. The server still writes alerts and the names of the first Categories in
+English or French only (`backend/internal/notify/messages.go`, `backend/internal/ledger/categories.go`): any other
+language gets English there.
