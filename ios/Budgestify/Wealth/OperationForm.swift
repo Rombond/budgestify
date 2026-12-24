@@ -433,7 +433,7 @@ extension API.OperationKind {
 
 extension String {
     /// A quantity or a price as typed ("1 234,5"), as the API takes it: "1234.5". Nil unless it is above zero.
-    fileprivate var apiDecimal: String? {
+    var apiDecimal: String? {
         var text = filter { !$0.isWhitespace }
         if text.contains("."), text.contains(","), let last = text.last(where: { ".,".contains($0) }) {
             text.removeAll { $0 == (last == "," ? "." : ",") }
@@ -447,5 +447,5 @@ extension String {
     }
 
     /// The reverse, whole: every decimal is kept.
-    fileprivate var typedDecimal: String { replacing(".", with: Locale.autoupdatingCurrent.decimalSeparator ?? ".") }
+    var typedDecimal: String { replacing(".", with: Locale.autoupdatingCurrent.decimalSeparator ?? ".") }
 }

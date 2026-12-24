@@ -617,5 +617,6 @@
   "wealth.personalOnly": "Tes comptes personnels. Les comptes joints ne sont pas comptés ici.",
   "wealth.putAway": "Masqués et archivés",
   "wealth.isHidden": "Masqué",
-  "wealth.isArchived": "Archivé"
+  "wealth.isArchived": "Archivé",
+  "fx.forceHint": "Un taux forcé remplace les taux automatiques à toutes les dates."
 }

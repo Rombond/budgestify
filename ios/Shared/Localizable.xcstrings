@@ -13894,6 +13894,23 @@
         }
       }
     },
+    "fx.forceHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A forced rate replaces the automatic ones for every date."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un taux forcé remplace les taux automatiques à toutes les dates."
+          }
+        }
+      }
+    },
     "fx.none" : {
       "extractionState" : "manual",
       "localizations" : {

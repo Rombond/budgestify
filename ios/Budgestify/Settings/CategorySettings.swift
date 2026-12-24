@@ -177,6 +177,8 @@ private struct CategoryForm: View {
     @State private var name = ""
     @State private var parentID: String?
     @State private var asksToDelete = false
+    /// What deleting it would change, one sentence each.
+    @State private var consequences: [String] = []
 
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
@@ -203,12 +205,21 @@ private struct CategoryForm: View {
             if let category {
                 Section {
                     Button(role: .destructive) {
-                        asksToDelete = true
+                        askToDelete()
                     } label: {
                         Text(.actionDelete).frame(maxWidth: .infinity)
                     }
                     .tint(.danger)
-                    .disabled(!category.children.isEmpty)
+                    .disabled(!category.children.isEmpty || submitter.isBusy)
+                    .confirmationDialog(Text(.categoriesConfirmDelete(name: name)), isPresented: $asksToDelete, titleVisibility: .visible) {
+                        Button(role: .destructive) {
+                            delete()
+                        } label: {
+                            Text(.actionDelete)
+                        }
+                    } message: {
+                        if !consequences.isEmpty { Text(consequences.joined(separator: " ")) }
+                    }
                 } footer: {
                     if !category.children.isEmpty { Text(.categoriesHasChildren) }
                 }
@@ -217,13 +228,6 @@ private struct CategoryForm: View {
         }
         .presentationDetents([.medium, .large])
         .failureAlert(submitter)
-        .confirmationDialog(Text(.categoriesConfirmDelete(name: name)), isPresented: $asksToDelete, titleVisibility: .visible) {
-            Button(role: .destructive) {
-                delete()
-            } label: {
-                Text(.actionDelete)
-            }
-        }
         .onAppear {
             guard name.isEmpty, let category else { return }
             name = directory.category(category.id)?.name ?? category.name
@@ -237,6 +241,22 @@ private struct CategoryForm: View {
         let excluded = Set(category.map(ids) ?? [])
         return directory.categories.values.filter { $0.householdID == householdID && $0.isIncome == isIncome && !excluded.contains($0.id) }.sorted {
             $0.fullName.localizedStandardCompare($1.fullName) == .orderedAscending
+        }
+    }
+
+    /// Asks once what would change is known.
+    private func askToDelete() {
+        guard let category else { return }
+        Task {
+            asksToDelete = await submitter.run {
+                let usage = try await Failure.unwrapping { try await connection.client.getCategoryUsage(path: .init(categoryId: category.id)).ok.body.json }
+                consequences = [
+                    usage.transactions > 0 ? String(localized: .categoriesUsageTransactions(count: usage.transactions)) : nil,
+                    usage.recurringCharges > 0 ? String(localized: .categoriesUsageCharges(count: usage.recurringCharges)) : nil,
+                    usage.rules > 0 ? String(localized: .categoriesUsageRules(count: usage.rules)) : nil,
+                    usage.capped ? String(localized: .categoriesUsageCapped) : nil,
+                ].compactMap(\.self)
+            }
         }
     }
 

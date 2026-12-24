@@ -617,5 +617,6 @@
   "wealth.personalOnly": "Your own accounts. Joint accounts are not counted here.",
   "wealth.putAway": "Hidden and archived",
   "wealth.isHidden": "Hidden",
-  "wealth.isArchived": "Archived"
+  "wealth.isArchived": "Archived",
+  "fx.forceHint": "A forced rate replaces the automatic ones for every date."
 }

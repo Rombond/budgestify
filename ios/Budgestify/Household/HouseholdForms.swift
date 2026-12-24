@@ -36,6 +36,13 @@ struct HouseholdForm: View {
             Section {
                 TextField(text: $name) { Text(.newHouseholdName) }.focused($isFocused)
                 CurrencyPicker(title: .newHouseholdCurrency, currency: $currency)
+                if let household {
+                    NavigationLink {
+                        RatesView(household: household)
+                    } label: {
+                        Text(.fxTitle)
+                    }
+                }
                 if household != nil { TimeZonePicker(title: .meTimezone, timezone: $timezone) }
             } footer: {
                 if household != nil { Text(.householdsTimezoneHint) }
