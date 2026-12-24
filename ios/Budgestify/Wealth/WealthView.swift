@@ -79,7 +79,7 @@ struct WealthView: View {
             }
             .listRowBackground(Color.card)
         }
-        .navigationTitle(Text(.tabWealth))
+        .rootTitle(Text(.tabWealth))
         .toolbar {
             RootToolbar {
                 Button {

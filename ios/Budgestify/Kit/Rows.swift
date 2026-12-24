@@ -37,7 +37,7 @@ struct Row<Icon: View, Trailing: View>: View {
             icon
             inner {
                 VStack(alignment: .leading, spacing: 2) {
-                    title.font(.body.weight(.medium)).lineLimit(isLarge ? nil : 1)
+                    title.font(.body.weight(.medium)).lineLimit(isLarge ? nil : 2)
                     if let subtitle {
                         subtitle.font(.footnote).foregroundStyle(.secondaryInk).lineLimit(isLarge ? nil : 1)
                     }

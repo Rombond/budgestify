@@ -21,7 +21,7 @@ struct HomeView: View {
         Group {
             if directory.accounts.isEmpty { EmptyHome() } else { list }
         }
-        .navigationTitle(Text(.greeting(name: directory.me?.displayName ?? "")))
+        .rootTitle(Text(.greeting(name: directory.me?.displayName ?? "")))
         .toolbar { RootToolbar { AddTransactionButton() } }
     }
 
@@ -100,6 +100,7 @@ private struct LeftToLiveCard: View {
     let today: Day
     @Environment(Directory.self) private var directory
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var vertical
 
     var body: some View {
         let totals = (value.together ?? value.totals).main(directory.currency)
@@ -113,7 +114,7 @@ private struct LeftToLiveCard: View {
                 }
                 Text(.homeUntil(month: today.monthName, day: String(today.lastOfMonth.day))).font(.subheadline).opacity(0.75)
                 AmountText(left).font(.largeTitle.bold()).minimumScaleFactor(0.5).lineLimit(1)
-                Spacer(minLength: typeSize.isAccessibilitySize ? 24 : 150)
+                Spacer(minLength: typeSize.isAccessibilitySize || vertical == .compact ? 24 : 150)
                 Parts(value: value, currency: left.currency)
             }
             .foregroundStyle(.ink)

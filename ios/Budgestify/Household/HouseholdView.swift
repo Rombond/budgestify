@@ -19,7 +19,7 @@ struct HouseholdView: View {
         Group {
             if let household = directory.household { list(household) } else { none }
         }
-        .navigationTitle(directory.household?.name ?? String(localized: .tabHousehold))
+        .rootTitle(Text(directory.household?.name ?? String(localized: .tabHousehold)))
         .toolbar { RootToolbar { AddTransactionButton() } }
         .toolbarTitleMenu {
             if directory.homes.count > 1 {

@@ -129,9 +129,16 @@ struct RouteLink<Label: View>: View {
                 if hasChevron { Chevron() }
             }
             .contentShape(.rect)
+            .background {
+                // what the second column shows
+                if isOpen { RoundedRectangle(cornerRadius: 14).fill(.accent.opacity(0.12)).padding(.horizontal, -10).padding(.vertical, -6) }
+            }
         }
         .foregroundStyle(.primary)
+        .accessibilityAddTraits(isOpen ? .isSelected : [])
     }
+
+    private var isOpen: Bool { place.column == .first && route == (router.paths[place.tab]?.first ?? place.tab.detail) }
 }
 
 struct Chevron: View {

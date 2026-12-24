@@ -27,11 +27,19 @@ struct RootToolbar<Action: View>: ToolbarContent {
 
 extension View {
     /// Large titles on the first screens, small ones on the others.
-    func rootTitle(_ title: String) -> some View { navigationTitle(title).toolbarTitleDisplayMode(.automatic) }
+    func rootTitle(_ title: Text) -> some View { modifier(RootTitle(title: title)) }
 
     func screenTitle(_ title: LocalizedStringResource) -> some View {
         navigationTitle(Text(title)).navigationBarTitleDisplayMode(.inline)
     }
+}
+
+private struct RootTitle: ViewModifier {
+    let title: Text
+    @Environment(\.horizontalSizeClass) private var horizontal
+
+    // with room, a large title shares the line of the buttons
+    func body(content: Content) -> some View { content.navigationTitle(title).toolbarTitleDisplayMode(horizontal == .regular ? .inlineLarge : .automatic) }
 }
 
 /// "+" on a screen that adds one kind of thing.

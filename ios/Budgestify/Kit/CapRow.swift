@@ -18,7 +18,8 @@ struct CapRow: View {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
                 layout {
                     Text(category?.name ?? "").fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading)
-                    Text(status.left(amounts)).fontWeight(.semibold).monospacedDigit().foregroundStyle(status.over ? AnyShapeStyle(.danger) : AnyShapeStyle(.primary))
+                    Text(status.left(amounts)).fontWeight(.semibold).lineLimit(typeSize.isAccessibilitySize ? nil : 1).layoutPriority(1).monospacedDigit().foregroundStyle(
+                        status.over ? AnyShapeStyle(.danger) : AnyShapeStyle(.primary))
                 }
                 UsageBar(ratio: status.spent.ratio(to: status.cap), color: status.over ? .danger : category?.look.hue.solid ?? .accent)
                 Text(.budgetCapsSpentOf(spent: amounts(status.spent), cap: amounts(status.cap))).font(.footnote).foregroundStyle(.secondaryInk)

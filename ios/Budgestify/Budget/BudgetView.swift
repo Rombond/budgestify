@@ -56,7 +56,7 @@ struct BudgetView: View {
             }
             .listRowBackground(Color.card)
         }
-        .navigationTitle(Text(.tabBudget))
+        .rootTitle(Text(.tabBudget))
         .toolbar {
             RootToolbar {
                 RouteButton(.charges) {

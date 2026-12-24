@@ -76,6 +76,7 @@ extension MainView {
 /// A tab bar on iPhone; on iPad a sidebar that folds into a tab bar. The system owns both.
 struct AppTabs: View {
     @Environment(Router.self) private var router
+    @Environment(Directory.self) private var directory
     @Environment(\.horizontalSizeClass) private var horizontal
 
     var body: some View {
@@ -104,6 +105,7 @@ struct AppTabs: View {
                                 Image(systemName: tab.symbol)
                             }
                         }
+                        .badge(tab == .toCategorise ? directory.toCategorise : 0)
                         .defaultVisibility(.hidden, for: .tabBar)
                     }
                 } header: {
