@@ -11,8 +11,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,6 +25,7 @@ import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.CategorisationRule
 import com.brebond.budgestify.api.models.CategorisationRuleInput
 import com.brebond.budgestify.api.models.CategorisationRuleOrder
+import com.brebond.budgestify.api.models.CategorisationRulePreviewInput
 import com.brebond.budgestify.api.models.CategorisationSettings
 import com.brebond.budgestify.api.models.CategorisationSettingsInput
 import com.brebond.budgestify.api.models.CategoryInput
@@ -61,7 +64,9 @@ import com.brebond.budgestify.ui.components.TextDialog
 import com.brebond.budgestify.ui.components.TransactionRow
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.explanation
+import com.brebond.budgestify.ui.keeping
 import com.brebond.budgestify.ui.load
+import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
@@ -74,6 +79,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 
 /** The User's own things, or a Household's. Nothing to choose without a Household. */
 @Composable
@@ -282,6 +288,7 @@ private fun RuleForm(route: Route.EditRule, rule: CategorisationRule?) {
                 ListRow(text(R.string.tx_field_amount), subtitle = amounts.joinToString(" · "))
             }
         }
+        if (condition) Matching(CategorisationRulePreviewInput(householdId, contains.trim().ifEmpty { null }, startsWith.trim().ifEmpty { null }, rule?.merchantKey, accountId, sign, rule?.amountMin, rule?.amountMax))
         GroupTitle(text(R.string.rules_action))
         GroupCard {
             PickRow(text(R.string.tx_field_category), book.category(categoryId)?.path ?: text(R.string.m_op_choose)) { picking = Part.CATEGORY }
@@ -303,6 +310,19 @@ private fun RuleForm(route: Route.EditRule, rule: CategorisationRule?) {
         null -> {}
     }
     if (deleting && rule != null) Confirm(rule.name, text(R.string.rules_confirmDelete), text(R.string.rules_delete), { deleting = false }) { act(R.string.rules_deleted, then = navigator.closing()) { it.rules.deleteCategorisationRule(rule.id) } }
+}
+
+/** How many lines a rule would catch, asked once the typing pauses: the server answers 30 times a minute. */
+@Composable
+private fun Matching(conditions: CategorisationRulePreviewInput) {
+    var asked by remember { mutableStateOf(conditions) }
+    LaunchedEffect(conditions) {
+        delay(600)
+        asked = conditions
+    }
+    val found = load("rule-preview/$asked") { it.rules.previewCategorisationRule(asked) }.keeping().state.value ?: return
+    val left = if (found.matches == 0) null else text(R.string.rules_preview_uncategorised, "count" to found.uncategorised)
+    Footnote(listOfNotNull(text(R.string.rules_preview_matches, "count" to found.matches), left?.replaceFirstChar { it.titlecase(locale()) }?.plus("."), if (found.truncated == true) text(R.string.rules_preview_truncated) else null).joinToString(" "))
 }
 
 @Composable
