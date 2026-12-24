@@ -68,6 +68,15 @@ extension Money {
         return NSDecimalNumber(decimal: rounded).description(withLocale: Locale(identifier: "en_US_POSIX"))
     }
 
+    /// The amount received for this one at an exchange rate, to the nearest minor unit.
+    public func converted(at rate: String, to currency: String) -> Money? {
+        guard let rate = Decimal(string: rate, locale: Locale(identifier: "en_US_POSIX")), let digits = Self.digits(of: currency) else { return nil }
+        var exact = decimal * rate
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &exact, digits, .plain)
+        return Int64(exactly: NSDecimalNumber(decimal: rounded).multiplying(byPowerOf10: Int16(digits))).map { Money(minor: $0, currency: currency) }
+    }
+
     /// Where the amount stands on the axis of a chart: for drawing only, never turned back into an amount.
     public var plotted: Double { NSDecimalNumber(decimal: decimal).doubleValue }
 }

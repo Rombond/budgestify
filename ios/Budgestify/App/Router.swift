@@ -92,6 +92,11 @@ final class Router {
     /// Whether the second column shows this screen, seen from the first one.
     func isOpen(_ route: Route, beside place: Place) -> Bool { place.column == .first && route == detail(of: place.tab) }
 
+    /// What the screen showed is gone: it leaves every stack, in the second column too, where nothing is to be dismissed.
+    func close(_ route: Route) {
+        for tab in paths.keys { paths[tab]?.removeAll { $0 == route } }
+    }
+
     /// From the first column of a wide window, a screen takes the place of the one beside it; elsewhere it is pushed.
     func open(_ route: Route, from place: Place) {
         switch place.column {

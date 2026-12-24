@@ -73,8 +73,10 @@ struct ReviewView: View {
         }
         .sheet(isPresented: $picksCategory) {
             if let group = left.first {
-                CategoryPicker(treeID: group.householdId, isIncome: group.sign == ._in, suggestions: suggestions(group)) { if let id = $0 { file(group, in: id) } }
-                    .environment(directory)
+                CategoryPicker(treeID: group.householdId, isIncome: group.sign == ._in, hasBothKinds: true, suggestions: suggestions(group)) {
+                    if let id = $0 { file(group, in: id) }
+                }
+                .environment(directory)
             }
         }
     }
@@ -110,10 +112,13 @@ struct ReviewView: View {
         } label: {
             Text(.reviewOther)
         }.buttonStyle(.soft)
-        Toggle(isOn: $always) { Text(.reviewAlways(merchant: group.merchant)) }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(.card, in: .rect(cornerRadius: 20))
+        // no rule files the lines that look like a Transfer
+        if !group.possibleTransfer {
+            Toggle(isOn: $always) { Text(.reviewAlways(merchant: group.merchant)) }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.card, in: .rect(cornerRadius: 20))
+        }
         VStack(spacing: 4) {
             Button {
                 withAnimation { _ = seen.insert(group.key) }
@@ -143,8 +148,10 @@ struct ReviewView: View {
                 let result = try await connection.write { [always] client in
                     if group.possibleTransfer {
                         // a run never touches the lines that look like a transfer: they are filed by name
-                        let lines = try await client.listTransactions(query: .init(householdId: group.householdId, merchantKey: group.merchantKey, uncategorised: true, limit: 200))
-                            .ok.body.json
+                        let lines = try await client.listTransactions(
+                            query: .init(householdId: group.householdId, merchantKey: group.merchantKey, sign: group.sign == ._in ? ._in : .out, uncategorised: true, limit: 200)
+                        )
+                        .ok.body.json
                         return try await client.createCategorisationRun(
                             body: .json(.init(mode: .lines, householdId: group.householdId, transactionIds: lines.transactions.map(\.id), categoryId: category))
                         ).ok.body.json
@@ -192,7 +199,7 @@ struct ReviewView: View {
 }
 
 extension API.CategorySuggestionGroup {
-    var key: String { "\(householdId ?? "")/\(merchantKey)/\(sign.rawValue)" }
+    var key: String { "\(householdId ?? "")/\(merchantKey)/\(sign.rawValue)/\(possibleTransfer)" }
 }
 
 private struct MerchantCard: View {

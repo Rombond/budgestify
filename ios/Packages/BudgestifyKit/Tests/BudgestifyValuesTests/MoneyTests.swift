@@ -107,4 +107,13 @@ struct DayTests {
         #expect(Money(minor: 10_000, currency: "CAD").rate(to: Money(minor: 11_000, currency: "JPY")) == "110")
         #expect(Money(minor: 0, currency: "CAD").rate(to: received) == nil)
     }
+
+    @Test func givesBackTheAmountReceivedFromTheRate() throws {
+        let sent = Money(minor: 33_333, currency: "CAD")
+        for received in [Money(minor: 24_719, currency: "USD"), Money(minor: 38_201, currency: "JPY"), Money(minor: 1, currency: "EUR")] {
+            #expect(sent.converted(at: try #require(sent.rate(to: received)), to: received.currency) == received)
+        }
+        #expect(sent.converted(at: "abc", to: "USD") == nil)
+        #expect(sent.converted(at: "1", to: "XYZ") == nil)
+    }
 }

@@ -48,29 +48,47 @@ final class TransactionFeed {
     private(set) var hasMore = false
     @ObservationIgnored private var transactions: [API.Transaction] = []
     @ObservationIgnored private var cursor: String?
-    @ObservationIgnored private var filter = TransactionFilter()
+    /// What the rows answer to, and what is being asked for.
+    private var shown = TransactionFilter()
+    private var wanted = TransactionFilter()
+    @ObservationIgnored private var latest = 0
+
+    /// The rows are those of another filter.
+    var isStale: Bool { shown != wanted }
 
     func load(_ filter: TransactionFilter, _ client: Client) async {
         // reading again keeps as many rows as there were: the place in the list does not move
-        let limit = filter == self.filter ? min(max(transactions.count, 50), 200) : 50
-        await read(client) {
+        let limit = filter == shown ? min(max(transactions.count, 50), 200) : 50
+        wanted = filter
+        latest += 1
+        let turn = latest
+        await read {
             let page = try await client.listTransactions(query: filter.query(limit: limit)).ok.body.json
-            self.filter = filter
+            guard turn == latest else { return nil }
+            shown = filter
             return ([], page)
+        }
+        // the rows of another filter say nothing about this one
+        if turn == latest, failure != nil, isStale {
+            days = []
+            transactions = []
+            cursor = nil
+            hasMore = false
+            isLoaded = false
         }
     }
 
     func loadMore(_ client: Client) async {
         guard let cursor else { return }
-        let filter = filter
-        await read(client) {
+        let filter = shown
+        await read {
             let page = try await client.listTransactions(query: filter.query(cursor: cursor)).ok.body.json
             // the list was read again meanwhile
             return cursor == self.cursor ? (self.transactions, page) : nil
         }
     }
 
-    private func read(_ client: Client, _ page: () async throws -> ([API.Transaction], API.TransactionPage)?) async {
+    private func read(_ page: () async throws -> ([API.Transaction], API.TransactionPage)?) async {
         do {
             guard let (before, page) = try await Failure.unwrapping({ try await page() }) else { return }
             transactions = before + page.transactions

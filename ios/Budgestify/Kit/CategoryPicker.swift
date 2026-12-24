@@ -2,10 +2,14 @@ import BudgestifyAPI
 import BudgestifyCore
 import SwiftUI
 
-/// Chooses a category of one tree: what is suggested, then all of them.
+/// Chooses a category of one set: what is suggested, then all of them.
 struct CategoryPicker: View {
     let treeID: String?
     let isIncome: Bool
+    /// Those of the other kind too, after: a refund goes back to the category of the expense.
+    var hasBothKinds = false
+    /// Those of every Household: to search with, not to file under.
+    var hasAllTrees = false
     var suggestions: [String] = []
     var canRemove = false
     let pick: (String?) -> Void
@@ -17,7 +21,7 @@ struct CategoryPicker: View {
     @ScaledMetric private var cell = 84.0
 
     var body: some View {
-        let all = categories
+        let groups = groups
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -31,11 +35,14 @@ struct CategoryPicker: View {
                         .scrollClipDisabled()
                         GroupTitle(title: String(localized: .categoryAllOf))
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), spacing: 10)], spacing: 10) {
-                        ForEach(all) { category in Cell(category: category) { choose(category.id) } }
+                    ForEach(groups) { group in
+                        if let title = group.title { GroupTitle(title: title).padding(.top, 8) }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), spacing: 10)], spacing: 10) {
+                            ForEach(group.categories) { category in Cell(category: category) { choose(category.id) } }
+                        }
                     }
                     let new = search.trimmingCharacters(in: .whitespaces)
-                    if !new.isEmpty, !all.contains(where: { $0.name.localizedCaseInsensitiveCompare(new) == .orderedSame }) {
+                    if !new.isEmpty, !hasAllTrees, !groups.contains(where: { $0.categories.contains { $0.name.localizedCaseInsensitiveCompare(new) == .orderedSame } }) {
                         Button {
                             create(new)
                         } label: {
@@ -85,11 +92,29 @@ struct CategoryPicker: View {
         dismiss()
     }
 
+    private struct Group: Identifiable {
+        let id: String
+        var title: String?
+        let categories: [CategoryInfo]
+    }
+
+    private var groups: [Group] {
+        let kinds = [
+            Group(id: "same", categories: categories(of: treeID) { $0.isIncome == isIncome }),
+            Group(
+                id: "other", title: String(localized: isIncome ? .entryExpense : .entryIncome), categories: hasBothKinds ? categories(of: treeID) { $0.isIncome != isIncome } : []),
+        ]
+        let trees =
+            [Group(id: "", title: String(localized: .capFormMine), categories: categories(of: nil) { _ in true })]
+            + (directory.homes + directory.trips).map { home in Group(id: home.id, title: home.name, categories: categories(of: home.id) { _ in true }) }
+        return (hasAllTrees ? trees : kinds).filter { !$0.categories.isEmpty }
+    }
+
     /// In the order of the tree, a category before those under it.
-    private var categories: [CategoryInfo] {
+    private func categories(of tree: String?, _ isWanted: (CategoryInfo) -> Bool) -> [CategoryInfo] {
         func flat(_ tree: [API.Category]) -> [CategoryInfo] { tree.flatMap { [directory.category($0.id)].compactMap(\.self) + flat($0.children) } }
         let words = search.trimmingCharacters(in: .whitespaces)
-        return flat(directory.trees[treeID ?? ""] ?? []).filter { $0.isIncome == isIncome && (words.isEmpty || $0.fullName.localizedStandardContains(words)) }
+        return flat(directory.trees[tree ?? ""] ?? []).filter { isWanted($0) && (words.isEmpty || $0.fullName.localizedStandardContains(words)) }
     }
 
     private struct Suggestion: View {

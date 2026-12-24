@@ -10,12 +10,14 @@ struct TransactionView: View {
         let sharing: API.TransactionSharing?
         /// The Recurring charge whose Due item it settles.
         let chargeID: String?
+        /// Only the User who recorded a line, or an admin, says who paid it.
+        let isRecordedByMe: Bool
     }
 
     let transactionID: String
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
-    @Environment(\.dismiss) private var dismiss
+    @Environment(Router.self) private var router
     @State private var loader = Loader<Content>()
     @State private var submitter = Submitter()
     @State private var sheet: Sheet?
@@ -27,11 +29,14 @@ struct TransactionView: View {
     }
 
     var body: some View {
-        AppList(loader) { [transactionID] client in
+        AppList(loader) { [transactionID, me = directory.me?.id] client in
             let transaction = try await client.getTransaction(path: .init(transactionId: transactionID)).ok.body.json
             let sharing = transaction.shared ? try await client.getTransactionSharing(path: .init(transactionId: transactionID)).ok.body.json : nil
             let due = try await client.listDueItems(query: .init(from: transaction.date.adding(days: -45), to: transaction.date.adding(days: 45))).ok.body.json
-            return Content(transaction: transaction, sharing: sharing, chargeID: due.first { $0.transactionId == transactionID }?.chargeId)
+            let history = transaction.shared ? try await client.getTransactionHistory(path: .init(transactionId: transactionID)).ok.body.json : []
+            return Content(
+                transaction: transaction, sharing: sharing, chargeID: due.first { $0.transactionId == transactionID }?.chargeId,
+                isRecordedByMe: history.contains { $0.action == .create && $0.entityType == .transaction && $0.actorId == me })
         } content: { content in
             let transaction = content.transaction
             BareSection { Header(transaction: transaction) }
@@ -79,7 +84,7 @@ struct TransactionView: View {
         let transaction = content.transaction
         let account = directory.account(transaction.accountId)
         Section {
-            if transaction.transferId == nil, account != nil {
+            if transaction.transferId == nil, let account {
                 AccountPicker(
                     title: .entryAccount,
                     selection: Binding {
@@ -89,7 +94,16 @@ struct TransactionView: View {
                         var input = transaction.input
                         input.accountId = id
                         save(input)
-                    }, accounts: directory.usableAccounts.filter { $0.currency == transaction.amount.currency && $0.householdId == account?.householdId })
+                    }, accounts: directory.usableAccounts.filter { $0.currency == transaction.amount.currency && $0.householdId == account.householdId })
+            } else {
+                LabeledContent {
+                    Text(account?.name ?? String(localized: .txOtherMemberAccount))
+                } label: {
+                    Text(.entryAccount)
+                }
+            }
+            if transaction.transferId == nil {
+                // a Shared line is filed by any Member, whoever's Account it is on
                 Button {
                     sheet = .category
                 } label: {
@@ -98,16 +112,9 @@ struct TransactionView: View {
                 .foregroundStyle(.primary)
             } else {
                 LabeledContent {
-                    Text(account?.name ?? String(localized: .txOtherMemberAccount))
+                    Text(.txTransfer)
                 } label: {
-                    Text(.entryAccount)
-                }
-                if transaction.transferId != nil {
-                    LabeledContent {
-                        Text(.txTransfer)
-                    } label: {
-                        Text(.entryCategory)
-                    }
+                    Text(.entryCategory)
                 }
             }
             if let charge = directory.charge(content.chargeID) {
@@ -121,7 +128,8 @@ struct TransactionView: View {
         let transaction = content.transaction
         let isJoint = directory.account(transaction.accountId)?.householdId != nil
         Section {
-            if !isJoint {
+            // on the personal Account of someone else, only they choose with whom it is shared
+            if directory.account(transaction.accountId)?.ownerUserId != nil {
                 ShareField(
                     householdID: Binding {
                         transaction.shared ? transaction.householdId : nil
@@ -129,7 +137,7 @@ struct TransactionView: View {
                         share(transaction, with: $0)
                     })
             }
-            if transaction.shared, let household = directory.household(transaction.householdId) {
+            if let household = directory.household(transaction.householdId), transaction.hasSplit(isJoint: isJoint, in: household) {
                 Button {
                     sheet = .split
                 } label: {
@@ -228,12 +236,12 @@ struct TransactionView: View {
         let transaction = content.transaction
         switch sheet {
         case .category:
-            CategoryPicker(treeID: transaction.householdId, isIncome: !transaction.amount.isNegative, canRemove: transaction.categoryId != nil) { id in
+            CategoryPicker(treeID: transaction.householdId, isIncome: !transaction.amount.isNegative, hasBothKinds: true, canRemove: transaction.categoryId != nil) { id in
                 var input = transaction.input
                 input.categoryId = id
                 save(input)
             }
-        case .edit: TransactionForm(.change(transaction))
+        case .edit: TransactionForm(.change(transaction), directory)
         case .note:
             TextSheet(title: .detailNote, text: transaction.note) { text in
                 var input = transaction.input
@@ -250,7 +258,11 @@ struct TransactionView: View {
         case .history: HistoryView { try await $0.getTransactionHistory(path: .init(transactionId: transaction.id)).ok.body.json }
         case .split:
             if let household = directory.household(transaction.householdId) {
-                SplitSheet(household: household, rule: content.sharing?.splitRule, amount: transaction.amount.magnitude, paidBy: content.sharing?.paidByMemberId) { rule, payer in
+                SplitSheet(
+                    household: household, rule: content.sharing?.splitRule, amount: transaction.amount.magnitude, paidBy: content.sharing?.paidByMemberId, takesAmounts: true,
+                    canSetPayer: household.kind == .trip && directory.account(transaction.accountId)?.householdId != nil
+                        && (content.isRecordedByMe || directory.isAdmin(of: household.id))
+                ) { rule, payer in
                     _ = try await connection.write {
                         try await $0.setTransactionSharing(path: .init(transactionId: transaction.id), body: .json(.init(splitRule: rule, paidByMemberId: payer))).ok
                     }
@@ -282,18 +294,19 @@ struct TransactionView: View {
             let isDeleted = await submitter.run {
                 _ = try await connection.write { [transactionID] in try await $0.deleteTransaction(path: .init(transactionId: transactionID)).noContent }
             }
-            if isDeleted { dismiss() }
+            if isDeleted { router.close(.transaction(id: transactionID)) }
         }
     }
 }
 
 extension API.Transaction {
-    /// Shared with a Household or not: the category goes, it belongs to the other tree.
+    /// Shared with a Household or not. A category belongs to one Household's set.
     func shared(with household: String?) -> API.TransactionInput {
         var input = input
         input.shared = household != nil
         input.householdId = household
-        input.categoryId = nil
+        // unshared, or shared in the same Household, the line keeps its set of categories
+        if let household, household != householdId { input.categoryId = nil }
         input.personalChargeUserId = nil
         return input
     }
@@ -478,5 +491,12 @@ private struct LinkTransferView: View {
             }
             if isLinked { dismiss() }
         }
+    }
+}
+
+extension API.Transaction {
+    /// Whether how it is divided changes anything: not a Transfer or a Personal charge, nor a line of a home's joint Account.
+    fileprivate func hasSplit(isJoint: Bool, in household: API.Household) -> Bool {
+        shared && transferId == nil && personalChargeUserId == nil && (!isJoint || household.kind == .trip)
     }
 }

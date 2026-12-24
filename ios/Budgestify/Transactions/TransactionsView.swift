@@ -47,12 +47,24 @@ struct TransactionsView: View {
                 .listRowBackground(Color.card)
             }
             if feed.hasMore {
-                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
-                    .task(id: feed.days.last?.transactions.last?.id) { await feed.loadMore(connection.client) }
+                Group {
+                    if feed.failure == nil {
+                        ProgressView().task(id: feed.days.last?.transactions.last?.id) { await feed.loadMore(connection.client) }
+                    } else {
+                        Button {
+                            Task { await feed.loadMore(connection.client) }
+                        } label: {
+                            Text(.errorRetry).frame(minHeight: 44)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
             }
         }
         .appListStyle()
         .overlay { emptyState }
+        .environment(\.isStale, feed.isStale)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(.txSearchPrompt))
         .task(id: search) {
             // the server is asked once the typing stops
@@ -245,6 +257,7 @@ private struct PendingLines: View {
 /// A row with what can be done on it without opening it: a swipe, or a long press.
 private struct TransactionActions: View {
     let transaction: API.Transaction
+    @Environment(\.isStale) private var isStale
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @State private var submitter = Submitter()
@@ -259,6 +272,8 @@ private struct TransactionActions: View {
 
     var body: some View {
         RouteLink(.transaction(id: transaction.id), hasChevron: false) { TransactionRow(transaction: transaction) }
+            // the rows of the filter before, until those asked for arrive
+            .opacity(isStale ? 0.4 : 1)
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 if let household = shareWith {
                     Button {
@@ -339,7 +354,7 @@ private struct TransactionActions: View {
                 if transaction.transferId != nil { Text(.detailDeleteTransfer) } else if transaction.shared { Text(.detailDeleteShared) }
             }
             .sheet(isPresented: $picksCategory) {
-                CategoryPicker(treeID: transaction.householdId, isIncome: !transaction.amount.isNegative, canRemove: transaction.categoryId != nil) { id in
+                CategoryPicker(treeID: transaction.householdId, isIncome: !transaction.amount.isNegative, hasBothKinds: true, canRemove: transaction.categoryId != nil) { id in
                     var input = transaction.input
                     input.categoryId = id
                     save(input)
@@ -362,4 +377,8 @@ private struct TransactionActions: View {
     private func delete() {
         Task { await submitter.run { _ = try await connection.write { [transaction] in try await $0.deleteTransaction(path: .init(transactionId: transaction.id)).noContent } } }
     }
+}
+
+extension EnvironmentValues {
+    @Entry fileprivate var isStale = false
 }

@@ -26,10 +26,6 @@ struct TransactionDraft {
         self.householdID = householdID
     }
 
-    init(_ transaction: API.Transaction) {
-        self.init(transaction.input)
-    }
-
     init(_ input: API.TransactionInput) {
         self.init(today: input.date, accountID: input.accountId)
         kind = input.amount.isNegative ? .expense : .income
@@ -41,11 +37,13 @@ struct TransactionDraft {
         householdID = input.shared == true ? input.householdId : nil
     }
 
-    init(_ input: API.TransferInput) {
+    /// The currency of the Account that receives gives back the amount typed: only the rate is sent.
+    init(_ input: API.TransferInput, received currency: String?) {
         self.init(today: input.date, accountID: input.fromAccountId)
         kind = .transfer
         amount = input.amount.magnitude.fieldText()
         toAccountID = input.toAccountId
+        if let rate = input.rate, let currency { received = input.amount.magnitude.converted(at: rate, to: currency)?.fieldText() ?? "" }
         description = input.description ?? ""
         note = input.note ?? ""
     }
@@ -69,16 +67,16 @@ struct TransactionForm: View {
     @State private var picksCategory = false
     @FocusState private var isAmountFocused: Bool
 
-    init(_ subject: Subject) {
+    init(_ subject: Subject, _ directory: Directory) {
         self.subject = subject
         let draft: TransactionDraft =
             switch subject {
             case .new(let draft): draft
-            case .change(let transaction): TransactionDraft(transaction)
+            case .change(let transaction): TransactionDraft(transaction.input)
             case .waiting(let entry):
                 switch entry.content {
                 case .transaction(let input): TransactionDraft(input)
-                case .transfer(let input): TransactionDraft(input)
+                case .transfer(let input): TransactionDraft(input, received: directory.account(input.toAccountId)?.currency)
                 }
             }
         _draft = State(initialValue: draft)
@@ -100,7 +98,7 @@ struct TransactionForm: View {
                         }
                         .pickerStyle(.segmented)
                     }
-                    AmountField(text: $draft.amount, currency: account?.currency ?? directory.currency).focused($isAmountFocused)
+                    AmountField(text: $draft.amount, currency: currency).focused($isAmountFocused)
                 }
             }
             if draft.kind == .transfer { transferRows } else { rows(account) }
@@ -127,9 +125,9 @@ struct TransactionForm: View {
             draft.categoryID = nil
             draft.isCategoryPicked = false
         }
-        .task(id: SuggestionKey(description: draft.description, accountID: draft.accountID, kind: draft.kind, householdID: draft.householdID)) { await suggest() }
+        .task(id: SuggestionKey(description: draft.description, accountID: draft.accountID, kind: draft.kind, householdID: treeID)) { await suggest() }
         .sheet(isPresented: $picksCategory) {
-            CategoryPicker(treeID: treeID, isIncome: draft.kind == .income, suggestions: suggested, canRemove: draft.categoryID != nil) { id in
+            CategoryPicker(treeID: treeID, isIncome: draft.kind == .income, hasBothKinds: true, suggestions: suggested, canRemove: draft.categoryID != nil) { id in
                 draft.categoryID = id
                 draft.isCategoryPicked = true
             }
@@ -149,7 +147,18 @@ struct TransactionForm: View {
     private var isLocked: Bool { if case .waiting(let entry) = subject { !entry.canChange } else { false } }
 
     /// The set of categories: the joint Account's Household, the one it is shared with, or the User's own.
-    private var treeID: String? { directory.account(draft.accountID)?.householdId ?? draft.householdID }
+    private var treeID: String? { directory.account(draft.accountID)?.householdId ?? draft.householdID ?? changed?.householdId }
+
+    private var changed: API.Transaction? { if case .change(let transaction) = subject { transaction } else { nil } }
+    /// The line is on the personal Account of another Member: that Account, and with whom it is shared, are theirs to change.
+    private var isOnOthersAccount: Bool { changed.map { directory.account($0.accountId) == nil } ?? false }
+    private var currency: String { directory.account(draft.accountID)?.currency ?? changed?.amount.currency ?? directory.currency }
+
+    /// The Account the line is on stays in the list, archived or not, and another currency cannot take its amount.
+    private var accounts: [API.Account] {
+        guard let changed else { return directory.usableAccounts }
+        return directory.accounts.filter { $0.id == changed.accountId || (!$0.archived && !$0.isInvestment && $0.currency == changed.amount.currency) }
+    }
 
     private var suggested: [String] {
         guard let result = suggestion.value else { return [] }
@@ -175,7 +184,7 @@ struct TransactionForm: View {
                 }
             }
             .foregroundStyle(.primary)
-            AccountPicker(title: .entryAccount, selection: $draft.accountID, accounts: directory.usableAccounts)
+            if !isOnOthersAccount { AccountPicker(title: .entryAccount, selection: $draft.accountID, accounts: accounts) }
             DayPicker(title: .entryDate, day: $draft.date)
             if let account {
                 if account.householdId != nil {
@@ -223,27 +232,34 @@ struct TransactionForm: View {
 
     private func suggest() async {
         let words = draft.description.trimmingCharacters(in: .whitespaces)
-        guard draft.kind != .transfer, words.count >= 3, let account = draft.accountID, !draft.isCategoryPicked else { return }
+        guard draft.kind != .transfer, let account = draft.accountID, !draft.isCategoryPicked else { return }
+        guard words.count >= 3 else {
+            draft.categoryID = nil
+            return
+        }
         try? await Task.sleep(for: .milliseconds(400))
         guard !Task.isCancelled else { return }
         let amount = draft.kind == .income ? "1" : "-1"
-        let household = draft.householdID
+        let household = treeID
         await suggestion.load(connection.client) {
             try await $0.suggestCategory(query: .init(description: words, accountId: account, amount: amount, householdId: household)).ok.body.json
         }
-        guard !Task.isCancelled, !draft.isCategoryPicked, let found = suggestion.value?.suggestion else { return }
-        if directory.category(found.categoryId)?.isIncome == (draft.kind == .income) { draft.categoryID = found.categoryId }
+        guard !Task.isCancelled, !draft.isCategoryPicked else { return }
+        // what was suggested for the words before goes with them
+        draft.categoryID = suggestion.value?.suggestion.flatMap { directory.category($0.categoryId) }.flatMap { $0.isIncome == (draft.kind == .income) ? $0.id : nil }
     }
 
     /// What would be sent; nil while something is missing.
     private var content: Entry.Content? {
-        guard let account = directory.account(draft.accountID), let typed = Money(typed: draft.amount, currency: account.currency), typed.minor > 0 else { return nil }
+        guard let accountID = draft.accountID, let typed = Money(typed: draft.amount, currency: currency), typed.minor > 0 else { return nil }
+        let account = directory.account(accountID)
+        guard account != nil || isOnOthersAccount else { return nil }
         func text(_ value: String) -> String? {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed
         }
         if draft.kind == .transfer {
-            guard let to = directory.account(draft.toAccountID), to.id != account.id else { return nil }
+            guard let account, let to = directory.account(draft.toAccountID), to.id != account.id else { return nil }
             var rate: String?
             if to.currency != account.currency {
                 guard let received = Money(typed: draft.received, currency: to.currency), received.minor > 0 else { return nil }
@@ -254,15 +270,18 @@ struct TransactionForm: View {
                     fromAccountId: account.id, toAccountId: to.id, amount: typed, rate: rate, date: draft.date, description: text(draft.description), note: text(draft.note)))
         }
         var input = API.TransactionInput(
-            accountId: account.id, amount: draft.kind == .expense ? typed.negated : typed, date: draft.date, description: text(draft.description), categoryId: draft.categoryID,
+            accountId: accountID, amount: draft.kind == .expense ? typed.negated : typed, date: draft.date, description: text(draft.description), categoryId: draft.categoryID,
             note: text(draft.note))
-        if account.householdId == nil {
+        if let changed, isOnOthersAccount {
+            input.shared = changed.shared
+            input.householdId = changed.householdId
+        } else if account?.householdId == nil {
             input.shared = draft.householdID != nil
             input.householdId = draft.householdID
         }
-        if case .change(let transaction) = subject {
-            input.tags = transaction.tags
-            input.personalChargeUserId = transaction.personalChargeUserId
+        if let changed {
+            input.tags = changed.tags
+            input.personalChargeUserId = changed.personalChargeUserId
         }
         return .transaction(input)
     }
