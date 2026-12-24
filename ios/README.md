@@ -137,6 +137,10 @@ The Human Interface Guidelines can be read as JSON:
   flow and Left to live of a Household; every condition of a Categorisation rule; any pace, currency and delay of a Recurring charge.
   Seen only in the code: the row of a stale rate, the row of a stale bank, the message when past lines could not be matched.
 - The screens of the second pass in dark mode, at the largest text size, and on iPad in both orientations, in French and English.
+- A review of the whole app by three readers (2026-12-24), its findings fixed and tried in the simulator: an entry kept offline that reached the server
+  meanwhile says so, entries typed under a former address can be sent to the new one; no widget or shortcut takes away a form; one lock for every
+  window; a question points at its row; a Scenario that names a deleted Recurring charge can still be changed; the only Household, once archived, can
+  be brought back; a contribution cannot be recorded twice.
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
 ### Next
@@ -151,6 +155,8 @@ The Human Interface Guidelines can be read as JSON:
 - **Notifications** are set aside (2026-12-23): what is left is in issue #175. Tapping an alert only opens the app for now.
 - **Connecting a bank**, or signing in to it again, opens the server's page: Plaid's native SDK is closed source, a licence question for an AGPL app.
   The rest (which accounts, synchronise, disconnect) is in the app.
+- A form that is open but not saved is lost if the session ends at that moment; what was submitted is kept.
+- With the lock off, the picture in the app switcher shows the amounts.
 - No CI job builds the app or checks that its generated code is up to date.
 
 ### Differences from the images
