@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -65,30 +66,36 @@ fun WealthScreen() {
     val sharing = LocalBook.current.state.value?.households.orEmpty().filter { it.id in joint }.sortedBy { it.kind }
     // The server never adds the User's own Accounts to the joint ones: each has its total.
     var householdId by rememberSaveable { mutableStateOf<String?>(null) }
-    val data = load("wealth/$period/$householdId") { api ->
-        coroutineScope {
-            val today = LocalDate.now()
-            val now = async { api.portfolio.getNetWorth(householdId = householdId) }
-            val lastMonth = async { api.portfolio.getNetWorth(householdId = householdId, date = YearMonth.from(today).atDay(1).minusDays(1).toString()) }
-            val portfolio = async {
-                try {
-                    api.portfolio.getPortfolio().accounts.associate { it.accountId to it.positions.size }
-                } catch (_: ApiException) {
-                    emptyMap()
+    // The last joint Account may be gone, and its Household with it.
+    val scope = householdId.takeIf { id -> sharing.any { it.id == id } }
+    // The amounts of one are never shown for the other while they are read.
+    val data = key(scope) {
+        load("wealth/$period/$scope") { api ->
+            coroutineScope {
+                val today = LocalDate.now()
+                val now = async { api.portfolio.getNetWorth(householdId = scope) }
+                val lastMonth = async { api.portfolio.getNetWorth(householdId = scope, date = YearMonth.from(today).atDay(1).minusDays(1).toString()) }
+                val portfolio = async {
+                    try {
+                        api.portfolio.getPortfolio().accounts.associate { it.accountId to it.positions.size }
+                    } catch (_: ApiException) {
+                        emptyMap()
+                    }
                 }
+                val history = api.portfolio.getNetWorthHistory(householdId = scope, from = period.months?.let { today.minusMonths(it).toString() }, all = true.takeIf { period.months == null })
+                WealthData(now.await(), history, lastMonth.await(), portfolio.await())
             }
-            val history = api.portfolio.getNetWorthHistory(householdId = householdId, from = period.months?.let { today.minusMonths(it).toString() }, all = true.takeIf { period.months == null })
-            WealthData(now.await(), history, lastMonth.await(), portfolio.await())
-        }
-    }.keeping()
+        }.keeping()
+    }
     LoadedPage(text(R.string.nav_group_wealth), data, root = true, actions = {
         ActionIcon(R.drawable.ic_add, text(R.string.accounts_new)) { navigator.open(Route.EditAccount()) }
         AccountButton()
+    }, choices = {
+        if (sharing.isNotEmpty()) block("scope") { Choice(listOf(null to text(R.string.balances_you)) + sharing.map { it.id to it.name }, scope) { householdId = it } }
     }) { wealth ->
         // Someone with no Account still has the reports of their Household.
         if (accounts.isEmpty()) block("none") { NoAccount() }
         else {
-            if (sharing.isNotEmpty()) block("scope") { Choice(listOf(null to text(R.string.balances_you)) + sharing.map { it.id to it.name }, householdId) { householdId = it } }
             block("total") {
                 Column(Modifier.padding(horizontal = 4.dp)) {
                     Text("${text(R.string.networth_title)} · ${wealth.now.currency}", color = MaterialTheme.colorScheme.onSurfaceVariant)

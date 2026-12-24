@@ -77,6 +77,7 @@ import com.brebond.budgestify.ui.windowSize
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.launch
 
 /** Text and rows are no longer comfortable to read past this width. */
 private val MAX_WIDTH = 720.dp
@@ -103,9 +104,12 @@ fun Page(
     if (root) {
         val toTop = LocalNavigator.current.toTop
         LaunchedEffect(toTop, listState, scroll) {
+            // On its own: a finger on the list stops this one, not those to come.
             toTop.collect {
-                listState.animateScrollToItem(0)
-                scroll.state.heightOffset = 0f
+                launch {
+                    listState.animateScrollToItem(0)
+                    scroll.state.heightOffset = 0f
+                }
             }
         }
     }
@@ -173,6 +177,8 @@ fun <T> LoadedPage(
     listState: LazyListState = rememberLazyListState(),
     /** Something to do before reading again when the page is pulled down. */
     onPull: (() -> Unit)? = null,
+    /** What chooses the data to read: it stays while that is read, and when it fails, to choose something else. */
+    choices: LazyListScope.() -> Unit = {},
     content: LazyListScope.(T) -> Unit,
 ) {
     val state = loading.state
@@ -187,6 +193,7 @@ fun <T> LoadedPage(
             val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale()).withZone(ZoneId.systemDefault()).format(offlineSince)
             Notice(R.drawable.ic_cloud_off, text(R.string.m_offline_title), text(R.string.m_offline_since, "time" to time))
         }
+        if (book.state.value != null) choices()
         val value = state.value
         when {
             value != null && book.state.value != null -> {

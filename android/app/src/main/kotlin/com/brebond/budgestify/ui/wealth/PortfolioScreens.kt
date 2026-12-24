@@ -105,9 +105,11 @@ fun PortfolioScreen() {
     var householdId by rememberSaveable { mutableStateOf<String?>(null) }
     val known = LocalBook.current.state.value
     val scopes = known?.households.orEmpty().filter { home -> known?.accounts.orEmpty().any { it.householdId == home.id && it.type == AccountType.INVESTMENT } }
-    val data = load("portfolio/$householdId") { it.portfolio.getPortfolio(householdId) }
-    LoadedPage(text(R.string.portfolio_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.m_op_new)) { navigator.open(Route.NewOperation()) } }) { portfolio ->
-        if (scopes.isNotEmpty()) block("scope") { Choice(listOf(null to text(R.string.balances_you)) + scopes.map { it.id to it.name }, householdId) { householdId = it } }
+    val scope = householdId.takeIf { id -> scopes.any { it.id == id } }
+    val data = load("portfolio/$scope") { it.portfolio.getPortfolio(scope) }
+    LoadedPage(text(R.string.portfolio_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.m_op_new)) { navigator.open(Route.NewOperation()) } }, choices = {
+        if (scopes.isNotEmpty()) block("scope") { Choice(listOf(null to text(R.string.balances_you)) + scopes.map { it.id to it.name }, scope) { householdId = it } }
+    }) { portfolio ->
         if (portfolio.accounts.isEmpty()) {
             block("none") { Message(R.drawable.ic_work, Hue.BLUE, text(R.string.portfolio_empty), text(R.string.m_portfolio_none), text(R.string.accounts_new), { navigator.open(Route.EditAccount()) }) }
             return@LoadedPage
@@ -143,7 +145,7 @@ fun PortfolioScreen() {
                     val cash = item.security.kind == SecurityKind.CASH
                     ListRow(
                         if (cash) text(R.string.holding_kind_cash) else item.security.symbol, subtitle = item.security.name.takeIf { !cash && it != item.security.symbol },
-                        leading = { if (cash) MenuTile(R.drawable.ic_payments, Hue.SLATE) else SymbolAvatar(item.security) }, onClick = { navigator.open(Route.Holding(item.security.id, householdId)) },
+                        leading = { if (cash) MenuTile(R.drawable.ic_payments, Hue.SLATE) else SymbolAvatar(item.security) }, onClick = { navigator.open(Route.Holding(item.security.id, scope)) },
                     ) { item.value?.let { Amount(it, note = percent(share(it, portfolio.value))) } ?: Value("—") }
                 }
             }

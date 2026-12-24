@@ -99,13 +99,14 @@ fun CategoriesScreen() {
     var editing by rememberSaveable { mutableStateOf<Editing?>(null) }
     // The categories are in the book already; what the page waits for is the book itself.
     val data = load("categories/$householdId") { it.ledger.listCategories(householdId) }
-    LoadedPage(text(R.string.categories_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.categories_add)) { opened = null; editing = Editing.ADD } }) { tree ->
+    LoadedPage(text(R.string.categories_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.categories_add)) { opened = null; editing = Editing.ADD } }, choices = {
         block("scope") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Scope(householdId) { householdId = it }
                 Choice(listOf(CategoryKind.EXPENSE to text(R.string.reports_section_expense), CategoryKind.INCOME to text(R.string.reports_section_income)), kind) { kind = it }
             }
         }
+    }) { tree ->
         val known = Categories(tree, context::categoryName)
         for (top in known.all.filter { it.parent == null && it.category.kind == kind }) block(top.category.id) {
             // Under each other as they are in the tree; one deeper than the second level says where it is.
@@ -174,8 +175,9 @@ fun RulesScreen() {
         }
     }
     val setAuto = { mode: CategorisationSettingsInput.AutoApply -> act(R.string.rules_auto_saved) { it.rules.setCategorisationSettings(CategorisationSettingsInput(mode), householdId) } }
-    LoadedPage(text(R.string.m_rules_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.rules_new)) { navigator.open(Route.EditRule(householdId = householdId)) } }) { filing ->
+    LoadedPage(text(R.string.m_rules_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.rules_new)) { navigator.open(Route.EditRule(householdId = householdId)) } }, choices = {
         block("scope") { Scope(householdId) { householdId = it } }
+    }) { filing ->
         block("auto") {
             GroupCard {
                 val on = filing.auto != CategorisationSettings.AutoApply.OFF

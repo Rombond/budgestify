@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -81,14 +82,17 @@ fun CapScreen(route: Route.CapDetail) {
     var removing by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(false) }
     var pages by rememberSaveable { mutableIntStateOf(1) }
-    val data = load("cap/$route/$householdId/$pages") { api ->
-        coroutineScope {
-            val months = (5L downTo 0L).map { month.minusMonths(it) }
-            val status = months.map { async { it to api.budget.getCapStatus(it.toString(), householdId).statuses.firstOrNull { status -> status.categoryId == route.categoryId } } }
-            val lines = async { paged(pages) { api.ledger.listTransactions(categoryId = route.categoryId, from = month.atDay(1).toString(), to = month.atEndOfMonth().toString(), excludeTransfers = true, cursor = it, limit = 100) } }
-            CapData(status.awaitAll(), lines.await())
-        }
-    }.keeping()
+    // Known once the book is read: what was found without it is not about this Cap.
+    val data = key(householdId) {
+        load("cap/$route/$householdId/$pages") { api ->
+            coroutineScope {
+                val months = (5L downTo 0L).map { month.minusMonths(it) }
+                val status = months.map { async { it to api.budget.getCapStatus(it.toString(), householdId).statuses.firstOrNull { status -> status.categoryId == route.categoryId } } }
+                val lines = async { paged(pages) { api.ledger.listTransactions(categoryId = route.categoryId, from = month.atDay(1).toString(), to = month.atEndOfMonth().toString(), excludeTransfers = true, cursor = it, limit = 100) } }
+                CapData(status.awaitAll(), lines.await())
+            }
+        }.keeping()
+    }
     LoadedPage(LocalBook.current.state.value?.category(route.categoryId)?.name ?: text(R.string.budget_caps_heading), data) { cap ->
         val now = cap.months.last().second
         block("head") {

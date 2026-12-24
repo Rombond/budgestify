@@ -67,10 +67,12 @@ fun CashflowScreen() {
     var picked by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var householdId by rememberSaveable { mutableStateOf<String?>(null) }
     val homes = LocalBook.current.state.value?.homes.orEmpty()
-    val data = load("cashflow/$householdId/$picked") { it.budget.getCashflow(picked, householdId) }
-    LoadedPage(text(R.string.m_flow_title), data) { flow ->
+    val scope = householdId.takeIf { id -> homes.any { it.id == id } }
+    val data = load("cashflow/$scope/$picked") { it.budget.getCashflow(picked, scope) }
+    LoadedPage(text(R.string.m_flow_title), data, choices = {
         block("month") { MonthPicker(YearMonth.parse(picked)) { picked = it.toString() } }
-        if (homes.isNotEmpty()) block("scope") { Choice(listOf(null to text(R.string.balances_you)) + homes.map { it.id to it.name }, householdId) { householdId = it } }
+        if (homes.isNotEmpty()) block("scope") { Choice(listOf(null to text(R.string.balances_you)) + homes.map { it.id to it.name }, scope) { householdId = it } }
+    }) { flow ->
         val income = flow.income
         val expenses = flow.expenses
         if (income == null || expenses == null) {
@@ -177,9 +179,10 @@ private fun Reports(homes: List<Household>, first: String) {
     val last = start(period)
     val from = last.minusMonths(period.months * (period.bars - 1L))
     val data = load("reports/$householdId/$period/$from") { it.reports.getSpendingByCategory(householdId, "$from", "${YearMonth.now()}") }
-    LoadedPage(text(R.string.reports_title), data) { report ->
+    LoadedPage(text(R.string.reports_title), data, choices = {
         if (homes.size > 1) block("scope") { Choice(homes.map { it.id to it.name }, householdId) { householdId = it } }
         block("period") { Choice(Pace.entries.map { it to text(it.label) }, period) { period = it } }
+    }) { report ->
         val spans = report.months.sortedBy { it.month }.groupBy { from.plusMonths((java.time.temporal.ChronoUnit.MONTHS.between(from, YearMonth.parse(it.month)) / period.months) * period.months) }.map { (first, months) -> Span(first, months) }
         val now = spans.lastOrNull()
         if (now == null || spans.all { it.spent.minor == 0L }) {

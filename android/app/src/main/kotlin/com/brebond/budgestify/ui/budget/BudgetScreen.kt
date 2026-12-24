@@ -82,8 +82,9 @@ fun BudgetScreen() {
     LoadedPage(text(R.string.budget_title), data, root = true, actions = {
         ActionIcon(R.drawable.ic_event_repeat, text(R.string.budget_ltl_charges)) { navigator.open(Route.Charges) }
         AccountButton()
-    }) { budget ->
+    }, choices = {
         block("month") { MonthPicker(month) { picked = it.toString() } }
+    }) { budget ->
         block("ltl") { Summary(budget.leftToLive) { navigator.open(Route.LeftToLive) } }
         val withCaps = budget.caps.filter { it.second.statuses.isNotEmpty() }
         if (withCaps.isEmpty()) block("caps") { Caps(null, null) { navigator.open(Route.NewCap(picked)) } }
