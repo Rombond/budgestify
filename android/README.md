@@ -132,8 +132,15 @@ A release signed with a throwaway key installs and starts. It only speaks HTTPS,
 The app is in English and French; throwaway languages (accented, `pt-BR`, right to left) showed no text written in the code.
 To add a language or correct one, see [`locales/README.md`](../locales/README.md).
 
+The iOS app was then compared with this one, screen by screen, and what only it had was added: several Transactions at once, similar lines and undoing a run, rules made from
+a Transaction, a page per Recurring charge, Scenarios by category, planned against actual, savings, the lines behind each figure, a holding within one Account, past and projected
+balances, the settings of a Household, exchange rates, detailed histories, a Cap widget on a chosen Cap. The new screens were looked at on the phone and the tablet, and some of them
+in dark with the largest text, in English and in the shrunken build.
+
 **Left to do**
 
+- Written but not tried on a screen: a Transfer between two currencies, a Personal charge, moving an Account, selling a holding, placing the Accounts of a new bank, joining by a link,
+  choosing the Cap while placing its widget, today across two time zones.
 - Notifications are set aside by the owner ([#174](https://github.com/Rombond/budgestify/issues/174)): never received for real, the code only compiles with a dummy file.
 - Never tried: the bank's own page (Plaid) in the browser, a real fingerprint (the device's PIN was), TalkBack by ear (names and sizes of touch targets were
   checked by script on the main screens), a real phone, the workflow `android.yml`.
@@ -166,6 +173,7 @@ Because it was clearer or missing in the images:
 - "À catégoriser" can ignore a Merchant, offers up to four categories, and warns of a possible Transfer.
 - Settling up shows who pays whom, with the action in the top bar. A trip can add guests and be ended; someone new shares since its start or from a chosen day.
 - The portfolio is broken down by kind; it and cash flow choose between you and the Household; reports are per Household, exported as CSV. Scenarios have a list.
+- "Today" is the User's, in their time zone or their oldest home's; a Settlement's is its Household's. The phone's is used only until they are known.
 - A Member opens their role, "Retirer" or "Quitter". An investment Account lists its Operations: one can be added or corrected there, and only read once the Account is archived.
 - Said where the server says it: a balance that drifted from the bank's, Accounts without a Price, contributions the bank does not report, how many lines a rule would catch,
   and from when a new amount of a Recurring charge holds.
