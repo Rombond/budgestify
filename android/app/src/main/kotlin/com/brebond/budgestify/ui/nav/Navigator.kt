@@ -17,6 +17,9 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import com.brebond.budgestify.R
 import kotlinx.serialization.Serializable
 
+/** A form over the whole window, without the destinations; a dialog where there is room around it. */
+interface Form
+
 /** Every screen of the app and what it is opened with. */
 @Serializable
 sealed interface Route : NavKey {
@@ -30,19 +33,19 @@ sealed interface Route : NavKey {
     @Serializable data class Due(val chargeId: String, val date: String) : Route
     @Serializable data object Review : Route
     @Serializable data class TransactionDetail(val id: String) : Route
-    /** [waiting]: the key of an entry typed offline, to correct it. */
-    @Serializable data class NewTransaction(val accountId: String? = null, val waiting: String? = null) : Route
+    /** [waiting]: the key of an entry typed offline, to correct it; [transactionId]: a recorded one, to change it. */
+    @Serializable data class NewTransaction(val accountId: String? = null, val waiting: String? = null, val transactionId: String? = null) : Route, Form
 
     @Serializable data object LeftToLive : Route
     @Serializable data class CapDetail(val categoryId: String, val month: String) : Route
-    @Serializable data class NewCap(val month: String) : Route
+    @Serializable data class NewCap(val month: String, val categoryId: String? = null) : Route, Form
     @Serializable data object Charges : Route
-    @Serializable data class EditCharge(val id: String? = null) : Route
+    @Serializable data class EditCharge(val id: String? = null, val transactionId: String? = null, val suggestion: String? = null) : Route, Form
     @Serializable data object ChargeSuggestions : Route
     @Serializable data object Scenarios : Route
 
     @Serializable data class AccountDetail(val id: String) : Route
-    @Serializable data object NewAccount : Route
+    @Serializable data class EditAccount(val id: String? = null) : Route, Form
     @Serializable data object Portfolio : Route
     @Serializable data class Holding(val securityId: String) : Route
     @Serializable data object ContributionRoom : Route
@@ -52,8 +55,10 @@ sealed interface Route : NavKey {
     @Serializable data class Balances(val householdId: String) : Route
     @Serializable data class SettleUp(val householdId: String) : Route
     @Serializable data class Sharing(val householdId: String) : Route
+    /** The Split rule of one Transaction or one Recurring charge. */
+    @Serializable data class Split(val householdId: String, val transactionId: String? = null, val chargeId: String? = null) : Route, Form
     @Serializable data class Invite(val householdId: String) : Route
-    @Serializable data class NewHousehold(val trip: Boolean) : Route
+    @Serializable data class NewHousehold(val trip: Boolean) : Route, Form
     @Serializable data object Trips : Route
     @Serializable data class Trip(val householdId: String) : Route
 

@@ -1,24 +1,36 @@
 package com.brebond.budgestify.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 
 /** A curve over time. [description] says in words what it shows: its figures are never only in the drawing. */
@@ -54,6 +66,22 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T, modifier: Modifier =
         options.forEachIndexed { index, (value, label) ->
             SegmentedButton(value == selected, { onSelect(value) }, SegmentedButtonDefaults.itemShape(index, options.size), icon = {}) {
                 Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** One bar per month, the last one standing out. Each is its short name, its size and its figure in words. */
+@Composable
+fun BarChart(bars: List<Triple<String, Long, String>>, color: Color, last: Color, modifier: Modifier = Modifier) {
+    val most = bars.maxOf { it.second }.coerceAtLeast(1)
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+        bars.forEachIndexed { index, (name, size, figure) ->
+            Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "$name, $figure" }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().height(110.dp), Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxWidth().height((110 * size.coerceAtLeast(0) / most.toFloat()).dp.coerceAtLeast(4.dp)).clip(RoundedCornerShape(8.dp)).background(if (index == bars.lastIndex) last else color))
+                }
+                Text(name, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

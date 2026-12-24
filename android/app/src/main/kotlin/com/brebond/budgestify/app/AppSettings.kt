@@ -16,6 +16,8 @@ class AppSettings(context: Context) {
         val lock: Boolean = false,
         /** The Household the "Foyer" tab opens on. */
         val householdId: String? = null,
+        /** The Account of the last entry typed here: the next one most likely goes there too. */
+        val accountId: String? = null,
     )
 
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -26,6 +28,7 @@ class AppSettings(context: Context) {
             hideAmounts = prefs.getBoolean("hideAmounts", false),
             lock = prefs.getBoolean("lock", false),
             householdId = prefs.getString("householdId", null),
+            accountId = prefs.getString("accountId", null),
         ),
     )
     val values: StateFlow<Values> = current.asStateFlow()
@@ -33,7 +36,7 @@ class AppSettings(context: Context) {
     fun update(change: (Values) -> Values) {
         val next = change(current.value)
         prefs.edit().putString("theme", next.theme.name).putBoolean("dynamicColor", next.dynamicColor)
-            .putBoolean("hideAmounts", next.hideAmounts).putBoolean("lock", next.lock).putString("householdId", next.householdId).apply()
+            .putBoolean("hideAmounts", next.hideAmounts).putBoolean("lock", next.lock).putString("householdId", next.householdId).putString("accountId", next.accountId).apply()
         current.value = next
     }
 }

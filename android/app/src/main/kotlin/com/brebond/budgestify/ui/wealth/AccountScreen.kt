@@ -71,7 +71,7 @@ fun AccountScreen(id: String) {
             Column {
                 SectionTitle(text(R.string.nav_transactions))
                 Rows(lines) { line ->
-                    TransactionRow(line, about = "${shortDate(LocalDate.parse(line.date))} · ${book.category(line.categoryId)?.name ?: text(if (line.transferId != null) R.string.tx_transfer else R.string.tx_noCategory)}", note = null) { navigator.open(Route.TransactionDetail(line.id)) }
+                    TransactionRow(line, about = "${shortDate(LocalDate.parse(line.date))} · ${book.category(line.categoryId)?.name ?: text(if (line.transferId != null) R.string.tx_transfer else R.string.tx_noCategory)}", onAccount = true, note = null) { navigator.open(Route.TransactionDetail(line.id)) }
                 }
             }
         }

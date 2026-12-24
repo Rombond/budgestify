@@ -34,6 +34,8 @@ class Book(
     /** The Accounts a new line can go on. */
     val openAccounts get() = accounts.filterNot { it.archived }
     val homes get() = households.filter { it.kind == HouseholdKind.HOME && !it.archived }
+    /** The Households a line can be shared with: those in use, and [current] whatever it is. */
+    fun shareable(current: String? = null) = households.filter { !it.archived || it.id == current }
     val trips get() = households.filter { it.kind == HouseholdKind.TRIP }
 
     companion object {

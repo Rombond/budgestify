@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import okhttp3.OkHttpClient
 import java.time.Duration
@@ -38,6 +39,13 @@ class AppGraph(context: Context) {
     /** The client of the chosen server. Screens only exist once there is one. */
     val api: Api get() = checkNotNull(sessions.api) { "no server chosen" }
     val signedIn: Session.SignedIn? get() = sessions.session.value as? Session.SignedIn
+
+    /** Sends what was typed offline by whoever is signed in. */
+    suspend fun sendWaiting(): Outbox.Sent {
+        val owner = signedIn?.owner ?: return Outbox.Sent.SIGNED_OUT
+        if (outbox.entries(owner).first().none { it.refusal == null }) return Outbox.Sent.ALL
+        return outbox.send(owner, api).also { changed() }
+    }
 
     private fun deviceName(context: Context): String {
         val given = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)

@@ -159,7 +159,7 @@ fun AddButton() {
 private fun NoAccount() {
     val navigator = LocalNavigator.current
     Message(R.drawable.ic_account_balance, Hue.GREEN, text(R.string.m_home_noAccount), text(R.string.m_home_noAccountBody),
-        text(R.string.m_home_connectBank), { navigator.open(Route.Banks) }, text(R.string.m_home_byHand), { navigator.open(Route.NewAccount) })
+        text(R.string.m_home_connectBank), { navigator.open(Route.Banks) }, text(R.string.m_home_byHand), { navigator.open(Route.EditAccount()) })
 }
 
 /** The Left to live over the house: the User's own and their part of each Household added together. */

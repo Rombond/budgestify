@@ -73,7 +73,7 @@ fun WealthScreen() {
         }
     }
     LoadedPage(text(R.string.nav_group_wealth), data, root = true, actions = {
-        ActionIcon(R.drawable.ic_add, text(R.string.accounts_new)) { navigator.open(Route.NewAccount) }
+        ActionIcon(R.drawable.ic_add, text(R.string.accounts_new)) { navigator.open(Route.EditAccount()) }
         AccountButton()
     }) { wealth ->
         block("total") {

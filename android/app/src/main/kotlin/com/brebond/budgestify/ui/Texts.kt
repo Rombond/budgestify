@@ -88,3 +88,7 @@ fun dayTitle(day: LocalDate, today: LocalDate = LocalDate.now()): String = when 
 @ReadOnlyComposable
 fun dayShort(day: LocalDate, today: LocalDate = LocalDate.now()): String =
     if (ChronoUnit.DAYS.between(day, today) in 0..1) dayTitle(day, today) else shortDate(day)
+
+@Composable
+@ReadOnlyComposable
+fun shortMonth(month: YearMonth): String = date(month, "LLL")

@@ -9,39 +9,65 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.DialogSceneStrategy
 import androidx.navigation3.ui.NavDisplay
+import androidx.window.core.layout.WindowSizeClass
+import com.brebond.budgestify.app.graph
 import com.brebond.budgestify.ui.Book
 import com.brebond.budgestify.ui.LocalBook
+import com.brebond.budgestify.ui.home.DueScreen
 import com.brebond.budgestify.ui.home.HomeScreen
 import com.brebond.budgestify.ui.home.UpcomingScreen
 import com.brebond.budgestify.ui.budget.BudgetScreen
+import com.brebond.budgestify.ui.budget.CapScreen
+import com.brebond.budgestify.ui.budget.ChargeSuggestionsScreen
+import com.brebond.budgestify.ui.budget.ChargesScreen
+import com.brebond.budgestify.ui.budget.EditChargeScreen
 import com.brebond.budgestify.ui.budget.LeftToLiveScreen
+import com.brebond.budgestify.ui.budget.NewCapScreen
 import com.brebond.budgestify.ui.household.HouseholdScreen
+import com.brebond.budgestify.ui.household.SplitScreen
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.settings.SettingsScreen
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.LocalPalette
+import com.brebond.budgestify.ui.transactions.NewTransactionScreen
 import com.brebond.budgestify.ui.transactions.TransactionScreen
 import com.brebond.budgestify.ui.transactions.TransactionsScreen
 import com.brebond.budgestify.ui.wealth.AccountScreen
 import com.brebond.budgestify.ui.wealth.WealthScreen
+import com.brebond.budgestify.ui.windowSize
+import kotlinx.coroutines.launch
 
 /** The signed-in app: the five destinations, on a bar or a rail by the room there is, and the screens above them. */
 @Composable
 fun Shell() {
     val navigator = rememberNavigator()
     val book = load("book", Book::read)
+    val graph = graph()
+    val wide = windowSize().isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    val layout = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
+    LifecycleStartEffect(graph) {
+        graph.scope.launch { graph.sendWaiting() }
+        onStopOrDispose {}
+    }
     CompositionLocalProvider(LocalNavigator provides navigator, LocalBook provides book) {
         NavigationSuiteScaffold(
             navigationSuiteItems = {
@@ -57,11 +83,12 @@ fun Shell() {
                 navigationRailContainerColor = MaterialTheme.colorScheme.background,
             ),
             containerColor = MaterialTheme.colorScheme.background,
+            layoutType = if (navigator.current is Form && !wide) NavigationSuiteType.None else layout,
         ) {
             NavDisplay(
                 entries = navigator.entries(),
                 onBack = navigator::back,
-                sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>()),
+                sceneStrategies = listOfNotNull(if (wide) remember { DialogSceneStrategy<NavKey>() } else null, rememberListDetailSceneStrategy<NavKey>()),
             )
         }
     }
@@ -80,15 +107,26 @@ private fun Navigator.entries(): List<NavEntry<NavKey>> {
     return if (tab == Tab.HOME) decorated.getValue(Tab.HOME) else decorated.getValue(Tab.HOME) + decorated.getValue(tab)
 }
 
+/** A form is a dialog in a wide window; [DialogSceneStrategy] is left out of the others, where it takes the whole screen. */
+private val FORM = DialogSceneStrategy.dialog(DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false))
+
 private val screens = entryProvider<NavKey> {
     entry<Route.Home>(metadata = ListDetailSceneStrategy.listPane(Tab.HOME)) { HomeScreen() }
     entry<Route.Upcoming>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOME)) { UpcomingScreen() }
+    entry<Route.Due>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOME)) { DueScreen(it) }
+    entry<Route.NewTransaction>(metadata = FORM) { NewTransactionScreen(it) }
     entry<Route.Transactions>(metadata = ListDetailSceneStrategy.listPane(Tab.TRANSACTIONS)) { TransactionsScreen() }
     entry<Route.TransactionDetail>(metadata = ListDetailSceneStrategy.detailPane(Tab.TRANSACTIONS)) { TransactionScreen(it.id) }
     entry<Route.Budget>(metadata = ListDetailSceneStrategy.listPane(Tab.BUDGET)) { BudgetScreen() }
     entry<Route.LeftToLive>(metadata = ListDetailSceneStrategy.detailPane(Tab.BUDGET)) { LeftToLiveScreen() }
+    entry<Route.CapDetail>(metadata = ListDetailSceneStrategy.detailPane(Tab.BUDGET)) { CapScreen(it) }
+    entry<Route.NewCap>(metadata = FORM) { NewCapScreen(it) }
+    entry<Route.Charges>(metadata = ListDetailSceneStrategy.detailPane(Tab.BUDGET)) { ChargesScreen() }
+    entry<Route.ChargeSuggestions>(metadata = ListDetailSceneStrategy.detailPane(Tab.BUDGET)) { ChargeSuggestionsScreen() }
+    entry<Route.EditCharge>(metadata = FORM) { EditChargeScreen(it) }
     entry<Route.Wealth>(metadata = ListDetailSceneStrategy.listPane(Tab.WEALTH)) { WealthScreen() }
     entry<Route.AccountDetail>(metadata = ListDetailSceneStrategy.detailPane(Tab.WEALTH)) { AccountScreen(it.id) }
     entry<Route.Household>(metadata = ListDetailSceneStrategy.listPane(Tab.HOUSEHOLD)) { HouseholdScreen() }
+    entry<Route.Split>(metadata = FORM) { SplitScreen(it) }
     entry<Route.Settings> { SettingsScreen() }
 }

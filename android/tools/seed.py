@@ -105,7 +105,11 @@ for days in range(0, 150):
         line(camille, card, -random.randint(1500, 6000) / 100, ago(days), "Cinéma Lumière", LEISURE, own, tags=["sorties"])
 for days, name in ((2, "Quincaillerie Boréale"), (6, "Quincaillerie Boréale"), (3, "Librairie des Quais"), (12, "Librairie des Quais"), (8, "Studio Souplesse"), (22, "Studio Souplesse")):
     line(camille, card, -random.randint(1200, 7000) / 100, ago(days), name)
-camille.post("/transfers", fromAccountId=checking, toAccountId=savings, amount=cad(400), date=ago(4), description="Virement vers l'épargne")
+for months in range(-6, 1):
+    for on, amount in ((joint, 1500), (card, 850)):
+        if day(3, months) <= str(TODAY):
+            camille.post("/transfers", fromAccountId=checking, toAccountId=on, amount=cad(amount), date=day(3, months), description="Virement mensuel")
+camille.post("/transfers", fromAccountId=checking, toAccountId=savings, amount=cad(400), date=ago(4), description="Virement vers l’épargne")
 for days, amount, name in ((20, -184.20, "Tramway et musées"), (19, -96.80, "Restaurant du port")):
     line(camille, card, amount, ago(days), name, householdId=trip, shared=True)
 
