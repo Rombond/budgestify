@@ -1,6 +1,7 @@
 package com.brebond.budgestify.ui.budget
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -44,6 +45,7 @@ import com.brebond.budgestify.ui.components.DateDialog
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.FormPage
 import com.brebond.budgestify.ui.components.GroupCard
+import com.brebond.budgestify.ui.components.GroupTitle
 import com.brebond.budgestify.ui.components.HistorySheet
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.PickRow
@@ -81,7 +83,10 @@ fun EditChargeScreen(route: Route.EditCharge) {
     FormPage(text(R.string.recurring_edit), text(R.string.common_save), {}, enabled = false, busy = state.loading, dirty = false) { state.error?.let { Footnote(text(it.explanation())) } }
 }
 
-private enum class Picking { CATEGORY, ACCOUNT, REPEAT, DAY, START, END, UNTIL }
+private enum class Picking { CATEGORY, ACCOUNT, REPEAT, DAY, START, END, UNTIL, SINCE }
+
+/** The first day of a new amount. */
+private enum class Since { TODAY, DATE, START }
 
 val ScheduleSaver = Saver<Schedule, String>({ Json.encodeToString(it) }, { Json.decodeFromString<Schedule>(it) })
 
@@ -105,6 +110,8 @@ private fun ChargeForm(origin: Origin) {
     var setAside by rememberTyped("setAside") { mutableStateOf(charge?.setAside == true) }
     var varies by rememberTyped("varies") { mutableStateOf(charge?.amountVaries ?: (found?.amountFixed == false)) }
     var schedule by rememberTyped("schedule", ScheduleSaver) { mutableStateOf(charge?.schedule ?: found?.schedule ?: Schedule(1, Schedule.Unit.MONTH, line?.date ?: LocalDate.now().toString())) }
+    var since by rememberTyped("since") { mutableStateOf(Since.TODAY) }
+    var sinceDay by rememberTyped("sinceDay") { mutableStateOf(LocalDate.now().toString()) }
     var picking by rememberTyped("picking") { mutableStateOf<Picking?>(null) }
     var deleting by rememberTyped("deleting") { mutableStateOf(false) }
     var history by rememberTyped("history") { mutableStateOf(false) }
@@ -116,12 +123,14 @@ private fun ChargeForm(origin: Origin) {
     val inside = charge?.householdId ?: line?.householdId?.takeIf { !line.shared } ?: found?.householdId?.takeIf { !found.shared }
     val home = { of: Account?, shared: String? -> of?.householdId ?: shared ?: inside }
     val householdId = home(account, sharedWith)
+    val signed = if (income) amount else amount?.let { -it }
+    val changed = charge != null && signed != null && signed != charge.currentAmount
     val input = {
-        val signed = if (income) amount!! else -amount!!
         RecurringChargeInput(
             // Left as it is, a price that changes later is not lost: the API takes the last one planned.
-            name.trim(), if (charge != null && signed == charge.currentAmount) charge.amount else signed, schedule, amountVaries = varies, setAside = setAside, accountId = accountId, householdId = householdId,
+            name.trim(), if (charge != null && !changed) charge.amount else signed!!, schedule, amountVaries = varies, setAside = setAside, accountId = accountId, householdId = householdId,
             shared = sharedWith != null || account?.householdId != null, categoryId = categoryId, provisionFrom = charge?.provisionFrom, graceDays = charge?.graceDays ?: found?.graceDays, archived = charge?.archived,
+            amountFrom = if (!changed || since == Since.TODAY) null else if (since == Since.START) schedule.start else sinceDay,
         )
     }
     val save = {
@@ -138,6 +147,17 @@ private fun ChargeForm(origin: Origin) {
         Choice(listOf(false to text(R.string.tx_kind_spending), true to text(R.string.tx_kind_income)), income) { income = it }
         AmountField(typed, { typed = it }, currency, text(R.string.tx_field_amount), focused = before == null)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(text(R.string.recurring_field_name)) }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences))
+        if (changed) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GroupTitle(text(R.string.recurring_amountFrom_legend))
+            GroupCard {
+                ListRow(text(R.string.recurring_amountFrom_today), onClick = { since = Since.TODAY }) { Chosen(since == Since.TODAY) }
+                RowDivider()
+                ListRow(text(R.string.recurring_amountFrom_date), subtitle = if (since == Since.DATE) shortDate(LocalDate.parse(sinceDay)) else null, onClick = { picking = Picking.SINCE }) { Chosen(since == Since.DATE) }
+                RowDivider()
+                ListRow(text(R.string.m_charge_sinceStart), subtitle = text(R.string.m_charge_sinceStartHint), onClick = { since = Since.START }) { Chosen(since == Since.START) }
+            }
+            Footnote(text(if (since == Since.START) R.string.recurring_amountFrom_startHint else R.string.recurring_amountFrom_hint))
+        }
         GroupCard {
             PickRow(text(R.string.tx_field_category), book.category(categoryId)?.path ?: text(R.string.tx_noCategory)) { picking = Picking.CATEGORY }
             RowDivider()
@@ -204,6 +224,7 @@ private fun ChargeForm(origin: Origin) {
                 ListRow(text(R.string.recurring_ends_count)) { Number(times) { typedTimes -> times = typedTimes; typedTimes.toIntOrNull()?.takeIf { it in 1..100_000 }?.let { schedule = schedule.copy(end = null, count = it) } } }
             }
         }
+        Picking.SINCE -> DateDialog(LocalDate.parse(sinceDay), close) { sinceDay = it.toString(); since = Since.DATE }
         Picking.UNTIL -> DateDialog(schedule.end?.let(LocalDate::parse) ?: LocalDate.parse(schedule.start).plusYears(1), close) { schedule = schedule.copy(end = it.toString(), count = null) }
         null -> {}
     }

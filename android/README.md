@@ -161,6 +161,8 @@ Because it was clearer or missing in the images:
 - Settling up shows who pays whom, with the action in the top bar. A trip can add guests and be ended; someone new shares since its start or from a chosen day.
 - The portfolio is broken down by kind; it and cash flow choose between you and the Household; reports are per Household, exported as CSV. Scenarios have a list.
 - A Member opens their role, "Retirer" or "Quitter". An investment Account lists its Operations, and one can be corrected.
+- Said where the server says it: a balance that drifted from the bank's, Accounts without a Price, contributions the bank does not report, how many lines a rule would catch,
+  and from when a new amount of a Recurring charge holds.
 - "Relever le solde" on an Account. Rules can be turned off, ordered and suggested. "Empreinte et code" opens Sécurité. Users: reset a password, disable.
 - Invitations received show on Home too: someone new has no Household to open. Pages with nothing to show say what to do first.
 - "Sans catégorie" counts the lines its filter shows (up to "50+"); "À catégoriser" on Home leaves out Merchants seen once, as the server does.
