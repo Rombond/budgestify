@@ -104,7 +104,7 @@ struct ScenarioView: View {
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @Environment(\.amounts) private var amounts
-    @Environment(\.dismiss) private var dismiss
+    @Environment(Router.self) private var router
     @State private var loader = Loader<Content>()
     @State private var submitter = Submitter()
     @State private var sheet: Sheet?
@@ -218,7 +218,7 @@ struct ScenarioView: View {
                     let isDeleted = await submitter.run {
                         _ = try await connection.write { [scenarioID] in try await $0.deleteScenario(path: .init(scenarioId: scenarioID)).noContent }
                     }
-                    if isDeleted { dismiss() }
+                    if isDeleted { router.close(.scenario(id: scenarioID)) }
                 }
             } label: {
                 Text(.actionDelete)
@@ -346,14 +346,20 @@ private struct StopCharge: View {
         _stopped = State(initialValue: Set(scenario.removeChargeIds))
     }
 
+    /// Those of the plan the scenario starts from: the Household's shared ones, or the User's own.
+    private var charges: [API.RecurringCharge] {
+        directory.charges.filter { charge in scenario.householdId.map { charge.shared && charge.householdId == $0 } ?? !charge.shared }
+    }
+
     var body: some View {
         FormSheet(.whatIfStop, canSave: true) {
             var input = scenario.input
-            input.removeChargeIds = stopped.sorted()
+            // a charge deleted since would make the server refuse the whole scenario
+            input.removeChargeIds = stopped.filter { id in charges.contains { $0.id == id } }.sorted()
             _ = try await connection.write { [scenario, input] in try await $0.updateScenario(path: .init(scenarioId: scenario.id), body: .json(input)).ok }
         } content: {
             Section {
-                ForEach(directory.charges.filter { !$0.archived }, id: \.id) { charge in
+                ForEach(charges.filter { !$0.archived || stopped.contains($0.id) }, id: \.id) { charge in
                     Toggle(
                         isOn: Binding {
                             stopped.contains(charge.id)

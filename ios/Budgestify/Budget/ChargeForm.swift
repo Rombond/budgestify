@@ -35,16 +35,17 @@ struct ChargeForm: View {
             former = nil
             _schedule = State(initialValue: API.Schedule(every: 1, unit: .month, start: today))
         case .change(let charge):
-            former = charge.currentAmount
+            // the last one planned: a rise already dated is not undone by changing the name
+            former = charge.amount
             _schedule = State(initialValue: charge.schedule)
-            _isIncome = State(initialValue: !charge.currentAmount.isNegative)
-            _amount = State(initialValue: charge.currentAmount.magnitude.fieldText())
+            _isIncome = State(initialValue: !charge.amount.isNegative)
+            _amount = State(initialValue: charge.amount.magnitude.fieldText())
             _name = State(initialValue: charge.name)
             _categoryID = State(initialValue: charge.categoryId)
             _accountID = State(initialValue: charge.accountId)
             _householdID = State(initialValue: charge.shared ? charge.householdId : nil)
             _varies = State(initialValue: charge.amountVaries ?? false)
-            _setsAside = State(initialValue: charge.setAside ?? false)
+            _setsAside = State(initialValue: charge.setAside ?? false || charge.provisionFrom != nil)
         case .suggestion(let found):
             former = nil
             let charge = found.charge
@@ -61,7 +62,9 @@ struct ChargeForm: View {
 
     private var account: API.Account? { directory.account(accountID) }
     private var currency: String { account?.currency ?? former?.currency ?? directory.currency }
-    private var treeID: String? { account?.householdId ?? householdID }
+    private var treeID: String? { account?.householdId ?? householdID ?? formerHouseholdID }
+    /// A charge kept to oneself stays in its Household's set of categories.
+    private var formerHouseholdID: String? { if case .change(let charge) = subject { charge.householdId } else { nil } }
     private var typed: Money? { Money(typed: amount, currency: currency).flatMap { $0.minor > 0 ? (isIncome ? $0 : $0.negated) : nil } }
 
     var body: some View {
@@ -131,8 +134,11 @@ struct ChargeForm: View {
         }
         if case .change(let charge) = subject {
             input.amountFrom = typed == former ? nil : changedFrom
-            input.provisionFrom = charge.provisionFrom
+            // only what ends has a date to start putting aside from
+            let ends = schedule.end != nil || schedule.count != nil
+            if setsAside, !isIncome, ends, let from = charge.provisionFrom, from <= schedule.start { input.provisionFrom = from }
         }
+        if case .suggestion(let found) = subject { input.graceDays = found.graceDays }
         return input
     }
 

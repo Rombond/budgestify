@@ -14,6 +14,8 @@ struct ScheduleFields: View {
         var title: String { API.Schedule(every: every, unit: unit, start: Day.distantPast).pace }
     }
 
+    private enum End: Hashable { case never, date, count }
+
     private static let usual = [
         Pace(every: 1, unit: .week), Pace(every: 2, unit: .week), Pace(every: 1, unit: .month), Pace(every: 2, unit: .month), Pace(every: 3, unit: .month),
         Pace(every: 6, unit: .month), Pace(every: 1, unit: .year),
@@ -53,14 +55,15 @@ struct ScheduleFields: View {
             DayPicker(title: .chargeFormFirst, day: $schedule.start)
             Picker(
                 selection: Binding {
-                    schedule.end != nil
-                } set: { ends in
-                    schedule.end = ends ? schedule.start.adding(months: 12) : nil
-                    schedule.count = nil
+                    schedule.end != nil ? End.date : schedule.count != nil ? .count : .never
+                } set: { end in
+                    schedule.end = end == .date ? schedule.start.adding(months: 12) : nil
+                    schedule.count = end == .count ? 12 : nil
                 }
             ) {
-                Text(.chargeFormNever).tag(false)
-                Text(.chargeFormOnDate).tag(true)
+                Text(.chargeFormNever).tag(End.never)
+                Text(.chargeFormOnDate).tag(End.date)
+                Text(.recurringEndsCount).tag(End.count)
             } label: {
                 Text(.chargeFormEnd)
             }
@@ -72,6 +75,21 @@ struct ScheduleFields: View {
                     } set: {
                         schedule.end = $0
                     })
+            }
+            if let count = schedule.count {
+                Stepper(
+                    value: Binding {
+                        count
+                    } set: {
+                        schedule.count = $0
+                    }, in: 1...1000
+                ) {
+                    LabeledContent {
+                        Text(count, format: .number)
+                    } label: {
+                        Text(.recurringFieldCount)
+                    }
+                }
             }
         }
         .listRowBackground(Color.card)

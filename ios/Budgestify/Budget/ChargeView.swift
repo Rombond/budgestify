@@ -9,7 +9,7 @@ struct ChargeView: View {
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @Environment(\.amounts) private var amounts
-    @Environment(\.dismiss) private var dismiss
+    @Environment(Router.self) private var router
     @State private var loader = Loader<[API.DueItem]>()
     @State private var submitter = Submitter()
     @State private var isEditing = false
@@ -52,7 +52,7 @@ struct ChargeView: View {
                     let isDeleted = await submitter.run {
                         _ = try await connection.write { [chargeID] in try await $0.deleteRecurringCharge(path: .init(chargeId: chargeID)).noContent }
                     }
-                    if isDeleted { dismiss() }
+                    if isDeleted { router.close(.charge(id: chargeID)) }
                 }
             } label: {
                 Text(.actionDelete)
@@ -208,7 +208,7 @@ private struct ChargeSplit: View {
 extension API.RecurringCharge {
     var input: API.RecurringChargeInput {
         .init(
-            name: name, amount: currentAmount, amountVaries: amountVaries, setAside: setAside, accountId: accountId, householdId: householdId, shared: shared,
+            name: name, amount: amount, amountVaries: amountVaries, setAside: setAside, accountId: accountId, householdId: householdId, shared: shared,
             categoryId: categoryId, schedule: schedule, provisionFrom: provisionFrom, graceDays: graceDays, archived: archived)
     }
 }
@@ -322,7 +322,7 @@ private struct MatchView: View {
         .presentationDetents([.medium, .large])
         .disabled(submitter.isBusy)
         .failureAlert(submitter)
-        .sheet(isPresented: $isAdding) { TransactionForm(.new(prefilled)).environment(directory) }
+        .sheet(isPresented: $isAdding) { TransactionForm(.new(prefilled), directory).environment(directory) }
     }
 
     /// What the Due item says, to be corrected before saving.

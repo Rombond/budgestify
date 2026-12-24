@@ -6,6 +6,8 @@ import SwiftUI
 /// Sets the Cap of a category, or removes it.
 struct CapForm: View {
     let isNew: Bool
+    /// The one the Cap was set in; a new one is in its owner's.
+    private let formerCurrency: String?
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @Environment(\.dismiss) private var dismiss
@@ -17,12 +19,13 @@ struct CapForm: View {
 
     init(householdID: String?, categoryID: String?, cap: Money?) {
         isNew = categoryID == nil
+        formerCurrency = cap?.currency
         _householdID = State(initialValue: householdID)
         _categoryID = State(initialValue: categoryID)
         _amount = State(initialValue: cap?.fieldText() ?? "")
     }
 
-    private var currency: String { directory.household(householdID)?.referenceCurrency ?? directory.currency }
+    private var currency: String { formerCurrency ?? directory.household(householdID)?.referenceCurrency ?? directory.currency }
     private var typed: Money? { Money(typed: amount, currency: currency).flatMap { $0.minor > 0 ? $0 : nil } }
 
     var body: some View {
