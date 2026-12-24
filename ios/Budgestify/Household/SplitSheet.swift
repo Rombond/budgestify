@@ -265,7 +265,7 @@ struct SplitSheet: View {
 
         var body: some View {
             HStack(spacing: 4) {
-                TextField(text: $text, prompt: Text(verbatim: "0")) { Text(.splitPercentOf(name: name)) }
+                TextField(text: $text, prompt: Text(verbatim: "0")) { Text(.splitPercentOf(name: name)) }.accessibilityLabel(Text(.splitPercentOf(name: name)))
                     .accessibilityLabel(Text(.splitPercentOf(name: name)))
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(minWidth: 60).fixedSize()
                 Text(unit).foregroundStyle(.secondaryInk)

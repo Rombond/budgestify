@@ -118,8 +118,8 @@ private struct PasswordForm: View {
             }
         } content: {
             Section {
-                if hasPassword { SecureField(text: $current) { Text(.securityPasswordCurrent) }.textContentType(.password) }
-                SecureField(text: $new) { Text(.securityPasswordNew) }.textContentType(.newPassword)
+                if hasPassword { SecureField(text: $current) { Text(.securityPasswordCurrent) }.accessibilityLabel(Text(.securityPasswordCurrent)).textContentType(.password) }
+                SecureField(text: $new) { Text(.securityPasswordNew) }.accessibilityLabel(Text(.securityPasswordNew)).textContentType(.newPassword)
             } footer: {
                 Text(.securityPasswordDescription)
             }

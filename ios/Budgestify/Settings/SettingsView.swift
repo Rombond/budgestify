@@ -161,7 +161,7 @@ private struct ProfileView: View {
         List {
             Section {
                 LabeledContent {
-                    TextField(text: $name) { Text(.meName) }.multilineTextAlignment(.trailing).textContentType(.name)
+                    TextField(text: $name) { Text(.meName) }.accessibilityLabel(Text(.meName)).multilineTextAlignment(.trailing).textContentType(.name)
                 } label: {
                     Text(.meName)
                 }

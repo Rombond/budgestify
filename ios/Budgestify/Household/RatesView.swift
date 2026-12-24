@@ -111,8 +111,10 @@ private struct RateForm: View {
                 if !currency.isEmpty {
                     LabeledContent {
                         HStack {
-                            TextField(text: $typed, prompt: Text(verbatim: "0")) { Text(.fxFieldRate(currency: currency)) }
-                                .accessibilityLabel(Text(.fxFieldRate(currency: currency))).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($isFocused)
+                            TextField(text: $typed, prompt: Text(verbatim: "0")) { Text(.fxFieldRate(currency: currency)) }.accessibilityLabel(
+                                Text(.fxFieldRate(currency: currency))
+                            )
+                            .accessibilityLabel(Text(.fxFieldRate(currency: currency))).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($isFocused)
                             Text(household.referenceCurrency).foregroundStyle(.secondaryInk)
                         }
                     } label: {

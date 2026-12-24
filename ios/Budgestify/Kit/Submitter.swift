@@ -156,7 +156,7 @@ struct AmountField: View {
         let leads = locale.writesSymbolFirst(currency)
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if leads { symbol }
-            TextField(text: $text, prompt: Text(verbatim: "0")) { Text(label) }
+            TextField(text: $text, prompt: Text(verbatim: "0")) { Text(label) }.accessibilityLabel(Text(label))
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.center)
                 .font(.system(.largeTitle, weight: .bold))

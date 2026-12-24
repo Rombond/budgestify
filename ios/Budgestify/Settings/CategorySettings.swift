@@ -2,8 +2,8 @@ import BudgestifyAPI
 import BudgestifyCore
 import SwiftUI
 
-/// Whose categories or rules are shown: the User's own, or a Household's.
-private struct ScopePicker: View {
+/// Whose categories, rules or scenario it is: the User's own, or a Household's.
+struct ScopePicker: View {
     @Binding var householdID: String?
     @Environment(Directory.self) private var directory
 
@@ -195,7 +195,7 @@ private struct CategoryForm: View {
             }
         } content: {
             Section {
-                TextField(text: $name) { Text(.categoriesFieldName) }
+                TextField(text: $name) { Text(.categoriesFieldName) }.accessibilityLabel(Text(.categoriesFieldName))
                 Picker(selection: $parentID) {
                     Text(.categoriesTopLevel).tag(String?.none)
                     ForEach(parents) { Text($0.fullName).tag(Optional($0.id)) }
@@ -514,7 +514,7 @@ private struct RuleForm: View {
                         Text(.ruleMerchant)
                     }
                 }
-                TextField(text: $contains, prompt: Text(.ruleWhen)) { Text(.ruleWhen) }.autocorrectionDisabled()
+                TextField(text: $contains, prompt: Text(.ruleWhen)) { Text(.ruleWhen) }.accessibilityLabel(Text(.ruleWhen)).autocorrectionDisabled()
                 Picker(selection: $sign) {
                     Text(.ruleAnyDirection).tag(API.RuleSign.any)
                     Text(.rulesSignOut).tag(API.RuleSign.out)

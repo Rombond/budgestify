@@ -281,8 +281,9 @@ private struct SecurityForm: View {
         let name = name.trimmingCharacters(in: .whitespaces)
         List {
             Section {
-                TextField(text: $symbol) { Text(.investSecuritySymbol) }.textInputAutocapitalization(.characters).autocorrectionDisabled()
-                TextField(text: $name) { Text(.investSecurityName) }
+                TextField(text: $symbol) { Text(.investSecuritySymbol) }.accessibilityLabel(Text(.investSecuritySymbol)).textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                TextField(text: $name) { Text(.investSecurityName) }.accessibilityLabel(Text(.investSecurityName))
                 Picker(selection: $kind) {
                     ForEach(API.SecurityKind.allCases, id: \.self) { Text($0.title).tag($0) }
                 } label: {

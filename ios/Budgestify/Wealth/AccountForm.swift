@@ -34,7 +34,7 @@ struct AccountForm: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         FormSheet(account == nil ? .accountFormNew : .accountFormEdit, canSave: !trimmed.isEmpty && opening != nil, typed: [name, balance], save: { try await save(trimmed) }) {
             Section {
-                TextField(text: $name) { Text(.newHouseholdName) }
+                TextField(text: $name) { Text(.newHouseholdName) }.accessibilityLabel(Text(.newHouseholdName))
                 Picker(selection: $type) {
                     ForEach(API.AccountType.allCases, id: \.self) { Text($0.title).tag($0) }
                 } label: {

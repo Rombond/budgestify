@@ -436,7 +436,7 @@ struct TextSheet: View {
             try await save(text.trimmingCharacters(in: .whitespacesAndNewlines))
         } content: {
             Section {
-                TextField(text: $text, axis: .vertical) { Text(title) }.lineLimit(3...).focused($isFocused).listRowBackground(Color.card)
+                TextField(text: $text, axis: .vertical) { Text(title) }.accessibilityLabel(Text(title)).lineLimit(3...).focused($isFocused).listRowBackground(Color.card)
             } footer: {
                 if let hint { Text(hint) }
             }

@@ -10,23 +10,32 @@ struct ScenariosView: View {
     @State private var isAdding = false
 
     var body: some View {
-        AppList(loader) {
-            try await $0.listScenarios().ok.body.json
+        let homes = directory.homes.map(\.id)
+        AppList(loader, key: homes) { client in
+            var all = try await client.listScenarios().ok.body.json
+            for id in homes { all += try await client.listScenarios(query: .init(householdId: id)).ok.body.json }
+            return all
         } content: { scenarios in
-            Section {
-                ForEach(scenarios, id: \.id) { scenario in
-                    RouteLink(.scenario(id: scenario.id)) {
-                        Row(title: Text(scenario.name), subtitle: Text(scenario.updatedAt.formatted(date: .abbreviated, time: .omitted))) {
-                            SolidTile("lightbulb", .hueVioletSolid)
-                        } trailing: {
-                            EmptyView()
+            let owners = ([nil] + homes).filter { owner in scenarios.contains { $0.householdId == owner } }
+            ForEach(owners, id: \.self) { owner in
+                Section {
+                    ForEach(scenarios.filter { $0.householdId == owner }, id: \.id) { scenario in
+                        RouteLink(.scenario(id: scenario.id)) {
+                            Row(title: Text(scenario.name), subtitle: Text(scenario.updatedAt.formatted(date: .abbreviated, time: .omitted))) {
+                                SolidTile("lightbulb", .hueVioletSolid)
+                            } trailing: {
+                                EmptyView()
+                            }
                         }
                     }
+                } header: {
+                    // one group needs no name when it is the User's own
+                    if owners != [nil] { GroupTitle(title: directory.household(owner)?.name ?? String(localized: .capFormMine)) }
+                } footer: {
+                    if owner == owners.last { Text(.whatIfFooter) }
                 }
-            } footer: {
-                if !scenarios.isEmpty { Text(.whatIfFooter) }
+                .listRowBackground(Color.card)
             }
-            .listRowBackground(Color.card)
         }
         .overlay {
             if loader.value?.isEmpty == true {
@@ -53,30 +62,33 @@ struct ScenariosView: View {
                 }
             }
         }
-        .sheet(isPresented: $isAdding) { ScenarioNameForm(scenario: nil) }
+        .sheet(isPresented: $isAdding) { ScenarioNameForm(scenario: nil).environment(directory) }
     }
 }
 
 private struct ScenarioNameForm: View {
     let scenario: API.Scenario?
     @Environment(Connection.self) private var connection
+    @Environment(Directory.self) private var directory
     @State private var name = ""
+    @State private var householdID: String?
     @FocusState private var isFocused: Bool
 
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         FormSheet(scenario == nil ? .whatIfNew : .whatIfRename, canSave: !trimmed.isEmpty) {
-            _ = try await connection.write { [scenario] client in
+            _ = try await connection.write { [scenario, householdID] client in
                 if let scenario {
                     var input = scenario.input
                     input.name = trimmed
                     _ = try await client.updateScenario(path: .init(scenarioId: scenario.id), body: .json(input)).ok
                 } else {
-                    _ = try await client.createScenario(body: .json(.init(name: trimmed))).created
+                    _ = try await client.createScenario(body: .json(.init(householdId: householdID, name: trimmed))).created
                 }
             }
         } content: {
-            Section { TextField(text: $name) { Text(.whatIfName) }.focused($isFocused).listRowBackground(Color.card) }
+            Section { TextField(text: $name) { Text(.whatIfName) }.accessibilityLabel(Text(.whatIfName)).focused($isFocused).listRowBackground(Color.card) }
+            if scenario == nil { ScopePicker(householdID: $householdID) }
         }
         .presentationDetents([.medium])
         .onAppear {
@@ -106,22 +118,43 @@ struct ScenarioView: View {
     @Environment(\.amounts) private var amounts
     @Environment(Router.self) private var router
     @State private var loader = Loader<Content>()
+    @State private var month: Day?
     @State private var submitter = Submitter()
     @State private var sheet: Sheet?
     @State private var asksToDelete = false
 
     var body: some View {
-        let month = directory.today.monthText
-        AppList(loader, key: month) { [scenarioID] client in
-            async let scenario = client.getScenario(path: .init(scenarioId: scenarioID)).ok.body.json
+        let shown = month ?? directory.today
+        AppList(loader, key: shown.firstOfMonth) { [scenarioID, month = shown.monthText] client in
+            let scenario = try await client.getScenario(path: .init(scenarioId: scenarioID)).ok.body.json
             async let evaluation = client.evaluateScenario(path: .init(scenarioId: scenarioID), query: .init(month: month)).ok.body.json
-            async let budget = client.getLeftToLive(query: .init(month: month)).ok.body.json
+            // a Household's scenario moves the figure of the Household
+            async let budget = client.getLeftToLive(query: .init(householdId: scenario.householdId, month: month)).ok.body.json
             return try await Content(scenario: scenario, evaluation: evaluation, budget: budget)
+        } header: {
+            BareSection {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let scenario = loader.value?.scenario {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(scenario.name).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                            if let home = directory.household(scenario.householdId) { Text(home.name).foregroundStyle(.secondaryInk) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    // an idea often starts later than this month
+                    MonthPicker(
+                        month: Binding {
+                            shown
+                        } set: {
+                            month = $0
+                        })
+                }
+            }
         } content: { content in
             let scenario = content.scenario
-            BareSection { Text(scenario.name).font(.largeTitle.bold()).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader) }
             let totals = content.budget.together ?? content.budget.totals
-            let main = totals.main(directory.currency)?.currency ?? directory.currency
+            let usual = directory.household(scenario.householdId)?.referenceCurrency ?? directory.currency
+            let main = totals.main(usual)?.currency ?? usual
             // nothing is converted: a change in another currency has its own comparison
             let others = content.evaluation.delta.filter { $0.currency != main && $0.leftToLive.minor != 0 }.map(\.currency)
             ForEach([main] + others, id: \.self) { currency in
@@ -280,7 +313,7 @@ struct ScenarioView: View {
                     figure(.whatIfWith, with, .leading).foregroundStyle(with.isNegative ? AnyShapeStyle(.danger) : AnyShapeStyle(.accent))
                 }
             }
-            UsageBar(ratio: now.minor > with.minor ? max(with.ratio(to: now), 0) : 1, color: .accent, height: 10)
+            UsageBar(ratio: with.isNegative ? 0 : now.minor > with.minor ? with.ratio(to: now) : 1, color: .accent, height: 10)
             Text(delta.isZero ? .whatIfSame : delta.isNegative ? .whatIfLess(amount: amounts(delta.magnitude)) : .whatIfMore(amount: amounts(delta)))
                 .font(.subheadline).foregroundStyle(delta.isNegative ? AnyShapeStyle(.danger) : AnyShapeStyle(.secondaryInk))
         }
@@ -333,7 +366,7 @@ private struct ScenarioLineForm: View {
     }
 
     var body: some View {
-        let currency = line?.amount.currency ?? directory.currency
+        let currency = line?.amount.currency ?? directory.household(scenario.householdId)?.referenceCurrency ?? directory.currency
         let typed = Money(typed: amount, currency: currency).flatMap { $0.minor > 0 ? $0 : nil }
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         FormSheet(.whatIfLine, canSave: typed != nil && !trimmed.isEmpty && schedule.isValid, typed: [amount, name]) {
@@ -357,7 +390,7 @@ private struct ScenarioLineForm: View {
                     AmountField(text: $amount, currency: currency)
                 }
             }
-            Section { TextField(text: $name) { Text(.whatIfName) }.listRowBackground(Color.card) }
+            Section { TextField(text: $name) { Text(.whatIfName) }.accessibilityLabel(Text(.whatIfName)).listRowBackground(Color.card) }
             ScheduleFields(schedule: $schedule)
             if let line {
                 Section {

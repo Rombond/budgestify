@@ -399,7 +399,7 @@
   "whatIf.noneMessage": "Une voiture, une augmentation, un abonnement en moins : regarde ce qui resterait.",
   "whatIf.new": "Nouveau scénario",
   "whatIf.name": "Nom",
-  "whatIf.today": "Aujourd’hui",
+  "whatIf.today": "Sans ce scénario",
   "whatIf.with": "Avec ce scénario",
   "whatIf.less": "{amount} de moins par mois",
   "whatIf.more": "{amount} de plus par mois",

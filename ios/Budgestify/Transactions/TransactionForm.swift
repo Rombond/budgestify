@@ -119,8 +119,8 @@ struct TransactionForm: View {
             }
             if draft.kind == .transfer { transferRows } else { rows(account) }
             Section {
-                TextField(text: $draft.description, prompt: Text(.entryDescription)) { Text(.entryDescription) }
-                TextField(text: $draft.note, prompt: Text(.entryNote), axis: .vertical) { Text(.entryNote) }
+                TextField(text: $draft.description, prompt: Text(.entryDescription)) { Text(.entryDescription) }.accessibilityLabel(Text(.entryDescription))
+                TextField(text: $draft.note, prompt: Text(.entryNote), axis: .vertical) { Text(.entryNote) }.accessibilityLabel(Text(.entryNote))
             }
             .listRowBackground(Color.card)
             if case .waiting(let entry) = subject {

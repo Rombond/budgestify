@@ -34,7 +34,7 @@ struct HouseholdForm: View {
             }
         } content: {
             Section {
-                TextField(text: $name) { Text(.newHouseholdName) }.focused($isFocused)
+                TextField(text: $name) { Text(.newHouseholdName) }.accessibilityLabel(Text(.newHouseholdName)).focused($isFocused)
                 CurrencyPicker(title: .newHouseholdCurrency, currency: $currency)
                 if let household {
                     NavigationLink {
@@ -180,7 +180,8 @@ struct InviteSheet: View {
                     .frame(maxWidth: .infinity)
                 }
                 Section {
-                    TextField(text: $login) { Text(.inviteLogin) }.textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField(text: $login) { Text(.inviteLogin) }.accessibilityLabel(Text(.inviteLogin)).textContentType(.username).textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                     Picker(selection: $role) {
                         Text(.inviteMember).tag(API.Role.member)
                         Text(.inviteAdmin).tag(API.Role.admin)
@@ -319,7 +320,8 @@ struct GuestForm: View {
             }
         } content: {
             Section {
-                TextField(text: $name) { Text(.newHouseholdName) }.textContentType(.name).focused($isFocused).listRowBackground(Color.card)
+                TextField(text: $name) { Text(.newHouseholdName) }.accessibilityLabel(Text(.newHouseholdName)).textContentType(.name).focused($isFocused).listRowBackground(
+                    Color.card)
             } footer: {
                 Text(.newHouseholdGuestHint)
             }
