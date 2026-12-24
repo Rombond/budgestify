@@ -161,7 +161,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, c Client) (Use
 	if err != nil {
 		return User{}, "", err
 	}
-	tok, err := s.startSession(ctx, u.ID, c)
+	tok, err := s.startSession(ctx, u, c, hash)
 	return u, tok, err
 }
 
@@ -195,7 +195,10 @@ func (s *Service) Login(ctx context.Context, ip, login, password string, c Clien
 		return User{}, "", ErrInvalidCredentials
 	}
 	release()
-	tok, err := s.startSession(ctx, u.ID, c)
+	tok, err := s.startSession(ctx, u, c, u.PasswordHash)
+	if errors.Is(err, store.ErrNotFound) { // changed or disabled since the check
+		return User{}, "", ErrInvalidCredentials
+	}
 	return u, tok, err
 }
 
@@ -247,7 +250,9 @@ func expired(sess store.Session, now time.Time) bool {
 	return !now.Before(time.Unix(sess.ExpiresAt, 0)) || !now.Before(time.Unix(sess.LastSeenAt, 0).Add(idle))
 }
 
-func (s *Service) startSession(ctx context.Context, userID string, c Client) (string, error) {
+// startSession opens a session of u. passwordHash is the one the login was checked against, "" without password:
+// store.ErrNotFound when it changed since, or when u was disabled.
+func (s *Service) startSession(ctx context.Context, u User, c Client, passwordHash string) (string, error) {
 	tok, err := newToken()
 	if err != nil {
 		return "", err
@@ -257,8 +262,8 @@ func (s *Service) startSession(ctx context.Context, userID string, c Client) (st
 	if c.DeviceName != "" {
 		lifetime = AppAbsoluteTimeout
 	}
-	err = s.st.CreateSession(ctx, store.Session{TokenHash: hashToken(tok), UserID: userID, CreatedAt: now.Unix(),
-		LastSeenAt: now.Unix(), ExpiresAt: now.Add(lifetime).Unix(), UserAgent: userAgent(ctx), DeviceName: c.DeviceName}, old)
+	err = s.st.CreateSession(ctx, store.Session{TokenHash: hashToken(tok), UserID: u.ID, CreatedAt: now.Unix(),
+		LastSeenAt: now.Unix(), ExpiresAt: now.Add(lifetime).Unix(), UserAgent: userAgent(ctx), DeviceName: c.DeviceName}, old, passwordHash)
 	return tok, err
 }
 

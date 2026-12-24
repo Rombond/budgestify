@@ -14,6 +14,11 @@ func endSessions(ctx context.Context, tx *sql.Tx, userID, only, keep string) err
 	if only != "" {
 		cond, arg = `= ?`, only
 	}
+	if only == "" { // nor does a native app's login that is about to finish
+		if _, err := tx.ExecContext(ctx, `DELETE FROM app_login_codes WHERE user_id = ?`, userID); err != nil {
+			return err
+		}
+	}
 	for _, q := range []string{
 		`DELETE FROM push_devices WHERE user_id = ? AND COALESCE(session_id, '') ` + cond,
 		`DELETE FROM push_subscriptions WHERE user_id = ? AND COALESCE(session_id, '') ` + cond,

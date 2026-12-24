@@ -230,9 +230,18 @@ type Session struct {
 	DeviceName string // set for an App session, "" for a browser's
 }
 
-// CreateSession stores a session, deleting the session replacedHash (if any) in the same transaction.
-func (s *Store) CreateSession(ctx context.Context, sess Session, replacedHash string) error {
+// CreateSession stores a session, deleting the session replacedHash (if any) in the same transaction. ErrNotFound when
+// the User was disabled meanwhile, or when their password is no longer passwordHash, the one the login was checked
+// against ("" for a login without password): a login in flight never outlives the password change meant to end it.
+func (s *Store) CreateSession(ctx context.Context, sess Session, replacedHash, passwordHash string) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
+		u, err := scanUser(tx.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ? AND disabled_at IS NULL`, sess.UserID))
+		if err != nil {
+			return err
+		}
+		if passwordHash != "" && u.PasswordHash != passwordHash {
+			return ErrNotFound
+		}
 		if replacedHash != "" {
 			// a native app's devices follow their session, like logout (Web Push keeps its subscriptions)
 			if _, err := tx.ExecContext(ctx, `DELETE FROM push_devices WHERE session_id = ?`, replacedHash); err != nil {
@@ -242,7 +251,7 @@ func (s *Store) CreateSession(ctx context.Context, sess Session, replacedHash st
 				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at,
+		_, err = tx.ExecContext(ctx, `INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at,
 			user_agent, device_name) VALUES (?, ?, ?, ?, ?, ?, ?)`, sess.TokenHash, sess.UserID, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt,
 			sess.UserAgent, sess.DeviceName)
 		return err

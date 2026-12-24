@@ -221,7 +221,10 @@ func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, old
 			Challenge: flow.AppChallenge, ExpiresAt: now.Add(appCodeTTL).Unix()})
 		return u, session, linking, err
 	}
-	session, err = s.startSession(ctx, u.ID, Client{OldToken: oldToken})
+	session, err = s.startSession(ctx, u, Client{OldToken: oldToken}, "")
+	if errors.Is(err, store.ErrNotFound) {
+		return User{}, "", linking, ErrOIDCNoAccount
+	}
 	return u, session, linking, err
 }
 
@@ -241,7 +244,10 @@ func (s *Service) AppOIDCLogin(ctx context.Context, code, verifier string, c Cli
 	if subtle.ConstantTimeCompare([]byte(oauth2.S256ChallengeFromVerifier(verifier)), []byte(lc.Challenge)) != 1 {
 		return User{}, "", ErrAppCodeInvalid
 	}
-	tok, err := s.startSession(ctx, u.ID, c)
+	tok, err := s.startSession(ctx, u, c, "")
+	if errors.Is(err, store.ErrNotFound) {
+		return User{}, "", ErrAppCodeInvalid
+	}
 	return u, tok, err
 }
 
