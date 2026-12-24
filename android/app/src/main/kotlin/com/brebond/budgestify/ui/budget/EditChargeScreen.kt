@@ -56,6 +56,7 @@ import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.transactions.DangerButton
@@ -95,18 +96,18 @@ private fun ChargeForm(origin: Origin) {
     val firstName = charge?.name ?: line?.let { it.description.ifBlank { it.merchant } } ?: found?.merchant ?: ""
 
     val usual = book.openAccounts.firstOrNull { it.householdId == null }?.id
-    var income by rememberSaveable { mutableStateOf(before != null && !before.isNegative) }
-    var typed by rememberSaveable { mutableStateOf(before?.abs()?.input(decimal).orEmpty()) }
-    var name by rememberSaveable { mutableStateOf(firstName) }
-    var categoryId by rememberSaveable { mutableStateOf(charge?.categoryId ?: line?.categoryId ?: found?.categoryId) }
-    var accountId by rememberSaveable { mutableStateOf(if (charge != null) charge.accountId else line?.accountId ?: found?.accountId ?: usual) }
-    var sharedWith by rememberSaveable { mutableStateOf(charge?.householdId?.takeIf { charge.shared } ?: line?.householdId?.takeIf { line.shared } ?: found?.householdId?.takeIf { found.shared }) }
-    var setAside by rememberSaveable { mutableStateOf(charge?.setAside == true) }
-    var varies by rememberSaveable { mutableStateOf(charge?.amountVaries ?: (found?.amountFixed == false)) }
-    var schedule by rememberSaveable(stateSaver = ScheduleSaver) { mutableStateOf(charge?.schedule ?: found?.schedule ?: Schedule(1, Schedule.Unit.MONTH, line?.date ?: LocalDate.now().toString())) }
-    var picking by rememberSaveable { mutableStateOf<Picking?>(null) }
-    var deleting by rememberSaveable { mutableStateOf(false) }
-    var history by rememberSaveable { mutableStateOf(false) }
+    var income by rememberTyped("income") { mutableStateOf(before != null && !before.isNegative) }
+    var typed by rememberTyped("typed") { mutableStateOf(before?.abs()?.input(decimal).orEmpty()) }
+    var name by rememberTyped("name") { mutableStateOf(firstName) }
+    var categoryId by rememberTyped("categoryId") { mutableStateOf(charge?.categoryId ?: line?.categoryId ?: found?.categoryId) }
+    var accountId by rememberTyped("accountId") { mutableStateOf(if (charge != null) charge.accountId else line?.accountId ?: found?.accountId ?: usual) }
+    var sharedWith by rememberTyped("sharedWith") { mutableStateOf(charge?.householdId?.takeIf { charge.shared } ?: line?.householdId?.takeIf { line.shared } ?: found?.householdId?.takeIf { found.shared }) }
+    var setAside by rememberTyped("setAside") { mutableStateOf(charge?.setAside == true) }
+    var varies by rememberTyped("varies") { mutableStateOf(charge?.amountVaries ?: (found?.amountFixed == false)) }
+    var schedule by rememberTyped("schedule", ScheduleSaver) { mutableStateOf(charge?.schedule ?: found?.schedule ?: Schedule(1, Schedule.Unit.MONTH, line?.date ?: LocalDate.now().toString())) }
+    var picking by rememberTyped("picking") { mutableStateOf<Picking?>(null) }
+    var deleting by rememberTyped("deleting") { mutableStateOf(false) }
+    var history by rememberTyped("history") { mutableStateOf(false) }
 
     val account = book.account(accountId)
     val currency = account?.currency ?: before?.currency ?: "CAD"

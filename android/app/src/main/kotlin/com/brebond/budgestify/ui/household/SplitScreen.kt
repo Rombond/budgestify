@@ -23,6 +23,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.AuditEntry
 import com.brebond.budgestify.api.models.SplitKind
@@ -105,6 +107,18 @@ class SplitDraft(rule: SplitRule, val sharers: List<Sharer>, private val total: 
     }
 }
 
+/** Keeps what is typed while the phone is turned, and while the rule is read again. */
+class DraftHolder : ViewModel() {
+    private var draft: SplitDraft? = null
+    private var first: SplitRule? = null
+    /** Who paid, in a trip. */
+    var payer by mutableStateOf<String?>(null)
+
+    fun of(payer: String? = null, make: () -> SplitDraft?): SplitDraft? = draft ?: make()?.also { draft = it; first = it.rule; this.payer = payer }
+    /** The rule the draft started from, written as the draft writes it. */
+    fun unchanged() = draft?.rule == first
+}
+
 /** The kinds of split, then a line per Member with their part. A default rule is always for [everyone]. */
 @Composable
 fun SplitEditor(draft: SplitDraft, exact: Boolean, everyone: Boolean = false, enabled: Boolean = true) {
@@ -161,10 +175,9 @@ fun SplitScreen(route: Route.Split) {
         SplitData(sharers, own ?: usual, own != null, line, sharing?.paidByMemberId, names)
     }.state
     val loaded = data.value
-    val draft = remember(loaded == null) { loaded?.let { SplitDraft(it.rule, it.sharers, it.line?.amount?.abs(), decimal) } }
-    // The usual rule left as it is stays the usual one: saved as this line's own, it would no longer follow the changes.
-    val first = remember(draft) { draft?.rule }
-    var payer by remember(loaded == null) { mutableStateOf(loaded?.payer) }
+    val held = viewModel(key = "draft") { DraftHolder() }
+    val draft = held.of(loaded?.payer) { loaded?.let { SplitDraft(it.rule, it.sharers, it.line?.amount?.abs(), decimal) } }
+    val payer = held.payer
     var choosing by remember { mutableStateOf(false) }
     val save = { rule: SplitRule? ->
         act(R.string.split_saved, then = navigator.closing()) { api ->
@@ -176,7 +189,8 @@ fun SplitScreen(route: Route.Split) {
             }
         }
     }
-    FormPage(text(R.string.split_title), text(R.string.common_save), { save(draft?.rule.takeUnless { loaded?.own == false && it == first }) }, draft?.rule != null, act.busy, dirty = draft?.rule != first || payer != loaded?.payer) {
+    // The usual rule left as it is stays the usual one: saved as this line's own, it would no longer follow the changes.
+    FormPage(text(R.string.split_title), text(R.string.common_save), { save(draft?.rule.takeUnless { loaded?.own == false && held.unchanged() }) }, draft?.rule != null, act.busy, dirty = !held.unchanged() || payer != loaded?.payer) {
         if (draft == null || loaded == null) return@FormPage Footnote(text(data.error?.explanation() ?: R.string.common_loading))
         SplitEditor(draft, exact = loaded.line != null)
         if (loaded.namesPayer) GroupCard {
@@ -185,7 +199,7 @@ fun SplitScreen(route: Route.Split) {
         if (loaded.own) TextButton({ save(null) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(text(R.string.split_backToDefault)) }
     }
     if (choosing && loaded != null) ChoiceSheet(text(R.string.split_payer_label), { choosing = false }) {
-        Rows(listOf<Sharer?>(null) + loaded.sharers, inset = 16.dp) { ListRow(it?.name ?: text(R.string.m_split_owner), onClick = { payer = it?.id; choosing = false }) }
+        Rows(listOf<Sharer?>(null) + loaded.sharers, inset = 16.dp) { ListRow(it?.name ?: text(R.string.m_split_owner), onClick = { held.payer = it?.id; choosing = false }) }
     }
 }
 

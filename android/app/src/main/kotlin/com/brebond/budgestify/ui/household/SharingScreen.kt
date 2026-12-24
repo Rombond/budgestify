@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.CreateInvitationRequest
 import com.brebond.budgestify.api.models.HouseholdInput
@@ -57,6 +58,7 @@ import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import java.time.LocalDate
@@ -72,8 +74,7 @@ fun SharingScreen(householdId: String) {
     var history by remember { mutableStateOf(false) }
     val data = load("sharing/$householdId") { it.sharers(householdId) to it.sharing.getHouseholdSplitRule(householdId) }
     val loaded = data.state.value
-    // Read again while it is typed (coming back to the app), what is typed stays.
-    val draft = remember(loaded == null) { loaded?.let { (sharers, rule) -> SplitDraft(rule, sharers, null, decimal) } }
+    val draft = viewModel(key = "draft") { DraftHolder() }.of { loaded?.let { (sharers, rule) -> SplitDraft(rule, sharers, null, decimal) } }
     val current = remember(loaded) { loaded?.let { (sharers, rule) -> SplitDraft(rule, sharers, null, decimal).rule } }
     LoadedPage(text(R.string.m_sharing_title), data) {
         block("rule") {
@@ -160,9 +161,9 @@ fun NewHouseholdScreen(route: Route.NewHousehold) {
     val navigator = LocalNavigator.current
     val act = rememberAct()
     if (LocalBook.current.state.value == null) return
-    var name by rememberSaveable { mutableStateOf("") }
+    var name by rememberTyped("name") { mutableStateOf("") }
     val usual = book.households.firstOrNull()?.referenceCurrency ?: book.accounts.firstOrNull()?.currency ?: "CAD"
-    var currency by rememberSaveable { mutableStateOf(usual) }
+    var currency by rememberTyped("currency") { mutableStateOf(usual) }
     val save = {
         act(R.string.m_household_created, then = navigator.closing()) {
             it.ledger.createHousehold(HouseholdInput(name.trim(), currency, if (route.trip) HouseholdKind.TRIP else HouseholdKind.HOME, java.time.ZoneId.systemDefault().id))

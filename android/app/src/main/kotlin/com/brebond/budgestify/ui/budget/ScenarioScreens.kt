@@ -70,6 +70,7 @@ import com.brebond.budgestify.ui.lookOfName
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
@@ -273,12 +274,12 @@ private fun LineForm(route: Route.ScenarioLine, scenario: Scenario) {
     val charge = book.charge(route.chargeId)
     val before = line?.signed ?: charge?.currentAmount
     val firstName = line?.name ?: charge?.name.orEmpty()
-    var income by rememberSaveable { mutableStateOf(before != null && !before.isNegative) }
-    var typed by rememberSaveable { mutableStateOf(before?.abs()?.input(decimal).orEmpty()) }
-    var name by rememberSaveable { mutableStateOf(firstName) }
-    var schedule by rememberSaveable(stateSaver = ScheduleSaver) { mutableStateOf(line?.schedule ?: charge?.schedule ?: Schedule(1, Schedule.Unit.MONTH, YearMonth.now().atDay(1).toString())) }
-    var repeating by rememberSaveable { mutableStateOf(false) }
-    var starting by rememberSaveable { mutableStateOf(false) }
+    var income by rememberTyped("income") { mutableStateOf(before != null && !before.isNegative) }
+    var typed by rememberTyped("typed") { mutableStateOf(before?.abs()?.input(decimal).orEmpty()) }
+    var name by rememberTyped("name") { mutableStateOf(firstName) }
+    var schedule by rememberTyped("schedule", ScheduleSaver) { mutableStateOf(line?.schedule ?: charge?.schedule ?: Schedule(1, Schedule.Unit.MONTH, YearMonth.now().atDay(1).toString())) }
+    var repeating by rememberTyped("repeating") { mutableStateOf(false) }
+    var starting by rememberTyped("starting") { mutableStateOf(false) }
     val currency = before?.currency ?: book.household(scenario.householdId)?.referenceCurrency ?: book.accounts.firstOrNull()?.currency ?: "CAD"
     val amount = Money.parse(typed, currency, decimal)?.takeIf { it.minor > 0 }
     val others = scenario.lines.filter { it.id != line?.id }.map { it.input() }

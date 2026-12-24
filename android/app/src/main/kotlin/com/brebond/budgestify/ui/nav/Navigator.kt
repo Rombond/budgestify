@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -95,8 +97,13 @@ enum class Tab(val root: Route, @param:StringRes val label: Int, @param:Drawable
  * Each destination keeps its own way back; Accueil is under all of them, as Android's back expects. [list] is the page
  * this is handed to when that page is a [ListPage]: what it opens takes the place of what was open beside it.
  */
-class Navigator private constructor(val stacks: Map<Tab, NavBackStack<NavKey>>, private val chosen: MutableState<Tab>, private val list: ListPage?, private val twoPanes: Boolean, private val beside: Route?) {
-    constructor(stacks: Map<Tab, NavBackStack<NavKey>>, chosen: MutableState<Tab>) : this(stacks, chosen, null, false, null)
+class Navigator private constructor(private val shown: Shown, val stacks: Map<Tab, NavBackStack<NavKey>>, private val chosen: MutableState<Tab>, private val list: ListPage?, private val twoPanes: Boolean, private val beside: Route?) {
+    constructor(shown: Shown, stacks: Map<Tab, NavBackStack<NavKey>>, chosen: MutableState<Tab>) : this(shown, stacks, chosen, null, false, null)
+
+    /** The navigator on screen: turning the phone makes another one, which what was started before must act on. */
+    class Shown : ViewModel() {
+        internal lateinit var navigator: Navigator
+    }
 
     var tab by chosen
         private set
@@ -105,7 +112,7 @@ class Navigator private constructor(val stacks: Map<Tab, NavBackStack<NavKey>>, 
     val canGoBack get() = stack.size > 1
 
     /** For the page [list]; with [twoPanes], [beside] is shown next to it while nothing is open. */
-    fun of(list: ListPage, twoPanes: Boolean, beside: Route?) = Navigator(stacks, chosen, list, twoPanes, beside)
+    fun of(list: ListPage, twoPanes: Boolean, beside: Route?) = Navigator(shown, stacks, chosen, list, twoPanes, beside)
 
     fun open(route: Route) {
         if (list != null && route !is Form) {
@@ -148,9 +155,12 @@ class Navigator private constructor(val stacks: Map<Tab, NavBackStack<NavKey>>, 
      * left it already, and nothing else must close.
      */
     fun closing(under: Int = 0): () -> Unit {
-        val stack = stack
+        val from = tab
         val done = stack.drop(1).takeLast(1 + under)
-        return { for (route in done) stack.lastIndexOf(route).takeIf { it > 0 }?.let(stack::removeAt) }
+        return {
+            val stack = shown.navigator.stacks.getValue(from)
+            for (route in done) stack.lastIndexOf(route).takeIf { it > 0 }?.let(stack::removeAt)
+        }
     }
 
     fun back() {
@@ -170,7 +180,8 @@ object Opened {
 fun rememberNavigator(): Navigator {
     val stacks = Tab.entries.associateWith { rememberNavBackStack(it.root) }
     val tab = rememberSaveable { mutableStateOf(Tab.HOME) }
-    return remember { Navigator(stacks, tab) }
+    val shown = viewModel { Navigator.Shown() }
+    return remember { Navigator(shown, stacks, tab) }.also { shown.navigator = it }
 }
 
 val LocalNavigator = staticCompositionLocalOf<Navigator> { error("no navigator") }

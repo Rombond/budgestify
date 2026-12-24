@@ -56,6 +56,7 @@ import com.brebond.budgestify.ui.monthName
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortMonth
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.transactions.DangerButton
@@ -143,10 +144,10 @@ fun NewCapScreen(route: Route.NewCap) {
     if (LocalBook.current.state.value == null) return
     val decimal = decimalSeparator(locale())
     val first = book.category(route.categoryId)?.category?.householdId
-    var householdId by rememberSaveable { mutableStateOf(first) }
-    var categoryId by rememberSaveable { mutableStateOf(route.categoryId) }
-    var choosing by rememberSaveable { mutableStateOf(false) }
-    var typed by rememberSaveable { mutableStateOf<String?>(null) }
+    var householdId by rememberTyped("householdId") { mutableStateOf(first) }
+    var categoryId by rememberTyped("categoryId") { mutableStateOf(route.categoryId) }
+    var choosing by rememberTyped("choosing") { mutableStateOf(false) }
+    var typed by rememberTyped("typed") { mutableStateOf<String?>(null) }
     val report = load("caps/${route.month}/$householdId") { it.budget.getCapStatus(route.month, householdId) }.state.value
     val before = report?.caps?.firstOrNull { it.categoryId == categoryId }?.amount
     // Every Cap of a list is in one currency: the Household's, or that of the User's first Cap.

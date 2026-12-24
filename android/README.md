@@ -122,13 +122,15 @@ Everything about Firebase is in `app/src/push/`, compiled only when `app/google-
 ## Progress
 
 Branch `feat/android-app`. The six steps of "Order of work" are done and were looked at in the emulator (phone, tablet, foldable) against a local server.
+The whole branch was then reviewed for bugs and corrected; every form was looked at in dark with the largest text, and on Android 12 (forms, lock, a widget).
 
 **Left to do**
 
 - Notifications were never received for real: they wait for the Firebase project and the relay's configuration (see "Notifications"). The code compiles with a dummy file.
 - Never tried: OIDC login, the bank's own page (Plaid) in the browser, registering from an invitation, a real fingerprint (the device's PIN was), TalkBack by ear
-  (names and sizes of touch targets were checked by script on the main screens), Android 12 to 15 (the emulators run API 36), the workflow `android.yml`.
-- Largest text and dark were looked at on the five destinations, settings and banks, not on every form.
+  (names and sizes of touch targets were checked by script on the main screens), Android 13 to 15, the workflow `android.yml`.
+- Checked by reading only, not in the emulator: undoing "Toujours" in "À catégoriser" removes its rule too, naming who paid on a trip's joint Account, a Security held
+  both alone and with the Household, a rule that shares, and what only an admin does for a Guest.
 - No release yet: the signing key is the owner's to create.
 
 **Differences from the images**

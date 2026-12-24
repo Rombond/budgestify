@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +58,7 @@ import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.transactions.DangerButton
 
@@ -98,20 +98,20 @@ fun EditAccountScreen(route: Route.EditAccount) {
     val decimal = decimalSeparator(locale())
     val account = book.account(route.id)
     val firstName = account?.name.orEmpty()
-    var name by rememberSaveable { mutableStateOf(firstName) }
-    var type by rememberSaveable { mutableStateOf(account?.type ?: AccountType.CHECKING) }
-    var subtype by rememberSaveable { mutableStateOf(account?.investmentSubtype) }
+    var name by rememberTyped("name") { mutableStateOf(firstName) }
+    var type by rememberTyped("type") { mutableStateOf(account?.type ?: AccountType.CHECKING) }
+    var subtype by rememberTyped("subtype") { mutableStateOf(account?.investmentSubtype) }
     val usual = book.accounts.firstOrNull()?.currency ?: "CAD"
-    var currency by rememberSaveable { mutableStateOf(account?.currency ?: usual) }
+    var currency by rememberTyped("currency") { mutableStateOf(account?.currency ?: usual) }
     val firstBalance = account?.openingBalance?.input(decimal).orEmpty()
-    var typed by rememberSaveable { mutableStateOf(firstBalance) }
-    var householdId by rememberSaveable { mutableStateOf(account?.householdId) }
-    var hidden by rememberSaveable { mutableStateOf(account?.hidden == true) }
-    var archived by rememberSaveable { mutableStateOf(account?.archived == true) }
+    var typed by rememberTyped("typed") { mutableStateOf(firstBalance) }
+    var householdId by rememberTyped("householdId") { mutableStateOf(account?.householdId) }
+    var hidden by rememberTyped("hidden") { mutableStateOf(account?.hidden == true) }
+    var archived by rememberTyped("archived") { mutableStateOf(account?.archived == true) }
     // Nothing chosen: the server gives the ones of the type.
-    var color by rememberSaveable { mutableStateOf(account?.color) }
-    var icon by rememberSaveable { mutableStateOf(account?.icon) }
-    var asking by rememberSaveable { mutableStateOf<Asking?>(null) }
+    var color by rememberTyped("color") { mutableStateOf(account?.color) }
+    var icon by rememberTyped("icon") { mutableStateOf(account?.icon) }
+    var asking by rememberTyped("asking") { mutableStateOf<Asking?>(null) }
 
     val known = Money.digits(currency) != null
     val opening = if (!known) null else if (typed.isBlank()) Money(0, currency) else Money.parse(typed, currency, decimal)
@@ -172,7 +172,7 @@ fun EditAccountScreen(route: Route.EditAccount) {
         }
     }
     val close = { asking = null }
-    var target by rememberSaveable { mutableStateOf<String?>(null) }
+    var target by rememberTyped("target") { mutableStateOf<String?>(null) }
     when (asking) {
         Asking.TYPE -> ChoiceSheet(text(R.string.accounts_field_type), close) { Rows(TYPES, inset = 16.dp) { (choice, label) -> ListRow(text(label), onClick = { type = choice; close() }) { Chosen(type == choice) } } }
         Asking.SUBTYPE -> ChoiceSheet(text(R.string.accounts_field_subtype), close) { Rows(SUBTYPES, inset = 16.dp) { (choice, label) -> ListRow(text(label), onClick = { subtype = choice; close() }) { Chosen(subtype == choice) } } }

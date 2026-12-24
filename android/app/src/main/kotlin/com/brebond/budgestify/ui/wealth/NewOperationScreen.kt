@@ -44,6 +44,7 @@ import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.text
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
@@ -66,15 +67,15 @@ fun NewOperationScreen(route: Route.NewOperation) {
     val decimal = decimalSeparator(locale())
     val accounts = book.openAccounts.filter { it.type == AccountType.INVESTMENT }
     val usual = accounts.firstOrNull { it.id == route.accountId } ?: accounts.firstOrNull()
-    var kind by rememberSaveable { mutableStateOf(OperationKind.BUY) }
-    var accountId by rememberSaveable { mutableStateOf(usual?.id) }
-    var chosen by rememberSaveable(stateSaver = SecuritySaver) { mutableStateOf(null) }
-    var day by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
-    var quantity by rememberSaveable { mutableStateOf("") }
-    var price by rememberSaveable { mutableStateOf("") }
-    var amount by rememberSaveable { mutableStateOf("") }
-    var fees by rememberSaveable { mutableStateOf("") }
-    var picking by rememberSaveable { mutableStateOf<Pick?>(null) }
+    var kind by rememberTyped("kind") { mutableStateOf(OperationKind.BUY) }
+    var accountId by rememberTyped("accountId") { mutableStateOf(usual?.id) }
+    var chosen by rememberTyped("chosen", SecuritySaver) { mutableStateOf(null) }
+    var day by rememberTyped("day") { mutableStateOf(LocalDate.now().toString()) }
+    var quantity by rememberTyped("quantity") { mutableStateOf("") }
+    var price by rememberTyped("price") { mutableStateOf("") }
+    var amount by rememberTyped("amount") { mutableStateOf("") }
+    var fees by rememberTyped("fees") { mutableStateOf("") }
+    var picking by rememberTyped("picking") { mutableStateOf<Pick?>(null) }
     val given = if (route.securityId == null) null else load("holding-for/$route") { it.portfolio.getHolding(route.securityId, householdId = route.householdId).security }.state.value
     val security = chosen ?: given
 

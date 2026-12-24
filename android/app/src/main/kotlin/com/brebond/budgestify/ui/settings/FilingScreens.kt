@@ -64,6 +64,7 @@ import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
@@ -246,15 +247,15 @@ private fun RuleForm(route: Route.EditRule, rule: CategorisationRule?) {
     val known = book
     val navigator = LocalNavigator.current
     val act = rememberAct()
-    var name by rememberSaveable { mutableStateOf(rule?.name.orEmpty()) }
-    var contains by rememberSaveable { mutableStateOf(rule?.contains.orEmpty()) }
-    var startsWith by rememberSaveable { mutableStateOf(rule?.startsWith.orEmpty()) }
-    var categoryId by rememberSaveable { mutableStateOf(rule?.categoryId) }
-    var accountId by rememberSaveable { mutableStateOf(rule?.accountId) }
-    var shareWith by rememberSaveable { mutableStateOf(rule?.shareWithHouseholdId) }
-    var sign by rememberSaveable { mutableStateOf(rule?.sign ?: RuleSign.ANY) }
-    var picking by rememberSaveable { mutableStateOf<Part?>(null) }
-    var deleting by rememberSaveable { mutableStateOf(false) }
+    var name by rememberTyped("name") { mutableStateOf(rule?.name.orEmpty()) }
+    var contains by rememberTyped("contains") { mutableStateOf(rule?.contains.orEmpty()) }
+    var startsWith by rememberTyped("startsWith") { mutableStateOf(rule?.startsWith.orEmpty()) }
+    var categoryId by rememberTyped("categoryId") { mutableStateOf(rule?.categoryId) }
+    var accountId by rememberTyped("accountId") { mutableStateOf(rule?.accountId) }
+    var shareWith by rememberTyped("shareWith") { mutableStateOf(rule?.shareWithHouseholdId) }
+    var sign by rememberTyped("sign") { mutableStateOf(rule?.sign ?: RuleSign.ANY) }
+    var picking by rememberTyped("picking") { mutableStateOf<Part?>(null) }
+    var deleting by rememberTyped("deleting") { mutableStateOf(false) }
     val householdId = rule?.householdId ?: route.householdId
     val condition = contains.isNotBlank() || startsWith.isNotBlank() || rule?.merchantKey != null || accountId != null || rule?.amountMin != null || rule?.amountMax != null
     val save = {

@@ -56,6 +56,7 @@ import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
@@ -237,13 +238,13 @@ fun SettleUpScreen(route: Route.SettleUp) {
     val me = book.me.id
     val names = names(balances)
     val meant = balances.suggestions.firstOrNull { it.fromMemberId == route.fromId && it.toMemberId == route.toId } ?: balances.suggestions.firstOrNull { it.fromMemberId == me } ?: balances.suggestions.firstOrNull { it.toMemberId == me }
-    var fromId by rememberSaveable { mutableStateOf(meant?.fromMemberId ?: me) }
-    var toId by rememberSaveable { mutableStateOf(meant?.toMemberId ?: balances.members.firstOrNull { it.memberId != me }?.memberId) }
+    var fromId by rememberTyped("fromId") { mutableStateOf(meant?.fromMemberId ?: me) }
+    var toId by rememberTyped("toId") { mutableStateOf(meant?.toMemberId ?: balances.members.firstOrNull { it.memberId != me }?.memberId) }
     val before = meant?.amount?.input(decimal).orEmpty()
-    var typed by rememberSaveable { mutableStateOf(before) }
-    var day by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
-    var line by rememberSaveable { mutableStateOf<String?>(null) }
-    var picking by rememberSaveable { mutableStateOf<Settling?>(null) }
+    var typed by rememberTyped("typed") { mutableStateOf(before) }
+    var day by rememberTyped("day") { mutableStateOf(LocalDate.now().toString()) }
+    var line by rememberTyped("line") { mutableStateOf<String?>(null) }
+    var picking by rememberTyped("picking") { mutableStateOf<Settling?>(null) }
     val amount = Money.parse(typed, meant?.amount?.currency ?: balances.referenceCurrency, decimal)?.takeIf { it.minor > 0 }
     val save = { act(R.string.settlements_recorded, then = navigator.closing()) { it.sharing.createSettlement(route.householdId, SettlementInput(toId!!, amount!!, fromId, day, line.takeIf { fromId == me })) } }
     val allowed = balances.maySettle(route.householdId, fromId, toId)
