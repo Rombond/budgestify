@@ -2,6 +2,7 @@ package com.brebond.budgestify.ui
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -28,7 +29,7 @@ import kotlinx.coroutines.CancellationException
  * read again. It goes on when the screen that asked is closed, and is still the same one after the phone was turned.
  */
 @Stable
-class Act(private val graph: AppGraph) : ViewModel() {
+class Act(internal val graph: AppGraph) : ViewModel() {
     var busy by mutableStateOf(false)
         private set
 
@@ -88,10 +89,15 @@ class Act(private val graph: AppGraph) : ViewModel() {
     }
 
     /** Shows a message, without waiting for it to go. */
-    fun say(@StringRes message: Int, vararg args: Pair<String, Any>, undo: (suspend (Api) -> Unit)? = null) {
+    fun say(@StringRes message: Int, vararg args: Pair<String, Any>, undo: (suspend (Api) -> Unit)? = null) = say(undo) { text(message, *args) }
+
+    /** The same for [words] made of several texts. */
+    fun say(undo: (suspend (Api) -> Unit)? = null, words: Context.() -> String) {
         graph.scope.launch(Dispatchers.Main) {
             snackbar.currentSnackbarData?.dismiss()
-            val answer = snackbar.showSnackbar(context.text(message, *args), if (undo != null) context.text(R.string.review_undo) else null)
+            val message = context.words()
+            val duration = if (undo != null) SnackbarDuration.Indefinite else if (message.length > 80) SnackbarDuration.Long else SnackbarDuration.Short
+            val answer = snackbar.showSnackbar(message, if (undo != null) context.text(R.string.review_undo) else null, duration = duration)
             if (answer == SnackbarResult.ActionPerformed && undo != null) invoke(change = undo)
         }
     }

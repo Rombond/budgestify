@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import com.brebond.budgestify.api.models.Account
+import com.brebond.budgestify.api.models.AccountType
 import com.brebond.budgestify.api.models.Household
 import com.brebond.budgestify.api.models.HouseholdKind
 import com.brebond.budgestify.api.models.Member
@@ -40,8 +41,10 @@ class Book(
     fun category(id: String?): Categories.Known? = if (id == null) null else categories.values.firstNotNullOfOrNull { it[id] }
     fun look(categoryId: String?): Look = if (categoryId == null) NO_CATEGORY else category(categoryId)?.look ?: Look(NO_CATEGORY.icon, NO_CATEGORY.hue)
 
-    /** The Accounts a new line can go on. */
+    /** The Accounts in use. */
     val openAccounts get() = accounts.filterNot { it.archived }
+    /** Those a new line or a Transfer can go on: an investment Account is worth its Positions, which only its Operations change. */
+    val lineAccounts get() = openAccounts.filter { it.type != AccountType.INVESTMENT }
     val homes get() = households.filter { it.kind == HouseholdKind.HOME && !it.archived }
     /** The Households a line can be shared with: those in use, and [current] whatever it is. */
     fun shareable(current: String? = null) = households.filter { !it.archived || it.id == current }

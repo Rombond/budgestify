@@ -2,6 +2,7 @@ package com.brebond.budgestify.ui.transactions
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,16 +16,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.Account
 import com.brebond.budgestify.api.models.AccountType
+import com.brebond.budgestify.api.models.AuditEntry
 import com.brebond.budgestify.api.models.CategorySuggestResult
 import com.brebond.budgestify.api.models.Household
 import com.brebond.budgestify.api.models.Transaction
 import com.brebond.budgestify.api.models.TransactionInput
 import com.brebond.budgestify.api.models.TransferInput
+import com.brebond.budgestify.app.AppGraph
 import com.brebond.budgestify.app.SendWaiting
 import com.brebond.budgestify.app.graph
 import com.brebond.budgestify.money.Money
@@ -33,11 +37,14 @@ import com.brebond.budgestify.offline.WaitingEntry
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.NO_CATEGORY
 import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.canManage
 import com.brebond.budgestify.ui.components.AccountSheet
 import com.brebond.budgestify.ui.components.AccountTile
 import com.brebond.budgestify.ui.components.AmountField
 import com.brebond.budgestify.ui.components.CategorySheet
 import com.brebond.budgestify.ui.components.Choice
+import com.brebond.budgestify.ui.components.ChoiceSheet
+import com.brebond.budgestify.ui.components.Chosen
 import com.brebond.budgestify.ui.components.DateDialog
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.FormPage
@@ -47,7 +54,9 @@ import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.MenuTile
 import com.brebond.budgestify.ui.components.PickRow
 import com.brebond.budgestify.ui.components.RowDivider
+import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SwitchRow
+import com.brebond.budgestify.ui.components.Value
 import com.brebond.budgestify.ui.dayShort
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.explanation
@@ -69,7 +78,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.withTimeoutOrNull
 
 private enum class Kind { SPENDING, INCOME, TRANSFER }
-private enum class Picking { CATEGORY, ACCOUNT, TO_ACCOUNT, DATE }
+private enum class Picking { CATEGORY, ACCOUNT, TO_ACCOUNT, DATE, CHARGED }
 
 /** Types a new entry, corrects one that waits to be sent, or changes a recorded Transaction. */
 @Composable
@@ -84,7 +93,7 @@ fun NewTransactionScreen(route: Route.NewTransaction) {
             val entry = graph.outbox.entries(owner).first().firstOrNull { it.key == route.waiting }
             Start(entry, null, R.string.m_waiting_sentMeanwhile.takeIf { entry == null })
         } else try {
-            Start(null, graph.api.ledger.getTransaction(route.transactionId!!))
+            graph.api.ledger.getTransaction(route.transactionId!!).let { Start(null, it, mine = !it.shared || graph.recorded(it)) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -97,7 +106,15 @@ fun NewTransactionScreen(route: Route.NewTransaction) {
     else FormPage(text(R.string.tx_title), text(R.string.common_save), {}, enabled = false, busy = false, dirty = false) { Footnote(text(found.problem)) }
 }
 
-private class Start(val waiting: WaitingEntry?, val recorded: Transaction?, val problem: Int? = null)
+/** Whether the User recorded [line] themselves; without an answer the line can still be corrected. */
+private suspend fun AppGraph.recorded(line: Transaction): Boolean = try {
+    api.ledger.getTransactionHistory(line.id).any { it.entityType == AuditEntry.EntityType.TRANSACTION && it.action == AuditEntry.Action.CREATE && it.actorId == signedIn?.user?.id }
+} catch (_: IOException) {
+    false
+}
+
+/** [mine]: the User recorded the line themselves. */
+private class Start(val waiting: WaitingEntry?, val recorded: Transaction?, val problem: Int? = null, val mine: Boolean = true)
 
 @Composable
 private fun Form(route: Route.NewTransaction, start: Start) {
@@ -107,7 +124,7 @@ private fun Form(route: Route.NewTransaction, start: Start) {
     val context = LocalContext.current
     val act = rememberAct()
     val decimal = decimalSeparator(locale())
-    val accounts = book.openAccounts
+    val accounts = book.lineAccounts
     val line = start.recorded
     val typed = start.waiting?.transaction
     val transfer = start.waiting?.transfer
@@ -121,6 +138,11 @@ private fun Form(route: Route.NewTransaction, start: Start) {
     var toAccountId by rememberTyped("toAccountId") { mutableStateOf(transfer?.toAccountId) }
     var day by rememberTyped("day") { mutableStateOf(line?.date ?: typed?.date ?: transfer?.date ?: LocalDate.now().toString()) }
     var description by rememberTyped("description") { mutableStateOf(line?.description ?: typed?.description ?: transfer?.description ?: "") }
+    var note by rememberTyped("note") { mutableStateOf(line?.note ?: typed?.note ?: transfer?.note ?: "") }
+    // Only the rate is sent: what was received is found again from it.
+    var received by rememberTyped("received") { mutableStateOf(transfer?.rate?.let { rate -> known.account(transfer.toAccountId)?.let { transfer.amount.at(rate, it.currency) } }?.input(decimal).orEmpty()) }
+    /** On a joint Account, the Member whose own expense it is. */
+    var charged by rememberTyped("charged") { mutableStateOf((line?.personalChargeUserId ?: typed?.personalChargeUserId)?.ifEmpty { null }) }
     var categoryId by rememberTyped("categoryId") { mutableStateOf(line?.categoryId ?: typed?.categoryId) }
     var chosen by rememberTyped("chosen") { mutableStateOf(categoryId != null) }
     var sharedWith by rememberTyped("sharedWith") { mutableStateOf(line?.householdId?.takeIf { line.shared } ?: typed?.householdId?.takeIf { typed.shared == true } ?: route.householdId) }
@@ -138,6 +160,11 @@ private fun Form(route: Route.NewTransaction, start: Start) {
     // stays in its Household when it is no longer shared: its category is one of those.
     val home = { of: Account?, shared: String? -> of?.householdId ?: shared ?: line?.householdId }
     val householdId = home(account, sharedWith)
+    val joint = account?.householdId
+    // Set by whoever recorded the line; only an admin of the Household takes it away or gives it to someone else.
+    val keepsCharge = line != null && joint != null && !known.canManage(joint) && (line.personalChargeUserId != null || !start.mine)
+    val exchanged = kind == Kind.TRANSFER && account != null && toAccount != null && toAccount.currency != account.currency
+    val rate = if (exchanged) Money.parse(received, toAccount!!.currency, decimal)?.let { amount?.rateTo(it) } else null
     val signed = if (kind == Kind.SPENDING) amount?.let { -it } else amount
 
     var suggestions by remember { mutableStateOf<CategorySuggestResult?>(null) }
@@ -152,19 +179,25 @@ private fun Form(route: Route.NewTransaction, start: Start) {
         if (!chosen) categoryId = suggestions?.suggestion?.categoryId
     }
 
-    val dirty = rememberChanged(kind, amountText, accountId, toAccountId, day, description, categoryId.takeIf { chosen }, sharedWith)
-    val ready = amount != null && (account != null || theirs) && (kind != Kind.TRANSFER || (toAccount != null && toAccount.id != accountId && toAccount.currency == account?.currency))
+    val dirty = rememberChanged(kind, amountText, accountId, toAccountId, day, description, categoryId.takeIf { chosen }, sharedWith, note, received, charged)
+    val ready = amount != null && (account != null || theirs) && (kind != Kind.TRANSFER || (toAccount != null && toAccount.id != accountId && (!exchanged || rate != null)))
     val save = save@{
         if (!ready) return@save
         if (line != null) {
             act(R.string.tx_saved, then = navigator.closing()) { api ->
-                api.ledger.updateTransaction(line.id, line.input().copy(accountId = accountId!!, amount = signed!!, date = day, description = description.trim(), categoryId = categoryId, shared = if (theirs) line.shared else sharedWith != null || account!!.householdId != null, householdId = householdId))
+                val input = line.input().copy(
+                    accountId = accountId!!, amount = signed!!, date = day, description = description.trim(), categoryId = categoryId, note = note.trim(),
+                    shared = if (theirs) line.shared else sharedWith != null || account!!.householdId != null, householdId = householdId,
+                    // Empty, it takes the mark away.
+                    personalChargeUserId = if (joint == null) line.personalChargeUserId else charged ?: if (line.personalChargeUserId == null) null else "",
+                )
+                act.offerSimilar(api.ledger.updateTransaction(line.id, input), line.categoryId)
             }
             return@save
         }
         val owner = graph.signedIn?.owner ?: return@save
-        val asTransfer = if (kind == Kind.TRANSFER) TransferInput(accountId!!, toAccountId!!, amount!!, day, description = description.trim().ifEmpty { null }) else null
-        val asLine = if (kind != Kind.TRANSFER) TransactionInput(accountId!!, signed!!, day, description.trim(), householdId, shared = sharedWith != null || account!!.householdId != null, categoryId = categoryId) else null
+        val asTransfer = if (kind == Kind.TRANSFER) TransferInput(accountId!!, toAccountId!!, amount!!, day, rate = rate, description = description.trim().ifEmpty { null }, note = note.trim().ifEmpty { null }) else null
+        val asLine = if (kind != Kind.TRANSFER) TransactionInput(accountId!!, signed!!, day, description.trim(), householdId, shared = sharedWith != null || account!!.householdId != null, personalChargeUserId = charged.takeIf { joint != null }, categoryId = categoryId, note = note.trim().ifEmpty { null }) else null
         val close = navigator.closing()
         act.run({
             val waiting = start.waiting
@@ -192,6 +225,7 @@ private fun Form(route: Route.NewTransaction, start: Start) {
 
     FormPage(text(if (line == null) R.string.tx_new else R.string.tx_title), text(R.string.common_save), save, ready, act.busy, dirty) {
         if (accounts.isEmpty() && line == null && start.waiting == null) return@FormPage NoAccount(navigator::back)
+        start.waiting?.refusal?.let { Text(text(R.string.m_waiting_refused, "reason" to text(refusal(it))), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
         val kinds = listOf(Kind.SPENDING to text(R.string.tx_kind_spending), Kind.INCOME to text(R.string.tx_kind_income))
         Choice(if (line == null) kinds + (Kind.TRANSFER to text(R.string.tx_transfer)) else kinds, kind) { kind = it }
         AmountField(amountText, { amountText = it }, currency, text(R.string.tx_field_amount), focused = line == null && start.waiting == null)
@@ -224,20 +258,39 @@ private fun Form(route: Route.NewTransaction, start: Start) {
                     chosen = chosen && categoryId != null
                 }
             }
+            if (joint != null) {
+                RowDivider(64.dp)
+                val title = text(R.string.tx_personalCharge)
+                val name = if (charged == null) text(R.string.m_none) else book.members[joint]?.firstOrNull { it.userId == charged }?.displayName ?: "?"
+                val tile = @Composable { MenuTile(R.drawable.ic_person, Hue.VIOLET) }
+                if (keepsCharge) ListRow(title, leading = tile, label = true) { Value(name) } else PickRow(title, name, tile) { asking = Picking.CHARGED }
+            }
         }
-        if (kind == Kind.TRANSFER && toAccount != null && account != null && toAccount.currency != account.currency) Footnote(text(R.string.m_transfer_currencies))
+        if (kind != Kind.TRANSFER && joint != null && (charged != null || keepsCharge)) {
+            Footnote(text(if (charged == null) R.string.m_tx_recorderOnly else if (keepsCharge) R.string.tx_personalCharge_adminOnly else R.string.tx_personalCharge_hint))
+        }
+        if (exchanged) OutlinedTextField(
+            received, { received = it }, Modifier.fillMaxWidth(), label = { Text(text(R.string.m_transfer_received)) }, suffix = { Text(toAccount!!.currency) }, singleLine = true, shape = RoundedCornerShape(16.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        )
         OutlinedTextField(
             description, { description = it }, Modifier.fillMaxWidth(), label = { Text(text(R.string.tx_field_description)) }, singleLine = true, shape = RoundedCornerShape(16.dp),
-            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
         )
+        OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text(text(R.string.tx_field_note)) }, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences))
     }
     when (asking) {
         Picking.ACCOUNT -> AccountSheet(if (line == null) accounts else accounts.filter { it.currency == line.amount.currency }, accountId, { asking = null }) { picked ->
-            if (picked?.householdId != account?.householdId) { if (picked?.householdId != null) sharedWith = null; categoryId = known.sameCategory(categoryId, home(picked, sharedWith)); chosen = chosen && categoryId != null }
+            if (picked?.householdId != account?.householdId) { if (picked?.householdId != null) sharedWith = null; categoryId = known.sameCategory(categoryId, home(picked, sharedWith)); chosen = chosen && categoryId != null; charged = null }
             accountId = picked?.id
         }
         Picking.TO_ACCOUNT -> AccountSheet(accounts.filter { it.id != accountId }, toAccountId, { asking = null }) { toAccountId = it?.id }
         Picking.CATEGORY -> CategorySheet(householdId, categoryId, { asking = null }, suggestions?.let { listOfNotNull(it.suggestion) + it.alternatives }.orEmpty().map { it.categoryId }, income = kind == Kind.INCOME, removable = true) { categoryId = it; chosen = true }
+        Picking.CHARGED -> ChoiceSheet(text(R.string.tx_personalCharge), { asking = null }) {
+            Rows(listOf(null) + book.members[joint].orEmpty(), inset = 16.dp) { member ->
+                ListRow(member?.displayName ?: text(R.string.m_none), onClick = { asking = null; charged = member?.userId }) { if (member?.userId == charged) Chosen() }
+            }
+        }
         Picking.DATE -> DateDialog(LocalDate.parse(day), { asking = null }) { day = it.toString() }
         null -> {}
     }

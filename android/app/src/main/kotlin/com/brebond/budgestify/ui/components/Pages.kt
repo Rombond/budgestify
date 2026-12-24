@@ -94,11 +94,16 @@ fun Page(
     onRefresh: (() -> Unit)? = null,
     refreshing: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
+    /** In place of the title and its actions while something else goes on: lines being selected. */
+    bar: (@Composable () -> Unit)? = null,
+    bottomBar: @Composable () -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     // A short window (a phone on its side) has no room for the large title.
     val large = root && windowSize().isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
-    val scroll = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
+    val collapsing = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val pinned = TopAppBarDefaults.pinnedScrollBehavior()
+    val scroll = if (large && bar == null) collapsing else pinned
     if (root) {
         val toTop = LocalNavigator.current.toTop
         LaunchedEffect(toTop, listState, scroll) {
@@ -116,9 +121,11 @@ fun Page(
     Scaffold(
         Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
-            if (large) LargeTopAppBar(name, actions = actions, scrollBehavior = scroll, colors = colors)
+            if (bar != null) bar()
+            else if (large) LargeTopAppBar(name, actions = actions, scrollBehavior = scroll, colors = colors)
             else TopAppBar(name, navigationIcon = { if (!root) BackButton() }, actions = actions, scrollBehavior = scroll, colors = colors)
         },
+        bottomBar = bottomBar,
         snackbarHost = { if (LocalSaysMessages.current) SnackbarHost(LocalSnackbar.current) },
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -174,6 +181,8 @@ fun <T> LoadedPage(
     onPull: (() -> Unit)? = null,
     /** What chooses the data to read: it stays while that is read, and when it fails, to choose something else. */
     choices: LazyListScope.() -> Unit = {},
+    bar: (@Composable () -> Unit)? = null,
+    bottomBar: @Composable () -> Unit = {},
     content: LazyListScope.(T) -> Unit,
 ) {
     val state = loading.state
@@ -190,7 +199,7 @@ fun <T> LoadedPage(
         if (notices > said[0] && !listState.canScrollBackward) listState.requestScrollToItem(0)
         said[0] = notices
     }
-    Page(title, root, actions, refresh, state.loading && state.value != null, listState) {
+    Page(title, root, actions, refresh, state.loading && state.value != null, listState, bar, bottomBar) {
         if (offlineSince != null && state.value != null) block("offline") {
             val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale()).withZone(ZoneId.systemDefault()).format(offlineSince)
             Notice(R.drawable.ic_cloud_off, text(R.string.m_offline_title), text(R.string.m_offline_since, "time" to time))
