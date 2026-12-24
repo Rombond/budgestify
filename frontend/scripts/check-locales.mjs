@@ -5,7 +5,9 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
 
 const dir = new URL('../../locales/', import.meta.url);
-const read = (lang) => JSON.parse(readFileSync(new URL(`${lang}/web.json`, dir), 'utf8'));
+// web.json: the web app, and the texts the mobile apps share with it. mobile.json: what only the mobile apps say.
+const files = ['web.json', 'mobile.json'];
+const read = (lang, file) => JSON.parse(readFileSync(new URL(`${lang}/${file}`, dir), 'utf8'));
 let failed = false;
 const fail = (msg) => {
 	console.error(msg);
@@ -35,25 +37,31 @@ const folders = readdirSync(dir, { withFileTypes: true })
 	.filter((d) => d.isDirectory())
 	.map((d) => d.name);
 for (const code of listed) {
-	if (!existsSync(new URL(`${code}/web.json`, dir)))
-		fail(`languages.json lists ${code} but locales/${code}/web.json is missing`);
+	for (const file of files) {
+		if (!existsSync(new URL(`${code}/${file}`, dir)))
+			fail(`languages.json lists ${code} but locales/${code}/${file} is missing`);
+	}
 }
 for (const code of folders) {
 	if (!listed.includes(code)) fail(`locales/${code} is not listed in languages.json`);
 }
 
-const en = read('en');
-for (const [key, text] of Object.entries(en)) {
-	if (args(text) === null) fail(`en: ${key} is not valid ICU MessageFormat`);
-}
-for (const lang of folders.filter((f) => f !== 'en' && listed.includes(f))) {
-	const msgs = read(lang);
-	for (const [key, text] of Object.entries(msgs)) {
-		if (!(key in en)) fail(`${lang}: unknown key ${key}`);
-		else if (args(text) === null) fail(`${lang}: ${key} is not valid ICU MessageFormat`);
-		else if (args(text) !== args(en[key])) fail(`${lang}: ${key} arguments differ from English`);
+for (const file of files) {
+	const en = read('en', file);
+	for (const [key, text] of Object.entries(en)) {
+		if (args(text) === null) fail(`en: ${key} is not valid ICU MessageFormat`);
 	}
-	const missing = Object.keys(en).filter((k) => !(k in msgs));
-	if (missing.length) console.log(`${lang}: ${missing.length} missing: ${missing.join(', ')}`);
+	for (const lang of folders.filter(
+		(f) => f !== 'en' && listed.includes(f) && existsSync(new URL(`${f}/${file}`, dir))
+	)) {
+		const msgs = read(lang, file);
+		for (const [key, text] of Object.entries(msgs)) {
+			if (!(key in en)) fail(`${lang}: unknown key ${key}`);
+			else if (args(text) === null) fail(`${lang}: ${key} is not valid ICU MessageFormat`);
+			else if (args(text) !== args(en[key])) fail(`${lang}: ${key} arguments differ from English`);
+		}
+		const missing = Object.keys(en).filter((k) => !(k in msgs));
+		if (missing.length) console.log(`${lang}: ${missing.length} missing: ${missing.join(', ')}`);
+	}
 }
 process.exit(failed ? 1 : 0);
