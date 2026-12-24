@@ -4,11 +4,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -23,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
@@ -36,12 +40,16 @@ import com.brebond.budgestify.session.Api
 import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.Amount
+import com.brebond.budgestify.ui.components.ChoiceSheet
+import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.GroupTitle
 import com.brebond.budgestify.ui.components.IconTile
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.Message
+import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
+import com.brebond.budgestify.ui.components.Value
 import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.dayTitle
 import com.brebond.budgestify.ui.home.AccountButton
@@ -93,6 +101,7 @@ fun TransactionsScreen() {
     var filters by rememberSaveable(stateSaver = FiltersSaver) { mutableStateOf(Filters()) }
     var typed by rememberSaveable { mutableStateOf("") }
     var choosing by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var pages by rememberSaveable(filters) { mutableIntStateOf(1) }
     LaunchedEffect(typed) {
         delay(300)
@@ -117,7 +126,7 @@ fun TransactionsScreen() {
         if (data.pending.isNotEmpty()) block("pending", gap = false) {
             Column {
                 GroupTitle(text(R.string.tx_pending_title))
-                Rows(data.pending) { Pending(it) }
+                Rows(data.pending) { line -> Pending(line) { opened = line.id } }
             }
         }
         val days = data.transactions.groupBy { it.date }.toList()
@@ -140,6 +149,8 @@ fun TransactionsScreen() {
             )
         }
     }
+    // Once posted it is a Transaction, and no longer here.
+    lines.state.value?.pending?.firstOrNull { it.id == opened }?.let { PendingSheet(it) { opened = null } }
     if (choosing) FilterSheet(filters, { choosing = false }) { filters = it; if (it.isEmpty) typed = ""; choosing = false }
 }
 
@@ -187,9 +198,30 @@ private fun Chips(filters: Filters, uncategorised: String?, onChange: (Filters) 
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = FilterChip(selected, onClick, { Text(label) }, shape = CircleShape)
 
 @Composable
-private fun Pending(line: PendingLine) {
+private fun Pending(line: PendingLine, onClick: () -> Unit) {
     ListRow(
         line.description, subtitle = "${shortDate(LocalDate.parse(line.date))} · ${book.account(line.accountId)?.name.orEmpty()}",
-        leading = { IconTile(book.look(line.categoryId)) },
+        leading = { IconTile(book.look(line.categoryId)) }, onClick = onClick,
     ) { Amount(line.amount, plus = true) }
+}
+
+/** A movement the bank announced and has not posted: what is known of it, and why nothing can be changed yet. */
+@Composable
+private fun PendingSheet(line: PendingLine, onClose: () -> Unit) = ChoiceSheet(text(R.string.tx_pending_title), onClose) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(line.amount.text(plus = true), style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+        Text(line.description, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    }
+    Text(text(R.string.m_tx_pendingAbout), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    GroupCard {
+        ListRow(text(R.string.tx_field_date), label = true) { Value(dayTitle(LocalDate.parse(line.date))) }
+        book.account(line.accountId)?.let {
+            RowDivider()
+            ListRow(text(R.string.tx_field_account), label = true) { Value(it.name) }
+        }
+        book.category(line.categoryId)?.let {
+            RowDivider()
+            ListRow(text(R.string.m_tx_pendingCategory), label = true) { Value(it.path) }
+        }
+    }
 }

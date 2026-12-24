@@ -393,6 +393,8 @@
   "m.tx.noneBody": "Essaie un autre mot, ou retire un filtre.",
   "m.tx.noneFiltered": "Aucune transaction trouvée",
   "m.tx.noneFor": "Rien pour « {text} »",
+  "m.tx.pendingAbout": "Ta banque a annoncé ce mouvement, mais ne l’a pas encore comptabilisé. Aucun chiffre ne le compte et son montant peut encore changer. Une fois comptabilisé, il devient une transaction que tu peux classer et partager. Si la banque n’en dit plus rien, il disparaît après 10 jours.",
+  "m.tx.pendingCategory": "Catégorie prévue",
   "m.tx.pick": "Choisis-en une dans la liste pour la voir ici.",
   "m.tx.pickCategory": "Choisir une catégorie",
   "m.tx.private": "Rendre privée",

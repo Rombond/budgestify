@@ -393,6 +393,8 @@
   "m.tx.noneBody": "Try another word, or remove a filter.",
   "m.tx.noneFiltered": "No Transaction matches",
   "m.tx.noneFor": "Nothing for “{text}”",
+  "m.tx.pendingAbout": "Your bank announced this movement but has not posted it yet. No figure counts it, and its amount may still change. Once posted, it becomes a Transaction you can categorise and share. If the bank says nothing more, it disappears after 10 days.",
+  "m.tx.pendingCategory": "Expected category",
   "m.tx.pick": "Choose one in the list to see it here.",
   "m.tx.pickCategory": "Choose a category",
   "m.tx.private": "Make private",
