@@ -99,6 +99,12 @@ func TestRelayPostsV1PushWithBearerKey(t *testing.T) {
 			t.Errorf("%s = %v, want %v", k, got.body[k], v)
 		}
 	}
+	if err := h.Relay(context.Background(), RelayTarget{Platform: "ios", Token: "tok-1", Sandbox: true}, hello); err != nil {
+		t.Fatal(err)
+	}
+	if got.body["sandbox"] != true {
+		t.Errorf("sandbox = %v, want true", got.body["sandbox"])
+	}
 }
 
 func TestRelayOutcomes(t *testing.T) {

@@ -889,25 +889,33 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/PushDeviceInput/locale`.
             public var locale: Swift.String?
+            /// The token comes from an iOS app signed for development, reached through Apple's sandbox push service (default false: App Store, TestFlight, Android).
+            ///
+            /// - Remark: Generated from `#/components/schemas/PushDeviceInput/sandbox`.
+            public var sandbox: Swift.Bool?
             /// Creates a new `PushDeviceInput`.
             ///
             /// - Parameters:
             ///   - platform:
             ///   - token: The device's push token (APNs or FCM).
             ///   - locale: Language of the alerts (default en).
+            ///   - sandbox: The token comes from an iOS app signed for development, reached through Apple's sandbox push service (default false: App Store, TestFlight, Android).
             public init(
                 platform: Components.Schemas.PushPlatform,
                 token: Swift.String,
-                locale: Swift.String? = nil
+                locale: Swift.String? = nil,
+                sandbox: Swift.Bool? = nil
             ) {
                 self.platform = platform
                 self.token = token
                 self.locale = locale
+                self.sandbox = sandbox
             }
             public enum CodingKeys: String, CodingKey {
                 case platform
                 case token
                 case locale
+                case sandbox
             }
         }
         /// - Remark: Generated from `#/components/schemas/TestNotificationResult`.

@@ -156,9 +156,21 @@ final class PushRegistration {
 
     private func register(_ connection: Connection) async throws {
         let token = try await token()
-        let device = try await connection.client.registerPushDevice(body: .json(.init(platform: .ios, token: token, locale: Bundle.main.preferredLocalizations.first))).ok.body.json
+        let device = try await connection.client.registerPushDevice(
+            body: .json(.init(platform: .ios, token: token, locale: Bundle.main.preferredLocalizations.first, sandbox: Self.isSandbox))
+        ).ok.body.json
         UserDefaults.standard.set(device.id, forKey: "pushDevice")
         isOn = true
+    }
+
+    /// An app signed for development gets a token of Apple's sandbox, and the relay must be told. The App Store and TestFlight leave no profile in the app.
+    private static var isSandbox: Bool {
+        #if targetEnvironment(simulator)
+            true
+        #else
+            Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) }
+                .map { String(decoding: $0, as: UTF8.self).contains(/<key>aps-environment<\/key>\s*<string>development/) } ?? false
+        #endif
     }
 
     func turnOff(_ connection: Connection) async throws {
