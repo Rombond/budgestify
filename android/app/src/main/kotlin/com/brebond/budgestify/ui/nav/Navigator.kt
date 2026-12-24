@@ -79,12 +79,13 @@ sealed interface Route : NavKey {
     @Serializable data class Trip(val householdId: String) : Route
 
     @Serializable data object Settings : Route, ListPage
+    @Serializable data object Profile : Route, Form
     @Serializable data object Banks : Route
     @Serializable data object CategorySettings : Route
     @Serializable data object Rules : Route
-    @Serializable data class EditRule(val id: String? = null, val householdId: String? = null, val merchantKey: String? = null) : Route, Form
+    /** A new one starts from the Merchant [merchantKey] or the line [transactionId]. */
+    @Serializable data class EditRule(val id: String? = null, val householdId: String? = null, val merchantKey: String? = null, val transactionId: String? = null) : Route, Form
     @Serializable data object Tags : Route
-    @Serializable data class TagLines(val tag: String) : Route
     @Serializable data object NotificationSettings : Route
     @Serializable data object Appearance : Route
     @Serializable data object Security : Route

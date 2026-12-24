@@ -67,4 +67,7 @@ private val SEED_NAMES = mapOf(
 
 /** What a category is called here: its own name once a User gave it one, else the default name in the app's language. */
 fun Context.categoryName(category: Category): String =
-    if (category.nameCustom) category.name else SEED_NAMES[category.key]?.let(::getString) ?: category.name
+    if (category.nameCustom) category.name else seedName(category.key, category.name)
+
+/** The default category of this [key], in the app's language; [name] when the app does not know it. */
+fun Context.seedName(key: String?, name: String): String = SEED_NAMES[key]?.let(::getString) ?: name
