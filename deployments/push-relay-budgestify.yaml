@@ -1,0 +1,50 @@
+# Texts of the app `budgestify` for push-relay (https://github.com/Rombond/push-relay). Copy this file next to the relay's
+# relay.yaml and add the app there, then run `relay check` and `relay keys add -app budgestify -name <server>`:
+#
+#   apps:
+#     budgestify:
+#       fcm:
+#         project_id: <Firebase project>
+#         credentials_file: /secrets/fcm/<service account>.json
+#       templates: /config/push-relay-budgestify.yaml
+#       free_text: true   # the server sends the localised text itself (docs/adr/0009-notification-channels.md)
+#
+# One entry per Kind of backend/internal/notify/alerts.go: the relay refuses an event it does not know. `category` is the
+# Android notification channel (push/Push.kt).
+events:
+  test:
+    category: other
+    en: { title: "Test notification", body: "Notifications work." }
+    fr: { title: "Notification de test", body: "Les notifications fonctionnent." }
+  due_item_due:
+    category: due
+    en: { title: "Due item", body: "A Due item is coming." }
+    fr: { title: "Échéance", body: "Une échéance arrive." }
+  due_item_overdue:
+    category: due
+    en: { title: "Overdue item", body: "A Due item is overdue." }
+    fr: { title: "Échéance en retard", body: "Une échéance est en retard." }
+  cap_near:
+    category: caps
+    en: { title: "Cap almost reached", body: "A Cap is almost reached." }
+    fr: { title: "Plafond presque atteint", body: "Un plafond est presque atteint." }
+  cap_over:
+    category: caps
+    en: { title: "Cap exceeded", body: "A Cap is exceeded." }
+    fr: { title: "Plafond dépassé", body: "Un plafond est dépassé." }
+  coherence_alert:
+    category: caps
+    en: { title: "Caps to review", body: "The Caps no longer fit the income." }
+    fr: { title: "Plafonds à revoir", body: "Les plafonds ne correspondent plus aux revenus." }
+  connection_attention:
+    category: banks
+    en: { title: "Bank connection", body: "A Bank connection needs you." }
+    fr: { title: "Connexion bancaire", body: "Une connexion bancaire a besoin de toi." }
+  connection_attention_map:
+    category: banks
+    en: { title: "Bank account to place", body: "A bank account waits to be told where it goes." }
+    fr: { title: "Compte bancaire à placer", body: "Un compte bancaire attend que tu dises où il va." }
+  summary:
+    category: other
+    en: { title: "Budgestify", body: "Several things need you." }
+    fr: { title: "Budgestify", body: "Plusieurs choses ont besoin de toi." }

@@ -1,0 +1,25 @@
+name: Android
+
+# Apart from ci.yml: only a change to the app, or to what it is generated from, spends these minutes.
+on:
+  pull_request:
+    paths: ['android/**', '!android/**.md', 'api/openapi.yaml', 'locales/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android:
+    # The runner has the Android SDK and several JDKs.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - run: make test-android
+      - run: make lint-android
+      - run: make build-android

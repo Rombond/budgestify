@@ -78,9 +78,9 @@ real service.
 
 ## Translations
 
-You do not need to write code, nor a Mac: every text of the web app and the native apps is in `locales/<lang>/`.
+You do not need to write code, nor a Mac: every text of the web app and the native apps is in `locales/<lang>/`. The rules in full: [`locales/README.md`](locales/README.md).
 
-- `web.json`: the web app, and most of the native apps. `app.json`: the native apps only.
+- `web.json`: the web app, and most of the native apps. `app.json`: the iOS app only. `mobile.json`: the Android app only.
 - English is the source. A text that is not translated yet shows in English, so an incomplete language is welcome.
 - Texts use [ICU MessageFormat](https://unicode-org.github.io/icu/userguide/format_parse/messages/). Keep what is
   in braces as it is (`{name}`), move it where your language needs it, and use the plural forms your language has:
@@ -94,12 +94,12 @@ You do not need to write code, nor a Mac: every text of the web app and the nati
 **To add a language** (German here):
 
 1. Add a line to `locales/languages.json`: `{ "code": "de", "name": "Deutsch", "tag": "de-DE" }`.
-2. Create `locales/de/web.json` and `locales/de/app.json`, each with `{}`.
+2. Create `locales/de/web.json`, `locales/de/app.json` and `locales/de/mobile.json`, each with `{}`.
 3. `cd frontend && npm ci && npm run --silent check:i18n -- de` prints what is left to translate, in English. Copy
-   the texts into the two files and translate them, a few at a time if you like.
+   the texts into these files and translate them, a few at a time if you like.
 4. `npm run check:i18n` finds a broken message or a changed placeholder, and counts what is missing.
 
-The web app picks the language up by itself. For the iOS app, a maintainer with Xcode runs `make generate-ios`; the
+The web app and the Android app pick the language up by themselves. For the iOS app, a maintainer with Xcode runs `make generate-ios`; the
 app then offers it in the iPhone's settings. The server still writes alerts and the names of the first Categories in
 English or French only (`backend/internal/notify/messages.go`, `backend/internal/ledger/categories.go`): any other
 language gets English there.

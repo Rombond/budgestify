@@ -1,0 +1,10 @@
+build/
+.gradle/
+.kotlin/
+local.properties
+*.iml
+# Signing and Firebase: never committed
+keystore.properties
+*.jks
+*.keystore
+google-services.json

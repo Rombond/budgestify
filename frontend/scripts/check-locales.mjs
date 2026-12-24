@@ -1,14 +1,17 @@
 // Checks the shared locales against English (the source) and languages.json. Fails on: a language folder not
-// listed in languages.json or the reverse, an unknown key, invalid ICU MessageFormat, or arguments that differ
-// from English. Missing translations are only counted: the apps show English for them.
+// listed in languages.json or the reverse, a wrong language code, an unknown key, an empty text, invalid ICU
+// MessageFormat, or arguments that differ from English. Missing translations are only counted: the apps show
+// English for them.
 //
-// `npm run --silent check:i18n -- de` prints the texts German does not have yet, in English, ready to be translated.
+// `npm run --silent check:i18n -- de` prints the texts German does not have yet, in English, ready to be translated;
+// `-- --missing` those of every language.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
 
 const dir = new URL('../../locales/', import.meta.url);
-// web.json: the web app, and the native apps. app.json: the native apps only, where it wins over web.json.
-const FILES = ['web.json', 'app.json'];
+// web.json: the web app, and the native apps. app.json: the iOS app only, mobile.json: the Android app only; there they
+// win over web.json.
+const FILES = ['web.json', 'app.json', 'mobile.json'];
 const read = (lang, file) => {
 	const url = new URL(`${lang}/${file}`, dir);
 	return existsSync(url) ? JSON.parse(readFileSync(url, 'utf8')) : {};
@@ -42,8 +45,24 @@ const missing = (lang, file) => {
 	return Object.entries(read('en', file)).filter(([key]) => !(key in msgs));
 };
 
-const listed = JSON.parse(readFileSync(new URL('languages.json', dir), 'utf8')).map((l) => l.code);
-const asked = process.argv[2];
+const languages = JSON.parse(readFileSync(new URL('languages.json', dir), 'utf8'));
+const listed = languages.map((l) => l.code);
+/** Whether a tag is written the usual way: fr, pt-BR, zh-Hant. */
+const canonical = (tag) => {
+	try {
+		return Intl.getCanonicalLocales(tag)[0] === tag;
+	} catch {
+		return false;
+	}
+};
+for (const { code, name, tag } of languages) {
+	if (!canonical(code)) fail(`languages.json: ${code} is not a language code such as fr or pt-BR`);
+	if (!name) fail(`languages.json: ${code} has no name`);
+	if (!canonical(tag) || (tag !== code && !tag.startsWith(`${code}-`)))
+		fail(`languages.json: the tag of ${code} must be ${code} with a region, such as fr-FR`);
+}
+
+const asked = process.argv.slice(2).find((arg) => !arg.startsWith('--'));
 if (asked) {
 	if (!listed.includes(asked)) {
 		console.error(`${asked} is not listed in languages.json`);
@@ -60,8 +79,10 @@ const folders = readdirSync(dir, { withFileTypes: true })
 	.filter((d) => d.isDirectory())
 	.map((d) => d.name);
 for (const code of listed) {
-	if (!existsSync(new URL(`${code}/web.json`, dir)))
-		fail(`languages.json lists ${code} but locales/${code}/web.json is missing`);
+	for (const file of FILES) {
+		if (!existsSync(new URL(`${code}/${file}`, dir)))
+			fail(`languages.json lists ${code} but locales/${code}/${file} is missing`);
+	}
 }
 for (const code of folders) {
 	if (!listed.includes(code)) fail(`locales/${code} is not listed in languages.json`);
@@ -75,12 +96,17 @@ for (const file of FILES) {
 	for (const lang of folders.filter((f) => f !== 'en' && listed.includes(f))) {
 		for (const [key, text] of Object.entries(read(lang, file))) {
 			if (!(key in en)) fail(`${lang}/${file}: unknown key ${key}`);
+			else if (!text.trim()) fail(`${lang}/${file}: ${key} is empty, leave it out to show English`);
 			else if (args(text) === null) fail(`${lang}/${file}: ${key} is not valid ICU MessageFormat`);
 			else if (args(text) !== args(en[key]))
 				fail(`${lang}/${file}: ${key} arguments differ from English`);
 		}
-		const count = missing(lang, file).length;
-		if (count) console.log(`${lang}/${file}: ${count} of ${Object.keys(en).length} texts missing`);
+		const left = missing(lang, file);
+		if (left.length)
+			console.log(`${lang}/${file}: ${left.length} of ${Object.keys(en).length} texts missing`);
+		if (process.argv.includes('--missing'))
+			for (const [key, text] of left)
+				console.log(`  ${JSON.stringify(key)}: ${JSON.stringify(text)},`);
 	}
 }
 process.exit(failed ? 1 : 0);

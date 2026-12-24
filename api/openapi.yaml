@@ -5977,7 +5977,7 @@ components:
           description: Absent for the User's personal set.
         autoApply:
           type: string
-          enum: [off, high, all]
+          enum: ['off', high, all]
           description: >-
             Whether lines get a category on their own (ADR 0021): all (the default) whenever something is known of
             them, high only from a confidence of 90, off never. A User's or a rule's category is never replaced.
@@ -5988,7 +5988,7 @@ components:
       properties:
         autoApply:
           type: string
-          enum: [off, high, all]
+          enum: ['off', high, all]
           description: >-
             Whether lines get a category on their own (ADR 0021): all (the default) whenever something is known of
             them, high only from a confidence of 90, off never. A User's or a rule's category is never replaced.

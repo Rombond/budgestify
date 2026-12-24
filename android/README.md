@@ -1,6 +1,6 @@
 # Budgestify for Android
 
-Nothing is built yet. This page is the brief for whoever starts, person or agent.
+The app covers every screen of the brief below; "Progress" says what is left. This page is for whoever works on it, person or agent.
 
 ## The task
 
@@ -24,7 +24,7 @@ Its look and gestures must be Android's, with Material 3:
 | Floating tab bar, sidebar | Navigation bar on phones, navigation rail on wider windows (`NavigationSuiteScaffold`) |
 | List and detail on iPad and Duo | List-detail pane scaffold, by window size class |
 | Sheet with ✕ and ✓ | Bottom sheet for a choice, full-screen dialog for a form |
-| "+" in the title bar | Floating action button for a new Transaction |
+| "+" in the title bar | Action in the top app bar: the owner chose it over a floating button, which hid amounts |
 | Back button in the title bar | Top app bar arrow and the system's predictive back |
 | Confirmation at the bottom | Alert dialog |
 | Face ID | `BiometricPrompt` |
@@ -67,11 +67,32 @@ Run one on your machine with `make dev-backend` (Go needed; http://10.0.2.2:8080
 data. The owner's own server holds a real budget: use it only to check a connection, never to create, change or delete anything.
 Android blocks clear-text HTTP: allow it for local addresses in the debug build only.
 
-## Decide with the owner before coding
+## Build and check
 
-- **Mockups**: draw the main screens in Material 3 first, or build straight from the table above.
-- **Oldest Android version**, application id, and how it is distributed (Play Store, F-Droid, APK).
-- **Test seams**: see the TDD rule in `CLAUDE.md`.
+`make test-android`, `make lint-android` and `make build-android` from the root; `.github/workflows/android.yml` runs the same three on a pull request
+that touches the app. `client/` holds money, the API client (generated from `openapi.yaml` at build time), the session and the offline queue, with their
+tests; `app/` holds the rest. Texts come from `../locales/*/web.json` and `mobile.json` (key `m.home.hello` is `R.string.m_home_hello`).
+A new language needs no change here ([how to translate](../locales/README.md)). Inside a sentence, write a date with `dateInside` and never change the
+case of a text: other languages have other capitals. `tools/seed.py` fills a test server with invented data, `tools/symbols.sh` downloads an icon.
+
+A signed release needs `android/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), never committed; without it the APK is unsigned.
+
+### Notifications
+
+The server sends them to the owner's [push-relay](https://github.com/Rombond/push-relay), which forwards them to Firebase ([ADR 0009](../docs/adr/0009-notification-channels.md)).
+Everything about Firebase is in `app/src/push/`, compiled only when `app/google-services.json` exists (never committed); without it the app builds from
+`app/src/nopush/` and says that it has no notifications, which is what F-Droid needs. To turn them on:
+
+1. In a Firebase project, add the Android apps `com.brebond.budgestify` and `com.brebond.budgestify.debug`; put `google-services.json` in `android/app/`.
+2. On the relay, add the app `budgestify` with the project's service account and [`push-relay-budgestify.yaml`](../deployments/push-relay-budgestify.yaml), then create a key.
+3. On the server, set `BUDGESTIFY_PUSH_RELAY_URL` and `BUDGESTIFY_PUSH_RELAY_KEY`.
+
+## Decided with the owner
+
+- **Mockups**: none, built straight from the iOS images and the table above.
+- **Android 12 (API 31)** and later, application id `com.brebond.budgestify`. A signed APK on GitHub releases; F-Droid later, so nothing proprietary outside `app/src/push/`.
+- **Test seams**: money, the offline queue, the API client with its session. No screenshot tests.
+- **Dynamic colour**: a switch in Apparence, off by default. The hues of the categories never change.
 
 ## Order of work
 
@@ -101,4 +122,66 @@ Android blocks clear-text HTTP: allow it for local addresses in the debug build 
 
 ## Progress
 
-Nothing started.
+Branch `feat/android-app`. The six steps of "Order of work" are done and were looked at in the emulator (phone, tablet, foldable) against a local server.
+The whole branch was reviewed for bugs three times and corrected, the last time against the server's rules and the web app; every form was looked at in dark with the largest text, and on Android 12 (forms, lock, a widget).
+Sign-in, the five destinations and a new Transaction were tried on Android 13, 14 and 15 too, and the lock on 13. OIDC was tried with a throwaway provider, registration with
+an invitation. The shrunken build (R8) ran against the server: reading, an entry made offline, the app killed in the middle of a form.
+Killed while it saves, then saved again from the form it finds back, an entry is recorded once; so is one typed on a connection that died, or before a session ended elsewhere.
+Also tried: a month that changes while the app is open, a transfer to a new phone (nothing is handed over), a hardware keyboard, and the largest display size (320 dp).
+A release signed with a throwaway key installs and starts. It only speaks HTTPS, and trusts the authorities installed on the device; the first screen says when that is what is missing.
+The app is in English and French; throwaway languages (accented, `pt-BR`, right to left) showed no text written in the code.
+To add a language or correct one, see [`locales/README.md`](../locales/README.md).
+
+The iOS app was then compared with this one, screen by screen, and what only it had was added: several Transactions at once, similar lines and undoing a run, rules made from
+a Transaction, a page per Recurring charge, Scenarios by category, planned against actual, savings, the lines behind each figure, a holding within one Account, past and projected
+balances, the settings of a Household, exchange rates, detailed histories, a Cap widget on a chosen Cap. The new screens were looked at on the phone and the tablet, and some of them
+in dark with the largest text, in English and in the shrunken build.
+
+**Left to do**
+
+- Written but not tried to the end on a screen: moving an Account (its question was), saving a Personal charge, placing the Accounts of a new bank, joining by a link,
+  choosing the Cap while placing its widget, today across two time zones.
+- Notifications are set aside by the owner ([#174](https://github.com/Rombond/budgestify/issues/174)): never received for real, the code only compiles with a dummy file.
+- Never tried: the bank's own page (Plaid) in the browser, a real fingerprint (the device's PIN was), TalkBack by ear (names and sizes of touch targets were
+  checked by script on the main screens), a real phone, the workflow `android.yml`.
+- No release yet: the signing key is the owner's to create.
+
+**Differences from the images**
+
+Because Android does it differently:
+
+- A large top bar that shrinks, with a person icon for the settings, like the actions beside it (the owner's choice over the avatar); "+" next to it, as the owner chose over a floating button; a navigation bar, or a rail instead of the sidebar and its shortcuts; a back arrow.
+- Wide windows show a list with its detail; forms are full screen on a phone and a window on a tablet.
+- Roboto and Material Symbols. The system's keyboard, not a drawn one. The system's own sheet for fingerprint or code, and its settings for the language.
+- One swipe action per direction, the others on a long press.
+- A themed icon and dynamic colour instead of a choice of icons. A long press on the icon offers a new Transaction and Upcoming. Widgets: Left to live, the Cap closest to its limit, Upcoming; they hide amounts when the app does or is locked.
+- "Continuer" waits for the server to be found; the invitation is a field of the registration form.
+
+Because the API has no such thing (nothing was added to it):
+
+- No "Catégorie automatique" filter nor number of matches; "Revenus" and "Tout" instead. Tags have no count and no "+". A trip does not say "ta part".
+- Sharing has a start date, a save button and a history, not "Partager tout seul". Invite by login, plus a link to open an account for the server's admins, not a link with a role.
+- Notifications are chosen per Household; no "Cacher les montants", they never say one.
+
+Because it was clearer or missing in the images:
+
+- Hidden amounts are "••••". The parts of Left to live go under the house when there are more than two or the text is large. Dates have their own row.
+- Caps are grouped, yours then each Household's. A pencil instead of "…". "Le montant varie" is a switch. Suggested charges are accepted, ignored, or changed first.
+- A category is chosen by going down level by level, whatever the depth (Penpot, page 40, A1 to A3), not from the flat grid of the images. A row opens when it has
+  others under it, and the open category can be chosen itself or get a new one inside. The system's back goes up a level. A search goes through every level: names that match first, then what is inside them.
+- A pending line opens a sheet, read only: what is known of it, and why nothing can be changed yet.
+- "À catégoriser" can ignore a Merchant, offers up to four categories, and warns of a possible Transfer.
+- Settling up shows who pays whom, with the action in the top bar. A trip can add guests and be ended; someone new shares since its start or from a chosen day.
+- The portfolio is broken down by kind; it and cash flow choose between you and the Household; reports are per Household, exported as CSV. Scenarios have a list.
+- "Today" is the User's, in their time zone or their oldest home's; a Settlement's is its Household's. The phone's is used only until they are known.
+- A Member opens their role, "Retirer" or "Quitter". An investment Account lists its Operations: one can be added or corrected there, and only read once the Account is archived.
+- Said where the server says it: a balance that drifted from the bank's, Accounts without a Price, contributions the bank does not report, how many lines a rule would catch,
+  and from when a new amount of a Recurring charge holds.
+- Cash flow and Reports are in Budget, under "Comprendre"; "Patrimoine" keeps the portfolio and the contribution room, under "Placements".
+- "Patrimoine" chooses between your Accounts and the joint ones of a Household when there are some: the server never adds the two. A filter shows the categories of every Household.
+- "Relever le solde" on an Account. Rules can be turned off, ordered and suggested. "Empreinte et code" opens Sécurité. Users: reset a password, disable.
+- Invitations received show on Home too: someone new has no Household to open. Pages with nothing to show say what to do first.
+- "Sans catégorie" counts the lines its filter shows (up to "50+"); "À catégoriser" on Home leaves out Merchants seen once, as the server does.
+- A lock whose device code was removed asks to sign in again.
+
+**Changed outside `android/`**: the `off` of `autoApply` is quoted in `openapi.yaml` (YAML read it as false), the texts in `locales/`, their check, the Makefile, and the relay's texts in `deployments/`.

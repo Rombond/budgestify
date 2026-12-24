@@ -1,4 +1,4 @@
-.PHONY: dev dev-backend dev-frontend build test test-backend test-frontend test-e2e lint lint-backend lint-frontend generate generate-check generate-ios test-ios
+.PHONY: dev dev-backend dev-frontend build test test-backend test-frontend test-e2e lint lint-backend lint-frontend generate generate-check generate-ios test-ios test-android lint-android build-android
 
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 OPENAPI_TS := npx -y openapi-typescript@7.13.0
@@ -62,3 +62,13 @@ lint-frontend:
 
 build:
 	docker build -f deployments/Dockerfile -t budgestify:dev .
+
+# The Android app, apart from the targets above: it needs a JDK and the Android SDK (android/README.md).
+test-android:
+	cd android && ./gradlew :client:test
+
+lint-android:
+	cd android && ./gradlew :app:lintDebug
+
+build-android:
+	cd android && ./gradlew :app:assembleRelease

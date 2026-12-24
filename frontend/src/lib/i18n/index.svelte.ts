@@ -28,8 +28,8 @@ export function supported(code: string | null | undefined): Locale | null {
 	const c = (code ?? '').toLowerCase();
 	if (!c) return null;
 	return (
-		LOCALES.find((l) => l.code === c || l.tag.toLowerCase() === c)?.code ??
-		LOCALES.find((l) => l.code === c.slice(0, 2))?.code ??
+		LOCALES.find((l) => l.code.toLowerCase() === c || l.tag.toLowerCase() === c)?.code ??
+		LOCALES.find((l) => l.code === c.split('-')[0])?.code ??
 		null
 	);
 }

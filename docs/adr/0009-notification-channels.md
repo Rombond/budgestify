@@ -26,9 +26,8 @@ apps (later) need a way to receive alerts without Apple/Google credentials insid
   replaces it and deletes its devices too. Tokens are stored plain and never
   returned.
 - **Relay app configuration (required):** the key must belong to an app (say `budgestify`) with `free_text: true`
-  (otherwise `title` and `body`, which carry the localised text, are ignored) and templates for the events this
-  server sends: `test`, `due_item_due`, `due_item_overdue`, `cap_over`, `coherence_alert`, `summary`. The relay
-  rejects an event with no template. Run `relay check` after editing its config.
+  (otherwise `title` and `body`, which carry the localised text, are ignored) and templates for every event this
+  server sends: use `deployments/push-relay-budgestify.yaml`. The relay rejects an event with no template. Run `relay check` after editing its config.
 - **Secrets at rest:** the ntfy token and the Telegram bot token are sealed with `internal/secretbox` (ADR 0008),
   bound to the channel id, never returned (`hasSecret`), never logged. The sealing key is now resolved at every
   start (not only with Plaid): a `budgestify.key` is generated next to the database on first start of this version
