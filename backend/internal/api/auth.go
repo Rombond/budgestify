@@ -160,13 +160,24 @@ func (s Server) GetAuthProviders(ctx context.Context, _ GetAuthProvidersRequestO
 // OidcLogin redirects to the identity provider. It never links an identity (see OidcLink).
 func (s Server) OidcLogin(ctx context.Context, req OidcLoginRequestObject) (OidcLoginResponseObject, error) {
 	challenge := deref(req.Params.AppChallenge)
-	to, err := s.beginOIDC(ctx, nil, challenge)
-	if errors.Is(err, auth.ErrOIDCUnavailable) {
-		_, r := rawHTTP(ctx)
+	_, r := rawHTTP(ctx)
+	to, err := "", s.auth.AllowOIDCLogin(s.clientIP(r))
+	if err == nil {
+		to, err = s.beginOIDC(ctx, nil, challenge)
+	}
+	var limited *auth.RateLimitedError
+	failed := ""
+	switch {
+	case errors.Is(err, auth.ErrOIDCUnavailable):
 		logInfo(r, "oidc provider unavailable", err)
-		to, err = "/login?error=oidc_unavailable", nil
+		failed = "oidc_unavailable"
+	case errors.As(err, &limited):
+		failed = "rate_limited"
+	}
+	if failed != "" { // a browser navigation: the person sees the message in the app, not JSON
+		to, err = "/login?error="+failed, nil
 		if challenge != "" {
-			to = appURL("error", "oidc_unavailable")
+			to = appURL("error", failed)
 		}
 	}
 	if err != nil {

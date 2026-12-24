@@ -758,3 +758,30 @@ func TestLoginLimitCountsAnIPv6NetworkAsOneClient(t *testing.T) {
 	e.expect(login("192.0.2.1", 50), 429, "rate_limited")
 	e.expect(login("::ffff:192.0.2.2", 51), 401, "invalid_credentials")
 }
+
+func TestOIDCLoginsAreLimitedPerClient(t *testing.T) {
+	e := newEnvWith(t, envCfg{oidc: true, trustProxy: true})
+	start := func(ip, query string) string {
+		r := e.raw("GET", "/api/v1/auth/oidc/login"+query, "", map[string]string{"X-Forwarded-For": ip})
+		e.expect(r, 302, "")
+		return r.header.Get("Location")
+	}
+	for i := range 30 {
+		if to := start(fmt.Sprintf("2001:db8::%x", i+1), ""); !strings.HasPrefix(to, e.idp.url) {
+			t.Fatalf("login %d went to %q", i, to)
+		}
+	}
+	if to := start("2001:db8::ffff", ""); to != "/login?error=rate_limited" {
+		t.Fatalf("past the limit: %q", to)
+	}
+	if to := start("2001:db8::ffff", "?appChallenge="+strings.Repeat("a", 43)); to != "budgestify://auth?error=rate_limited" {
+		t.Fatalf("past the limit, from an app: %q", to)
+	}
+	if to := start("192.0.2.1", ""); !strings.HasPrefix(to, e.idp.url) {
+		t.Fatalf("another client went to %q", to)
+	}
+	e.clock.advance(15 * time.Minute)
+	if to := start("2001:db8::1", ""); !strings.HasPrefix(to, e.idp.url) {
+		t.Fatalf("after the window: %q", to)
+	}
+}

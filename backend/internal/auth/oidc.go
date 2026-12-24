@@ -98,6 +98,11 @@ func (s *Service) OIDCBegin(ctx context.Context, linkTo *User, appChallenge stri
 	if s.oidc == nil {
 		return "", "", ErrOIDCDisabled
 	}
+	if linkTo != nil {
+		if err := s.allowOIDC("oidc-link:"+linkTo.ID, oidcLinksPerUser); err != nil {
+			return "", "", err
+		}
+	}
 	_, oc, err := s.oidc.get(ctx)
 	if err != nil {
 		return "", "", err
@@ -119,7 +124,7 @@ func (s *Service) OIDCBegin(ctx context.Context, linkTo *User, appChallenge stri
 	if linkTo != nil {
 		f.LinkUserID = linkTo.ID
 	}
-	if err := s.st.CreateOIDCFlow(ctx, f, now.Unix()); err != nil {
+	if err := s.st.CreateOIDCFlow(ctx, f, now.Unix(), maxOIDCFlows); err != nil {
 		return "", "", err
 	}
 	return oc.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), state, nil

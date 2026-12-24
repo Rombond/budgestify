@@ -62,3 +62,7 @@ cost one read per request and at most one write per minute per session.
   flood must spend, on each of the 100 000 keys, as many password checks as the counter it wants gone.
 - Requests that cost no password check (reset links, OIDC logins) are counted in a table of their own, so they cannot
   fill the one of the logins.
+
+OIDC logins (#193): one client starts at most 30 in 15 minutes (a redirect to `/login?error=rate_limited` past that) and
+one User at most 10 links. At most 10 000 logins in progress are kept, the oldest being forgotten rather than the new one
+refused: a full table never stops a login. Links in progress, which need a session, are not among them.

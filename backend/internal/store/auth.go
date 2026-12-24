@@ -341,8 +341,9 @@ type OIDCFlow struct {
 	ExpiresAt    int64
 }
 
-// CreateOIDCFlow stores a flow and deletes expired ones.
-func (s *Store) CreateOIDCFlow(ctx context.Context, f OIDCFlow, now int64) error {
+// CreateOIDCFlow stores a flow and deletes expired ones. At most keep logins in progress are kept, the oldest going first;
+// the flows that link an identity, which need a session, are neither counted nor deleted.
+func (s *Store) CreateOIDCFlow(ctx context.Context, f OIDCFlow, now int64, keep int) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM oidc_flows WHERE expires_at <= ?`, now); err != nil {
 			return err
@@ -350,6 +351,9 @@ func (s *Store) CreateOIDCFlow(ctx context.Context, f OIDCFlow, now int64) error
 		var link any
 		if f.LinkUserID != "" {
 			link = f.LinkUserID
+		} else if _, err := tx.ExecContext(ctx, `DELETE FROM oidc_flows WHERE link_user_id IS NULL AND state_hash NOT IN (
+			SELECT state_hash FROM oidc_flows WHERE link_user_id IS NULL ORDER BY expires_at DESC, state_hash LIMIT ?)`, keep-1); err != nil {
+			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO oidc_flows (state_hash, nonce, verifier, link_user_id, app_challenge, expires_at)
 			VALUES (?, ?, ?, ?, ?, ?)`, f.StateHash, f.Nonce, f.Verifier, link, nullable(f.AppChallenge), f.ExpiresAt)
