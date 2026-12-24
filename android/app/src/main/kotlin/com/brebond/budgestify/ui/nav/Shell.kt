@@ -2,6 +2,7 @@
 
 package com.brebond.budgestify.ui.nav
 
+import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import com.brebond.budgestify.ui.userZone
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.navigationBars
@@ -143,7 +144,10 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
     // A phone on its side is wide, but too low for a window over another.
     val wide = windowSize().run { isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) && isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND) }
     val layout = NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
-    val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+    val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2()).run {
+        // Without the focus, which would go to the search field and open the keyboard over the list; copy() cannot say it.
+        PaneScaffoldDirective(maxHorizontalPartitions, horizontalPartitionSpacerSize, maxVerticalPartitions, verticalPartitionSpacerSize, defaultPanePreferredWidth, defaultPanePreferredHeight, excludedBounds, shouldAutoFocusCurrentDestination = false)
+    }
     LaunchedEffect(graph) { graph.push.renewed() }
     LifecycleStartEffect(graph) {
         graph.scope.launch { graph.sendWaiting() }

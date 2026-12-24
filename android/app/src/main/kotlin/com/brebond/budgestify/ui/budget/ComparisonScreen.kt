@@ -137,7 +137,7 @@ fun CategoryAmountSheet(scenario: Scenario, categoryId: String, currency: String
         act(R.string.budget_scenario_saved, then = onClose) { api -> onSaved(api.save(scenario) { now -> now.input().copy(categories = now.categories.filterNot(isThis) + listOfNotNull(set)) }) }
     }
     ChoiceSheet(book.category(categoryId)?.path ?: text(R.string.budget_whatif_unknownCategory), onClose) {
-        AmountField(typed, { typed = it }, of, text(R.string.budget_scenario_amount))
+        AmountField(typed, { typed = it }, of, text(R.string.budget_scenario_amount), focused = true)
         Footnote(text(R.string.budget_scenario_categoriesHint))
         MainButton(text(R.string.common_save), { save(ScenarioCategoryOverride(categoryId, amount!!)) }, enabled = amount != null && !act.busy)
         if (before != null) DangerButton(text(R.string.budget_scenario_deleteLine)) { save(null) }

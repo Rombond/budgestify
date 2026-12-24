@@ -153,7 +153,7 @@ private fun LimitSheet(year: Int, rooms: List<RoomStatus>, onClose: () -> Unit) 
     val limit = Money.parse(typed, currency, decimal)?.takeIf { it.minor >= 0 }
     ChoiceSheet(text(R.string.m_room_type), onClose) {
         Choice(KINDS.map { it to it.label() }, kind) { kind = it }
-        AmountField(typed, { typed = it }, currency, text(R.string.room_limit))
+        AmountField(typed, { typed = it }, currency, text(R.string.room_limit), focused = true)
         Footnote(text(R.string.m_room_typeHint, "year" to "$year"))
         MainButton(text(R.string.common_save), { act(R.string.room_saved, then = done) { it.portfolio.setContributionRoom(kind, year, RoomLimitInput(limit!!)) } }, enabled = limit != null && !act.busy)
     }
