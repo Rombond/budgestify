@@ -202,6 +202,7 @@ private struct SelectionBar: ViewModifier {
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
     @Environment(Runs.self) private var runs
+    @Environment(\.tabBarPlacement) private var tabs
     @State private var picksCategory = false
     /// Chosen in the picker, filed once it is closed.
     @State private var category: String?
@@ -212,7 +213,8 @@ private struct SelectionBar: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .toolbar(isSelecting ? .hidden : .automatic, for: .tabBar)
+            // at the top or on the side, the tabs leave room for the bar of the selection
+            .toolbar(isSelecting && tabs == .bottomBar ? .hidden : .automatic, for: .tabBar)
             .toolbar {
                 if isSelecting {
                     ToolbarItem(placement: .bottomBar) {
