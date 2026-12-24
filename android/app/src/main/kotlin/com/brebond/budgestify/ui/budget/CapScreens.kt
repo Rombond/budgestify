@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
+import com.brebond.budgestify.api.apis.LedgerApi.OwnerListTransactions
 import com.brebond.budgestify.api.models.CapInput
 import com.brebond.budgestify.api.models.CapStatus
 import com.brebond.budgestify.api.models.CategoryKind
@@ -84,11 +85,13 @@ fun CapScreen(route: Route.CapDetail) {
     var pages by rememberSaveable { mutableIntStateOf(1) }
     // Known once the book is read: what was found without it is not about this Cap.
     val data = key(householdId) {
+        // Only what the Cap counts.
+        val owner = if (householdId == null) OwnerListTransactions.ME else OwnerListTransactions.SHARED
         load("cap/$route/$householdId/$pages") { api ->
             coroutineScope {
                 val months = (5L downTo 0L).map { month.minusMonths(it) }
                 val status = months.map { async { it to api.budget.getCapStatus(it.toString(), householdId).statuses.firstOrNull { status -> status.categoryId == route.categoryId } } }
-                val lines = async { paged(pages) { api.ledger.listTransactions(categoryId = route.categoryId, from = month.atDay(1).toString(), to = month.atEndOfMonth().toString(), excludeTransfers = true, cursor = it, limit = 100) } }
+                val lines = async { paged(pages) { api.ledger.listTransactions(householdId = householdId, categoryId = route.categoryId, owner = owner, from = month.atDay(1).toString(), to = month.atEndOfMonth().toString(), excludeTransfers = true, cursor = it, limit = 100) } }
                 CapData(status.awaitAll(), lines.await())
             }
         }.keeping()
@@ -122,19 +125,20 @@ fun CapScreen(route: Route.CapDetail) {
                 )
             }
         }
-        if (cap.inside.lines.isNotEmpty()) block("lines") {
+        block("lines") {
             Column {
                 SectionTitle(text(R.string.m_cap_inside))
-                Rows(cap.inside.lines) { line -> TransactionRow(line, about = dayShort(LocalDate.parse(line.date)), note = null) { navigator.open(Route.TransactionDetail(line.id)) } }
+                if (cap.inside.lines.isEmpty()) Footnote(text(R.string.m_cap_nothing))
+                else Rows(cap.inside.lines) { line -> TransactionRow(line, about = dayShort(LocalDate.parse(line.date)), note = null) { navigator.open(Route.TransactionDetail(line.id)) } }
             }
         }
         if (cap.inside.more) block("more") { LoadMore { pages++ } }
+        if (now != null || editable) block("history") { GroupCard { ListRow(text(R.string.budget_caps_history), chevron = true, onClick = { history = true }) } }
         if (editable) block("edit") {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 FilledTonalButton({ navigator.open(Route.NewCap(route.month, route.categoryId)) }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                     Text(text(if (now == null) R.string.budget_caps_set else R.string.m_cap_edit), style = MaterialTheme.typography.titleMedium)
                 }
-                GroupCard { ListRow(text(R.string.budget_caps_history), chevron = true, onClick = { history = true }) }
                 if (now != null) DangerButton(text(R.string.budget_caps_remove)) { removing = true }
             }
         } else block("admins") { Footnote(text(R.string.budget_caps_adminsOnly)) }
@@ -160,7 +164,7 @@ fun NewCapScreen(route: Route.NewCap) {
     val report = load("caps/${route.month}/$householdId") { it.budget.getCapStatus(route.month, householdId) }.state.value
     val before = report?.caps?.firstOrNull { it.categoryId == categoryId }?.amount
     // Every Cap of a list is in one currency: the Household's, or that of the User's first Cap.
-    val currency = report?.currency ?: book.household(householdId)?.referenceCurrency ?: book.accounts.firstOrNull()?.currency ?: "CAD"
+    val currency = report?.currency ?: book.household(householdId)?.referenceCurrency ?: book.usualCurrency
     val text = typed ?: before?.input(decimal).orEmpty()
     val amount = Money.parse(text, currency, decimal)?.takeIf { it.minor >= 0 }
     val save = { act(R.string.budget_caps_saved, then = navigator.closing()) { it.budget.putCap(categoryId!!, CapInput(amount!!)) } }

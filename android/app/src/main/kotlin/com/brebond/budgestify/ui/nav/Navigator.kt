@@ -46,7 +46,8 @@ sealed interface Route : NavKey {
     /** [waiting]: the key of an entry typed offline, to correct it; [transactionId]: a recorded one, to change it. */
     @Serializable data class NewTransaction(val accountId: String? = null, val waiting: String? = null, val transactionId: String? = null, val householdId: String? = null) : Route, Form
 
-    @Serializable data object LeftToLive : Route
+    /** Of [month], this one when null. */
+    @Serializable data class LeftToLive(val month: String? = null) : Route
     @Serializable data class CapDetail(val categoryId: String, val month: String) : Route
     @Serializable data class NewCap(val month: String, val categoryId: String? = null) : Route, Form
     @Serializable data object Charges : Route
@@ -66,6 +67,8 @@ sealed interface Route : NavKey {
     @Serializable data object ContributionRoom : Route
     @Serializable data object Cashflow : Route
     @Serializable data object Reports : Route
+    /** Planned against what happened, in a Household. */
+    @Serializable data class Planned(val householdId: String) : Route
 
     @Serializable data class Balances(val householdId: String) : Route
     /** [toId]: who is paid, when the suggested payment is not the one meant. */
@@ -154,7 +157,7 @@ class Navigator private constructor(private val shown: Shown, val stacks: Map<Ta
         event.startsWith("due_item") -> go(Tab.HOME, Route.Upcoming)
         event.startsWith("connection") -> go(Tab.HOME, Route.Banks)
         event == Opened.NEW_TRANSACTION -> go(Tab.HOME, Route.NewTransaction())
-        event == Opened.LEFT_TO_LIVE -> go(Tab.HOME, Route.LeftToLive)
+        event == Opened.LEFT_TO_LIVE -> go(Tab.HOME, Route.LeftToLive())
         else -> {}
     }
 
