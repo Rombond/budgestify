@@ -53,8 +53,8 @@ sealed interface Route : NavKey {
     @Serializable data class AccountDetail(val id: String) : Route
     @Serializable data class EditAccount(val id: String? = null) : Route, Form
     @Serializable data object Portfolio : Route
-    @Serializable data class Holding(val securityId: String) : Route
-    @Serializable data class NewOperation(val accountId: String? = null, val securityId: String? = null) : Route, Form
+    @Serializable data class Holding(val securityId: String, val householdId: String? = null) : Route
+    @Serializable data class NewOperation(val accountId: String? = null, val securityId: String? = null, val householdId: String? = null) : Route, Form
     @Serializable data object ContributionRoom : Route
     @Serializable data object Cashflow : Route
     @Serializable data object Reports : Route
@@ -141,6 +141,16 @@ class Navigator private constructor(val stacks: Map<Tab, NavBackStack<NavKey>>, 
         this.tab = tab
         while (stack.size > 1) stack.removeAt(stack.lastIndex)
         if (route != null) open(route)
+    }
+
+    /**
+     * Closes the screen shown now, with [under] more below it, once what it asked for is done: by then the User may have
+     * left it already, and nothing else must close.
+     */
+    fun closing(under: Int = 0): () -> Unit {
+        val stack = stack
+        val done = stack.drop(1).takeLast(1 + under)
+        return { for (route in done) stack.lastIndexOf(route).takeIf { it > 0 }?.let(stack::removeAt) }
     }
 
     fun back() {

@@ -20,7 +20,7 @@ class AppLock(private val settings: AppSettings) {
     val locked: StateFlow<Boolean> = state.asStateFlow()
     private var leftAt: Long? = null
 
-    /** The app is no longer on screen. */
+    /** The app is no longer on screen; not called when it is only drawn again, turned or folded. */
     fun left() { leftAt = SystemClock.elapsedRealtime() }
 
     /** Back on screen: locked again after the time the User chose. */

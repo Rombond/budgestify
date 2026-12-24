@@ -21,6 +21,7 @@ import com.brebond.budgestify.app.LocalGraph
 import com.brebond.budgestify.app.ThemeChoice
 import com.brebond.budgestify.session.Session
 import com.brebond.budgestify.ui.LocalHideAmounts
+import com.brebond.budgestify.ui.LocalOwner
 import com.brebond.budgestify.ui.nav.LocalSnackbar
 import com.brebond.budgestify.ui.nav.Opened
 import com.brebond.budgestify.ui.nav.Shell
@@ -59,7 +60,7 @@ class MainActivity : ComponentActivity() {
             }
             LifecycleStartEffect(Unit) {
                 graph.lock.returned()
-                onStopOrDispose { graph.lock.left() }
+                onStopOrDispose { if (!isChangingConfigurations) graph.lock.left() }
             }
             CompositionLocalProvider(
                 LocalGraph provides graph,
@@ -72,7 +73,10 @@ class MainActivity : ComponentActivity() {
                     when {
                         session !is Session.SignedIn -> StartFlow(session, loginAnswer) { loginAnswer = null }
                         locked -> LockScreen()
-                        else -> kept.SaveableStateProvider((session as Session.SignedIn).owner) { Shell(opened) { opened = null } }
+                        else -> {
+                            val owner = (session as Session.SignedIn).owner
+                            kept.SaveableStateProvider(owner) { CompositionLocalProvider(LocalOwner provides owner) { Shell(opened) { opened = null } } }
+                        }
                     }
                 }
             }

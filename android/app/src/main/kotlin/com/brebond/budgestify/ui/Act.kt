@@ -20,6 +20,7 @@ import com.brebond.budgestify.ui.nav.LocalSnackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 
 /**
  * Changes something on the server, one change at a time: says when it is done or why it was refused, and has every screen
@@ -38,13 +39,16 @@ class Act(private val graph: AppGraph, private val snackbar: SnackbarHostState, 
             val failure = try {
                 change(graph.api)
                 null
-            } catch (e: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Not only the network: an answer of a newer server that cannot be read must not stop the app.
                 e
             } finally {
                 busy = false
             }
             // Refused: what is on screen is probably no longer true, it is read again too.
-            if (failure == null || failure is ApiException) graph.changed()
+            if (failure == null || failure !is IOException || failure is ApiException) graph.changed()
             if (failure == null) then()
             val message = failure?.explanation() ?: done ?: return@launch
             snackbar.currentSnackbarData?.dismiss()
