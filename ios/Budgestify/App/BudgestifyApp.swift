@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct BudgestifyApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var session: Session
     @State private var preferences = Preferences()
     @State private var lock = AppLock()
@@ -21,7 +22,6 @@ struct BudgestifyApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .toggleStyle(AppToggleStyle())
                 .environment(session)
                 .environment(preferences)
                 .environment(lock)
@@ -39,6 +39,7 @@ struct RootView: View {
     @Environment(Preferences.self) private var preferences
     @Environment(AppLock.self) private var lock
     @Environment(\.scenePhase) private var scenePhase
+    @State private var leftAt: ContinuousClock.Instant?
 
     var body: some View {
         content
@@ -49,11 +50,19 @@ struct RootView: View {
                 }
             }
             .onChange(of: scenePhase) {
-                if scenePhase == .background, preferences.isLockOn { lock.lock() }
+                switch scenePhase {
+                case .background:
+                    leftAt = .now
+                    if preferences.lockDelay == 0 { lock.lock() }
+                case .active:
+                    if let leftAt, leftAt.duration(to: .now) >= .seconds(preferences.lockDelay) { lock.lock() }
+                    leftAt = nil
+                default: break
+                }
             }
             .onChange(of: session.connection == nil) { _, isSignedOut in
                 // a password was just typed: no need for Face ID on top of it
-                if !isSignedOut { lock.open() }
+                if isSignedOut { PushRegistration.shared.forget() } else { lock.open() }
             }
     }
 
@@ -65,12 +74,5 @@ struct RootView: View {
         } else {
             SignInFlow()
         }
-    }
-}
-
-/// The system's switch, in the app's green: a tint on everything would colour the toolbars too.
-private struct AppToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Toggle(configuration).toggleStyle(.switch).tint(.accent)
     }
 }

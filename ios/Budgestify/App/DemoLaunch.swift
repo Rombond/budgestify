@@ -29,7 +29,18 @@
 
         private static func sheet(_ name: String, _ directory: Directory) -> AppSheet? {
             switch name {
-            case "settings": .settings
+            case "settings": .settings()
+            case "profile": .settings(.profile)
+            case "banks": .settings(.banks)
+            case "categories": .settings(.categories)
+            case "rules": .settings(.rules)
+            case "tags": .settings(.tags)
+            case "notifications": .settings(.notifications)
+            case "lock": .settings(.lock)
+            case "appearance": .settings(.appearance)
+            case "security": .settings(.security)
+            case "users": .settings(.users)
+            case "server": .settings(.server)
             case "categorise": .categorise
             case "new": .newTransaction()
             case "cap": .cap(householdID: nil, categoryID: nil, amount: nil)

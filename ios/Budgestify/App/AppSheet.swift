@@ -5,7 +5,8 @@ import SwiftUI
 
 /// What opens above the app.
 enum AppSheet: Identifiable, Hashable {
-    case settings, categorise
+    case settings(SettingsRoute? = nil)
+    case categorise
     case newTransaction(accountID: String? = nil, householdID: String? = nil)
     case waiting(Entry)
     /// Nil category: a new Cap.
@@ -25,7 +26,7 @@ struct SheetView: View {
 
     var body: some View {
         switch sheet {
-        case .settings: Text(.settingsTitle)
+        case .settings(let route): SettingsView(path: route.map { [$0] } ?? [])
         case .categorise:
             NavigationStack { ReviewView().toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } } }
         case .newTransaction(let account, let household):

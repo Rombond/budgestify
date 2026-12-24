@@ -17,6 +17,8 @@ final class Preferences {
 
     var appearance: Appearance { didSet { defaults.set(appearance.rawValue, forKey: "appearance") } }
     var isLockOn: Bool { didSet { defaults.set(isLockOn, forKey: "lock") } }
+    /// Seconds in the background before the lock comes back.
+    var lockDelay: Int { didSet { defaults.set(lockDelay, forKey: "lockDelay") } }
     var hidesAmounts: Bool { didSet { defaults.set(hidesAmounts, forKey: "hidesAmounts") } }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -25,6 +27,7 @@ final class Preferences {
         self.defaults = defaults
         appearance = defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .system
         isLockOn = defaults.bool(forKey: "lock")
+        lockDelay = defaults.integer(forKey: "lockDelay")
         hidesAmounts = defaults.bool(forKey: "hidesAmounts")
     }
 }

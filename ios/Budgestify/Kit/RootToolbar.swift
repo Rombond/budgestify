@@ -14,7 +14,7 @@ struct RootToolbar<Action: View>: ToolbarContent {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    router.sheet = .settings
+                    router.sheet = .settings()
                 } label: {
                     Avatar(directory.me?.displayName ?? "", hue: .green, size: 36)
                 }

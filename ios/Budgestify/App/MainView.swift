@@ -1,5 +1,6 @@
 import BudgestifyAPI
 import BudgestifyCore
+import Network
 import SwiftUI
 
 struct MainView: View {
@@ -7,6 +8,8 @@ struct MainView: View {
     @Environment(Preferences.self) private var preferences
     @State private var directory: Directory
     @State private var router = Router()
+    @Environment(Session.self) private var session
+    @Environment(\.scenePhase) private var scenePhase
 
     init(connection: Connection) {
         _directory = State(initialValue: Directory(connection: connection))
@@ -26,6 +29,12 @@ struct MainView: View {
         .environment(router)
         .environment(\.amounts, AmountFormat(isHidden: preferences.hidesAmounts))
         .task(id: connection.revision) { await directory.load() }
+        .task { await PushRegistration.shared.refresh(connection) }
+        .task(id: scenePhase) {
+            // what was typed without network leaves when the app comes back, then as soon as the network does
+            guard scenePhase == .active else { return }
+            for await path in NWPathMonitor() where path.status == .satisfied { await sendWaiting() }
+        }
         .sheet(item: $router.sheet) { sheet in
             SheetView(sheet: sheet)
                 .environment(directory)
@@ -35,6 +44,15 @@ struct MainView: View {
         #if DEBUG
             .onChange(of: directory.isLoaded) { DemoLaunch.open(router, directory) }
         #endif
+    }
+}
+
+extension MainView {
+    fileprivate func sendWaiting() async {
+        let waiting = session.outbox.entries(of: connection).count
+        guard waiting > 0 else { return }
+        await session.outbox.send(on: connection)
+        if session.outbox.entries(of: connection).count < waiting { connection.changed() }
     }
 }
 
@@ -97,7 +115,7 @@ private struct AccountRow: View {
 
     var body: some View {
         Button {
-            router.sheet = .settings
+            router.sheet = .settings()
         } label: {
             Row(title: Text(directory.me?.displayName ?? ""), subtitle: Text(.settingsTitle)) {
                 Avatar(directory.me?.displayName ?? "", hue: .green, size: 38)

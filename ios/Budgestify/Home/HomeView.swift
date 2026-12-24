@@ -207,7 +207,7 @@ private struct EmptyHome: View {
     var body: some View {
         MessageState(look: Look("building.columns", .green), title: .homeEmptyTitle, message: .homeEmptyMessage) {
             Button {
-                router.sheet = .settings
+                router.sheet = .settings(.banks)
             } label: {
                 Text(.homeEmptyBank).mainAction()
             }.buttonStyle(.main)
