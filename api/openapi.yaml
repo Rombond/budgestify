@@ -1499,7 +1499,9 @@ paths:
     get:
       operationId: getCategoryUsage
       summary: What deleting a category would change (its subcategories not included)
-      description: Other Members' private Transactions and charges are not counted.
+      description: >-
+        Other Members' private Transactions, charges and personal rules are not counted. Those rules are deleted with
+        the category all the same.
       tags: [ledger]
       responses:
         '200':
@@ -1519,7 +1521,7 @@ paths:
                     description: Recurring charges that become uncategorised.
                   rules:
                     type: integer
-                    description: Categorisation rules that are deleted.
+                    description: Categorisation rules the User sees that are deleted.
                   capped:
                     type: boolean
                     description: Its Cap is deleted.

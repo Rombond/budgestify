@@ -815,6 +815,13 @@ func TestCategoryUsageCountsWhatADeleteChanges(t *testing.T) {
 	if u := must[ledger.CategoryUsage](t)(f.l.CategoryUsage(ctx, "ann", rent)); u != (ledger.CategoryUsage{Transactions: 1, Charges: 1, Capped: true}) {
 		t.Errorf("ann sees %+v (bob's private line must not be counted)", u)
 	}
+	must[ledger.Rule](t)(f.l.CreateRule(ctx, "bob", ledger.RuleInput{Name: "Mine", Contains: "loyer", CategoryID: rent, ShareWith: h.ID}))
+	must[ledger.Rule](t)(f.l.CreateRule(ctx, "ann", ledger.RuleInput{HouseholdID: h.ID, Name: "Ours", Contains: "rent", CategoryID: rent}))
+	for user, want := range map[string]int{"ann": 1, "bob": 2} { // bob's personal rule stays private
+		if u := must[ledger.CategoryUsage](t)(f.l.CategoryUsage(ctx, user, rent)); u.Rules != want {
+			t.Errorf("%s sees %d rules, want %d", user, u.Rules, want)
+		}
+	}
 	if _, err := f.l.CategoryUsage(ctx, "cid", rent); !errors.Is(err, ledger.ErrNotFound) {
 		t.Errorf("outsider: %v", err)
 	}

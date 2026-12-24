@@ -258,6 +258,7 @@
 									{#if usage.rules}
 										<li>{t('categories.usage.rules', { count: usage.rules })}</li>
 									{/if}
+									{#if household}<li>{t('categories.usage.otherRules')}</li>{/if}
 									{#if usage.capped}<li>{t('categories.usage.capped')}</li>{/if}
 								</ul>
 							{/if}

@@ -746,6 +746,7 @@
   "categories.usage.transactions": "{count, plural, =0 {No transaction uses it.} one {# transaction becomes uncategorised.} other {# transactions become uncategorised.}}",
   "categories.usage.charges": "{count, plural, one {# recurring charge becomes uncategorised.} other {# recurring charges become uncategorised.}}",
   "categories.usage.rules": "{count, plural, one {# categorisation rule is deleted.} other {# categorisation rules are deleted.}}",
+  "categories.usage.otherRules": "Rules other members may keep for themselves in this category are deleted too.",
   "categories.usage.capped": "Its Cap is deleted.",
   "categories.error.capped": "A Cap depends on it: only a Household admin can do this.",
   "category.seed.housing": "Housing",

@@ -403,7 +403,7 @@ type CategoryUsage struct {
 }
 
 // CategoryUsage counts what uses a Category the actor can use (its subcategories not included). Other Members' private
-// lines are not counted, they stay private.
+// lines, charges and rules are not counted: they stay private.
 func (s *Service) CategoryUsage(ctx context.Context, actor, id string) (CategoryUsage, error) {
 	var out CategoryUsage
 	err := s.readTx(ctx, actor, func(sc scope) error {
@@ -429,8 +429,14 @@ func (s *Service) CategoryUsage(ctx context.Context, actor, id string) (Category
 				out.Charges++
 			}
 		}
-		if out.Rules, err = sc.l.CountRulesInCategory(ctx, id); err != nil {
+		rules, err := sc.l.RulesInCategory(ctx, id)
+		if err != nil {
 			return err
+		}
+		for _, r := range rules {
+			if sc.seesLine(r.OwnerUserID, r.HouseholdID) {
+				out.Rules++
+			}
 		}
 		caps, err := sc.l.Caps(ctx, c.HouseholdID, c.OwnerUserID)
 		for _, x := range caps {

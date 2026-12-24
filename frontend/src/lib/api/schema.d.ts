@@ -1173,7 +1173,7 @@ export interface paths {
         };
         /**
          * What deleting a category would change (its subcategories not included)
-         * @description Other Members' private Transactions and charges are not counted.
+         * @description Other Members' private Transactions, charges and personal rules are not counted. Those rules are deleted with the category all the same.
          */
         get: operations["getCategoryUsage"];
         put?: never;
@@ -6722,7 +6722,7 @@ export interface operations {
                         transactions: number;
                         /** @description Recurring charges that become uncategorised. */
                         recurringCharges: number;
-                        /** @description Categorisation rules that are deleted. */
+                        /** @description Categorisation rules the User sees that are deleted. */
                         rules: number;
                         /** @description Its Cap is deleted. */
                         capped: boolean;
