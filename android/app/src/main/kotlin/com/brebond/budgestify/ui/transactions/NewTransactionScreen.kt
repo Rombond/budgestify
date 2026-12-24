@@ -184,7 +184,7 @@ private fun Form(route: Route.NewTransaction, start: Start) {
     }
 
     FormPage(text(if (line == null) R.string.tx_new else R.string.tx_title), text(R.string.common_save), save, ready, act.busy, dirty) {
-        if (accounts.isEmpty()) return@FormPage NoAccount(navigator::back)
+        if (accounts.isEmpty() && line == null && start.waiting == null) return@FormPage NoAccount(navigator::back)
         val kinds = listOf(Kind.SPENDING to text(R.string.tx_kind_spending), Kind.INCOME to text(R.string.tx_kind_income))
         Choice(if (line == null) kinds + (Kind.TRANSFER to text(R.string.tx_transfer)) else kinds, kind) { kind = it }
         AmountField(amountText, { amountText = it }, currency, text(R.string.tx_field_amount), focused = line == null && start.waiting == null)

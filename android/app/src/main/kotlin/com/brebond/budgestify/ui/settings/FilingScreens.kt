@@ -320,7 +320,7 @@ private fun Matching(conditions: CategorisationRulePreviewInput) {
         delay(600)
         asked = conditions
     }
-    val found = load("rule-preview/$asked") { it.rules.previewCategorisationRule(asked) }.keeping().state.value ?: return
+    val found = load("rule-preview/$asked") { it.rules.previewCategorisationRule(asked) }.keeping().state.takeIf { it.error == null }?.value ?: return
     val left = if (found.matches == 0) null else text(R.string.rules_preview_uncategorised, "count" to found.uncategorised)
     Footnote(listOfNotNull(text(R.string.rules_preview_matches, "count" to found.matches), left?.replaceFirstChar { it.titlecase(locale()) }?.plus("."), if (found.truncated == true) text(R.string.rules_preview_truncated) else null).joinToString(" "))
 }

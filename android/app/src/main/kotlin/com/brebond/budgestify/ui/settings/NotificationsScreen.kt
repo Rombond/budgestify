@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,21 +56,25 @@ fun NotificationsScreen() {
     var chosen by remember { mutableStateOf<NotificationPreferences?>(null) }
     var sending by remember { mutableStateOf(false) }
     val free = sending || !act.busy
+    // Read again: what the server says replaces what was chosen here.
+    LaunchedEffect(data.state.value) { if (!sending) chosen = null }
     LoadedPage(text(R.string.notifications_title), data) { alerts ->
         val now = chosen ?: alerts.preferences
         val save = { change: (NotificationPreferences) -> NotificationPreferences ->
             chosen = change(chosen ?: alerts.preferences)
             if (!sending) act { api ->
                 sending = true
+                var kept: NotificationPreferences? = null
                 try {
                     do {
                         val sent = chosen!!
                         val saved = api.notifications.putNotificationPreferences(sent)
+                        kept = saved
                         val last = chosen == sent
                         if (last) chosen = saved
                     } while (!last)
                 } catch (e: Exception) {
-                    chosen = null
+                    chosen = kept
                     throw e
                 } finally {
                     sending = false

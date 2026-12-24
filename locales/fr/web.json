@@ -1240,7 +1240,7 @@
   "networth.investments": "Placements",
   "networth.liabilities": "Passifs",
   "networth.total": "Valeur nette",
-  "networth.incomplete": "{count, plural, one {# compte n’a} other {# comptes n’ont}} pas de prix ou de taux de change et pourrait être sous-évalué.",
+  "networth.incomplete": "{count, plural, one {# compte n’a pas de prix ou de taux de change et pourrait être sous-évalué.} other {# comptes n’ont pas de prix ou de taux de change et pourraient être sous-évalués.}}",
   "networth.scope.personal": "Tes comptes personnels, en {currency}.",
   "networth.scope.household": "Comptes communs de {name}, en {currency}.",
   "networth.history": "Historique",

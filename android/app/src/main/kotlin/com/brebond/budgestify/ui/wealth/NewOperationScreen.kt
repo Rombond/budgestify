@@ -62,7 +62,7 @@ private enum class Pick { KIND, ACCOUNT, SECURITY, DATE }
 private val SecuritySaver = Saver<Security?, String>({ it?.let { security -> Json.encodeToString(security) } }, { Json.decodeFromString<Security>(it) })
 
 /** A quantity or a price, as the API wants it: digits and a point. */
-private fun decimalText(typed: String, decimal: Char) = typed.filterNot(Char::isWhitespace).replace(decimal, '.').takeIf { text -> text.matches(Regex("\\d{1,12}(\\.\\d{1,10})?")) && text.any { it in '1'..'9' } }
+private fun decimalText(typed: String, decimal: Char) = typed.filterNot(Char::isWhitespace).replace(decimal, '.').takeIf { text -> text.matches(Regex("\\d{1,15}(\\.\\d{1,12})?")) && text.any { it in '1'..'9' } }?.let { BigDecimal(it).toPlainString() }
 
 /** Something done on an investment Account: a purchase, a sale, a contribution… */
 @Composable
@@ -95,7 +95,8 @@ private fun OperationForm(route: Route.NewOperation, before: Operation?) {
     var quantity by rememberTyped("quantity") { mutableStateOf(firstQuantity) }
     var price by rememberTyped("price") { mutableStateOf(firstPrice) }
     var amount by rememberTyped("amount") { mutableStateOf(firstAmount) }
-    var fees by rememberTyped("fees") { mutableStateOf(before?.fees?.takeIf { it.minor != 0L }?.input(decimal).orEmpty()) }
+    val firstFees = before?.fees?.takeIf { it.minor != 0L }?.input(decimal).orEmpty()
+    var fees by rememberTyped("fees") { mutableStateOf(firstFees) }
     var deleting by remember { mutableStateOf(false) }
     var picking by rememberTyped("picking") { mutableStateOf<Pick?>(null) }
     val given = if (route.securityId == null || before != null) null else load("holding-for/$route") { it.portfolio.getHolding(route.securityId, householdId = route.householdId).security }.state.value
@@ -117,7 +118,8 @@ private fun OperationForm(route: Route.NewOperation, before: Operation?) {
         val gone = route.last && input.securityId != before?.securityId
         act(R.string.m_op_saved, then = navigator.closing(if (gone) 1 else 0)) { if (before == null) it.portfolio.createOperation(accountId!!, input) else it.portfolio.updateOperation(before.accountId, before.id, input) }
     }
-    FormPage(text(if (before == null) R.string.m_op_new else R.string.invest_op_edit), text(R.string.common_save), save, valid, act.busy, quantity != firstQuantity || price != firstPrice || amount != firstAmount) {
+    val corrected = before != null && (kind != before.kind || day != before.date || chosen?.id != before.security?.id || fees != firstFees)
+    FormPage(text(if (before == null) R.string.m_op_new else R.string.invest_op_edit), text(R.string.common_save), save, valid, act.busy, quantity != firstQuantity || price != firstPrice || amount != firstAmount || corrected) {
         if (before == null && accounts.isEmpty()) return@FormPage Footnote(text(R.string.m_portfolio_none))
         GroupCard {
             PickRow(text(R.string.accounts_field_type), kind.label()) { picking = Pick.KIND }

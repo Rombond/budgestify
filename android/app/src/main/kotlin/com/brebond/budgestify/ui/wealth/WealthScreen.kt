@@ -81,39 +81,42 @@ fun WealthScreen() {
         ActionIcon(R.drawable.ic_add, text(R.string.accounts_new)) { navigator.open(Route.EditAccount()) }
         AccountButton()
     }) { wealth ->
-        if (accounts.isEmpty()) return@LoadedPage block("none") { NoAccount() }
-        block("total") {
-            Column(Modifier.padding(horizontal = 4.dp)) {
-                Text("${text(R.string.networth_title)} · ${wealth.now.currency}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(wealth.now.total.text(), style = MaterialTheme.typography.displaySmall)
-                wealth.lastMonth?.takeIf { it.currency == wealth.now.currency }?.let {
-                    val change = wealth.now.total - it.total
-                    Text(text(R.string.m_wealth_thisMonth, "amount" to change.text(plus = true)), color = if (change.isNegative) MaterialTheme.colorScheme.error else LocalPalette.current.income)
+        // Someone with no Account still has the reports of their Household.
+        if (accounts.isEmpty()) block("none") { NoAccount() }
+        else {
+            block("total") {
+                Column(Modifier.padding(horizontal = 4.dp)) {
+                    Text("${text(R.string.networth_title)} · ${wealth.now.currency}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(wealth.now.total.text(), style = MaterialTheme.typography.displaySmall)
+                    wealth.lastMonth?.takeIf { it.currency == wealth.now.currency }?.let {
+                        val change = wealth.now.total - it.total
+                        Text(text(R.string.m_wealth_thisMonth, "amount" to change.text(plus = true)), color = if (change.isNegative) MaterialTheme.colorScheme.error else LocalPalette.current.income)
+                    }
                 }
             }
-        }
-        val partial = wealth.now.incompleteAccountIds.size
-        if (partial > 0) block("partial") { Notice(R.drawable.ic_warning, text(R.string.networth_incomplete, "count" to partial)) }
-        block("history") {
-            GroupCard {
-                val first = wealth.history.firstOrNull()?.total?.text().orEmpty()
-                LineChart(wealth.history.map { it.total.minor }, MaterialTheme.colorScheme.primary, text(R.string.m_wealth_chart, "from" to first, "to" to wealth.now.total.text()))
-                Choice(Period.entries.map { it to text(it.label) }, period, Modifier.padding(16.dp)) { period = it }
+            val partial = wealth.now.incompleteAccountIds.size
+            if (partial > 0) block("partial") { Notice(R.drawable.ic_warning, text(R.string.networth_incomplete, "count" to partial)) }
+            block("history") {
+                GroupCard {
+                    val first = wealth.history.firstOrNull()?.total?.text().orEmpty()
+                    LineChart(wealth.history.map { it.total.minor }, MaterialTheme.colorScheme.primary, text(R.string.m_wealth_chart, "from" to first, "to" to wealth.now.total.text()))
+                    Choice(Period.entries.map { it to text(it.label) }, period, Modifier.padding(16.dp)) { period = it }
+                }
             }
-        }
-        val shown = accounts.filter { all || !it.archived && !it.hidden }
-        val (investments, others) = shown.partition { it.type == AccountType.INVESTMENT }
-        if (others.isNotEmpty()) block("accounts") {
-            Column {
-                SectionTitle(text(R.string.nav_accounts))
-                Rows(others, inset = 64.dp) { AccountRow(it) }
+            val shown = accounts.filter { all || !it.archived && !it.hidden }
+            val (investments, others) = shown.partition { it.type == AccountType.INVESTMENT }
+            if (others.isNotEmpty()) block("accounts") {
+                Column {
+                    SectionTitle(text(R.string.nav_accounts))
+                    Rows(others, inset = 64.dp) { AccountRow(it) }
+                }
             }
+            if (investments.isNotEmpty()) block("investments") {
+                Rows(investments, inset = 64.dp) { account -> AccountRow(account, wealth.securities[account.id]?.let { text(R.string.m_wealth_securities, "count" to it) }) }
+            }
+            // Without this an archived Account could never be brought back.
+            if (accounts.any { it.archived || it.hidden }) block("all") { GroupCard { SwitchRow(text(R.string.m_wealth_showAll), all) { all = it } } }
         }
-        if (investments.isNotEmpty()) block("investments") {
-            Rows(investments, inset = 64.dp) { account -> AccountRow(account, wealth.securities[account.id]?.let { text(R.string.m_wealth_securities, "count" to it) }) }
-        }
-        // Without this an archived Account could never be brought back.
-        if (accounts.any { it.archived || it.hidden }) block("all") { GroupCard { SwitchRow(text(R.string.m_wealth_showAll), all) { all = it } } }
         block("understand") {
             Column {
                 SectionTitle(text(R.string.m_wealth_understand))
