@@ -126,7 +126,8 @@ Branch `feat/android-app`. The six steps of "Order of work" are done and were lo
 The whole branch was reviewed for bugs three times and corrected, the last time against the server's rules and the web app; every form was looked at in dark with the largest text, and on Android 12 (forms, lock, a widget).
 Sign-in, the five destinations and a new Transaction were tried on Android 13, 14 and 15 too, and the lock on 13. OIDC was tried with a throwaway provider, registration with
 an invitation. The shrunken build (R8) ran against the server: reading, an entry made offline, the app killed in the middle of a form.
-Killed while it saves, then saved again from the form it finds back, an entry is recorded once.
+Killed while it saves, then saved again from the form it finds back, an entry is recorded once; so is one typed on a connection that died, or before a session ended elsewhere.
+Also tried: a month that changes while the app is open, a transfer to a new phone (nothing is handed over), a hardware keyboard, and the largest display size (320 dp).
 A release signed with a throwaway key installs and starts. It only speaks HTTPS, and trusts the authorities installed on the device; the first screen says when that is what is missing.
 The app is in English and French; throwaway languages (accented, `pt-BR`, right to left) showed no text written in the code.
 To add a language or correct one, see [`locales/README.md`](../locales/README.md).
