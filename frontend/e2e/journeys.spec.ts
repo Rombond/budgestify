@@ -406,3 +406,13 @@ test('a Cap alert address opens on its category', async ({
 	await expect(ann.page).not.toHaveURL(/category=/);
 	expect(ann.page.url()).not.toContain('household=');
 });
+
+test('a session that ended leaves nothing in the tab', async ({ world: { ann, household } }) => {
+	await ann.open('/transactions', household);
+	await expect(ann.page.getByRole('combobox', { name: 'Household' }).first()).toBeVisible();
+	await ann.page.evaluate(() => Object.assign(window, { stale: true }));
+	await ann.page.context().clearCookies();
+	await ann.page.getByRole('link', { name: 'Accounts', exact: true }).click();
+	await expect(ann.page).toHaveURL(/\/login$/);
+	expect(await ann.page.evaluate(() => 'stale' in window)).toBe(false);
+});

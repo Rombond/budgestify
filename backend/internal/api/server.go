@@ -81,7 +81,7 @@ func NewHandler(o Options) http.Handler {
 		panic(err) // the embedded spec is generated with the code: broken only by a bad build
 	}
 	r := chi.NewRouter()
-	r.Use(limitBody, srv.checkOrigin, validate, srv.loadUser)
+	r.Use(noStore, limitBody, srv.checkOrigin, validate, srv.loadUser)
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such API route")
 	})

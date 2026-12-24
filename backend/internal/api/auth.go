@@ -140,8 +140,10 @@ func (s Server) Logout(ctx context.Context, _ LogoutRequestObject) (LogoutRespon
 	if err := s.auth.Logout(ctx, tok); err != nil {
 		return nil, err
 	}
-	if _, r := rawHTTP(ctx); !isApp(r) {
+	if w, r := rawHTTP(ctx); !isApp(r) {
 		s.clearCookie(ctx, SessionCookie)
+		// what a version without noStore left in this browser
+		w.Header().Set("Clear-Site-Data", `"cache"`)
 	}
 	return Logout204Response{}, nil
 }

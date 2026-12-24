@@ -46,6 +46,15 @@ type httpCtx struct {
 	r *http.Request
 }
 
+// noStore keeps every answer of the API, errors and redirects included, out of the browser's cache: whoever uses the
+// same browser after a logout could read it there. First in the chain, so that no refusal goes out without it.
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // checkOrigin is the CSRF defence (see the spec's description): a state-changing request whose Origin, or
 // failing that Referer, is not this server's scheme and host (default ports ignored) is refused. Requests
 // without either (non-browser clients) pass: browsers always send Origin on cross-origin POST/PUT/PATCH/DELETE,

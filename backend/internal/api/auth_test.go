@@ -165,6 +165,9 @@ func (e *env) do(c *http.Client, method, path string, body any) resp {
 		e.t.Fatal(err)
 	}
 	defer func() { _ = res.Body.Close() }()
+	if cc := res.Header.Get("Cache-Control"); strings.HasPrefix(res.Request.URL.String(), e.url+"/api") && cc != "no-store" {
+		e.t.Errorf("%s %s = %d with Cache-Control %q, want no-store", method, path, res.StatusCode, cc)
+	}
 	r := resp{status: res.StatusCode, header: res.Header}
 	raw := new(bytes.Buffer)
 	_, _ = raw.ReadFrom(res.Body)
@@ -300,6 +303,46 @@ func TestLoginLogoutAndMe(t *testing.T) {
 	}
 	e.expect(e.do(c, "POST", "/api/v1/auth/logout", nil), 204, "")
 	e.expect(e.do(c, "GET", "/api/v1/me", nil), 401, "unauthorized")
+}
+
+// The browser keeps nothing of the API, whatever the answer: after a logout, the next person could read it there.
+func TestAnswersAreNeverStored(t *testing.T) {
+	e := newEnv(t, true, false)
+	c := e.client()
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	e.expect(e.do(c, "POST", "/api/v1/auth/register", reg("alice", "correct horse", "")), 201, "")
+	for _, tc := range []struct {
+		method, path string
+		headers      map[string]string
+		status       int
+	}{
+		{"GET", "/api/v1/me", nil, 401},
+		{"GET", "/api/v1/transactions?limit=x", nil, 400},
+		{"POST", "/api/v1/auth/logout", map[string]string{"Origin": "https://evil.example"}, 403},
+		{"GET", "/api", nil, 404},
+		{"GET", "/api/v1/nothing", nil, 404},
+		{"DELETE", "/api/v1/health", nil, 405},
+		{"GET", "/api/v1/auth/oidc/login", nil, 302},
+	} {
+		req, _ := http.NewRequest(tc.method, e.url+tc.path, nil)
+		for k, v := range tc.headers {
+			req.Header.Set(k, v)
+		}
+		res, err := (&http.Client{CheckRedirect: c.CheckRedirect}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if cc := res.Header.Get("Cache-Control"); res.StatusCode != tc.status || cc != "no-store" {
+			t.Errorf("%s %s = %d with Cache-Control %q, want %d with no-store", tc.method, tc.path, res.StatusCode, cc, tc.status)
+		}
+	}
+	e.expect(e.do(c, "GET", "/api/v1/me", nil), 200, "") // do checks the header of every answer
+	out := e.do(c, "POST", "/api/v1/auth/logout", nil)
+	e.expect(out, 204, "")
+	if got := out.header.Get("Clear-Site-Data"); got != `"cache"` {
+		t.Errorf("logout: Clear-Site-Data = %q", got)
+	}
 }
 
 func TestLoginRotatesSession(t *testing.T) {

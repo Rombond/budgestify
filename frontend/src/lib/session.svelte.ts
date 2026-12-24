@@ -1,6 +1,5 @@
 // The logged-in User and the server's login options, shared by the auth screens and the app shell.
 import { error } from '@sveltejs/kit';
-import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { api } from '#lib/api/client.js';
 import { unsubscribeDevice } from '#lib/push.js';
@@ -117,7 +116,8 @@ api.use({
 		if (response.status !== 401) return;
 		if (NO_SESSION_EXPECTED.has(new URL(request.url, location.origin).pathname)) return;
 		session.user = null;
-		void goto(resolve('/(auth)/login'), { replaceState: true });
+		// a hard navigation, as at logout: the next User of this tab finds nothing of the previous one
+		location.replace(resolve('/(auth)/login'));
 	}
 });
 
