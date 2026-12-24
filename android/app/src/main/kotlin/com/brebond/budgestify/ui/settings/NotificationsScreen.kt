@@ -51,11 +51,31 @@ fun NotificationsScreen() {
     // Refused for good: the system no longer asks, only its own settings can change it.
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given -> if (given) turnOn() else openSystem() }
     val data = load("notifications") { Alerts(it.notifications.getNotificationPreferences(), it.notifications.listPushDevices().available) }
-    // All of them are sent each time: the next change starts from the answer to the last one.
-    var saved by remember { mutableStateOf<NotificationPreferences?>(null) }
+    // All of them are sent each time. A switch turns at once, and what is chosen while the last ones travel follows them.
+    var chosen by remember { mutableStateOf<NotificationPreferences?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    val free = sending || !act.busy
     LoadedPage(text(R.string.notifications_title), data) { alerts ->
-        val now = saved ?: alerts.preferences
-        val save = { next: NotificationPreferences -> act { saved = it.notifications.putNotificationPreferences(next) } }
+        val now = chosen ?: alerts.preferences
+        val save = { change: (NotificationPreferences) -> NotificationPreferences ->
+            chosen = change(chosen ?: alerts.preferences)
+            if (!sending) act { api ->
+                sending = true
+                try {
+                    do {
+                        val sent = chosen!!
+                        val saved = api.notifications.putNotificationPreferences(sent)
+                        val last = chosen == sent
+                        if (last) chosen = saved
+                    } while (!last)
+                } catch (e: Exception) {
+                    chosen = null
+                    throw e
+                } finally {
+                    sending = false
+                }
+            }
+        }
         block("device") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GroupCard {
@@ -76,15 +96,15 @@ fun NotificationsScreen() {
             Column {
                 GroupTitle(text(R.string.m_notif_when))
                 GroupCard {
-                    SwitchRow(text(R.string.m_notif_due), now.dueItems, !act.busy) { save(now.copy(dueItems = it)) }
+                    SwitchRow(text(R.string.m_notif_due), now.dueItems, free) { on -> save { it.copy(dueItems = on) } }
                     RowDivider()
-                    SwitchRow(text(R.string.notifications_prefs_capNear), now.capNear == true, !act.busy) { save(now.copy(capNear = it)) }
+                    SwitchRow(text(R.string.notifications_prefs_capNear), now.capNear == true, free) { on -> save { it.copy(capNear = on) } }
                     RowDivider()
-                    SwitchRow(text(R.string.m_notif_over), now.capOver, !act.busy) { save(now.copy(capOver = it)) }
+                    SwitchRow(text(R.string.m_notif_over), now.capOver, free) { on -> save { it.copy(capOver = on) } }
                     RowDivider()
-                    SwitchRow(text(R.string.notifications_prefs_coherence), now.coherence, !act.busy) { save(now.copy(coherence = it)) }
+                    SwitchRow(text(R.string.notifications_prefs_coherence), now.coherence, free) { on -> save { it.copy(coherence = on) } }
                     RowDivider()
-                    SwitchRow(text(R.string.m_notif_bank), now.connections == true, !act.busy) { save(now.copy(connections = it)) }
+                    SwitchRow(text(R.string.m_notif_bank), now.connections == true, free) { on -> save { it.copy(connections = on) } }
                 }
             }
         }
@@ -95,7 +115,7 @@ fun NotificationsScreen() {
                 GroupCard {
                     homes.forEachIndexed { index, home ->
                         if (index > 0) RowDivider()
-                        SwitchRow(home.name, home.id !in now.mutedHouseholdIds, !act.busy) { heard -> save(now.copy(mutedHouseholdIds = if (heard) now.mutedHouseholdIds - home.id else now.mutedHouseholdIds + home.id)) }
+                        SwitchRow(home.name, home.id !in now.mutedHouseholdIds, free) { heard -> save { it.copy(mutedHouseholdIds = if (heard) it.mutedHouseholdIds - home.id else it.mutedHouseholdIds + home.id) } }
                     }
                 }
             }
