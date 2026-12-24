@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
+import java.text.DecimalFormat
 import java.text.NumberFormat
 import java.util.Currency
 import java.util.Locale
@@ -59,8 +60,7 @@ data class Money(
     fun format(locale: Locale, plus: Boolean = false, whole: Boolean = false): String {
         val digits = if (whole) 0 else digits(currency) ?: 2
         val shown = if (whole) decimal().setScale(0, RoundingMode.FLOOR) else decimal()
-        val format = NumberFormat.getCurrencyInstance(locale).apply {
-            currencyOf(this@Money.currency)?.let { currency = it }
+        val format = currencyFormat(locale, currency).apply {
             minimumFractionDigits = digits
             maximumFractionDigits = digits
         }
@@ -115,6 +115,28 @@ data class Money(
             return units.toLongOrNull()?.let { Money(it, currency) }
         }
     }
+}
+
+/** How [locale] writes amounts of [currency]: every amount and price on screen goes through it. */
+fun currencyFormat(locale: Locale, currency: String): NumberFormat {
+    val format = NumberFormat.getCurrencyInstance(locale)
+    val known = currencyOf(currency) ?: return format
+    format.currency = known
+    if (format is DecimalFormat && locale.country.isNotEmpty() && currencyOf(locale) == known) {
+        val symbols = format.decimalFormatSymbols
+        symbols.currencySymbol = homeSymbol(symbols.currencySymbol, locale.country)
+        format.decimalFormatSymbols = symbols
+    }
+    return format
+}
+
+/** A country's own currency goes without the country: Android 12 writes "$ CA" in Canada, later versions "$". */
+internal fun homeSymbol(symbol: String, country: String) = symbol.removeSuffix(country).trim().ifEmpty { symbol }
+
+private fun currencyOf(locale: Locale): Currency? = try {
+    Currency.getInstance(locale)
+} catch (_: IllegalArgumentException) {
+    null
 }
 
 /** The JDK's currency, or null for a code it does not know. */

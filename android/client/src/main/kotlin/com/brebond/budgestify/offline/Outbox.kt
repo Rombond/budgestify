@@ -113,6 +113,9 @@ class Outbox(private val store: DataStore<List<WaitingEntry>>, private val now: 
                 }
             } catch (_: IOException) {
                 return Sent.LATER
+            } catch (_: SerializationException) {
+                // A success this version cannot read: the entry is recorded all the same.
+                remove(entry.key)
             }
         }
         Sent.ALL

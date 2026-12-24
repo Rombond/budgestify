@@ -163,4 +163,28 @@ class SessionManagerTest {
         manager.logout()
         assertFalse(folder.root.resolve("answers").exists())
     }
+
+    @Test fun `a web page is not an answer, even with a success`() = runTest {
+        val manager = signedIn()
+        server.enqueue(json("[]"))
+        assertEquals(0, manager.api!!.ledger.listAccounts().size)
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "text/html; charset=utf-8").body("<html>Sign in to the Wi-Fi</html>").build())
+        assertEquals("the last known answer is shown", 0, manager.api!!.ledger.listAccounts().size)
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "text/html").body("<html></html>").build())
+        assertTrue(failure { manager.api!!.ledger.listHouseholds() } is UnreachableException)
+    }
+
+    @Test fun `a new login forgets the answers kept for the one before`() = runTest {
+        val manager = signedIn()
+        val answers = folder.root.resolve("answers")
+        server.enqueue(json("[]"))
+        manager.api!!.ledger.listAccounts()
+        assertEquals(1, answers.list()!!.size)
+        server.enqueue(refusal(401, "unauthorized"))
+        assertNotNull(failure { manager.api!!.ledger.listAccounts() })
+        assertEquals("still there while the session may come back", 1, answers.list()!!.size)
+        server.enqueue(json(SESSION.replace("secret-1", "secret-2")))
+        manager.login("camille", "a password")
+        assertEquals(0, answers.list().orEmpty().size)
+    }
 }

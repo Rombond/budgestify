@@ -61,11 +61,16 @@ class Api(
         }
     }
 
-    /** Turns every answer that is not a success into an exception, before the generated code sees it. */
+    /** Turns every answer that is not one of the API's successes into an exception, before the generated code sees it. */
     private object Refusals : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
             val response = chain.proceed(chain.request())
-            if (response.isSuccessful) return response
+            if (response.isSuccessful) {
+                // The login page of a proxy or of a Wi-Fi network, not the API.
+                if (response.header("Content-Type")?.startsWith("text/html") != true) return response
+                response.close()
+                throw UnreachableException("a web page, not a Budgestify answer", response.code)
+            }
             response.use {
                 val error = try {
                     json.decodeFromString<Error>(it.body.string())

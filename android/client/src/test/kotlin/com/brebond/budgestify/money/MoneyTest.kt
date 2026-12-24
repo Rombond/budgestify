@@ -86,4 +86,13 @@ class MoneyTest {
     }
 
     private fun String.plainSpaces() = replace('\u00a0', ' ').replace('\u202f', ' ')
+
+    @Test fun `a country writes its own currency without its name`() {
+        assertEquals("$", homeSymbol("$\u00a0CA", "CA"))
+        assertEquals("$", homeSymbol("$", "CA"))
+        assertEquals("€", homeSymbol("€", "FR"))
+        assertEquals("R$", homeSymbol("R$", "BR"))
+        assertEquals("CHF", homeSymbol("CHF", "CH"))
+        assertEquals("CA", homeSymbol("CA", "CA"))
+    }
 }

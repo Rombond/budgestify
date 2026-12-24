@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.brebond.budgestify.R
 import com.brebond.budgestify.money.Money
+import com.brebond.budgestify.money.currencyFormat
 import java.math.BigDecimal
 import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
@@ -70,7 +71,7 @@ fun percent(ratio: String, digits: Int = 1): String =
 @ReadOnlyComposable
 fun price(price: String, currency: String, plus: Boolean = false): String {
     val value = BigDecimal(price)
-    val format = NumberFormat.getCurrencyInstance(locale()).apply { this.currency = java.util.Currency.getInstance(currency); maximumFractionDigits = 4 }
+    val format = currencyFormat(locale(), currency).apply { maximumFractionDigits = 4 }
     return (if (plus && value.signum() > 0) "+" else "") + format.format(value).replace('-', '\u2212')
 }
 

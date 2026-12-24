@@ -98,6 +98,8 @@ class SessionManager(
     private suspend fun start(answer: suspend (Api) -> AppSession) {
         val api = checkNotNull(api)
         val session = answer(api)
+        // Those of the token before can never be read again.
+        saved.clear()
         secrets.write(TOKEN, session.token)
         token = session.token
         keep(session.user)

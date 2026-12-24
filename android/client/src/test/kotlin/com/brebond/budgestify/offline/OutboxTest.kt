@@ -150,4 +150,16 @@ class OutboxTest {
         outbox.send(me, api)
         assertTrue(outbox.waiting().single().maybeRecorded)
     }
+
+    @Test fun `an entry is kept when a web page answers, and done when the server's answer cannot be read`() = runTest {
+        val outbox = outbox()
+        outbox.add(me, coffee())
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "text/html").body("<html></html>").build())
+        assertEquals(Outbox.Sent.LATER, outbox.send(me, api))
+        assertEquals(1, outbox.waiting().size)
+        // A newer server: it recorded the entry, in words this version does not know.
+        server.enqueue(json("""{"id":"t1","amount":"new shape"}""", 201))
+        assertEquals(Outbox.Sent.ALL, outbox.send(me, api))
+        assertEquals(emptyList<WaitingEntry>(), outbox.waiting())
+    }
 }
