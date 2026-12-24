@@ -64,6 +64,9 @@ import java.math.RoundingMode
 class Sharer(val id: String, val name: String)
 
 @Composable
+private fun Sharer.label() = if (id == book.me.id) text(R.string.balances_you) else name
+
+@Composable
 fun splitKind(kind: SplitKind): String = text(
     when (kind) {
         SplitKind.INCOME_PROPORTIONAL -> R.string.split_kind_income_proportional
@@ -126,7 +129,7 @@ fun SplitEditor(draft: SplitDraft, exact: Boolean, everyone: Boolean = false, en
     GroupCard {
         Choice(if (exact) kinds + (SplitKind.EXACT_AMOUNTS to text(R.string.m_split_exact)) else kinds, draft.kind, Modifier.padding(16.dp)) { if (enabled) draft.kind = it }
         draft.sharers.forEachIndexed { index, sharer ->
-            val name = if (sharer.id == book.me.id) text(R.string.balances_you) else sharer.name
+            val name = sharer.label()
             val avatar = @Composable { Avatar(sharer.name, index) }
             when (draft.kind) {
                 SplitKind.FIXED_SHARES -> ListRow(name, leading = avatar) { if (!enabled) Value("${draft.percents[sharer.id]} %") else Part(draft.percents[sharer.id].orEmpty(), name, "%") { draft.percents[sharer.id] = it } }
@@ -194,12 +197,12 @@ fun SplitScreen(route: Route.Split) {
         if (draft == null || loaded == null) return@FormPage Footnote(text(data.error?.explanation() ?: R.string.common_loading))
         SplitEditor(draft, exact = loaded.line != null)
         if (loaded.namesPayer) GroupCard {
-            PickRow(text(R.string.split_payer_label), loaded.sharers.firstOrNull { it.id == payer }?.name ?: text(R.string.m_split_owner)) { choosing = true }
+            PickRow(text(R.string.split_payer_label), loaded.sharers.firstOrNull { it.id == payer }?.label() ?: text(R.string.m_split_owner)) { choosing = true }
         }
         if (loaded.own) TextButton({ save(null) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(text(R.string.split_backToDefault)) }
     }
     if (choosing && loaded != null) ChoiceSheet(text(R.string.split_payer_label), { choosing = false }) {
-        Rows(listOf<Sharer?>(null) + loaded.sharers, inset = 16.dp) { ListRow(it?.name ?: text(R.string.m_split_owner), onClick = { held.payer = it?.id; choosing = false }) }
+        Rows(listOf<Sharer?>(null) + loaded.sharers, inset = 16.dp) { ListRow(it?.label() ?: text(R.string.m_split_owner), onClick = { held.payer = it?.id; choosing = false }) }
     }
 }
 

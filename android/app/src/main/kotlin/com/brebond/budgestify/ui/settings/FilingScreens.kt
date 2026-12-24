@@ -34,6 +34,7 @@ import com.brebond.budgestify.ui.Categories
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.budget.Chosen
+import com.brebond.budgestify.ui.byName
 import com.brebond.budgestify.ui.canManage
 import com.brebond.budgestify.ui.categoryName
 import com.brebond.budgestify.ui.components.AccountSheet
@@ -100,10 +101,10 @@ fun CategoriesScreen() {
                 Choice(listOf(CategoryKind.EXPENSE to text(R.string.reports_section_expense), CategoryKind.INCOME to text(R.string.reports_section_income)), kind) { kind = it }
             }
         }
-        for (top in tree.filter { it.kind == kind }) block(top.id) {
-            val known = Categories(tree, context::categoryName)
+        val known = Categories(tree, context::categoryName)
+        for (top in known.all.filter { it.parent == null && it.category.kind == kind }) block(top.category.id) {
             // Under each other as they are in the tree; one deeper than the second level says where it is.
-            Rows(known.all.filter { it.root.category.id == top.id }) { item ->
+            Rows(known.all.filter { it.root === top }) { item ->
                 ListRow(item.name, subtitle = item.parent?.takeIf { it.parent != null }?.path, leading = { IconTile(item.look) }, chevron = true, onClick = { opened = item.category.id })
             }
         }
@@ -313,7 +314,7 @@ private val TAG_HUES = listOf(Hue.PINK, Hue.BLUE, Hue.TEAL, Hue.SLATE, Hue.ORANG
 @Composable
 fun TagsScreen() {
     val navigator = LocalNavigator.current
-    val data = load("tags") { api -> coroutineScope { (listOf(null) + api.ledger.listHouseholds().map { it.id }).map { async { api.ledger.listTags(it) } }.awaitAll().flatten().distinct().sorted() } }
+    val data = load("tags") { api -> coroutineScope { (listOf(null) + api.ledger.listHouseholds().map { it.id }).map { async { api.ledger.listTags(it) } }.awaitAll().flatten().distinct().byName { it } } }
     LoadedPage(text(R.string.m_tags_title), data) { tags ->
         if (tags.isEmpty()) block("none") { Message(R.drawable.ic_sell, Hue.TEAL, text(R.string.m_tags_none), text(R.string.m_tags_how)) }
         else block("tags") {

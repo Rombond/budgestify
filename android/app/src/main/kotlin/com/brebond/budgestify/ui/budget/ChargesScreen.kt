@@ -18,6 +18,7 @@ import com.brebond.budgestify.api.models.DismissChargeSuggestionInput
 import com.brebond.budgestify.api.models.RecurringCharge
 import com.brebond.budgestify.api.models.RecurringChargeInput
 import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.byName
 import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.Amount
 import com.brebond.budgestify.ui.components.ChoiceSheet
@@ -50,7 +51,7 @@ fun ChargesScreen() {
     val act = rememberAct()
     var archived by rememberSaveable { mutableStateOf(false) }
     var changed by rememberSaveable { mutableStateOf<String?>(null) }
-    val data = load("charges") { ChargesData(it.recurring.listRecurringCharges(includeArchived = true), it.recurring.listChargeSuggestions().size) }
+    val data = load("charges") { ChargesData(it.recurring.listRecurringCharges(includeArchived = true).byName { charge -> charge.name }, it.recurring.listChargeSuggestions().size) }
     LoadedPage(text(R.string.recurring_title), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.recurring_new)) { navigator.open(Route.EditCharge()) } }) { (charges, suggestions) ->
         if (suggestions > 0) block("suggestions") {
             GroupCard(color = MaterialTheme.colorScheme.primaryContainer) {

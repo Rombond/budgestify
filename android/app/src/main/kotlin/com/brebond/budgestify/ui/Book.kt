@@ -57,7 +57,7 @@ class Book(
             val households = api.ledger.listHouseholds()
             val shared = households.map { async { it.id to Categories(api.ledger.listCategories(it.id), context::categoryName) } }
             val members = households.map { async { it.id to api.ledger.listMembers(it.id) } }
-            Book(me.await(), accounts.await(), households, members.awaitAll().toMap(), charges.await(), mapOf<String?, Categories>(null to Categories(own.await(), context::categoryName)) + shared.awaitAll())
+            Book(me.await(), accounts.await().byName { it.name }, households.byName { it.name }, members.awaitAll().toMap(), charges.await(), mapOf<String?, Categories>(null to Categories(own.await(), context::categoryName)) + shared.awaitAll())
         }
     }
 }

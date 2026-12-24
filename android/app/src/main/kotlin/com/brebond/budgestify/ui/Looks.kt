@@ -6,6 +6,7 @@ import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.AccountIcon
 import com.brebond.budgestify.api.models.Category
 import com.brebond.budgestify.ui.theme.Hue
+import java.text.Collator
 import java.text.Normalizer
 
 /** The icon and the hue a category is drawn with, decided by the client as on the web (`category-look.ts`). */
@@ -94,9 +95,12 @@ fun String.plain(): String = Normalizer.normalize(this, Normalizer.Form.NFD).rep
 
 fun lookOfName(name: String): Look? = name.plain().let { plain -> WORDS.firstOrNull { it.first.containsMatchIn(plain) }?.second }
 
+/** In the order of the app's language: "Épargne" before "Voyage", which the server, sorting by letter code, does not know. */
+fun <T> Iterable<T>.byName(name: (T) -> String): List<T> = sortedWith(compareBy(Collator.getInstance(), name))
+
 /** The categories of a scope as the screens need them: by id, with their look and their path. */
 @Immutable
-class Categories(val tree: List<Category>, private val nameOf: (Category) -> String) {
+class Categories(tree: List<Category>, private val nameOf: (Category) -> String) {
     class Known(val category: Category, val name: String, val look: Look, val parent: Known?) {
         /** From the top category down to this one. */
         val line: List<Known> get() = parent?.line.orEmpty() + this
@@ -109,7 +113,7 @@ class Categories(val tree: List<Category>, private val nameOf: (Category) -> Str
     init { add(tree, null) }
 
     private fun add(categories: List<Category>, parent: Known?) {
-        for (category in categories) {
+        for (category in categories.byName(nameOf)) {
             val seeded = category.key?.let { SEEDED[it] }
             val named = lookOfName(category.name)
             val own = if (category.nameCustom) named ?: seeded else seeded ?: named
