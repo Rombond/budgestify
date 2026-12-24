@@ -40,8 +40,10 @@ generate-check: generate
 
 test: test-backend test-frontend
 
+# PKGS: the packages to test, from backend/ (CI splits them over several jobs)
+PKGS ?= ./...
 test-backend:
-	cd backend && go test -race -count=1 ./...
+	cd backend && go test -timeout 30m -race -count=1 $(PKGS)
 
 test-frontend:
 	cd frontend && npm run check && npm run check:i18n && npm test

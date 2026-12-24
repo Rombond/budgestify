@@ -30,7 +30,32 @@ jobs:
           cache-dependency-path: backend/go.sum
       # gofmt, go vet, golangci-lint (version pinned in the Makefile)
       - run: make lint-backend
-      - run: make test-backend
+
+  # With -race the big packages take minutes each on a runner: one job for each, so that none slows another down.
+  backend-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        packages: [ledger, api, connections portfolio, rest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: go test -race
+        env:
+          PACKAGES: ${{ matrix.packages }}
+        run: |
+          cd backend
+          if [ "$PACKAGES" = rest ]; then
+            pkgs=$(go list ./... | grep -vE '/internal/(ledger|api|connections|portfolio)$')
+          else
+            pkgs=$(printf './internal/%s ' $PACKAGES)
+          fi
+          cd ..
+          make test-backend PKGS="$(echo $pkgs)"
 
   frontend:
     runs-on: ubuntu-latest
