@@ -181,7 +181,7 @@ private struct ToCategoriseCard: View {
     var body: some View {
         Section {
             Button {
-                router.sheet = .settings
+                router.sheet = .categorise
             } label: {
                 HStack {
                     Row(title: Text(.homeToCategorise(count: count)).fontWeight(.semibold), subtitle: Text(time)) {
@@ -222,11 +222,12 @@ private struct EmptyHome: View {
 
 /// "+" in the toolbar.
 struct AddTransactionButton: View {
+    var accountID: String?
     @Environment(Router.self) private var router
 
     var body: some View {
         Button {
-            router.sheet = .settings
+            router.sheet = .newTransaction(accountID: accountID)
         } label: {
             Label {
                 Text(.txNew)

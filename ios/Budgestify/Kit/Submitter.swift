@@ -1,0 +1,131 @@
+import BudgestifyCore
+import SwiftUI
+
+/// Something being saved: one at a time, and what the server said when it refused.
+@Observable
+final class Submitter {
+    private(set) var isBusy = false
+    var failure: Failure?
+
+    /// True when it was saved.
+    @discardableResult func run(_ action: () async throws -> Void) async -> Bool {
+        guard !isBusy else { return false }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await Failure.unwrapping { try await action() }
+            return true
+        } catch let error as Failure {
+            failure = error
+        } catch {}
+        return false
+    }
+}
+
+extension View {
+    /// Says why something was not saved.
+    func failureAlert(_ submitter: Submitter) -> some View {
+        alert(
+            Text(.formFailed),
+            isPresented: Binding {
+                submitter.failure != nil
+            } set: {
+                if !$0 { submitter.failure = nil }
+            }, presenting: submitter.failure,
+            actions: { _ in
+                Button(role: .confirm) {
+                } label: {
+                    Text(.actionDone)
+                }
+            }, message: { Text($0.message) })
+    }
+}
+
+/// A sheet that fills something in: a cross on the left, the check mark on the right.
+struct FormSheet<Content: View>: View {
+    let title: LocalizedStringResource
+    let canSave: Bool
+    let save: () async throws -> Void
+    @ViewBuilder let content: Content
+    @Environment(\.dismiss) private var dismiss
+    @State private var submitter = Submitter()
+
+    init(_ title: LocalizedStringResource, canSave: Bool, save: @escaping () async throws -> Void, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.canSave = canSave
+        self.save = save
+        self.content = content()
+    }
+
+    var body: some View {
+        NavigationStack {
+            List { content }
+                .appListStyle()
+                .scrollDismissesKeyboard(.interactively)
+                .screenTitle(title)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { CloseButton() }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(role: .confirm) {
+                            Task { if await submitter.run(save) { dismiss() } }
+                        } label: {
+                            Label {
+                                Text(.actionSave)
+                            } icon: {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                        .disabled(!canSave || submitter.isBusy)
+                    }
+                }
+        }
+        .failureAlert(submitter)
+        .interactiveDismissDisabled(submitter.isBusy)
+    }
+}
+
+struct CloseButton: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Button(role: .close) {
+            dismiss()
+        } label: {
+            Label {
+                Text(.actionClose)
+            } icon: {
+                Image(systemName: "xmark")
+            }
+        }
+    }
+}
+
+/// The amount being typed, in large in the middle of the sheet.
+struct AmountField: View {
+    @Binding var text: String
+    let currency: String
+    var label: LocalizedStringResource = .entryAmount
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            TextField(text: $text, prompt: Text(verbatim: "0")) { Text(label) }
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.center)
+                .font(.system(.largeTitle, weight: .bold))
+                .fixedSize()
+                .accessibilityLabel(Text(label))
+            Text(locale.symbol(of: currency)).font(.title.bold()).foregroundStyle(.secondaryInk)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+    }
+}
+
+extension Locale {
+    func symbol(of currency: String) -> String {
+        var components = Locale.Components(locale: self)
+        components.currency = Locale.Currency(currency)
+        return Locale(components: components).currencySymbol ?? currency
+    }
+}

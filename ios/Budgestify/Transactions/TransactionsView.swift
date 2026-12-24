@@ -13,6 +13,7 @@ struct TransactionsView: View {
     @State private var feed = TransactionFeed()
     @State private var pending = Loader<[API.PendingLine]>()
     @State private var toCategorise = Loader<Int>()
+    @State private var isFiltering = false
 
     init(filter: TransactionFilter? = nil) {
         start = filter
@@ -39,7 +40,7 @@ struct TransactionsView: View {
             ForEach(feed.days) { day in
                 Section {
                     ForEach(day.transactions, id: \.id) { transaction in
-                        RouteLink(.transaction(id: transaction.id), hasChevron: false) { TransactionRow(transaction: transaction) }
+                        TransactionActions(transaction: transaction)
                     }
                 } header: {
                     GroupTitle(title: day.id.title(today: directory.today), amount: day.total)
@@ -61,6 +62,7 @@ struct TransactionsView: View {
         }
         .task(id: LoadID(filter: filter, revision: connection.revision)) { await feed.load(filter, connection.client) }
         .task(id: connection.revision) { await loadExtras() }
+        .sheet(isPresented: $isFiltering) { FiltersSheet(filter: $filter, today: directory.today).environment(directory) }
         .refreshable {
             await directory.load()
             await feed.load(filter, connection.client)
@@ -69,7 +71,24 @@ struct TransactionsView: View {
         .navigationTitle(Text(.tabTransactions))
         .navigationBarTitleDisplayMode(start == nil ? .large : .inline)
         .toolbar {
-            if start == nil { RootToolbar { AddTransactionButton() } }
+            if start == nil {
+                ToolbarItem(placement: .topBarLeading) { filterButton }
+                RootToolbar { AddTransactionButton() }
+            } else {
+                ToolbarItem(placement: .topBarTrailing) { filterButton }
+            }
+        }
+    }
+
+    private var filterButton: some View {
+        Button {
+            isFiltering = true
+        } label: {
+            Label {
+                Text(.filtersTitle)
+            } icon: {
+                Image(systemName: filter.hasMore ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+            }
         }
     }
 
@@ -154,6 +173,7 @@ private struct FilterChips: View {
 
 /// What was typed without network and is not on the server yet.
 private struct WaitingEntries: View {
+    @Environment(Router.self) private var router
     @Environment(Session.self) private var session
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
@@ -162,7 +182,13 @@ private struct WaitingEntries: View {
         let entries = session.outbox.entries(of: connection)
         if !entries.isEmpty {
             Section {
-                ForEach(entries) { entry in EntryRow(entry: entry) }
+                ForEach(entries) { entry in
+                    Button {
+                        router.sheet = .waiting(entry)
+                    } label: {
+                        EntryRow(entry: entry)
+                    }.foregroundStyle(.primary)
+                }
             } header: {
                 GroupTitle(title: String(localized: .txWaiting))
             }
@@ -215,5 +241,127 @@ private struct PendingLines: View {
             }
             .listRowBackground(Color.card)
         }
+    }
+}
+
+/// A row with what can be done on it without opening it: a swipe, or a long press.
+private struct TransactionActions: View {
+    let transaction: API.Transaction
+    @Environment(Connection.self) private var connection
+    @Environment(Directory.self) private var directory
+    @State private var submitter = Submitter()
+    @State private var picksCategory = false
+    @State private var asksToDelete = false
+
+    /// Nil when it cannot be shared: a Transfer, a joint Account, or no Household.
+    private var shareWith: API.Household? {
+        guard transaction.transferId == nil, directory.account(transaction.accountId)?.ownerUserId != nil else { return nil }
+        return directory.household(transaction.householdId) ?? directory.household
+    }
+
+    var body: some View {
+        RouteLink(.transaction(id: transaction.id), hasChevron: false) { TransactionRow(transaction: transaction) }
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if let household = shareWith {
+                    Button {
+                        share(household)
+                    } label: {
+                        Label {
+                            Text(transaction.shared ? .swipeUnshare : .swipeShare)
+                        } icon: {
+                            Image(systemName: "person.2")
+                        }
+                    }.tint(.accent)
+                }
+                if transaction.transferId == nil {
+                    Button {
+                        picksCategory = true
+                    } label: {
+                        Label {
+                            Text(.swipeCategory)
+                        } icon: {
+                            Image(systemName: "tag")
+                        }
+                    }.tint(.hueBlueSolid)
+                }
+            }
+            .swipeActions(edge: .leading) {
+                if transaction.isCategorisedAutomatically {
+                    Button {
+                        save(transaction.input)
+                    } label: {
+                        Label {
+                            Text(.actionConfirm)
+                        } icon: {
+                            Image(systemName: "checkmark")
+                        }
+                    }.tint(.accent)
+                }
+            }
+            .contextMenu {
+                if transaction.transferId == nil {
+                    Button {
+                        picksCategory = true
+                    } label: {
+                        Label {
+                            Text(.swipeCategory)
+                        } icon: {
+                            Image(systemName: "tag")
+                        }
+                    }
+                }
+                if let household = shareWith {
+                    Button {
+                        share(household)
+                    } label: {
+                        Label {
+                            Text(transaction.shared ? .swipeUnshare : .entryShareWith(household: household.name))
+                        } icon: {
+                            Image(systemName: "person.2")
+                        }
+                    }
+                }
+                Button(role: .destructive) {
+                    asksToDelete = true
+                } label: {
+                    Label {
+                        Text(.actionDelete)
+                    } icon: {
+                        Image(systemName: "trash")
+                    }
+                }
+            }
+            .confirmationDialog(Text(.detailDeleteQuestion), isPresented: $asksToDelete, titleVisibility: .visible) {
+                Button(role: .destructive) {
+                    delete()
+                } label: {
+                    Text(.actionDelete)
+                }
+            } message: {
+                if transaction.transferId != nil { Text(.detailDeleteTransfer) } else if transaction.shared { Text(.detailDeleteShared) }
+            }
+            .sheet(isPresented: $picksCategory) {
+                CategoryPicker(treeID: transaction.householdId, isIncome: !transaction.amount.isNegative, canRemove: transaction.categoryId != nil) { id in
+                    var input = transaction.input
+                    input.categoryId = id
+                    save(input)
+                }
+                .environment(directory)
+            }
+            .failureAlert(submitter)
+    }
+
+    private func share(_ household: API.Household) { save(transaction.shared(with: transaction.shared ? nil : household.id)) }
+
+    private func save(_ input: API.TransactionInput) {
+        Task {
+            await submitter.run {
+                _ = try await connection.write { [transaction] in try await $0.updateTransaction(path: .init(transactionId: transaction.id), body: .json(input)).ok }
+            }
+        }
+    }
+
+    private func delete() {
+        Task { await submitter.run { _ = try await connection.write { [transaction] in try await $0.deleteTransaction(path: .init(transactionId: transaction.id)).noContent } } }
     }
 }

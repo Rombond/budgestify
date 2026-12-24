@@ -59,6 +59,15 @@ extension Money {
         whole.minor == 0 || whole.currency != currency ? 0 : Double(minor) / Double(whole.minor)
     }
 
+    /// The exchange rate that turns this amount into the one received, as the API takes it: "0.7416".
+    public func rate(to received: Money) -> String? {
+        guard minor > 0, received.minor > 0 else { return nil }
+        var exact = received.decimal / decimal
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &exact, 15, .plain)
+        return NSDecimalNumber(decimal: rounded).description(withLocale: Locale(identifier: "en_US_POSIX"))
+    }
+
     /// Where the amount stands on the axis of a chart: for drawing only, never turned back into an amount.
     public var plotted: Double { NSDecimalNumber(decimal: decimal).doubleValue }
 }

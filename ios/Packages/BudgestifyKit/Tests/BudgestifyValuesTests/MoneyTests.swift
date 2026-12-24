@@ -94,4 +94,17 @@ struct DayTests {
     @Test func isWrittenInTheReadersLanguage() {
         #expect(Day("2026-12-20")!.formatted(.dateTime.weekday(.wide).day().month(.wide), locale: Locale(identifier: "fr_CA")) == "dimanche 20 décembre")
     }
+
+    @Test func theRateOfATransferGivesBackTheAmountReceived() throws {
+        let sent = Money(minor: 33_333, currency: "CAD")
+        let received = Money(minor: 24_719, currency: "USD")
+        let rate = try #require(sent.rate(to: received))
+        #expect(rate.wholeMatch(of: /[0-9]+(\.[0-9]+)?/) != nil)
+        #expect(rate.count <= 30)
+        let value = try #require(Decimal(string: rate)) * Decimal(string: "333.33")!
+        #expect(abs(value - Decimal(string: "247.19")!) < Decimal(string: "0.0001")!)
+        // no minor unit on one side
+        #expect(Money(minor: 10_000, currency: "CAD").rate(to: Money(minor: 11_000, currency: "JPY")) == "110")
+        #expect(Money(minor: 0, currency: "CAD").rate(to: received) == nil)
+    }
 }

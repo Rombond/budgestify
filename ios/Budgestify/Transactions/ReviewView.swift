@@ -1,0 +1,221 @@
+import BudgestifyAPI
+import BudgestifyCore
+import BudgestifyValues
+import SwiftUI
+
+/// The lines without a category, one Merchant after another.
+struct ReviewView: View {
+    @Environment(Connection.self) private var connection
+    @Environment(Directory.self) private var directory
+    @State private var loader = Loader<[API.CategorySuggestionGroup]>()
+    @State private var submitter = Submitter()
+    /// The Merchants put off or done since the screen opened.
+    @State private var seen: Set<String> = []
+    @State private var lastRun: String?
+    @State private var isUndone = false
+    @State private var always = true
+    @State private var picksCategory = false
+
+    var body: some View {
+        let groups = loader.value?.filter { !$0.ignored } ?? []
+        let left = groups.filter { !seen.contains($0.key) }
+        ScrollView {
+            if let group = left.first {
+                let done = seen.count
+                VStack(spacing: 20) {
+                    VStack(spacing: 6) {
+                        UsageBar(ratio: Double(done + 1) / Double(max(done + left.count, 1)), color: .accent)
+                        Text(.reviewProgress(index: String(done + 1), count: String(done + left.count))).font(.footnote).foregroundStyle(.secondaryInk)
+                    }
+                    MerchantCard(group: group)
+                    if group.possibleTransfer {
+                        Label {
+                            Text(.reviewTransfer)
+                        } icon: {
+                            Image(systemName: "arrow.left.arrow.right")
+                        }.foregroundStyle(.secondaryInk)
+                    }
+                    choices(group)
+                }
+                .padding(16)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+                .disabled(submitter.isBusy)
+            }
+        }
+        .background(.appBackground)
+        .overlay {
+            if let failure = loader.failure, loader.value == nil {
+                FailureState(failure: failure) { await load() }
+            } else if loader.value == nil {
+                ProgressView()
+            } else if left.isEmpty {
+                MessageState(look: Look("checkmark", .green), title: .reviewDone, message: .reviewDoneMessage)
+            }
+        }
+        .task { await load() }
+        .failureAlert(submitter)
+        .sensoryFeedback(.success, trigger: seen.count)
+        .screenTitle(.reviewTitle)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    undo()
+                } label: {
+                    Label {
+                        Text(.actionUndo)
+                    } icon: {
+                        Image(systemName: "arrow.uturn.backward")
+                    }
+                }.disabled(lastRun == nil || submitter.isBusy)
+            }
+        }
+        .sheet(isPresented: $picksCategory) {
+            if let group = left.first {
+                CategoryPicker(treeID: group.householdId, isIncome: group.sign == ._in, suggestions: suggestions(group)) { if let id = $0 { file(group, in: id) } }
+                    .environment(directory)
+            }
+        }
+    }
+
+    @ViewBuilder private func choices(_ group: API.CategorySuggestionGroup) -> some View {
+        let suggested = suggestions(group).compactMap(directory.category)
+        // the usual ones make up for what the server does not guess
+        let usual = directory.categories.values.filter { $0.householdID == group.householdId && $0.parentID == nil && $0.isIncome == (group.sign == ._in) }.sorted {
+            $0.name < $1.name
+        }
+        let shown = Array((suggested + usual.filter { !suggested.contains($0) }).prefix(4))
+        VStack(alignment: .leading, spacing: 10) {
+            Text(.reviewWhat).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                ForEach(shown) { category in
+                    Button {
+                        file(group, in: category.id)
+                    } label: {
+                        HStack(spacing: 10) {
+                            IconTile(category.look)
+                            Text(category.name).fontWeight(.medium).lineLimit(2).minimumScaleFactor(0.8)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(10)
+                        .background(.card, in: .rect(cornerRadius: 20))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        Button {
+            picksCategory = true
+        } label: {
+            Text(.reviewOther)
+        }.buttonStyle(.soft)
+        Toggle(isOn: $always) { Text(.reviewAlways(merchant: group.merchant)) }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.card, in: .rect(cornerRadius: 20))
+        VStack(spacing: 4) {
+            Button {
+                withAnimation { _ = seen.insert(group.key) }
+            } label: {
+                Text(.reviewLater).frame(minHeight: 44)
+            }
+            Button {
+                ignore(group)
+            } label: {
+                Text(.reviewIgnore(merchant: group.merchant)).font(.footnote).frame(minHeight: 44)
+            }
+        }
+    }
+
+    private func suggestions(_ group: API.CategorySuggestionGroup) -> [String] {
+        ([group.suggestion].compactMap(\.self) + group.alternatives).map(\.categoryId)
+    }
+
+    private func load() async {
+        await loader.load(connection.client) { try await $0.listCategorySuggestions().ok.body.json.groups }
+    }
+
+    private func file(_ group: API.CategorySuggestionGroup, in category: String) {
+        Task {
+            var run: String?
+            let isSaved = await submitter.run {
+                let result = try await connection.write { [always] client in
+                    if group.possibleTransfer {
+                        // a run never touches the lines that look like a transfer: they are filed by name
+                        let lines = try await client.listTransactions(query: .init(householdId: group.householdId, merchantKey: group.merchantKey, uncategorised: true, limit: 200))
+                            .ok.body.json
+                        return try await client.createCategorisationRun(
+                            body: .json(.init(mode: .lines, householdId: group.householdId, transactionIds: lines.transactions.map(\.id), categoryId: category))
+                        ).ok.body.json
+                    }
+                    return try await client.createCategorisationRun(
+                        body: .json(
+                            .init(
+                                mode: .groups, householdId: group.householdId,
+                                groups: [.init(merchantKey: group.merchantKey, sign: group.sign == ._in ? ._in : .out, categoryId: category, createRule: always)]))
+                    ).ok.body.json
+                }
+                run = result.runId
+            }
+            guard isSaved else { return }
+            lastRun = run
+            withAnimation { _ = seen.insert(group.key) }
+        }
+    }
+
+    private func ignore(_ group: API.CategorySuggestionGroup) {
+        Task {
+            let isSaved = await submitter.run {
+                _ = try await connection.write {
+                    try await $0.ignoreReviewMerchants(
+                        body: .json(
+                            .init(ignored: true, merchants: [.init(householdId: group.householdId, merchantKey: group.merchantKey, sign: group.sign == ._in ? ._in : .out)]))
+                    ).noContent
+                }
+            }
+            if isSaved { withAnimation { _ = seen.insert(group.key) } }
+        }
+    }
+
+    private func undo() {
+        guard let run = lastRun else { return }
+        Task {
+            let isUndone = await submitter.run { _ = try await connection.write { try await $0.undoCategorisationRun(path: .init(runId: run)).ok } }
+            guard isUndone else { return }
+            lastRun = nil
+            await load()
+            // what comes back is asked again
+            seen = seen.subtracting((loader.value ?? []).map(\.key))
+        }
+    }
+}
+
+extension API.CategorySuggestionGroup {
+    var key: String { "\(householdId ?? "")/\(merchantKey)/\(sign.rawValue)" }
+}
+
+private struct MerchantCard: View {
+    let group: API.CategorySuggestionGroup
+    @Environment(Directory.self) private var directory
+    @Environment(\.amounts) private var amounts
+
+    var body: some View {
+        VStack(spacing: 6) {
+            IconTile(.noCategory, size: 60)
+            Text(group.merchant).font(.title2.bold())
+            Text("\(String(localized: .reviewLines(count: group.count))) · \(account)").font(.subheadline).foregroundStyle(.secondaryInk)
+            ForEach(group.totals, id: \.currency) { AmountText(movement: $0).font(.title.bold()) }
+            Divider().padding(.vertical, 6)
+            Text(group.samples.map { "\($0.date.short) \(amounts($0.amount))" }.joined(separator: "  ·  ")).font(.footnote).foregroundStyle(.secondaryInk)
+        }
+        .multilineTextAlignment(.center)
+        .padding(20)
+        .frame(maxWidth: .infinity)
+        .background(.card, in: .rect(cornerRadius: 28))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var account: String {
+        Set(group.samples.map(\.accountId)).compactMap { directory.account($0)?.name }.sorted().formatted(.list(type: .and))
+    }
+}
