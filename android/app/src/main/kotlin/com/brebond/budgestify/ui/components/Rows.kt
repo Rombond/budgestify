@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.components
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
@@ -61,8 +62,8 @@ import com.brebond.budgestify.ui.theme.LocalPalette
 
 val CardShape = RoundedCornerShape(24.dp)
 
-/** Text is large enough that an amount no longer fits beside its title. */
-val largeText: Boolean @Composable get() = LocalDensity.current.fontScale >= 1.5f
+/** Text is so large, or the screen so narrow (the largest display size), that an amount no longer fits beside its title. */
+val largeText: Boolean @Composable get() = LocalDensity.current.fontScale >= 1.5f || LocalConfiguration.current.screenWidthDp < 340
 
 /** The title of a row: in large text a word longer than the line is hyphenated, not cut anywhere. */
 val rowTitle: TextStyle @Composable get() = MaterialTheme.typography.bodyLarge.let { if (largeText) it.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph) else it }

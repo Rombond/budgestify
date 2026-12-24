@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -72,17 +74,20 @@ fun LineChart(values: List<Long>, color: Color, description: String, modifier: M
 /** One choice among a few, all visible. */
 @Composable
 fun <T> Choice(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
-    // Large text does not fit side by side: the choices go on as many lines as they need.
-    if (largeText && options.size > 2 && options.sumOf { it.second.length } > 14) {
-        FlowRow(modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(8.dp)) {
-            for ((value, label) in options) FilterChip(value == selected, { onSelect(value) }, { Text(label, Modifier.padding(vertical = 8.dp)) }, Modifier.semantics { role = Role.RadioButton }, shape = CircleShape)
-        }
-        return
-    }
-    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, (value, label) ->
-            SegmentedButton(value == selected, { onSelect(value) }, SegmentedButtonDefaults.itemShape(index, options.size), icon = {}) {
-                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // Side by side each has the same room. When a label is cut there, they go on as many lines as they need.
+        val room = with(LocalDensity.current) { (maxWidth / options.size - 26.dp).roundToPx() }
+        if (options.any { measurer.measure(it.second, style, maxLines = 1).size.width > room }) {
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(8.dp)) {
+                for ((value, label) in options) FilterChip(value == selected, { onSelect(value) }, { Text(label, Modifier.padding(vertical = 8.dp)) }, Modifier.semantics { role = Role.RadioButton }, shape = CircleShape)
+            }
+        } else SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (value, label) ->
+                SegmentedButton(value == selected, { onSelect(value) }, SegmentedButtonDefaults.itemShape(index, options.size), icon = {}) {
+                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
