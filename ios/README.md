@@ -1,6 +1,6 @@
 # Budgestify for iPhone and iPad
 
-Nothing is built yet. This page is the brief for whoever starts, person or agent.
+This page is the brief for whoever works on the app, person or agent. Where it stands: [Progress](#progress).
 
 ## The task
 
@@ -52,10 +52,23 @@ The Human Interface Guidelines can be read as JSON:
 - **Entries without network** ([ADR 0024](../docs/adr/0024-entries-sent-twice.md)): give each new Transaction or Transfer an `Idempotency-Key` (UUID) when it is
   typed, store both, and send until an answer comes. Only new entries work offline; the rest shows the last known data.
 
-## Decide with the owner before coding
+## Decided with the owner
 
-- **Oldest iOS version**, bundle identifier, signing team.
-- **Test seams**: see the TDD rule in `CLAUDE.md`.
+- **Oldest version**: iOS 27.0, iPhone and iPad.
+- **Identifiers**: `com.brebond.budgestify`, widgets `com.brebond.budgestify.widgets`, group `group.com.brebond.budgestify`, team `HB5P3BML86`.
+  To sign with your own, create `Config/Local.xcconfig` (ignored by git) with `DEVELOPMENT_TEAM` and `BUNDLE_PREFIX`.
+- **Test seams**: Money, session and sign-in, offline entries. No UI tests, nothing speculative elsewhere.
+- **Push**: alerts reach the phone through [push-relay](https://github.com/Rombond/push-relay) only (ADR 0009). The app gives its token to its own server,
+  with `sandbox: true` when it is signed for development; it never talks to the relay.
+
+## Run it
+
+- Open `Budgestify.xcodeproj`. `Budgestify/`, `Shared/` (app and widgets) and `Widgets/` are synced folders: a new file needs no project change.
+- `make generate-ios` after changing `api/openapi.yaml` or `locales/`: client, String Catalog, currency table. Nobody edits those by hand, and CI does not
+  check them yet. Texts of the apps are in `locales/<lang>/app.json`, which wins over `web.json`.
+- `make test-ios`: no simulator needed.
+- `python3 ios/Tools/demo/demo.py`: a throwaway server on port 8090 with invented data. A Debug build started with
+  `-demoServer 127.0.0.1:8090 -demoScreen budget` signs in and opens that screen; `home/!settings` opens a sheet. The names are in `App/DemoLaunch.swift`.
 
 ## Order of work
 
@@ -85,4 +98,41 @@ The Human Interface Guidelines can be read as JSON:
 
 ## Progress
 
-Nothing started.
+### Done
+
+Steps 1 to 5: the project, sign-in and lock, the five tabs, writing, settings, notifications, widgets.
+
+### Next
+
+Step 6: iPad (sidebar and top bar, both orientations), iPhone in landscape, iPhone Duo. Then the largest text size, VoiceOver and the offline and error states
+on every screen.
+
+### For the owner
+
+- **Relay**: it needs a `budgestify` app with bundle id `com.brebond.budgestify`, `free_text: true`, and templates for the events in ADR 0009; then
+  `BUDGESTIFY_PUSH_RELAY_URL` and `_KEY` on the server. Its payload holds no address, so tapping an alert only opens the app.
+- **Connecting a bank** opens the server's page: Plaid's native SDK is closed source, a licence question for an AGPL app.
+- No CI job builds the app or checks that its generated code is up to date.
+
+### Differences from the images
+
+Because of the system or its guidelines:
+
+- Switches keep the system's green: iOS 27 ignores a tint on them. Amounts use the system's minus sign.
+- Transactions: the title is small above the fixed search field, and filters are a button of the toolbar.
+- Tab icons are the system's filled ones; Budget is a pie chart.
+- The lock opens by itself, with a button to try again. Language opens the system's settings. There is one app icon, no choice.
+
+Because the API does not give it:
+
+- "Rejoindre" asks for the invitation link and names neither the inviter nor the Household. The server check shows its version.
+- Members are invited by login; a link exists for new Users only, made by a server admin in Utilisateurs.
+- An Account's curve is computed from its Transactions over three months. Allocation is by kind of security, without bonds. Reports are for a Household.
+- Filters: no "Catégorie automatique", no count of what matches. Tags: names only. Users: login instead of last seen.
+- Notifications: no "Cacher les montants". ntfy and Telegram are set in the web app. Investment operations are not typed in the app.
+
+Choices to confirm:
+
+- Caps share one card, the Household's under their own title. Holdings are grouped by Account.
+- The balance card has no "Trop payé par…" sentence.
+- The Cap widget shows the Cap closest to its limit; it cannot be set to another one.

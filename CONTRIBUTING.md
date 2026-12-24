@@ -37,4 +37,4 @@ a worked example, not values recomputed the way the code does.
 ## Translations
 
 Web strings live in `locales/<lang>/web.json` (ICU MessageFormat). English is the reference; `make test` fails when a
-key is missing or a placeholder differs.
+key is missing or a placeholder differs. `app.json` next to it holds the texts of the native apps only.
