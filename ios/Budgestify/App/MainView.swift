@@ -273,6 +273,7 @@ private struct RouteView: View {
 
     var body: some View {
         switch route {
+        case .toCategorise: ReviewView()
         case .upcoming: UpcomingView()
         case .leftToLive: LeftToLiveView()
         case .charges: ChargesView()

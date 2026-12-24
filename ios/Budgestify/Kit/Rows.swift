@@ -161,3 +161,8 @@ struct BareSection<Content: View>: View {
         }
     }
 }
+
+extension Color {
+    /// The background of a card, marked when the second column shows what it opens.
+    static func openCard(_ isOpen: Bool) -> some View { Color.card.overlay(.accent.opacity(isOpen ? 0.12 : 0)) }
+}

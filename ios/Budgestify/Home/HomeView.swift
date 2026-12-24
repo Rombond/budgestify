@@ -47,7 +47,7 @@ struct HomeView: View {
             } header: {
                 SectionTitle(title: .homeUpcoming) { SeeAll { router.open(.upcoming, from: place) } }
             }
-            .listRowBackground(Color.card.overlay(.accent.opacity(router.isOpen(.upcoming, beside: place) ? 0.12 : 0)))
+            .listRowBackground(Color.openCard(router.isOpen(.upcoming, beside: place)))
             let atRisk = content.caps.atRisk
             if !atRisk.isEmpty {
                 Section {
@@ -178,11 +178,14 @@ private struct LeftToLiveCard: View {
 private struct ToCategoriseCard: View {
     let count: Int
     @Environment(Router.self) private var router
+    @Environment(\.place) private var place
 
     var body: some View {
+        let isOpen = router.isOpen(.toCategorise, beside: place)
         Section {
             Button {
-                router.sheet = .categorise
+                // beside the list where there is room, over it elsewhere
+                if place.column == .first { router.open(.toCategorise, from: place) } else { router.sheet = .categorise }
             } label: {
                 HStack {
                     Row(title: Text(.homeToCategorise(count: count)).fontWeight(.semibold), subtitle: Text(time)) {
@@ -194,7 +197,8 @@ private struct ToCategoriseCard: View {
                 }
             }
             .foregroundStyle(.primary)
-            .listRowBackground(Color.card)
+            .accessibilityAddTraits(isOpen ? .isSelected : [])
+            .listRowBackground(Color.openCard(isOpen))
         }
     }
 

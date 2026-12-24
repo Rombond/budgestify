@@ -53,7 +53,7 @@ enum AppTab: String, Hashable, CaseIterable {
 
 /// The screens one can go to from another.
 enum Route: Hashable {
-    case upcoming, leftToLive, charges, chargeSuggestions, scenarios, cashflow
+    case toCategorise, upcoming, leftToLive, charges, chargeSuggestions, scenarios, cashflow
     case charge(id: String)
     case cap(categoryID: String)
     case scenario(id: String)

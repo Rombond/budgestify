@@ -55,6 +55,7 @@
         private static func route(_ name: String, _ directory: Directory) -> Route? {
             let category = directory.categories.values.first { $0.householdID == nil && ["Achats", "Shopping"].contains($0.name) }
             return switch name {
+            case "toCategorise": .toCategorise
             case "upcoming": .upcoming
             case "leftToLive": .leftToLive
             case "charges": .charges
