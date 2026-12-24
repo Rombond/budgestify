@@ -1,12 +1,16 @@
 package com.brebond.budgestify.ui.budget
 
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,20 +29,26 @@ import com.brebond.budgestify.api.models.Cashflow
 import com.brebond.budgestify.api.models.CashflowNodeKind
 import com.brebond.budgestify.api.models.Household
 import com.brebond.budgestify.api.models.ReportCategoryAmount
+import com.brebond.budgestify.api.models.SavingsFlow
+import com.brebond.budgestify.api.models.SavingsReport
 import com.brebond.budgestify.api.models.SpendingReport
 import com.brebond.budgestify.api.models.SpendingReportMonth
 import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.ui.LocalBook
+import com.brebond.budgestify.ui.Look
 import com.brebond.budgestify.ui.NO_CATEGORY
 import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.components.Amount
 import com.brebond.budgestify.ui.components.Bar
 import com.brebond.budgestify.ui.components.BarChart
+import com.brebond.budgestify.ui.components.Chevron
 import com.brebond.budgestify.ui.components.Choice
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.IconTile
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
+import com.brebond.budgestify.ui.components.MenuTile
 import com.brebond.budgestify.ui.components.Message
 import com.brebond.budgestify.ui.components.Notice
 import com.brebond.budgestify.ui.components.Page
@@ -46,6 +56,8 @@ import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.components.clickableRow
+import com.brebond.budgestify.ui.components.largeText
 import com.brebond.budgestify.ui.components.rowTitle
 import com.brebond.budgestify.ui.dateInside
 import com.brebond.budgestify.ui.load
@@ -57,6 +69,10 @@ import com.brebond.budgestify.ui.shortMonth
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
 import com.brebond.budgestify.ui.theme.LocalPalette
+import com.brebond.budgestify.ui.transactions.Filters
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.YearMonth
@@ -75,47 +91,70 @@ fun CashflowScreen() {
     }) { flow ->
         val income = flow.income
         val expenses = flow.expenses
-        if (income == null || expenses == null) {
-            block("none") { Footnote(text(R.string.reports_empty)) }
-            return@LoadedPage
-        }
-        block("total") {
-            val most = if (income.minor > expenses.minor) income else expenses
-            GroupCard {
-                Column(Modifier.padding(20.dp), Arrangement.spacedBy(8.dp)) {
-                    Side(text(R.string.m_flow_in), income, income.shareOf(most), LocalPalette.current.income, MaterialTheme.colorScheme.primary)
-                    Side(text(R.string.m_flow_out), expenses, expenses.shareOf(most), MaterialTheme.colorScheme.onSurface, Hue.ORANGE.colors.solid)
-                    val left = income - expenses
-                    Text(text(if (left.isNegative) R.string.m_flow_short else R.string.m_flow_left, "amount" to left.abs().text()), style = MaterialTheme.typography.titleSmall)
-                }
-            }
-        }
-        val spent = flow.spending()
-        if (spent.isNotEmpty()) block("where") {
-            val most = spent.first().amount
-            Column {
-                SectionTitle(text(R.string.m_flow_where))
+        if (income == null || expenses == null || income.isZero && expenses.isZero) block("none") { Footnote(text(R.string.m_flow_empty)) }
+        else {
+            block("total") {
+                val most = if (income.minor > expenses.minor) income else expenses
                 GroupCard {
-                    spent.forEachIndexed { index, part ->
-                        if (index > 0) RowDivider(72.dp)
-                        val look = if (part.other) NO_CATEGORY else book.look(part.categoryId)
-                        Row(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                            IconTile(look)
-                            Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(if (part.other) text(R.string.m_flow_others) else book.category(part.categoryId)?.name ?: text(R.string.reports_uncategorised), Modifier.weight(1f), style = rowTitle)
-                                    Text(part.amount.text(), style = MaterialTheme.typography.bodyLarge)
-                                }
-                                Bar(part.amount.shareOf(most), look.hue.colors.solid)
-                            }
-                        }
+                    Column(Modifier.padding(20.dp), Arrangement.spacedBy(8.dp)) {
+                        Side(text(R.string.m_flow_in), income, income.shareOf(most), LocalPalette.current.income, MaterialTheme.colorScheme.primary)
+                        Side(text(R.string.m_flow_out), expenses, expenses.shareOf(most), MaterialTheme.colorScheme.onSurface, Hue.ORANGE.colors.solid)
+                        val left = income - expenses
+                        Text(text(if (left.isNegative) R.string.m_flow_short else R.string.m_flow_left, "amount" to left.abs().text()), style = MaterialTheme.typography.titleSmall)
                     }
                 }
             }
+            val month = YearMonth.parse(picked)
+            val lines = Filters(from = month.atDay(1).toString(), to = month.atEndOfMonth().toString(), shared = scope != null, mine = scope == null, householdId = scope)
+            branches(flow.branches(income = false), R.string.m_flow_where, lines.copy(uncategorised = true, spending = true), lines)
+            branches(flow.branches(income = true), R.string.m_flow_from, lines.copy(uncategorised = true, income = true), lines)
         }
         if (flow.unconverted.isNotEmpty()) block("skipped") { Notice(R.drawable.ic_warning, text(R.string.m_flow_skipped, "count" to flow.unconverted.size)) }
         val personal = flow.personalCharges
         if (personal != null && personal.minor != 0L) block("personal") { Footnote(text(R.string.cashflow_personalCharges, "amount" to personal.text())) }
+    }
+}
+
+/**
+ * What came from each category, or went to it; a row opens its Transactions: those of [none] without a category, of [lines]
+ * with one, in both directions since a refund counts in the category of its expense.
+ */
+private fun LazyListScope.branches(branches: List<Branch>, @StringRes title: Int, none: Filters, lines: Filters) {
+    if (branches.isEmpty()) return
+    block(title) {
+        val navigator = LocalNavigator.current
+        val all = branches.map { it.amount }.reduce(Money::plus)
+        Column {
+            SectionTitle(text(title))
+            GroupCard {
+                branches.forEachIndexed { index, part ->
+                    if (index > 0) RowDivider(72.dp)
+                    val name = if (part.other) text(R.string.m_flow_others) else book.category(part.categoryId)?.name ?: text(R.string.reports_uncategorised)
+                    BranchRow(name, if (part.other) NO_CATEGORY else book.look(part.categoryId), part.amount, part.amount.shareOf(branches.first().amount), part.amount.ratioOf(all),
+                        // No list holds what is grouped.
+                        if (part.other) null else ({ navigator.open(Route.Lines(name, if (part.categoryId == null) none else lines.copy(categoryId = part.categoryId))) }))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BranchRow(name: String, look: Look, amount: Money, length: Float, ratio: String?, onClick: (() -> Unit)?) {
+    Row(Modifier.clickableRow(onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTile(look)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+            val figures = @Composable {
+                if (ratio != null) Text(percent(ratio, 0), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(amount.text(), style = MaterialTheme.typography.bodyLarge)
+            }
+            if (largeText) { Text(name, style = rowTitle); figures() }
+            else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Text(name, Modifier.weight(1f), style = rowTitle); figures() }
+            Bar(length, look.hue.colors.solid)
+        }
+        // The bars keep the same length.
+        if (onClick != null) Chevron() else Spacer(Modifier.width(24.dp))
     }
 }
 
@@ -128,14 +167,21 @@ private fun Side(name: String, amount: Money, share: Float, ink: Color, bar: Col
     Bar(share, bar, height = 12.dp)
 }
 
-private class Spent(val categoryId: String?, val other: Boolean, val amount: Money)
+/** [other]: several small categories in one. */
+private class Branch(val categoryId: String?, val other: Boolean, val amount: Money)
 
-private fun Cashflow.spending(): List<Spent> {
-    val into = links.groupBy { it.target }
-    return nodes.filter { it.kind == CashflowNodeKind.EXPENSE || it.kind == CashflowNodeKind.EXPENSE_OTHER }.mapNotNull { node ->
-        into[node.id]?.map { it.amount }?.reduce(Money::plus)?.let { Spent(node.categoryId, node.kind == CashflowNodeKind.EXPENSE_OTHER, it) }
+/** The largest first. */
+private fun Cashflow.branches(income: Boolean): List<Branch> {
+    val amounts = links.groupBy { if (income) it.source else it.target }
+    val rest = if (income) CashflowNodeKind.INCOME_OTHER else CashflowNodeKind.EXPENSE_OTHER
+    return nodes.filter { it.kind == rest || it.kind == if (income) CashflowNodeKind.INCOME else CashflowNodeKind.EXPENSE }.mapNotNull { node ->
+        amounts[node.id]?.map { it.amount }?.reduce(Money::plus)?.let { Branch(node.categoryId, node.kind == rest, it) }
     }.sortedByDescending { it.amount.minor }
 }
+
+/** A decimal ratio, as the API writes them; null out of nothing. */
+private fun Money.ratioOf(total: Money): String? =
+    if (total.minor <= 0) null else BigDecimal(minor).divide(BigDecimal(total.minor), 4, RoundingMode.HALF_EVEN).toPlainString()
 
 /** How months are put together: the size of a bar, and how many are shown. */
 private enum class Pace(val months: Int, val bars: Int, val label: Int) { MONTH(1, 6, R.string.m_reports_month), QUARTER(3, 5, R.string.m_reports_quarter), YEAR(12, 4, R.string.m_reports_year) }
@@ -174,19 +220,35 @@ fun ReportsScreen() {
 @Composable
 private fun Reports(homes: List<Household>, first: String) {
     val context = LocalContext.current
+    val me = LocalBook.current.state.value?.me?.id
     var householdId by rememberSaveable { mutableStateOf(first) }
     var period by rememberSaveable { mutableStateOf(Pace.MONTH) }
     val last = start(period)
     val from = last.minusMonths(period.months * (period.bars - 1L))
-    val data = load("reports/$householdId/$period/$from") { it.reports.getSpendingByCategory(householdId, "$from", "${YearMonth.now()}") }
+    val data = load("reports/$householdId/$period/$from") { api ->
+        coroutineScope {
+            // Without it the rest of the report still shows.
+            val savings = async {
+                try {
+                    api.reports.getSavings(householdId, "$last", "${YearMonth.now()}")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            ReportsData(api.reports.getSpendingByCategory(householdId, "$from", "${YearMonth.now()}"), savings.await())
+        }
+    }
     LoadedPage(text(R.string.reports_title), data, choices = {
         if (homes.size > 1) block("scope") { Choice(homes.map { it.id to it.name }, householdId) { householdId = it } }
         block("period") { Choice(Pace.entries.map { it to text(it.label) }, period) { period = it } }
-    }) { report ->
+    }) { (report, savings) ->
         val spans = report.months.sortedBy { it.month }.groupBy { from.plusMonths((java.time.temporal.ChronoUnit.MONTHS.between(from, YearMonth.parse(it.month)) / period.months) * period.months) }.map { (first, months) -> Span(first, months) }
         val now = spans.lastOrNull()
         if (now == null || spans.all { it.spent.minor == 0L }) {
             block("empty") { Footnote(text(R.string.reports_empty)) }
+            kept(savings, me, householdId)
             return@LoadedPage
         }
         val before = spans.getOrNull(spans.lastIndex - 1)
@@ -222,6 +284,7 @@ private fun Reports(homes: List<Household>, first: String) {
             }
         }
         if (report.unconverted.isNotEmpty()) block("skipped") { Notice(R.drawable.ic_warning, text(R.string.m_flow_skipped, "count" to report.unconverted.size)) }
+        kept(savings, me, householdId)
         block("export") {
             val names = report.months.flatMap { it.categories }.mapNotNull { it.categoryId }.distinct().associateWith { book.category(it)?.path }
             val none = text(R.string.reports_uncategorised)
@@ -231,6 +294,41 @@ private fun Reports(homes: List<Household>, first: String) {
                 context.startActivity(Intent.createChooser(send, null))
             }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(text(R.string.m_reports_export), style = MaterialTheme.typography.titleMedium) }
         }
+    }
+}
+
+private data class ReportsData(val spending: SpendingReport, val savings: SavingsReport?)
+
+/** What the User kept of their income, then the way to what was planned. */
+private fun LazyListScope.kept(savings: SavingsReport?, me: String?, householdId: String) {
+    val mine = savings?.months.orEmpty().flatMap { it.members }.filter { it.memberId == me }.map { it.total }
+    if (savings != null && mine.any { !it.income.isZero || !it.expenses.isZero }) block("savings") { Savings(savings, mine, householdId) }
+    block("planned") {
+        val navigator = LocalNavigator.current
+        GroupCard {
+            ListRow(text(R.string.reports_tab_plan), subtitle = text(R.string.m_planned_hint), leading = { MenuTile(R.drawable.ic_done_all, Hue.BLUE) }, chevron = true, onClick = { navigator.open(Route.Planned(householdId)) })
+        }
+    }
+}
+
+@Composable
+private fun Savings(report: SavingsReport, mine: List<SavingsFlow>, householdId: String) {
+    val income = mine.map { it.income }.reduce(Money::plus)
+    val saved = mine.map { it.savings }.reduce(Money::plus)
+    Column {
+        SectionTitle(text(R.string.m_savings_yours))
+        GroupCard {
+            ListRow(text(R.string.reports_section_income)) { Amount(income) }
+            RowDivider()
+            ListRow(text(R.string.reports_col_expenses)) { Amount(mine.map { it.expenses }.reduce(Money::plus)) }
+            RowDivider()
+            ListRow(text(R.string.reports_col_savings), subtitle = saved.ratioOf(income)?.let { text(R.string.m_savings_rate, "percent" to percent(it, 0)) }) {
+                Text(saved.text(), style = MaterialTheme.typography.titleMedium, color = if (saved.isNegative) MaterialTheme.colorScheme.error else LocalPalette.current.income)
+            }
+        }
+        if (report.unconverted.isNotEmpty()) Footnote(text(R.string.reports_unconverted, "count" to report.unconverted.size))
+        if (report.unattributed.isNotEmpty()) Footnote(text(R.string.reports_unattributed, "count" to report.unattributed.size))
+        Footnote(text(R.string.m_savings_scope, "household" to book.household(householdId)?.name.orEmpty()))
     }
 }
 

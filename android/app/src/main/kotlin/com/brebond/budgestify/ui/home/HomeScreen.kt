@@ -111,7 +111,7 @@ fun HomeScreen() {
         val month = data.month
         block("invited", gap = false) { ReceivedInvitations() }
         block("ltl") {
-            if (book.accounts.isEmpty()) NoAccount() else LeftToLiveCard(data.leftToLive, month) { navigator.open(Route.LeftToLive) }
+            if (book.accounts.isEmpty()) NoAccount() else LeftToLiveCard(data.leftToLive, month) { navigator.open(Route.LeftToLive()) }
         }
         val unresolved = data.leftToLive.parts.orEmpty().sumOf { it.unresolved }
         if (unresolved > 0) block("unresolved", gap = false) { Footnote(text(R.string.home_ltl_unresolved, "count" to unresolved)) }

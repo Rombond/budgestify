@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.budget
 
+import android.icu.text.ListFormatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,20 +32,24 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.CapReport
+import com.brebond.budgestify.api.models.CapStatus
 import com.brebond.budgestify.api.models.ForecastTotals
 import com.brebond.budgestify.api.models.HouseholdKind
 import com.brebond.budgestify.api.models.LeftToLive
 import com.brebond.budgestify.money.Money
+import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.book
 import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.CapRow
 import com.brebond.budgestify.ui.components.CardShape
+import com.brebond.budgestify.ui.components.Choice
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.MenuRow
 import com.brebond.budgestify.ui.components.MenuTile
+import com.brebond.budgestify.ui.components.Notice
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.Amount
@@ -49,14 +57,17 @@ import com.brebond.budgestify.ui.components.block
 import com.brebond.budgestify.ui.components.largeText
 import com.brebond.budgestify.ui.home.AccountButton
 import com.brebond.budgestify.ui.load
+import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.monthAndYear
 import com.brebond.budgestify.ui.monthName
 import com.brebond.budgestify.ui.nav.LocalNavigator
+import com.brebond.budgestify.ui.nav.Navigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberFollowed
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
 import com.brebond.budgestify.ui.theme.LocalPalette
+import com.brebond.budgestify.ui.transactions.Filters
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -83,7 +94,7 @@ fun BudgetScreen() {
     }, choices = {
         block("month") { MonthPicker(month) { picked = it.toString() } }
     }) { budget ->
-        block("ltl") { Summary(budget.leftToLive) { navigator.open(Route.LeftToLive) } }
+        block("ltl") { Summary(budget.leftToLive) { navigator.open(Route.LeftToLive(picked.takeIf { month != YearMonth.now() })) } }
         val withCaps = budget.caps.filter { it.second.statuses.isNotEmpty() }
         if (withCaps.isEmpty()) block("caps") { Caps(null, null) { navigator.open(Route.NewCap(picked)) } }
         withCaps.forEachIndexed { index, (householdId, report) ->
@@ -181,21 +192,36 @@ private fun Caps(householdId: String?, report: CapReport?, fix: Boolean = true, 
         SectionTitle(if (name == null) text(R.string.budget_caps_heading) else "${text(R.string.budget_caps_heading)} · $name", action = if (fix) text(R.string.m_budget_fix) else null, onAction = onFix)
         if (report == null) Footnote(text(R.string.home_caps_empty))
         else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            report.statuses.forEach { GroupCard { val route = Route.CapDetail(it.categoryId, report.month); CapRow(it, navigator.shows(route)) { navigator.open(route) } } }
+            // The closest to their limit first.
+            report.statuses.sortedWith(compareByDescending<CapStatus> { it.over }.thenByDescending { it.spent.shareOf(it.cap) }).forEach { GroupCard { val route = Route.CapDetail(it.categoryId, report.month); CapRow(it, navigator.shows(route)) { navigator.open(route) } } }
+            for (alert in report.alerts) Text(
+                text(R.string.budget_caps_alerts_item, "name" to capName(alert.categoryId), "cap" to alert.cap.text(), "list" to ListFormatter.getInstance(locale()).format(alert.childrenIds.map { capName(it) }), "children" to alert.childrenCaps.text()),
+                Modifier.padding(horizontal = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+            )
+            if (report.unconverted.isNotEmpty()) Notice(R.drawable.ic_warning, text(R.string.reports_unconverted, "count" to report.unconverted.size))
         }
     }
 }
 
 @Composable
-fun LeftToLiveScreen() {
+private fun capName(categoryId: String) = book.category(categoryId)?.name.orEmpty()
+
+/** How the Left to live of [picked], or of this month, is worked out: the User's, or that of a Household. */
+@Composable
+fun LeftToLiveScreen(picked: String?) {
     val navigator = LocalNavigator.current
     val today = LocalDate.now()
-    val month = YearMonth.from(today)
-    val data = load("ltl/$month") { it.budget.getLeftToLive(month.toString()) }
-    LoadedPage(text(R.string.home_ltl_heading), data) { leftToLive ->
+    val month = picked?.let(YearMonth::parse) ?: YearMonth.from(today)
+    var householdId by rememberSaveable { mutableStateOf<String?>(null) }
+    val homes = LocalBook.current.state.value?.homes.orEmpty()
+    val scope = householdId.takeIf { id -> homes.any { it.id == id } }
+    val data = load("ltl/$month/$scope") { it.budget.getLeftToLive(month.toString(), scope) }
+    LoadedPage(text(R.string.home_ltl_heading), data, choices = {
+        if (homes.isNotEmpty()) block("scope") { Choice(listOf(null to text(R.string.balances_you)) + homes.map { it.id to it.name }, scope) { householdId = it } }
+    }) { leftToLive ->
         val totals = leftToLive.together ?: leftToLive.totals
-        if (totals.isEmpty()) block("none") { Footnote(text(R.string.home_ltl_empty)) }
-        for (total in totals) calculation(total, month, today, { navigator.open(Route.Charges) })
+        if (totals.isEmpty()) block("none") { Footnote(text(if (month == YearMonth.from(today)) R.string.home_ltl_empty else R.string.budget_ltl_empty)) }
+        for (total in totals) calculation(total, month, today, navigator, scope)
         val parts = leftToLive.parts.orEmpty().filter { it.totals.isNotEmpty() }
         if (parts.isNotEmpty()) block("parts") {
             Column {
@@ -207,35 +233,43 @@ fun LeftToLiveScreen() {
                         ListRow(text(R.string.home_ltl_part, "household" to book.household(part.householdId)?.name.orEmpty()), leading = { if (book.household(part.householdId)?.kind == HouseholdKind.TRIP) MenuTile(R.drawable.ic_flight, Hue.TEAL) else MenuTile(R.drawable.ic_home, Hue.BLUE) }) { Amount(total.leftToLive) }
                     }
                 }
-                Footnote(text(R.string.m_ltl_how))
             }
         }
         val unresolved = leftToLive.parts.orEmpty().sumOf { it.unresolved }
-        if (unresolved > 0) block("unresolved") { Footnote(text(R.string.home_ltl_unresolved, "count" to unresolved)) }
+        if (unresolved > 0) block("unresolved", gap = false) { Footnote(text(R.string.home_ltl_unresolved, "count" to unresolved)) }
+        block("how") {
+            val home = book.household(scope)
+            Footnote(if (home == null) "${text(R.string.budget_ltl_hint)} ${text(R.string.m_ltl_how)}" else text(R.string.m_ltl_howHousehold, "household" to home.name))
+        }
     }
 }
 
-private fun LazyListScope.calculation(total: ForecastTotals, month: YearMonth, today: LocalDate, onCharges: () -> Unit) {
+private fun LazyListScope.calculation(total: ForecastTotals, month: YearMonth, today: LocalDate, navigator: Navigator, householdId: String?) {
+    // The User's figures hold their part of what is shared: its lines are listed with their own.
+    val lines = Filters(from = month.atDay(1).toString(), to = month.atEndOfMonth().toString(), shared = householdId != null, householdId = householdId)
     block("total/${total.currency}", gap = false) {
         Column(Modifier.padding(horizontal = 4.dp)) {
             Text("${monthName(month)} · ${total.currency}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(total.leftToLive.text(), style = MaterialTheme.typography.displaySmall)
             val days = month.lengthOfMonth() - today.dayOfMonth + 1
-            if (!total.leftToLive.isNegative) Text(
+            if (total.leftToLive.isNegative) Text(text(R.string.budget_ltl_negative), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            else if (month == YearMonth.from(today)) Text(
                 text(R.string.m_ltl_perDay, "amount" to total.leftToLive.per(days).text(), "day" to month.lengthOfMonth()),
                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium,
-            ) else Text(text(R.string.budget_ltl_negative), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            )
         }
     }
     block("sum/${total.currency}") {
         Column {
             SectionTitle(text(R.string.m_ltl_calculation))
             GroupCard {
-                ListRow(text(R.string.budget_ltl_income)) { Amount(total.income, plus = true) }
+                val income = text(R.string.budget_ltl_income)
+                val spent = text(R.string.budget_ltl_spentOutside)
+                ListRow(income, chevron = true, onClick = { navigator.open(Route.Lines(income, lines.copy(income = true))) }) { Amount(total.income, plus = true) }
                 RowDivider()
-                ListRow(text(R.string.budget_ltl_charges), chevron = true, onClick = onCharges) { Amount(-total.charges.abs()) }
+                ListRow(text(R.string.budget_ltl_charges), chevron = true, onClick = { navigator.open(Route.Charges) }) { Amount(-total.charges.abs()) }
                 RowDivider()
-                ListRow(text(R.string.budget_ltl_spentOutside)) { Amount(-total.spentOutsideCharges) }
+                ListRow(spent, chevron = true, onClick = { navigator.open(Route.Lines(spent, lines.copy(spending = true))) }) { Amount(-total.spentOutsideCharges) }
                 RowDivider()
                 ListRow(text(R.string.home_ltl_heading)) { Text(total.leftToLive.text(), style = MaterialTheme.typography.titleMedium) }
             }

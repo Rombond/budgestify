@@ -46,6 +46,8 @@ fun refusal(code: String, reason: String? = null): Int = when (code) {
     "channel_failed" -> R.string.error_channel_failed
     "too_many_items" -> R.string.error_too_many_items
     "connector_mismatch" -> R.string.error_connector_mismatch
+    // Said by the app itself, see Api.save in budget/Scenarios.kt.
+    "scenario_changed" -> R.string.m_scenario_changed
     "balance_not_settled" -> R.string.error_balance_not_settled
     "named_in_rule" -> R.string.error_named_in_rule
     "rule_before_departure" -> R.string.error_rule_before_departure

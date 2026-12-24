@@ -76,11 +76,14 @@ import com.brebond.budgestify.ui.home.UpcomingScreen
 import com.brebond.budgestify.ui.budget.BudgetScreen
 import com.brebond.budgestify.ui.budget.CapScreen
 import com.brebond.budgestify.ui.budget.CashflowScreen
+import com.brebond.budgestify.ui.budget.ChargeScreen
 import com.brebond.budgestify.ui.budget.ChargeSuggestionsScreen
 import com.brebond.budgestify.ui.budget.ChargesScreen
+import com.brebond.budgestify.ui.budget.ComparisonScreen
 import com.brebond.budgestify.ui.budget.EditChargeScreen
 import com.brebond.budgestify.ui.budget.LeftToLiveScreen
 import com.brebond.budgestify.ui.budget.NewCapScreen
+import com.brebond.budgestify.ui.budget.PlannedScreen
 import com.brebond.budgestify.ui.budget.ReportsScreen
 import com.brebond.budgestify.ui.household.BalancesScreen
 import com.brebond.budgestify.ui.household.EditHouseholdScreen
@@ -236,7 +239,7 @@ private fun ListPage.beside(): Route? {
     val household by graph().settings.values.collectAsStateWithLifecycle()
     return when (this) {
         Route.Home -> Route.Upcoming
-        Route.Budget -> Route.LeftToLive
+        Route.Budget -> Route.LeftToLive()
         Route.Wealth -> book?.accounts?.filterNot { it.archived || it.hidden }?.let { all -> all.firstOrNull { it.type != AccountType.INVESTMENT } ?: all.firstOrNull() }?.let { Route.AccountDetail(it.id) }
         Route.Household -> book?.home(household.householdId)?.let { Route.Balances(it.id) }
         Route.Settings -> Route.Banks
@@ -272,10 +275,11 @@ private val screens = entryProvider<NavKey> {
     entry<Route.Lines> { TransactionsScreen(it.title, it.filters) }
     entry<Route.TransactionDetail> { TransactionScreen(it.id) }
     entry<Route.Budget> { BudgetScreen() }
-    entry<Route.LeftToLive> { LeftToLiveScreen() }
+    entry<Route.LeftToLive> { LeftToLiveScreen(it.month) }
     entry<Route.CapDetail> { CapScreen(it) }
     entry<Route.NewCap> { NewCapScreen(it) }
     entry<Route.Charges> { ChargesScreen() }
+    entry<Route.ChargeDetail> { ChargeScreen(it.id) }
     entry<Route.ChargeSuggestions> { ChargeSuggestionsScreen() }
     entry<Route.EditCharge> { EditChargeScreen(it) }
     entry<Route.Wealth> { WealthScreen() }
@@ -287,9 +291,11 @@ private val screens = entryProvider<NavKey> {
     entry<Route.ContributionRoom> { RoomScreen() }
     entry<Route.Cashflow> { CashflowScreen() }
     entry<Route.Reports> { ReportsScreen() }
+    entry<Route.Planned> { PlannedScreen(it.householdId) }
     entry<Route.Scenarios> { ScenariosScreen() }
     entry<Route.Scenario> { ScenarioScreen(it.id) }
     entry<Route.ScenarioLine> { ScenarioLineScreen(it) }
+    entry<Route.Comparison> { ComparisonScreen(it) }
     entry<Route.Household> { HouseholdScreen() }
     entry<Route.Balances> { BalancesScreen(it.householdId) }
     entry<Route.SettleUp> { SettleUpScreen(it) }
