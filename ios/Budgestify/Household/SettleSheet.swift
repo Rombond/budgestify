@@ -155,27 +155,46 @@ struct SettlementActions<Content: View>: View {
     @State private var isLinking = false
 
     var body: some View {
-        content
-            .swipeActions(allowsFullSwipe: false) { buttons }
-            .contextMenu { buttons }
-            .disabled(submitter.isBusy)
-            .failureAlert(submitter)
-            .confirmationDialog(Text(settlement.status == .confirmed ? .settleReopenQuestion : .settleCancelQuestion), isPresented: $asksToCancel, titleVisibility: .visible) {
-                Button(role: .destructive) {
-                    run { [settlement] in _ = try await $0.cancelSettlement(path: .init(settlementId: settlement.id)).ok }
-                } label: {
-                    Text(settlement.status == .confirmed ? .settlementsReopen : .settleCancel)
+        VStack(spacing: 12) {
+            HStack {
+                content
+                if hasMore {
+                    Menu {
+                        buttons
+                    } label: {
+                        Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect)
+                    }
+                    .foregroundStyle(.secondaryInk)
+                    .accessibilityLabel(Text(.actionMore))
                 }
-            } message: {
-                Text(.settleCancelMessage)
             }
-            .sheet(isPresented: $isLinking) { LinkPaymentView(settlement: settlement).environment(directory) }
+            if rights.canConfirm(settlement) { Button(action: confirm) { Text(.settlementsConfirm) }.buttonStyle(.soft) }
+        }
+        .swipeActions(allowsFullSwipe: false) { buttons }
+        .contextMenu { buttons }
+        .disabled(submitter.isBusy)
+        .failureAlert(submitter)
+        .confirmationDialog(Text(settlement.status == .confirmed ? .settleReopenQuestion : .settleCancelQuestion), isPresented: $asksToCancel, titleVisibility: .visible) {
+            Button(role: .destructive) {
+                run { [settlement] in _ = try await $0.cancelSettlement(path: .init(settlementId: settlement.id)).ok }
+            } label: {
+                Text(settlement.status == .confirmed ? .settlementsReopen : .settleCancel)
+            }
+        } message: {
+            Text(.settleCancelMessage)
+        }
+        .sheet(isPresented: $isLinking) { LinkPaymentView(settlement: settlement).environment(directory) }
     }
 
+    /// Something else than confirming it, which has its own button.
+    private var hasMore: Bool {
+        rights.canLink(settlement) || (rights.link(of: settlement) != nil && settlement.status != .cancelled) || rights.canCancel(settlement) || rights.canReopen(settlement)
+    }
+
+    private func confirm() { run { [settlement] in _ = try await $0.confirmSettlement(path: .init(settlementId: settlement.id)).ok } }
+
     @ViewBuilder private var buttons: some View {
-        if rights.canConfirm(settlement) {
-            button(.settleConfirm, "checkmark") { run { [settlement] in _ = try await $0.confirmSettlement(path: .init(settlementId: settlement.id)).ok } }.tint(.accent)
-        }
+        if rights.canConfirm(settlement) { button(.settleConfirm, "checkmark", confirm).tint(.accent) }
         if rights.canLink(settlement) {
             button(.settleLink, "link") { isLinking = true }.tint(.hueBlueSolid)
         } else if rights.link(of: settlement) != nil, settlement.status != .cancelled {
