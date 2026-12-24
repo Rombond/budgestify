@@ -14,3 +14,7 @@ backend/internal/web/dist/*
 /.claude/
 frontend/test-results/
 frontend/playwright-report/
+.build/
+DerivedData/
+xcuserdata/
+ios/Config/Local.xcconfig

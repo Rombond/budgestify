@@ -1,0 +1,486 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		2B52C2AE5ECE9C413FDAE9F3 /* BudgestifyWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 898A1789F1A475EE74550D58 /* BudgestifyWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		5A4DD8517DEED2CAF3E3DD7D /* BudgestifyKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1AD8F2CED43F18C63A47336C /* BudgestifyKit */; };
+		D4FAE2CABAB3CB2A910A4812 /* BudgestifyKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4258AF2AE47BACCD8FE118B9 /* BudgestifyKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		FF1B72BDAAEA0AD03140FF6D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0A6AB480880D370B7790D627 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8F2B988BB1D9CCB18777A856;
+			remoteInfo = BudgestifyWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		FCF3C105C902F6B27EEDF51A /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				2B52C2AE5ECE9C413FDAE9F3 /* BudgestifyWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		039D5D43955C8F9A29DDA299 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+		12924D3B65F46E2B40066DDB /* Widgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Widgets-Info.plist"; sourceTree = "<group>"; };
+		2C697D65F050C17DFD676F14 /* Widgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Widgets.entitlements; sourceTree = "<group>"; };
+		39B61FC1C59A03BD5730FEAD /* BudgestifyKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BudgestifyKit; path = Packages/BudgestifyKit; sourceTree = SOURCE_ROOT; };
+		6E799E46B16A39815DEF266A /* Budgestify.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Budgestify.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		84DF06519067E6B4F98EB9D0 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		898A1789F1A475EE74550D58 /* BudgestifyWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = BudgestifyWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		9A12E87528F33DB957993713 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		B222C2ACED883AD5F4FEA67F /* App-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "App-Info.plist"; sourceTree = "<group>"; };
+		F0615DCC23861FA102E88C17 /* Widgets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Widgets.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		5F99B84463B424B778E5432A /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		6D02BDE069E47EC084997E7D /* Widgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = Widgets;
+			sourceTree = "<group>";
+		};
+		7EE1346B4D73919A3D2DFA5E /* Budgestify */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = Budgestify;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		780CE1DEECDF3FE756800948 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A4DD8517DEED2CAF3E3DD7D /* BudgestifyKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F8C4628A6F14E2F2EB20005E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D4FAE2CABAB3CB2A910A4812 /* BudgestifyKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		4C94FC8A21CDB8DE2844E79B = {
+			isa = PBXGroup;
+			children = (
+				7EE1346B4D73919A3D2DFA5E /* Budgestify */,
+				E81BF7C55AEC527EAB2DB764 /* Config */,
+				B08710BF6D9AEAD986800025 /* Packages */,
+				5F99B84463B424B778E5432A /* Shared */,
+				6D02BDE069E47EC084997E7D /* Widgets */,
+				CDD9CF83DF9D0D7CA9D94471 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B08710BF6D9AEAD986800025 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				39B61FC1C59A03BD5730FEAD /* BudgestifyKit */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		CDD9CF83DF9D0D7CA9D94471 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				6E799E46B16A39815DEF266A /* Budgestify.app */,
+				898A1789F1A475EE74550D58 /* BudgestifyWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E81BF7C55AEC527EAB2DB764 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				B222C2ACED883AD5F4FEA67F /* App-Info.plist */,
+				9A12E87528F33DB957993713 /* App.entitlements */,
+				039D5D43955C8F9A29DDA299 /* App.xcconfig */,
+				84DF06519067E6B4F98EB9D0 /* Base.xcconfig */,
+				12924D3B65F46E2B40066DDB /* Widgets-Info.plist */,
+				2C697D65F050C17DFD676F14 /* Widgets.entitlements */,
+				F0615DCC23861FA102E88C17 /* Widgets.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		345D9C605CB59DAAE28689FD /* Budgestify */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4352F3A8056AB977A59A0762 /* Build configuration list for PBXNativeTarget "Budgestify" */;
+			buildPhases = (
+				1CB41C44C4C630040B8785E4 /* Sources */,
+				7B7DEC096BB1631480518423 /* Resources */,
+				F8C4628A6F14E2F2EB20005E /* Frameworks */,
+				FCF3C105C902F6B27EEDF51A /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BB5975869AFCDE6997C239DD /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7EE1346B4D73919A3D2DFA5E /* Budgestify */,
+				5F99B84463B424B778E5432A /* Shared */,
+			);
+			name = Budgestify;
+			packageProductDependencies = (
+				4258AF2AE47BACCD8FE118B9 /* BudgestifyKit */,
+			);
+			productName = Budgestify;
+			productReference = 6E799E46B16A39815DEF266A /* Budgestify.app */;
+			productType = "com.apple.product-type.application";
+		};
+		8F2B988BB1D9CCB18777A856 /* BudgestifyWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C2972A4C4095F22AF0B5C75 /* Build configuration list for PBXNativeTarget "BudgestifyWidgets" */;
+			buildPhases = (
+				7A5E220F13515A0B4A653011 /* Sources */,
+				FFC946B72D52C8C07AB8EBCC /* Resources */,
+				780CE1DEECDF3FE756800948 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5F99B84463B424B778E5432A /* Shared */,
+				6D02BDE069E47EC084997E7D /* Widgets */,
+			);
+			name = BudgestifyWidgets;
+			packageProductDependencies = (
+				1AD8F2CED43F18C63A47336C /* BudgestifyKit */,
+			);
+			productName = BudgestifyWidgets;
+			productReference = 898A1789F1A475EE74550D58 /* BudgestifyWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0A6AB480880D370B7790D627 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					345D9C605CB59DAAE28689FD = {
+						DevelopmentTeam = HB5P3BML86;
+						ProvisioningStyle = Automatic;
+					};
+					8F2B988BB1D9CCB18777A856 = {
+						DevelopmentTeam = HB5P3BML86;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = D9DA96D084E91525AC3183C2 /* Build configuration list for PBXProject "Budgestify" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+				fr,
+			);
+			mainGroup = 4C94FC8A21CDB8DE2844E79B;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				34CD6436A4EFA5A982D83518 /* XCLocalSwiftPackageReference "Packages/BudgestifyKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = CDD9CF83DF9D0D7CA9D94471 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				345D9C605CB59DAAE28689FD /* Budgestify */,
+				8F2B988BB1D9CCB18777A856 /* BudgestifyWidgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7B7DEC096BB1631480518423 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FFC946B72D52C8C07AB8EBCC /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1CB41C44C4C630040B8785E4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A5E220F13515A0B4A653011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		BB5975869AFCDE6997C239DD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8F2B988BB1D9CCB18777A856 /* BudgestifyWidgets */;
+			targetProxy = FF1B72BDAAEA0AD03140FF6D /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		4EF5438EE42F56F8060DE9BD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 84DF06519067E6B4F98EB9D0 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		61047EF98C4939007BF13326 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 039D5D43955C8F9A29DDA299 /* App.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				SDKROOT = iphoneos;
+			};
+			name = Release;
+		};
+		C39E6CA5564EF378F0F392E9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F0615DCC23861FA102E88C17 /* Widgets.xcconfig */;
+			buildSettings = {
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
+		E25D9102CD5F5D2E335D8001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 84DF06519067E6B4F98EB9D0 /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		E94CF8496320B15445683B55 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 039D5D43955C8F9A29DDA299 /* App.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
+		FA60213E57E13C806BF1D91B /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F0615DCC23861FA102E88C17 /* Widgets.xcconfig */;
+			buildSettings = {
+				SDKROOT = iphoneos;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4352F3A8056AB977A59A0762 /* Build configuration list for PBXNativeTarget "Budgestify" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E94CF8496320B15445683B55 /* Debug */,
+				61047EF98C4939007BF13326 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5C2972A4C4095F22AF0B5C75 /* Build configuration list for PBXNativeTarget "BudgestifyWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C39E6CA5564EF378F0F392E9 /* Debug */,
+				FA60213E57E13C806BF1D91B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D9DA96D084E91525AC3183C2 /* Build configuration list for PBXProject "Budgestify" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4EF5438EE42F56F8060DE9BD /* Debug */,
+				E25D9102CD5F5D2E335D8001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		34CD6436A4EFA5A982D83518 /* XCLocalSwiftPackageReference "Packages/BudgestifyKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/BudgestifyKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		1AD8F2CED43F18C63A47336C /* BudgestifyKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BudgestifyKit;
+		};
+		4258AF2AE47BACCD8FE118B9 /* BudgestifyKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = BudgestifyKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 0A6AB480880D370B7790D627 /* Project object */;
+}

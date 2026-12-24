@@ -1,0 +1,19 @@
+#include "Base.xcconfig"
+
+PRODUCT_NAME = Budgestify
+PRODUCT_BUNDLE_IDENTIFIER = $(BUNDLE_PREFIX).budgestify
+INFOPLIST_FILE = Config/App-Info.plist
+CODE_SIGN_ENTITLEMENTS = Config/App.entitlements
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES
+
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.finance
+INFOPLIST_KEY_NSFaceIDUsageDescription = Unlock Budgestify and show your amounts.
+INFOPLIST_KEY_NSLocalNetworkUsageDescription = Reach your Budgestify server when it is on your own network.
+INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks

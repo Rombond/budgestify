@@ -1,0 +1,149 @@
+import BudgestifyAPI
+import BudgestifyCore
+import Foundation
+import Testing
+
+struct ServerAddressTests {
+    @Test(arguments: [
+        ("budget.exemple.org", "https://budget.exemple.org"), (" Budget.Exemple.org/ ", "https://budget.exemple.org"),
+        ("https://budget.exemple.org:8443", "https://budget.exemple.org:8443"), ("exemple.org/budget/", "https://exemple.org/budget"),
+        ("https://budget.exemple.org/login?next=/", "https://budget.exemple.org"), ("192.168.1.20:8080", "http://192.168.1.20:8080"),
+        ("localhost:8080", "http://localhost:8080"), ("nas.local", "http://nas.local"), ("http://nas:8080", "http://nas:8080"),
+        ("https://nas.local", "https://nas.local"),
+    ])
+    func completesWhatIsTyped(typed: String, url: String) { #expect(ServerAddress(typed: typed)?.url.absoluteString == url) }
+
+    @Test func readsAnInvitationLink() {
+        let link = InvitationLink(typed: " https://exemple.org/budget/register?invite=a%2Bb ")
+        #expect(link?.address.url.absoluteString == "https://exemple.org/budget" && link?.token == "a+b")
+        #expect(InvitationLink(typed: "https://exemple.org/register") == nil)
+    }
+
+    @Test(arguments: ["", "   ", "ftp://exemple.org", "http://exemple.org", "http://8.8.8.8", "https://", "a b", "https://user:pw@exemple.org"])
+    func refusesAnAddressThatIsNotOneOrWouldSendTheTokenInClear(typed: String) { #expect(ServerAddress(typed: typed) == nil) }
+}
+
+@MainActor
+struct SessionTests {
+    let server = FakeServer()
+    let vault = MemoryVault()
+    let folder = temporaryFolder()
+    let address = ServerAddress(typed: "budget.exemple.org")!
+
+    func session() -> Session { Session(vault: vault, transport: server, folder: folder, deviceName: "iPhone de Camille") }
+
+    @Test func findsAServerBeforeAskingForAPassword() async throws {
+        server.answer("getHealth", .json(200, #"{"status":"ok","version":"1.4.0"}"#))
+        server.answer("getAuthProviders", .json(200, #"{"password":true,"oidc":true,"setupRequired":false}"#))
+        let found = try await session().find(address)
+        #expect(found.version == "1.4.0" && found.providers.oidc)
+        #expect(server.calls.allSatisfy { $0.baseURL.absoluteString == "https://budget.exemple.org/api/v1" })
+    }
+
+    @Test func keepsTheTokenAndSendsItAfterwards() async throws {
+        server.answer("appLogin", .json(200, Sample.session("secret")))
+        server.answer("getMe", .json(200, Sample.user()))
+        let session = session()
+        try await session.signIn(to: address, login: "camille", password: "pw")
+        #expect(vault.read() == Credentials(server: address, token: "secret", userID: "u1"))
+        let connection = try #require(session.connection)
+        _ = try await connection.client.getMe().ok.body.json
+        #expect(server.calls[0].header("Authorization") == nil)
+        #expect(server.calls[0].body.contains("iPhone de Camille"))
+        #expect(server.calls[1].header("Authorization") == "Bearer secret")
+        #expect(self.session().connection?.userID == "u1", "a new launch is still signed in")
+    }
+
+    @Test func saysWhyALoginIsRefused() async {
+        server.answer("appLogin", .json(401, Sample.error("invalid_credentials")))
+        let session = session()
+        await #expect(throws: Failure.refused(APIRefusal(status: 401, code: "invalid_credentials"))) {
+            try await session.signIn(to: address, login: "camille", password: "bad")
+        }
+        #expect(session.connection == nil && vault.read() == nil)
+    }
+
+    @Test func goesBackToSignInWhenTheServerEndsTheSession() async throws {
+        vault.save(Credentials(server: address, token: "old", userID: "u1"))
+        server.answer("getMe", .json(401, Sample.error("unauthorized")))
+        let session = session()
+        let connection = try #require(session.connection)
+        await #expect(throws: Failure.sessionEnded) { try await Failure.unwrapping { try await connection.client.getMe() } }
+        #expect(session.connection == nil && session.hasExpired && vault.read() == nil)
+        #expect(session.server == address, "the address is not asked again")
+    }
+
+    @Test func aLateAnswerToTheOldTokenDoesNotEndTheNewSession() async throws {
+        vault.save(Credentials(server: address, token: "old", userID: "u1"))
+        server.answer("appLogin", .json(200, Sample.session("new")))
+        server.answer("getMe", .json(401, Sample.error("unauthorized")))
+        let session = session()
+        let old = try #require(session.connection)
+        try await session.signIn(to: address, login: "camille", password: "pw")
+        _ = try? await old.client.getMe()
+        #expect(session.connection != nil && vault.read()?.token == "new")
+    }
+
+    @Test func signingOutForgetsTheTokenEvenWithoutNetwork() async throws {
+        vault.save(Credentials(server: address, token: "old", userID: "u1"))
+        let session = session()
+        await session.signOut()
+        #expect(session.connection == nil && !session.hasExpired && vault.read() == nil)
+        #expect(server.calls.first?.operation == "logout" && server.calls.first?.header("Authorization") == "Bearer old")
+    }
+
+    @Test func showsTheLastKnownAnswerOffline() async throws {
+        vault.save(Credentials(server: address, token: "t", userID: "u1"))
+        server.answer("getMe", .json(200, Sample.user()), .none, .html(502), .json(200, Sample.user()))
+        let connection = try #require(session().connection)
+        for (offline, _) in [(false, 1), (true, 2), (true, 3), (false, 4)] {
+            #expect(try await connection.client.getMe().ok.body.json.login == "camille")
+            #expect((connection.offlineSince != nil) == offline)
+        }
+        await #expect(throws: Failure.unreachable) { try await Failure.unwrapping { try await connection.client.listHouseholds() } }
+    }
+
+    @Test func anotherUserNeverSeesTheAnswersOfTheFirst() async throws {
+        vault.save(Credentials(server: address, token: "t", userID: "u1"))
+        server.answer("getMe", .json(200, Sample.user()), .none)
+        server.answer("appLogin", .json(200, Sample.session("t2", user: "u2")))
+        let session = session()
+        _ = try await session.connection!.client.getMe()
+        try await session.signIn(to: address, login: "alex", password: "pw")
+        let connection = try #require(session.connection)
+        await #expect(throws: Failure.unreachable) { try await Failure.unwrapping { try await connection.client.getMe() } }
+    }
+}
+
+@MainActor
+struct OIDCTests {
+    let address = ServerAddress(typed: "budget.exemple.org")!
+
+    @Test func followsPKCE() {
+        // RFC 7636, appendix B
+        #expect(OIDCLogin.challenge(of: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+        let login = OIDCLogin(server: address)
+        #expect(login.verifier.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil && login.verifier != OIDCLogin(server: address).verifier)
+        #expect(login.url.absoluteString == "https://budget.exemple.org/api/v1/auth/oidc/login?appChallenge=\(OIDCLogin.challenge(of: login.verifier))")
+    }
+
+    @Test func exchangesTheCodeWithItsVerifier() async throws {
+        let server = FakeServer()
+        server.answer("appOidcLogin", .json(200, Sample.session("secret")))
+        let session = Session(vault: MemoryVault(), transport: server, folder: temporaryFolder(), deviceName: "iPhone")
+        let login = OIDCLogin(server: address)
+        try await session.finish(login, callback: URL(string: "budgestify://auth?code=abc")!)
+        #expect(session.connection?.userID == "u1")
+        #expect(server.calls[0].body.contains(login.verifier) && server.calls[0].body.contains("abc"))
+    }
+
+    @Test func saysWhyTheProviderRefused() async {
+        let session = Session(vault: MemoryVault(), transport: FakeServer(), folder: temporaryFolder(), deviceName: "iPhone")
+        await #expect(throws: Failure.refused(APIRefusal(status: 403, code: "invitation_required"))) {
+            try await session.finish(OIDCLogin(server: address), callback: URL(string: "budgestify://auth?error=invitation_required")!)
+        }
+        await #expect(throws: Failure.unexpected) {
+            try await session.finish(OIDCLogin(server: address), callback: URL(string: "budgestify://other?code=1")!)
+        }
+    }
+}

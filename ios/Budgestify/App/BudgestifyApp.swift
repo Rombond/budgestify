@@ -1,0 +1,68 @@
+import BudgestifyCore
+import SwiftUI
+
+@main
+struct BudgestifyApp: App {
+    @State private var session: Session
+    @State private var preferences = Preferences()
+    @State private var lock = AppLock()
+
+    init() {
+        let folder = URL.applicationSupportDirectory.appending(path: "Budgestify")
+        let vault = KeychainVault(service: Bundle.main.bundleIdentifier ?? "budgestify")
+        // the Keychain outlives the app: a new installation starts signed out
+        if !UserDefaults.standard.bool(forKey: "installed") {
+            vault.delete()
+            UserDefaults.standard.set(true, forKey: "installed")
+        }
+        session = Session(vault: vault, transport: ServerTransport(), folder: folder, deviceName: UIDevice.current.name)
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(session)
+                .environment(preferences)
+                .environment(lock)
+                .preferredColorScheme(preferences.appearance.colorScheme)
+                #if DEBUG
+                    .task { await DemoLaunch.signIn(session) }
+                #endif
+        }
+    }
+}
+
+/// Sign-in, or the app; and the lock above both.
+struct RootView: View {
+    @Environment(Session.self) private var session
+    @Environment(Preferences.self) private var preferences
+    @Environment(AppLock.self) private var lock
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        content
+            .overlay {
+                if session.connection != nil, preferences.isLockOn {
+                    // also covers the picture the system takes for the app switcher
+                    if lock.isLocked { LockView() } else if scenePhase != .active { PrivacyCover() }
+                }
+            }
+            .onChange(of: scenePhase) {
+                if scenePhase == .background, preferences.isLockOn { lock.lock() }
+            }
+            .onChange(of: session.connection == nil) { _, isSignedOut in
+                // a password was just typed: no need for Face ID on top of it
+                if !isSignedOut { lock.open() }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let connection = session.connection {
+            MainView()
+                .environment(connection)
+                .id(connection.id)
+        } else {
+            SignInFlow()
+        }
+    }
+}
