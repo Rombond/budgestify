@@ -40,6 +40,7 @@ struct ChargesView: View {
             }
         }
         .screenTitle(.shortcutsCharges)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { AddButton(sheet: .newCharge) } }
     }
 
     @ViewBuilder private func group(_ title: LocalizedStringResource, _ charges: [API.RecurringCharge]) -> some View {

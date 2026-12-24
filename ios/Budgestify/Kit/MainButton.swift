@@ -2,8 +2,8 @@ import SwiftUI
 
 extension View {
     /// The label of a wide button at the bottom of a screen: full width, never wider than a hand needs.
-    func mainAction() -> some View {
-        font(.body.weight(.semibold)).frame(maxWidth: 480, minHeight: 28)
+    func mainAction(isBusy: Bool = false) -> some View {
+        opacity(isBusy ? 0 : 1).overlay { if isBusy { ProgressView() } }.font(.body.weight(.semibold)).frame(maxWidth: 480, minHeight: 28)
     }
 }
 

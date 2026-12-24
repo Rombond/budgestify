@@ -82,5 +82,18 @@ struct CapView: View {
         }
         .navigationTitle(category?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    router.sheet = .cap(householdID: category?.householdID, categoryID: categoryID, amount: loader.value?.months.last?.status?.cap)
+                } label: {
+                    Label {
+                        Text(.capEdit)
+                    } icon: {
+                        Image(systemName: "pencil")
+                    }
+                }
+            }
+        }
     }
 }

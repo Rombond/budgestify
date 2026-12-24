@@ -33,3 +33,21 @@ extension View {
         navigationTitle(Text(title)).navigationBarTitleDisplayMode(.inline)
     }
 }
+
+/// "+" on a screen that adds one kind of thing.
+struct AddButton: View {
+    let sheet: AppSheet
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        Button {
+            router.sheet = sheet
+        } label: {
+            Label {
+                Text(.actionAdd)
+            } icon: {
+                Image(systemName: "plus")
+            }
+        }
+    }
+}

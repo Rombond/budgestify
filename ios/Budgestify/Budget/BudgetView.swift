@@ -108,7 +108,7 @@ private struct Caps: View {
         } header: {
             SectionTitle(title: directory.household(set.householdID).map { .budgetCapsOf(household: $0.name) } ?? .budgetCapsHeading) {
                 Button {
-                    router.sheet = .settings
+                    router.sheet = .cap(householdID: set.householdID, categoryID: nil, amount: nil)
                 } label: {
                     Text(.budgetSetCap)
                 }

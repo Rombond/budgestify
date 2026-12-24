@@ -70,7 +70,7 @@ struct HouseholdView: View {
             } header: {
                 SectionTitle(title: .householdMembers) {
                     Button {
-                        router.sheet = .settings
+                        router.sheet = .invite(householdID: household.id)
                     } label: {
                         Text(.householdInvite)
                     }
@@ -89,7 +89,7 @@ struct HouseholdView: View {
     private var none: some View {
         MessageState(look: Look("person.2", .violet), title: .householdNone, message: .householdNoneMessage) {
             Button {
-                router.sheet = .settings
+                router.sheet = .newHousehold(.home)
             } label: {
                 Text(.householdCreate).mainAction()
             }.buttonStyle(.main)
@@ -200,7 +200,7 @@ struct BalanceCard: View {
                 Spacer(minLength: 0)
                 if payment != nil {
                     Button {
-                        router.sheet = .settings
+                        if let payment { router.sheet = .settle(Payment(payment, balances, household)) }
                     } label: {
                         Text(.householdSettle).font(.body.weight(.semibold)).foregroundStyle(.accent).padding(.horizontal, 20).frame(minHeight: 44).background(.card, in: .capsule)
                     }

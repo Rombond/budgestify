@@ -41,6 +41,7 @@ struct UpcomingView: View {
             }
         }
         .screenTitle(.homeUpcoming)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { AddButton(sheet: .newCharge) } }
     }
 }
 
@@ -74,7 +75,7 @@ private struct DueList: View {
         ForEach(groups) { group in
             Section {
                 ForEach(group.items, id: \.self) { item in
-                    DueRow(item: item, subtitle: subtitle(item))
+                    due(item)
                 }
             } header: {
                 GroupTitle(title: group.title)
@@ -83,6 +84,10 @@ private struct DueList: View {
             }
             .listRowBackground(Color.card)
         }
+    }
+
+    private func due(_ item: API.DueItem) -> some View {
+        DueActions(item: item) { RouteLink(.charge(id: item.chargeId), hasChevron: false) { DueRow(item: item, subtitle: subtitle(item)) } }
     }
 
     private func subtitle(_ item: API.DueItem) -> String {
@@ -132,7 +137,11 @@ private struct DueCalendar: View {
             let chosen = days[day] ?? []
             if chosen.isEmpty { Text(.upcomingNothingThatDay).foregroundStyle(.secondaryInk) }
             ForEach(chosen, id: \.self) { item in
-                DueRow(item: item, subtitle: directory.category(directory.charge(item.chargeId)?.categoryId)?.name ?? String(localized: .txNoCategory))
+                DueActions(item: item) {
+                    RouteLink(.charge(id: item.chargeId), hasChevron: false) {
+                        DueRow(item: item, subtitle: directory.category(directory.charge(item.chargeId)?.categoryId)?.name ?? String(localized: .txNoCategory))
+                    }
+                }
             }
         } header: {
             Text(day.title(today: directory.today)).font(.title3.bold()).foregroundStyle(.ink).textCase(nil).listRowInsets(.horizontal, 4)

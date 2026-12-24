@@ -1,12 +1,20 @@
 import BudgestifyAPI
 import BudgestifyCore
+import BudgestifyValues
 import SwiftUI
 
 /// What opens above the app.
 enum AppSheet: Identifiable, Hashable {
     case settings, categorise
-    case newTransaction(accountID: String?)
+    case newTransaction(accountID: String? = nil, householdID: String? = nil)
     case waiting(Entry)
+    /// Nil category: a new Cap.
+    case cap(householdID: String?, categoryID: String?, amount: Money?)
+    case newCharge, newAccount
+    case settle(Payment)
+    case invite(householdID: String)
+    case newHousehold(API.HouseholdKind)
+    case guest(householdID: String)
 
     var id: Self { self }
 }
@@ -20,8 +28,16 @@ struct SheetView: View {
         case .settings: Text(.settingsTitle)
         case .categorise:
             NavigationStack { ReviewView().toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } } }
-        case .newTransaction(let accountID): TransactionForm(.new, today: directory.today, accountID: accountID ?? directory.defaultAccountID)
-        case .waiting(let entry): TransactionForm(.waiting(entry), today: directory.today, accountID: nil)
+        case .newTransaction(let account, let household):
+            TransactionForm(.new(TransactionDraft(today: directory.today, accountID: account ?? directory.defaultAccountID, householdID: household)))
+        case .cap(let household, let category, let amount): CapForm(householdID: household, categoryID: category, cap: amount)
+        case .newCharge: ChargeForm(.new, today: directory.today)
+        case .newAccount: AccountForm(account: nil)
+        case .settle(let payment): SettleSheet(payment: payment, today: directory.today)
+        case .invite(let id): if let household = directory.household(id) { InviteSheet(household: household) }
+        case .newHousehold(let kind): HouseholdForm(kind: kind)
+        case .guest(let id): GuestForm(householdID: id)
+        case .waiting(let entry): TransactionForm(.waiting(entry))
         }
     }
 }

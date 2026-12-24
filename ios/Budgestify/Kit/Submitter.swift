@@ -106,6 +106,7 @@ struct AmountField: View {
     let currency: String
     var label: LocalizedStringResource = .entryAmount
     @Environment(\.locale) private var locale
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -114,11 +115,14 @@ struct AmountField: View {
                 .multilineTextAlignment(.center)
                 .font(.system(.largeTitle, weight: .bold))
                 .fixedSize()
+                .focused($isFocused)
                 .accessibilityLabel(Text(label))
             Text(locale.symbol(of: currency)).font(.title.bold()).foregroundStyle(.secondaryInk)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)
+        .contentShape(.rect)
+        .onTapGesture { isFocused = true }
     }
 }
 

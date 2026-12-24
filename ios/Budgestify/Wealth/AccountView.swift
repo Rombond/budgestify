@@ -17,6 +17,7 @@ struct AccountView: View {
     @Environment(\.place) private var place
     @Environment(\.amounts) private var amounts
     @State private var loader = Loader<Content>()
+    @State private var isEditing = false
 
     var body: some View {
         if let account = directory.account(accountID) {
@@ -73,6 +74,21 @@ struct AccountView: View {
             }
             .navigationTitle(account.name)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if !account.isInvestment, !account.archived { ToolbarItem(placement: .topBarTrailing) { AddTransactionButton(accountID: account.id) } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isEditing = true
+                    } label: {
+                        Label {
+                            Text(.actionEdit)
+                        } icon: {
+                            Image(systemName: "pencil")
+                        }
+                    }
+                }
+            }
+            .sheet(isPresented: $isEditing) { AccountForm(account: account).environment(directory) }
         } else {
             MessageState(look: .noCategory, title: .errorNotFound)
         }

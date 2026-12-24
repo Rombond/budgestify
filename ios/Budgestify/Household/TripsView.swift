@@ -54,6 +54,7 @@ struct TripsView: View {
         }
         .overlay { if trips.isEmpty { MessageState(look: Look("airplane", .teal), title: .tripsNone, message: .tripsNoneMessage) } }
         .screenTitle(.householdTrips)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { AddButton(sheet: .newHousehold(.trip)) } }
     }
 
     private nonisolated static func summary(_ client: Client, _ trip: API.Household) async throws -> Summary {
@@ -104,6 +105,8 @@ struct TripView: View {
 
     let householdID: String
     @Environment(Directory.self) private var directory
+    @Environment(Router.self) private var router
+    @State private var isEditing = false
     @State private var loader = Loader<Content>()
 
     var body: some View {
@@ -117,11 +120,19 @@ struct TripView: View {
             if !content.balances.suggestions.isEmpty {
                 Section {
                     ForEach(content.balances.suggestions, id: \.self) { payment in
-                        Row(title: Text(content.balances.parties(from: payment.fromMemberId, to: payment.toMemberId, me: directory.me?.id))) {
-                            Avatar(content.balances.name(payment.fromMemberId), hue: directory.hue(of: payment.fromMemberId))
-                        } trailing: {
-                            AmountText(payment.amount)
+                        Button {
+                            if let trip { router.sheet = .settle(Payment(payment, content.balances, trip)) }
+                        } label: {
+                            Row(title: Text(content.balances.parties(from: payment.fromMemberId, to: payment.toMemberId, me: directory.me?.id))) {
+                                Avatar(content.balances.name(payment.fromMemberId), hue: directory.hue(of: payment.fromMemberId))
+                            } trailing: {
+                                HStack {
+                                    AmountText(payment.amount)
+                                    Chevron()
+                                }
+                            }
                         }
+                        .foregroundStyle(.primary)
                     }
                 } header: {
                     SectionTitle(.tripWhoOwes)
@@ -146,6 +157,47 @@ struct TripView: View {
         }
         .navigationTitle(trip?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { AddTransactionButton(householdID: householdID) }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        router.sheet = .guest(householdID: householdID)
+                    } label: {
+                        Label {
+                            Text(.newHouseholdGuest)
+                        } icon: {
+                            Image(systemName: "person.badge.plus")
+                        }
+                    }
+                    Button {
+                        router.sheet = .invite(householdID: householdID)
+                    } label: {
+                        Label {
+                            Text(.inviteTitle)
+                        } icon: {
+                            Image(systemName: "envelope")
+                        }
+                    }
+                    Button {
+                        isEditing = true
+                    } label: {
+                        Label {
+                            Text(.newHouseholdRename)
+                        } icon: {
+                            Image(systemName: "pencil")
+                        }
+                    }
+                } label: {
+                    Label {
+                        Text(.actionMore)
+                    } icon: {
+                        Image(systemName: "ellipsis")
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $isEditing) { if let trip { HouseholdForm(kind: .trip, household: trip).environment(directory) } }
     }
 
     private func payer(_ transaction: API.Transaction) -> LocalizedStringResource {

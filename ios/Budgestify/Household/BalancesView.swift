@@ -79,7 +79,7 @@ struct SuggestedPayments: View {
                         }
                         .accessibilityElement(children: .combine)
                         Button {
-                            router.sheet = .settings
+                            router.sheet = .settle(Payment(payment, balances, household))
                         } label: {
                             Text(.householdSettle).mainAction()
                         }.buttonStyle(.main)
@@ -103,13 +103,15 @@ private struct Payments: View {
         if !content.settlements.isEmpty {
             Section {
                 ForEach(content.settlements.sorted { $0.date > $1.date }, id: \.id) { settlement in
-                    Row(
-                        title: Text(content.balances.parties(from: settlement.fromMemberId, to: settlement.toMemberId, me: directory.me?.id)),
-                        subtitle: Text("\(settlement.date.brief(today: directory.today)) · \(String(localized: settlement.status.title))")
-                    ) {
-                        Avatar(content.balances.name(settlement.fromMemberId), hue: directory.hue(of: settlement.fromMemberId))
-                    } trailing: {
-                        AmountText(settlement.amount).strikethrough(settlement.status == .cancelled)
+                    SettlementActions(settlement: settlement) {
+                        Row(
+                            title: Text(content.balances.parties(from: settlement.fromMemberId, to: settlement.toMemberId, me: directory.me?.id)),
+                            subtitle: Text("\(settlement.date.brief(today: directory.today)) · \(String(localized: settlement.status.title))")
+                        ) {
+                            Avatar(content.balances.name(settlement.fromMemberId), hue: directory.hue(of: settlement.fromMemberId))
+                        } trailing: {
+                            AmountText(settlement.amount).strikethrough(settlement.status == .cancelled)
+                        }
                     }
                 }
             } header: {

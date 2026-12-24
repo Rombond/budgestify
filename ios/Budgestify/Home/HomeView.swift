@@ -212,7 +212,7 @@ private struct EmptyHome: View {
                 Text(.homeEmptyBank).mainAction()
             }.buttonStyle(.main)
             Button {
-                router.sheet = .settings
+                router.sheet = .newAccount
             } label: {
                 Text(.homeEmptyByHand)
             }.buttonStyle(.borderless)
@@ -223,11 +223,12 @@ private struct EmptyHome: View {
 /// "+" in the toolbar.
 struct AddTransactionButton: View {
     var accountID: String?
+    var householdID: String?
     @Environment(Router.self) private var router
 
     var body: some View {
         Button {
-            router.sheet = .newTransaction(accountID: accountID)
+            router.sheet = .newTransaction(accountID: accountID, householdID: householdID)
         } label: {
             Label {
                 Text(.txNew)

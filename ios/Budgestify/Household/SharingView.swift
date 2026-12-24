@@ -5,7 +5,9 @@ import SwiftUI
 /// How the Household splits its Shared charges when nothing else is said.
 struct SharingView: View {
     @Environment(Directory.self) private var directory
+    @Environment(Connection.self) private var connection
     @State private var loader = Loader<API.SplitRule>()
+    @State private var isEditing = false
 
     var body: some View {
         Group {
@@ -35,5 +37,27 @@ struct SharingView: View {
             }
         }
         .screenTitle(.householdSharing)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isEditing = true
+                } label: {
+                    Label {
+                        Text(.sharingEdit)
+                    } icon: {
+                        Image(systemName: "pencil")
+                    }
+                }.disabled(loader.value == nil)
+            }
+        }
+        .sheet(isPresented: $isEditing) {
+            if let household = directory.household, let rule = loader.value {
+                SplitSheet(household: household, rule: rule, hasUsual: false) { rule, _ in
+                    guard let rule else { return }
+                    _ = try await connection.write { try await $0.setHouseholdSplitRule(path: .init(householdId: household.id), body: .json(rule)).ok }
+                }
+                .environment(directory)
+            }
+        }
     }
 }

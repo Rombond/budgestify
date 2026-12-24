@@ -233,7 +233,7 @@ struct TransactionView: View {
                 input.categoryId = id
                 save(input)
             }
-        case .edit: TransactionForm(.change(transaction), today: directory.today, accountID: nil)
+        case .edit: TransactionForm(.change(transaction))
         case .note:
             TextSheet(title: .detailNote, text: transaction.note) { text in
                 var input = transaction.input
@@ -380,15 +380,17 @@ private struct AutomaticCategory: View {
 struct PillButton: View {
     let title: LocalizedStringResource
     let isMain: Bool
+    /// In a white card, the second button is grey; in a green one, white.
+    var isOnCard = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(isMain ? AnyShapeStyle(.onAccent) : AnyShapeStyle(.onSoftTint))
+                .foregroundStyle(isMain ? AnyShapeStyle(.onAccent) : isOnCard ? AnyShapeStyle(.ink) : AnyShapeStyle(.onSoftTint))
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(isMain ? AnyShapeStyle(.accent) : AnyShapeStyle(.card), in: .capsule)
+                .background(isMain ? AnyShapeStyle(.accent) : isOnCard ? AnyShapeStyle(.appBackground) : AnyShapeStyle(.card), in: .capsule)
         }
         .buttonStyle(.plain)
     }

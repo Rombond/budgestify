@@ -31,7 +31,12 @@
             switch name {
             case "settings": .settings
             case "categorise": .categorise
-            case "new": .newTransaction(accountID: nil)
+            case "new": .newTransaction()
+            case "cap": .cap(householdID: nil, categoryID: nil, amount: nil)
+            case "charge": .newCharge
+            case "newAccount": .newAccount
+            case "invite": directory.household.map { .invite(householdID: $0.id) }
+            case "trip": .newHousehold(.trip)
             default: nil
             }
         }
@@ -42,6 +47,10 @@
             case "upcoming": .upcoming
             case "leftToLive": .leftToLive
             case "charges": .charges
+            case "charge": directory.charges.first.map { .charge(id: $0.id) }
+            case "suggestions": .chargeSuggestions
+            case "scenarios": .scenarios
+            case "scenario": UserDefaults.standard.string(forKey: "demoID").map { .scenario(id: $0) }
             case "cashflow": .cashflow
             case "cap": category.map { .cap(categoryID: $0.id) }
             case "transaction": UserDefaults.standard.string(forKey: "demoID").map { .transaction(id: $0) }

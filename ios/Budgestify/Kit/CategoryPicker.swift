@@ -1,4 +1,5 @@
 import BudgestifyAPI
+import BudgestifyCore
 import SwiftUI
 
 /// Chooses a category of one tree: what is suggested, then all of them.
@@ -10,7 +11,9 @@ struct CategoryPicker: View {
     let pick: (String?) -> Void
     @Environment(Directory.self) private var directory
     @Environment(\.dismiss) private var dismiss
+    @Environment(Connection.self) private var connection
     @State private var search = ""
+    @State private var submitter = Submitter()
     @ScaledMetric private var cell = 84.0
 
     var body: some View {
@@ -31,6 +34,18 @@ struct CategoryPicker: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), spacing: 10)], spacing: 10) {
                         ForEach(all) { category in Cell(category: category) { choose(category.id) } }
                     }
+                    let new = search.trimmingCharacters(in: .whitespaces)
+                    if !new.isEmpty, !all.contains(where: { $0.name.localizedCaseInsensitiveCompare(new) == .orderedSame }) {
+                        Button {
+                            create(new)
+                        } label: {
+                            Label {
+                                Text(.categoryCreate(name: new))
+                            } icon: {
+                                Image(systemName: "plus")
+                            }
+                        }.buttonStyle(.soft)
+                    }
                     if canRemove, search.isEmpty {
                         Button {
                             choose(nil)
@@ -43,12 +58,26 @@ struct CategoryPicker: View {
                 .padding(.bottom, 24)
             }
             .background(.appBackground)
-            .overlay { if all.isEmpty { ContentUnavailableView.search(text: search) } }
+            .disabled(submitter.isBusy)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(.categorySearch))
             .screenTitle(.categoryTitle)
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
         }
         .presentationDetents([.large])
+        .failureAlert(submitter)
+    }
+
+    private func create(_ name: String) {
+        Task {
+            var created: String?
+            await submitter.run {
+                created = try await connection.write { [treeID, isIncome] in
+                    try await $0.createCategory(body: .json(.init(householdId: treeID, name: name, kind: isIncome ? .income : .expense))).created.body.json.id
+                }
+                await directory.load()
+            }
+            if let created { choose(created) }
+        }
     }
 
     private func choose(_ id: String?) {

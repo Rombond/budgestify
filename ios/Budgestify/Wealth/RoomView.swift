@@ -7,6 +7,7 @@ import SwiftUI
 struct RoomView: View {
     @Environment(Directory.self) private var directory
     @State private var loader = Loader<[API.RoomStatus]>()
+    @State private var isEditing = false
 
     var body: some View {
         let year = directory.today.year
@@ -22,6 +23,24 @@ struct RoomView: View {
             }
         }
         .screenTitle(.roomTitle)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isEditing = true
+                } label: {
+                    Label {
+                        Text(.roomEnter)
+                    } icon: {
+                        Image(systemName: "pencil")
+                    }
+                }.disabled(loader.value?.isEmpty != false)
+            }
+        }
+        .sheet(isPresented: $isEditing) {
+            if let rooms = loader.value, let first = rooms.first {
+                RoomForm(rooms: rooms, year: year, subtype: (rooms.first { $0.limit == nil } ?? first).subtype).environment(directory)
+            }
+        }
     }
 
     private struct RoomCard: View {

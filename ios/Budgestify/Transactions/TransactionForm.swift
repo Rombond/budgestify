@@ -20,9 +20,10 @@ struct TransactionDraft {
     var note = ""
     var householdID: String?
 
-    init(today: Day, accountID: String?) {
+    init(today: Day, accountID: String?, householdID: String? = nil) {
         date = today
         self.accountID = accountID
+        self.householdID = householdID
     }
 
     init(_ transaction: API.Transaction) {
@@ -30,23 +31,21 @@ struct TransactionDraft {
     }
 
     init(_ input: API.TransactionInput) {
+        self.init(today: input.date, accountID: input.accountId)
         kind = input.amount.isNegative ? .expense : .income
         amount = input.amount.magnitude.fieldText()
-        accountID = input.accountId
         categoryID = input.categoryId
         isCategoryPicked = input.categoryId != nil
-        date = input.date
         description = input.description ?? ""
         note = input.note ?? ""
         householdID = input.shared == true ? input.householdId : nil
     }
 
     init(_ input: API.TransferInput) {
+        self.init(today: input.date, accountID: input.fromAccountId)
         kind = .transfer
         amount = input.amount.magnitude.fieldText()
-        accountID = input.fromAccountId
         toAccountID = input.toAccountId
-        date = input.date
         description = input.description ?? ""
         note = input.note ?? ""
     }
@@ -55,7 +54,7 @@ struct TransactionDraft {
 /// Types a Transaction. Without network it is kept on the device and sent later.
 struct TransactionForm: View {
     enum Subject {
-        case new
+        case new(TransactionDraft)
         case change(API.Transaction)
         case waiting(Entry)
     }
@@ -70,11 +69,11 @@ struct TransactionForm: View {
     @State private var picksCategory = false
     @FocusState private var isAmountFocused: Bool
 
-    init(_ subject: Subject, today: Day, accountID: String?) {
+    init(_ subject: Subject) {
         self.subject = subject
         let draft: TransactionDraft =
             switch subject {
-            case .new: TransactionDraft(today: today, accountID: accountID)
+            case .new(let draft): draft
             case .change(let transaction): TransactionDraft(transaction)
             case .waiting(let entry):
                 switch entry.content {
@@ -208,8 +207,10 @@ struct TransactionForm: View {
             AccountPicker(title: .entryTo, selection: $draft.toAccountID, accounts: directory.usableAccounts.filter { $0.id != draft.accountID })
             if let from, let to, from.currency != to.currency {
                 LabeledContent {
-                    TextField(text: $draft.received, prompt: Text(verbatim: "0")) { Text(.entryReceived) }.keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                    Text(to.currency).foregroundStyle(.secondaryInk)
+                    HStack {
+                        TextField(text: $draft.received, prompt: Text(verbatim: "0")) { Text(.entryReceived) }.keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                        Text(to.currency).foregroundStyle(.secondaryInk)
+                    }
                 } label: {
                     Text(.entryReceived)
                 }

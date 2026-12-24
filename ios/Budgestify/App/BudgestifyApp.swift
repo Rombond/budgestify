@@ -21,6 +21,7 @@ struct BudgestifyApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .toggleStyle(AppToggleStyle())
                 .environment(session)
                 .environment(preferences)
                 .environment(lock)
@@ -64,5 +65,12 @@ struct RootView: View {
         } else {
             SignInFlow()
         }
+    }
+}
+
+/// The system's switch, in the app's green: a tint on everything would colour the toolbars too.
+private struct AppToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration).toggleStyle(.switch).tint(.accent)
     }
 }

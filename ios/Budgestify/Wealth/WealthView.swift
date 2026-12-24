@@ -83,7 +83,7 @@ struct WealthView: View {
         .toolbar {
             RootToolbar {
                 Button {
-                    router.sheet = .settings
+                    router.sheet = .newAccount
                 } label: {
                     Label {
                         Text(.actionAdd)
