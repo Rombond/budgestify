@@ -7,12 +7,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import com.brebond.budgestify.ui.theme.LocalPalette
 
@@ -53,7 +55,8 @@ private object Shapes {
 fun HouseScene(modifier: Modifier = Modifier) {
     val colors = if (LocalPalette.current.dark) Night else Sunset
     val shapes = remember { Shapes }
-    Canvas(modifier) {
+    // Kept as an image: scrolling moves it instead of filling its shapes again for every frame.
+    Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         drawRect(colors.sky)
         val scale = minOf(size.width / 400f, size.height / 300f)
         clipRect {
