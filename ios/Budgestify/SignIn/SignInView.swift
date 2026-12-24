@@ -52,6 +52,7 @@ struct SignInView: View {
                         .onSubmit { if canSignIn { signIn() } }
                 }
             }
+            EncryptionWarning(address: server)
             ProblemText(failure: failure)
             VStack(spacing: 12) {
                 Button(action: signIn) {

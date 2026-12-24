@@ -8,11 +8,18 @@ struct ServerAddressTests {
     @Test(arguments: [
         ("budget.exemple.org", "https://budget.exemple.org"), (" Budget.Exemple.org/ ", "https://budget.exemple.org"),
         ("https://budget.exemple.org:8443", "https://budget.exemple.org:8443"), ("exemple.org/budget/", "https://exemple.org/budget"),
-        ("https://budget.exemple.org/login?next=/", "https://budget.exemple.org"), ("192.168.1.20:8080", "http://192.168.1.20:8080"),
-        ("localhost:8080", "http://localhost:8080"), ("nas.local", "http://nas.local"), ("http://nas:8080", "http://nas:8080"),
+        ("https://budget.exemple.org/login?next=/", "https://budget.exemple.org"), ("192.168.1.20:8080", "https://192.168.1.20:8080"),
+        ("localhost:8080", "https://localhost:8080"), ("nas", "https://nas"), ("http://127.0.0.1:8080", "http://127.0.0.1:8080"), ("http://nas:8080", "http://nas:8080"),
         ("https://nas.local", "https://nas.local"),
     ])
     func completesWhatIsTyped(typed: String, url: String) { #expect(ServerAddress(typed: typed)?.url.absoluteString == url) }
+
+    /// What the sign-in screens warn with.
+    @Test func knowsWhenThePasswordWouldGoInClear() {
+        #expect(ServerAddress(typed: "http://192.168.1.20:8080")?.isEncrypted == false)
+        #expect(ServerAddress(typed: "192.168.1.20:8080")?.isEncrypted == true)
+        #expect(ServerAddress(typed: "192.168.1.20:8080")?.isLocal == true && ServerAddress(typed: "exemple.org")?.isLocal == false)
+    }
 
     @Test func readsAnInvitationLink() {
         let link = InvitationLink(typed: " https://exemple.org/budget/register?invite=a%2Bb ")

@@ -35921,6 +35921,23 @@
         }
       }
     },
+    "start.notEncrypted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without https, your password and your data can be read by others on the same network. Use it for a test server only."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans https, d’autres personnes sur le même réseau peuvent lire ton mot de passe et tes données. À garder pour un serveur de test."
+          }
+        }
+      }
+    },
     "start.notFound" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -35934,6 +35951,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun serveur Budgestify ne répond à cette adresse."
+          }
+        }
+      }
+    },
+    "start.notFoundSecure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Budgestify server answers with https at this address. If yours has no certificate, type http:// before the address."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun serveur Budgestify ne répond en https à cette adresse. Si le tien n’a pas de certificat, écris http:// devant l’adresse."
           }
         }
       }

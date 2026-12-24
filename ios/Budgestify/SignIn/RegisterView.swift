@@ -65,6 +65,7 @@ struct RegisterView: View {
                 .foregroundStyle(.secondaryInk)
                 .padding(.horizontal, 8)
             }
+            EncryptionWarning(address: address)
             ProblemText(failure: failure)
         } actions: {
             Button(action: register) {

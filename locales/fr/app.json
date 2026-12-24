@@ -9,6 +9,8 @@
   "start.searching": "Recherche du serveur…",
   "start.found": "Serveur trouvé · version {version}",
   "start.notFound": "Aucun serveur Budgestify ne répond à cette adresse.",
+  "start.notFoundSecure": "Aucun serveur Budgestify ne répond en https à cette adresse. Si le tien n’a pas de certificat, écris http:// devant l’adresse.",
+  "start.notEncrypted": "Sans https, d’autres personnes sur le même réseau peuvent lire ton mot de passe et tes données. À garder pour un serveur de test.",
   "start.notAnAddress": "Indique une adresse comme budget.exemple.org. Hors de ton réseau, elle doit être en https.",
   "start.haveInvitation": "J’ai une invitation",
   "signIn.withSSO": "Se connecter avec le SSO",

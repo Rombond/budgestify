@@ -81,6 +81,24 @@ struct NamedField<Field: View>: View {
     }
 }
 
+/// Said wherever a password is typed for a server reached with plain http.
+struct EncryptionWarning: View {
+    let address: ServerAddress
+
+    var body: some View {
+        if !address.isEncrypted {
+            Label {
+                Text(.startNotEncrypted)
+            } icon: {
+                Image(systemName: "lock.open")
+            }
+            .font(.footnote)
+            .foregroundStyle(.danger)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 struct ProblemText: View {
     let failure: Failure?
 
