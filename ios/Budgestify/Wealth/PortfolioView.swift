@@ -29,7 +29,7 @@ struct PortfolioView: View {
                         RouteLink(.holding(securityID: position.security.id, accountID: account.accountId)) { PositionRow(position: position) }
                     }
                 } header: {
-                    SectionTitle(title: LocalizedStringResource(stringLiteral: account.accountName)) { EmptyView() }
+                    SectionTitle(title: "\(account.accountName)") { EmptyView() }
                 }
                 .listRowBackground(Color.card)
             }

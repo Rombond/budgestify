@@ -58,9 +58,8 @@ struct CashflowView: View {
 
         private func line(_ title: LocalizedStringResource, _ amount: Money, _ whole: Money, _ color: Color) -> some View {
             VStack(spacing: 6) {
-                HStack {
-                    Text(title).foregroundStyle(.secondaryInk)
-                    Spacer()
+                Reflow {
+                    Text(title).foregroundStyle(.secondaryInk).frame(maxWidth: .infinity, alignment: .leading)
                     AmountText(amount).fontWeight(.semibold)
                 }
                 UsageBar(ratio: amount.ratio(to: whole), color: color, height: 14)
@@ -76,7 +75,7 @@ struct CashflowView: View {
             HStack(spacing: 12) {
                 IconTile(item.look)
                 VStack(spacing: 6) {
-                    HStack {
+                    Reflow {
                         Text(item.name).fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading)
                         AmountText(item.amount)
                     }

@@ -72,7 +72,7 @@ struct HoldingView: View {
                 }
                 if let cost = holding.averageCost {
                     LabeledContent {
-                        Text(amounts.isHidden ? "•••" : cost.decimalText + " " + holding.costBasis.currency)
+                        Text(amounts.isHidden ? "•••" : cost.price(in: holding.costBasis.currency))
                     } label: {
                         Text(.holdingAverageCost)
                     }
@@ -112,7 +112,7 @@ struct HoldingView: View {
                 Text(holding.security.name).foregroundStyle(.secondaryInk)
                 if let price = holding.price {
                     // the price of a share is public: it stays visible when amounts are hidden
-                    Text(price.price.decimalText + " " + holding.security.currency).font(.largeTitle.bold()).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
+                    Text(price.price.price(in: holding.security.currency)).font(.largeTitle.bold()).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
                     if let change = holding.dayChange, let percent = holding.dayChangeRatio?.signedPercent {
                         Text(.holdingToday(amount: amounts(change, sign: .always), percent: percent)).font(.subheadline).foregroundStyle(change.isNegative ? .danger : .income)
                     }

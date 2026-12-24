@@ -39,7 +39,7 @@ struct Row<Icon: View, Trailing: View>: View {
                 VStack(alignment: .leading, spacing: 2) {
                     title.font(.body.weight(.medium)).lineLimit(isLarge ? nil : 2)
                     if let subtitle {
-                        subtitle.font(.footnote).foregroundStyle(.secondaryInk).lineLimit(isLarge ? nil : 1)
+                        subtitle.font(.footnote).foregroundStyle(.secondaryInk).lineLimit(isLarge ? nil : 2)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,6 +144,18 @@ struct SoftButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == SoftButtonStyle {
     static var soft: SoftButtonStyle { SoftButtonStyle() }
+}
+
+/// Side by side; one under the other at accessibility sizes, where a line has no room for two things.
+struct Reflow<Content: View>: View {
+    var spacing: Double = 8
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
+        layout { content }
+    }
 }
 
 /// What else can be done with a row, in sight: a swipe or a long press has to be guessed.

@@ -128,7 +128,7 @@ struct CurrencyPicker: View {
 
     var body: some View {
         let used = Set(directory.accounts.map(\.currency) + [directory.currency])
-        let known = Money.currencies.sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
+        let known = known
         Picker(selection: $currency) {
             if let automatic { Text(automatic).tag("") }
             ForEach(known.filter(used.contains) + known.filter { !used.contains($0) }, id: \.self) { Text("\(name($0)) (\($0))").tag($0) }
@@ -136,6 +136,16 @@ struct CurrencyPicker: View {
             Text(title)
         }
         .pickerStyle(.navigationLink)
+    }
+
+    /// Sorted once by language: the form is drawn again at each letter typed in it.
+    private static var sorted: [String: [String]] = [:]
+
+    private var known: [String] {
+        if let known = Self.sorted[locale.identifier] { return known }
+        let known = Money.currencies.map { (code: $0, name: name($0)) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.code)
+        Self.sorted[locale.identifier] = known
+        return known
     }
 
     private func name(_ code: String) -> String { capitalizedFirst(locale.localizedString(forCurrencyCode: code) ?? code) }
@@ -231,7 +241,7 @@ private struct PendingInvitation: View {
     }
 
     var body: some View {
-        HStack {
+        Reflow {
             Row(title: Text(invitation.inviteeLogin), subtitle: Text(subtitle)) {
                 EmptyView()
             } trailing: {

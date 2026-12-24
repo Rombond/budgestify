@@ -73,9 +73,8 @@ struct SuggestedPayments: View {
             Section {
                 ForEach(balances.suggestions, id: \.self) { payment in
                     VStack(spacing: 12) {
-                        HStack {
-                            Text(balances.parties(from: payment.fromMemberId, to: payment.toMemberId, me: directory.me?.id))
-                            Spacer()
+                        Reflow {
+                            Text(balances.parties(from: payment.fromMemberId, to: payment.toMemberId, me: directory.me?.id)).frame(maxWidth: .infinity, alignment: .leading)
                             AmountText(payment.amount).fontWeight(.semibold)
                         }
                         .accessibilityElement(children: .combine)

@@ -139,7 +139,7 @@ struct SplitSheet: View {
         }
         switch kind {
         case .free:
-            HStack(spacing: 12) {
+            Reflow(spacing: 12) {
                 name
                 PartField(name: person.name, unit: isInAmounts ? currency : "%", text: part(of: person, among: people))
             }

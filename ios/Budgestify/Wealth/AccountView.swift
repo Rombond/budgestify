@@ -222,6 +222,11 @@ extension String {
         Foundation.Decimal(string: self, locale: Locale(identifier: "en_US_POSIX"))?.formatted(
             .percent.precision(.fractionLength(0...2)).sign(strategy: .always(includingZero: false)))
     }
+    /// The price of a share: it can have more decimals than an amount of its currency.
+    func price(in currency: String) -> String {
+        Foundation.Decimal(string: self, locale: Locale(identifier: "en_US_POSIX"))?.formatted(
+            .currency(code: currency).presentation(.standard).precision(.fractionLength((Money.digits(of: currency) ?? 2)...6))) ?? "\(self) \(currency)"
+    }
     /// A quantity or a price ("38.5") in the reader's writing.
     var decimalText: String {
         Foundation.Decimal(string: self, locale: Locale(identifier: "en_US_POSIX"))?.formatted(.number.precision(.fractionLength(0...6))) ?? self

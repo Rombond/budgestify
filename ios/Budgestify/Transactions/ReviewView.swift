@@ -257,7 +257,7 @@ private struct IgnoredMerchants: View {
             List {
                 Section {
                     ForEach(groups, id: \.key) { group in
-                        HStack {
+                        Reflow {
                             Row(title: Text(group.merchant), subtitle: Text(.reviewLines(count: group.count))) {
                                 EmptyView()
                             } trailing: {

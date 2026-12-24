@@ -35,7 +35,7 @@ struct SecurityView: View {
             .listRowBackground(Color.card)
             Section {
                 ForEach(sessions.sorted { $0.current && !$1.current || $0.current == $1.current && $0.lastSeenAt > $1.lastSeenAt }, id: \.id) { session in
-                    HStack {
+                    Reflow {
                         Row(
                             title: Text(session.current ? String(localized: .securitySessionsCurrent) : session.deviceName ?? String(localized: .safetyBrowser)),
                             subtitle: Text(session.current ? String(localized: .safetyNow) : session.lastSeenAt.formatted(.relative(presentation: .named)))
@@ -159,7 +159,7 @@ struct UsersView: View {
             if !content.invitations.isEmpty {
                 Section {
                     ForEach(content.invitations, id: \.id) { invitation in
-                        HStack {
+                        Reflow {
                             Row(title: Text(.peopleInvitation), subtitle: Text(.peopleExpires(when: invitation.expiresAt.formatted(.relative(presentation: .named))))) {
                                 SolidTile("envelope", .hueOrangeSolid)
                             } trailing: {

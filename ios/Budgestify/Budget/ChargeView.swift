@@ -336,7 +336,7 @@ private struct MatchView: View {
                 }
                 .listRowBackground(Color.card)
             }
-            .screenTitle(LocalizedStringResource(stringLiteral: item.chargeName))
+            .screenTitle("\(item.chargeName)")
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
         }
         .presentationDetents([.medium, .large])

@@ -6,7 +6,8 @@ import SwiftUI
 /// The trips: Households with guests, for the time of a holiday.
 struct TripsView: View {
     struct Summary: Sendable {
-        let spent: Money?
+        /// By currency: the server gives no total, and nothing is converted here.
+        let spent: [Money]
         let people: Int
         let first: Day?
         let last: Day?
@@ -36,7 +37,7 @@ struct TripsView: View {
                             Row(title: Text(trip.name), subtitle: Text(TripCard.dates(summaries[trip.id]))) {
                                 SolidTile("airplane", .hueBlueSolid)
                             } trailing: {
-                                if let spent = summaries[trip.id]?.spent { AmountText(spent) }
+                                VStack(alignment: .trailing) { ForEach(summaries[trip.id]?.spent ?? [], id: \.currency) { AmountText($0) } }
                             }
                         }
                     }
@@ -58,12 +59,38 @@ struct TripsView: View {
     }
 
     private nonisolated static func summary(_ client: Client, _ trip: API.Household) async throws -> Summary {
-        async let page = client.listTransactions(query: .init(householdId: trip.id, owner: .shared, excludeTransfers: true, limit: 200)).ok.body.json
+        async let shared = client.sharedLines(of: trip.id)
         async let balances = client.getBalances(path: .init(householdId: trip.id)).ok.body.json
-        let lines = try await page.transactions
+        let lines = try await shared
         return try await Summary(
-            spent: Money.sum(lines.map(\.amount))?.negated, people: balances.members.count { !$0.former }, first: lines.last?.date, last: lines.first?.date)
+            spent: lines.spent, people: balances.members.count { !$0.former }, first: lines.last?.date, last: lines.first?.date)
     }
+}
+
+nonisolated extension Client {
+    /// Every Shared line of a trip, newest first: its total needs them all.
+    fileprivate func sharedLines(of householdID: String) async throws -> [API.Transaction] {
+        var lines: [API.Transaction] = []
+        var cursor: String?
+        repeat {
+            let page = try await listTransactions(query: .init(householdId: householdID, owner: .shared, excludeTransfers: true, cursor: cursor, limit: 200)).ok.body.json
+            lines += page.transactions
+            cursor = page.nextCursor
+        } while cursor != nil
+        return lines
+    }
+}
+
+nonisolated extension [API.Transaction] {
+    /// What was spent in each currency, the most used first.
+    fileprivate var spent: [Money] {
+        Dictionary(grouping: self, by: \.amount.currency).values.sorted { ($0.count, $1[0].amount.currency) > ($1.count, $0[0].amount.currency) }
+            .compactMap { Money.sum($0.map(\.amount))?.negated }
+    }
+}
+
+extension [Money] {
+    fileprivate func text(_ amounts: AmountFormat) -> String? { isEmpty ? nil : map { amounts($0) }.formatted(.list(type: .and)) }
 }
 
 private struct TripCard: View {
@@ -76,7 +103,7 @@ private struct TripCard: View {
             Image(systemName: "airplane").font(.title2).padding(.bottom, 12).accessibilityHidden(true)
             Text(trip.name).font(.title2.bold())
             Text(details).font(.subheadline)
-            if let spent = summary?.spent { Text(.tripsSpent(amount: amounts(spent))).fontWeight(.semibold).padding(.top, 8) }
+            if let spent = summary?.spent.text(amounts) { Text(.tripsSpent(amount: spent)).fontWeight(.semibold).padding(.top, 8) }
         }
         .foregroundStyle(.hueTealInk)
         .padding(.vertical, 10)
@@ -102,23 +129,20 @@ struct TripView: View {
         let balances: API.Balances
         let transactions: [API.Transaction]
         let guests: [API.Guest]
-        /// There are more Transactions than read here.
-        let hasMore: Bool
     }
 
     let householdID: String
     @Environment(Directory.self) private var directory
     @Environment(Router.self) private var router
-    @Environment(\.place) private var place
     @State private var loader = Loader<Content>()
 
     var body: some View {
         let trip = directory.household(householdID)
         AppList(loader) { [householdID] client in
             async let balances = client.getBalances(path: .init(householdId: householdID)).ok.body.json
-            async let page = client.listTransactions(query: .init(householdId: householdID, owner: .shared, excludeTransfers: true, limit: 200)).ok.body.json
+            async let shared = client.sharedLines(of: householdID)
             async let guests = client.listGuests(path: .init(householdId: householdID)).ok.body.json
-            return try await Content(balances: balances, transactions: page.transactions, guests: guests, hasMore: page.nextCursor != nil)
+            return try await Content(balances: balances, transactions: shared, guests: guests)
         } content: { content in
             if let trip { Section { TripBalance(trip: trip, content: content).listRowInsets(.init()).listRowBackground(Color.clear) } }
             let rights = trip.map { SettlementRights($0, content.balances, directory) }
@@ -157,9 +181,7 @@ struct TripView: View {
                     }
                 }
             } header: {
-                SectionTitle(title: .tripSpending) {
-                    if content.hasMore { SeeAll { router.open(.transactions(TransactionFilter(householdID: householdID, isShared: true)), from: place) } }
-                }
+                SectionTitle(.tripSpending)
             }
             .listRowBackground(Color.card)
             if let trip { PeopleSection(household: trip, guests: content.guests) { _ in EmptyView() } }
@@ -229,7 +251,7 @@ struct TripView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(net.isZero ? .tripSettled(trip: trip.name) : net.isNegative ? .tripOwing(trip: trip.name) : .tripOwed(trip: trip.name)).font(.subheadline)
                 AmountText(net.magnitude).font(.title.bold())
-                if let spent = Money.sum(content.transactions.map(\.amount))?.negated { Text(.tripsSpent(amount: amounts(spent))).font(.footnote).padding(.top, 8) }
+                if let spent = content.transactions.spent.text(amounts) { Text(.tripsSpent(amount: spent)).font(.footnote).padding(.top, 8) }
             }
             .foregroundStyle(.onAccent)
             .padding(18)

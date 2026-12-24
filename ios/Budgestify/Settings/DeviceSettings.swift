@@ -73,7 +73,7 @@ struct AppearanceView: View {
         @Bindable var preferences = preferences
         List {
             Section {
-                HStack(alignment: .top) {
+                Reflow {
                     ForEach([Preferences.Appearance.light, .dark, .system], id: \.self) { choice in
                         let isChosen = preferences.appearance == choice
                         Button {
