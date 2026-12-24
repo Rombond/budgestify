@@ -202,7 +202,9 @@ struct Columns: View {
         }
     }
 
-    private var isWide: Bool { horizontal == .regular && size.width >= 780 && size.height >= 600 && tab.hasSecondColumn }
+    /// Two columns. Going from one layout to the other starts the screens again, which would close a form: it waits until none is open.
+    @State private var isWide = false
+    private var hasRoom: Bool { horizontal == .regular && size.width >= 780 && size.height >= 600 && tab.hasSecondColumn }
 
     var body: some View {
         let path = Binding {
@@ -256,6 +258,7 @@ struct Columns: View {
                 .environment(\.place, Place(tab: tab, column: .only))
             }
         }
+        .onChange(of: router.openForms > 0 ? isWide : hasRoom, initial: true) { isWide = $1 }
         .background {
             // in the safe area, like the columns
             Color.clear.onGeometryChange(for: Hinge?.self) {

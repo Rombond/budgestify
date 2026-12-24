@@ -146,7 +146,8 @@ The Human Interface Guidelines can be read as JSON:
   others. A typical month entered by hand stays on the web.
 - After a restart of the device the app may start before the first unlock: the lock stays closed and the preferences are read again. Covered by a test
   for the session only, never seen on a device.
-- On iPad in landscape the full keyboard no longer turns the two columns into one, which closed the form.
+- On iPad the full keyboard no longer turns the two columns into one, and turning an iPad mini waits for the form to close: both lost what was typed.
+  The same rule holds when an iPhone Duo is folded, not seen.
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
 ### Next
