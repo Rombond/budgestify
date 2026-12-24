@@ -43,11 +43,15 @@ sealed interface Route : NavKey {
     @Serializable data class EditCharge(val id: String? = null, val transactionId: String? = null, val suggestion: String? = null) : Route, Form
     @Serializable data object ChargeSuggestions : Route
     @Serializable data object Scenarios : Route
+    @Serializable data class Scenario(val id: String) : Route
+    /** Changes [chargeId] or the line [lineId] in the Scenario; neither: a new line. */
+    @Serializable data class ScenarioLine(val scenarioId: String, val chargeId: String? = null, val lineId: String? = null) : Route, Form
 
     @Serializable data class AccountDetail(val id: String) : Route
     @Serializable data class EditAccount(val id: String? = null) : Route, Form
     @Serializable data object Portfolio : Route
     @Serializable data class Holding(val securityId: String) : Route
+    @Serializable data class NewOperation(val accountId: String? = null, val securityId: String? = null) : Route, Form
     @Serializable data object ContributionRoom : Route
     @Serializable data object Cashflow : Route
     @Serializable data object Reports : Route

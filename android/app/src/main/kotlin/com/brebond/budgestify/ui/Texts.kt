@@ -60,6 +60,19 @@ fun decimalSeparator(locale: Locale): Char = if (DecimalFormatSymbols.getInstanc
 fun percent(ratio: String, digits: Int = 1): String =
     NumberFormat.getPercentInstance(locale()).apply { maximumFractionDigits = digits }.format(BigDecimal(ratio)).replace('-', '\u2212')
 
+/** A price per unit, which the API sends as a decimal text: it can have more digits than the currency. */
+@Composable
+@ReadOnlyComposable
+fun price(price: String, currency: String, plus: Boolean = false): String {
+    val value = BigDecimal(price)
+    val format = NumberFormat.getCurrencyInstance(locale()).apply { this.currency = java.util.Currency.getInstance(currency); maximumFractionDigits = 4 }
+    return (if (plus && value.signum() > 0) "+" else "") + format.format(value).replace('-', '\u2212')
+}
+
+@Composable
+@ReadOnlyComposable
+fun number(value: String): String = NumberFormat.getNumberInstance(locale()).apply { maximumFractionDigits = 8 }.format(BigDecimal(value)).replace('-', '\u2212')
+
 // Dates: the API's civil dates are "2026-12-22", its months "2026-12".
 
 @Composable
