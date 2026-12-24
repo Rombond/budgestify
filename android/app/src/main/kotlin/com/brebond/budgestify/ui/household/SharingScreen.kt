@@ -154,7 +154,8 @@ fun rememberInvitationLink(act: Act): () -> Unit {
     return {
         var link = ""
         act(then = { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)) }) {
-            link = "$server/register?invite=${it.auth.createInvitation(CreateInvitationRequest(24 * 7)).token}"
+            // After a "#", which is never sent to a server.
+            link = "$server/register#invite=${it.auth.createInvitation(CreateInvitationRequest(24 * 7)).token}"
         }
     }
 }

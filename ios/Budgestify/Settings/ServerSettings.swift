@@ -256,8 +256,9 @@ struct UsersView: View {
         }
     }
 
+    /// The token goes after a "#", which is never sent to a server. It is made of letters, digits, "-" and "_".
     private func page(_ path: String, _ name: String, _ token: String) -> URL {
-        connection.server.url.appending(path: path).appending(queryItems: [.init(name: name, value: token)])
+        URL(string: "#\(name)=\(token)", relativeTo: connection.server.url.appending(path: path))!.absoluteURL
     }
 
     private func invite() {

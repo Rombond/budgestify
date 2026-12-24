@@ -154,7 +154,7 @@ fun UsersScreen() {
                 // Who cannot sign in has no use for a new password.
                 if (!user.disabled) ListRow(text(R.string.users_resetPassword), subtitle = text(R.string.m_users_resetHow), onClick = {
                     var link = ""
-                    act(then = { opened = null; context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)) }) { link = "$server/reset-password?token=${it.auth.createPasswordReset(user.id).token}" }
+                    act(then = { opened = null; context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), null)) }) { link = "$server/reset-password#token=${it.auth.createPasswordReset(user.id).token}" }
                 })
                 if (!user.disabled) RowDivider()
                 ListRow(text(if (user.disabled) R.string.users_enable else R.string.users_disable), titleColor = if (user.disabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error, onClick = {
