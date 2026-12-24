@@ -1,5 +1,9 @@
 package com.brebond.budgestify.session
 
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonElement
 import com.brebond.budgestify.api.apis.AuthApi
 import com.brebond.budgestify.api.apis.BudgetApi
 import com.brebond.budgestify.api.apis.ConnectionsApi
@@ -77,15 +81,24 @@ class Api(
                 } catch (_: SerializationException) {
                     throw UnreachableException("not a Budgestify answer", it.code)
                 }
-                throw ApiException(it.code, error.code, error.message, it.header("Retry-After")?.toLongOrNull())
+                throw ApiException(it.code, error.code, error.message, it.header("Retry-After")?.toLongOrNull(), error.reason?.value)
             }
         }
+    }
+
+    private object AnyAsJson : KSerializer<Any> {
+        private val json = JsonElement.serializer()
+        override val descriptor = json.descriptor
+        override fun deserialize(decoder: Decoder): Any = decoder.decodeSerializableValue(json)
+        override fun serialize(encoder: Encoder, value: Any) = encoder.encodeSerializableValue(json, value as JsonElement)
     }
 
     companion object {
         init {
             // An absent field is left out: the server refuses a null.
             Serializer.kotlinxSerializationJsonConfiguration = { explicitNulls = false }
+            // The snapshots of a history have no fixed shape: they are read as JSON.
+            Serializer.kotlinxSerializationAdaptersConfiguration = { contextual(Any::class, AnyAsJson) }
         }
 
         /** The generated client's JSON, for what the app stores in the API's own shapes. */

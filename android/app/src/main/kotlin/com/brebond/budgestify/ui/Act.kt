@@ -62,7 +62,9 @@ class Act(private val graph: AppGraph) : ViewModel() {
             val problem = failure?.explanation()
             if (problem != null && onProblem != null) return@run onProblem(problem)
             val message = problem ?: done
-            if (message != null) say(message, undo.takeIf { failure == null })
+            val wait = (failure as? ApiException)?.retryAfterSeconds
+            if (problem == R.string.error_rate_limited_later && wait != null) return@run say(R.string.error_rate_limited, "seconds" to wait)
+            if (message != null) say(message, undo = undo.takeIf { failure == null })
         }
     }
 
@@ -86,10 +88,10 @@ class Act(private val graph: AppGraph) : ViewModel() {
     }
 
     /** Shows a message, without waiting for it to go. */
-    fun say(@StringRes message: Int, undo: (suspend (Api) -> Unit)? = null) {
+    fun say(@StringRes message: Int, vararg args: Pair<String, Any>, undo: (suspend (Api) -> Unit)? = null) {
         graph.scope.launch(Dispatchers.Main) {
             snackbar.currentSnackbarData?.dismiss()
-            val answer = snackbar.showSnackbar(context.text(message), if (undo != null) context.text(R.string.review_undo) else null)
+            val answer = snackbar.showSnackbar(context.text(message, *args), if (undo != null) context.text(R.string.review_undo) else null)
             if (answer == SnackbarResult.ActionPerformed && undo != null) invoke(change = undo)
         }
     }

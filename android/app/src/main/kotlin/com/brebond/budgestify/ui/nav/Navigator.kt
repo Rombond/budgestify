@@ -17,6 +17,7 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.brebond.budgestify.R
+import com.brebond.budgestify.ui.transactions.Filters
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.serialization.Serializable
@@ -32,6 +33,8 @@ interface ListPage
 sealed interface Route : NavKey {
     @Serializable data object Home : Route, ListPage
     @Serializable data object Transactions : Route, ListPage
+    /** The Transactions behind a figure, under the name of what it is about. */
+    @Serializable data class Lines(val title: String, val filters: Filters) : Route
     @Serializable data object Budget : Route, ListPage
     @Serializable data object Wealth : Route, ListPage
     @Serializable data object Household : Route, ListPage

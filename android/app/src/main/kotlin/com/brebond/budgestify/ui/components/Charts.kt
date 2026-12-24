@@ -1,5 +1,19 @@
 package com.brebond.budgestify.ui.components
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import com.brebond.budgestify.ui.date
+import com.brebond.budgestify.ui.theme.LocalPalette
+import java.time.LocalDate
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -45,29 +59,63 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 
-/** A curve over time. [description] says in words what it shows: its figures are never only in the drawing. */
+/** A moment of a curve: [size] places it, [amount] says it. */
+class Point(val day: LocalDate, val size: Long, val amount: String)
+
+/**
+ * A curve over time. A finger on it reads a day; [description] says in words what it shows: its figures are never
+ * only in the drawing.
+ */
 @Composable
-fun LineChart(values: List<Long>, color: Color, description: String, modifier: Modifier = Modifier, height: Dp = 160.dp) {
-    Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = description }) {
-        if (values.isEmpty()) return@Canvas
-        val points = if (values.size == 1) values + values else values
-        val low = points.min().toDouble()
-        val range = (points.max() - low).takeIf { it > 0 } ?: 1.0
-        val top = 16.dp.toPx()
-        val room = size.height * 0.72f
-        fun at(index: Int) = Offset(size.width * index / (points.size - 1), top + (room * (1 - (points[index] - low) / range)).toFloat())
-        val line = Path().apply {
-            moveTo(at(0).x, at(0).y)
-            for (i in 1 until points.size) lineTo(at(i).x, at(i).y)
+fun LineChart(points: List<Point>, color: Color, description: String, modifier: Modifier = Modifier, height: Dp = 160.dp) {
+    if (points.isEmpty()) return
+    var chosen by remember(points) { mutableStateOf<Int?>(null) }
+    val low = points.minOf { it.size }.toDouble()
+    val range = (points.maxOf { it.size } - low).takeIf { it > 0 } ?: 1.0
+    val card = LocalPalette.current.card
+    Column(modifier.fillMaxWidth()) {
+        // Always there: the curve must not move under the finger.
+        val read = points[chosen ?: points.lastIndex]
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).clearAndSetSemantics {}, Arrangement.SpaceBetween) {
+            Text(date(read.day, "dMMMyyyy"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(read.amount, style = MaterialTheme.typography.titleSmall)
         }
-        val area = Path().apply {
-            addPath(line)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
-            close()
+        Canvas(
+            Modifier.fillMaxWidth().height(height).pointerInput(points) {
+                fun at(x: Float) = (x / size.width * points.lastIndex).roundToInt().coerceIn(0, points.lastIndex)
+                awaitEachGesture {
+                    // Up or down, the finger scrolls the page.
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    chosen = at(down.position.x)
+                    val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                    if (drag != null) horizontalDrag(drag.id) { chosen = at(it.position.x); it.consume() } else waitForUpOrCancellation()
+                    chosen = null
+                }
+            }.semantics { contentDescription = description },
+        ) {
+            val top = 16.dp.toPx()
+            val room = size.height * 0.72f
+            fun at(index: Int) = Offset(if (points.size == 1) index * size.width else size.width * index / points.lastIndex, top + (room * (1 - (points[index.coerceAtMost(points.lastIndex)].size - low) / range)).toFloat())
+            val last = points.lastIndex.coerceAtLeast(1)
+            val line = Path().apply {
+                moveTo(at(0).x, at(0).y)
+                for (i in 1..last) lineTo(at(i).x, at(i).y)
+            }
+            val area = Path().apply {
+                addPath(line)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(area, color.copy(alpha = 0.16f))
+            drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            chosen?.let {
+                val spot = at(it)
+                drawLine(color.copy(alpha = 0.4f), Offset(spot.x, 0f), Offset(spot.x, size.height), 1.5.dp.toPx())
+                drawCircle(card, 8.dp.toPx(), spot)
+                drawCircle(color, 5.dp.toPx(), spot)
+            }
         }
-        drawPath(area, color.copy(alpha = 0.16f))
-        drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 

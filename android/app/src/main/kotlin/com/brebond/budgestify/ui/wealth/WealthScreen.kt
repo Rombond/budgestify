@@ -25,6 +25,7 @@ import com.brebond.budgestify.ui.components.Amount
 import com.brebond.budgestify.ui.components.Choice
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.LineChart
+import com.brebond.budgestify.ui.components.Point
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.MenuRow
@@ -110,7 +111,7 @@ fun WealthScreen() {
             block("history") {
                 GroupCard {
                     val first = wealth.history.firstOrNull()?.total?.text().orEmpty()
-                    LineChart(wealth.history.map { it.total.minor }, MaterialTheme.colorScheme.primary, text(R.string.m_wealth_chart, "from" to first, "to" to wealth.now.total.text()))
+                    LineChart(wealth.history.map { Point(LocalDate.parse(it.date), it.total.minor, it.total.text()) }, MaterialTheme.colorScheme.primary, text(R.string.m_wealth_chart, "from" to first, "to" to wealth.now.total.text()))
                     Choice(Period.entries.map { it to text(it.label) }, period, Modifier.padding(16.dp)) { period = it }
                 }
             }

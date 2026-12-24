@@ -246,6 +246,7 @@ private val screens = entryProvider<NavKey> {
     entry<Route.NewTransaction> { NewTransactionScreen(it) }
     entry<Route.Review> { ReviewScreen() }
     entry<Route.Transactions> { TransactionsScreen() }
+    entry<Route.Lines> { TransactionsScreen(it.title, it.filters) }
     entry<Route.TransactionDetail> { TransactionScreen(it.id) }
     entry<Route.Budget> { BudgetScreen() }
     entry<Route.LeftToLive> { LeftToLiveScreen() }

@@ -7,13 +7,13 @@ import com.brebond.budgestify.session.ApiException
 /** What to tell the User about a failure. The server's code decides, its message is never shown. */
 @StringRes
 fun Throwable.explanation(): Int = when (this) {
-    is ApiException -> refusal(code)
+    is ApiException -> refusal(code, reason)
     is java.io.IOException -> R.string.error_network
     else -> R.string.error_generic
 }
 
 @StringRes
-fun refusal(code: String): Int = when (code) {
+fun refusal(code: String, reason: String? = null): Int = when (code) {
     "invalid_credentials" -> R.string.error_invalid_credentials
     "login_taken" -> R.string.error_login_taken
     "invitation_required" -> R.string.error_invitation_required
@@ -49,7 +49,21 @@ fun refusal(code: String): Int = when (code) {
     "balance_not_settled" -> R.string.error_balance_not_settled
     "named_in_rule" -> R.string.error_named_in_rule
     "rule_before_departure" -> R.string.error_rule_before_departure
-    "account_move_blocked" -> R.string.error_account_move_blocked
+    "account_move_blocked" -> BLOCKED[reason] ?: R.string.error_account_move_blocked
     "rate_limited" -> R.string.error_rate_limited_later
     else -> R.string.error_generic
 }
+
+/** Why an Account cannot change hands, by the reason of the refusal. */
+private val BLOCKED = mapOf(
+    "shared_lines" to R.string.accounts_move_blocked_shared_lines,
+    "personal_charges" to R.string.accounts_move_blocked_personal_charges,
+    "matches" to R.string.accounts_move_blocked_matches,
+    "recurring_charges" to R.string.accounts_move_blocked_recurring_charges,
+    "bank_connection" to R.string.accounts_move_blocked_bank_connection,
+    "rules" to R.string.accounts_move_blocked_rules,
+    "foreign_lines" to R.string.accounts_move_blocked_foreign_lines,
+    "investment_operations" to R.string.accounts_move_blocked_investment_operations,
+    "registered_investment" to R.string.accounts_move_blocked_registered_investment,
+    "reimbursements" to R.string.accounts_move_blocked_reimbursements,
+)

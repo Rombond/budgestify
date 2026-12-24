@@ -41,6 +41,7 @@ import com.brebond.budgestify.ui.components.Choice
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.LineChart
+import com.brebond.budgestify.ui.components.Point
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.MenuTile
@@ -196,7 +197,7 @@ fun HoldingScreen(securityId: String, householdId: String?) {
                 val points = loaded.prices
                 if (points.size < 2) Footnote(text(R.string.holding_history_few), Modifier.padding(16.dp))
                 else LineChart(
-                    points.map { BigDecimal(it.price).movePointRight(4).toLong() }, MaterialTheme.colorScheme.primary,
+                    points.map { Point(LocalDate.parse(it.date), BigDecimal(it.price).movePointRight(4).toLong(), price(it.price, currency)) }, MaterialTheme.colorScheme.primary,
                     text(R.string.m_holding_chart, "from" to price(points.first().price, currency), "to" to price(points.last().price, currency)),
                 )
                 Choice(Range.entries.map { it to text(it.label) }, range, Modifier.padding(16.dp)) { range = it }

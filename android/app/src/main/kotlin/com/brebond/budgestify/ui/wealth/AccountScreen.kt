@@ -33,6 +33,7 @@ import com.brebond.budgestify.ui.components.ChoiceSheet
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.LineChart
+import com.brebond.budgestify.ui.components.Point
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.LoadedPage
 import com.brebond.budgestify.ui.components.MainButton
@@ -103,7 +104,7 @@ fun AccountScreen(id: String) {
         if (projection != null && projection.points.size > 1) block("projection") {
             GroupCard {
                 val last = projection.points.last().balance.text()
-                LineChart(projection.points.map { it.balance.minor }, Hue.BLUE.colors.solid, text(R.string.m_account_projection, "amount" to last))
+                LineChart(projection.points.map { Point(LocalDate.parse(it.date), it.balance.minor, it.balance.text()) }, Hue.BLUE.colors.solid, text(R.string.m_account_projection, "amount" to last))
                 Footnote(text(R.string.m_account_projection, "amount" to last), Modifier.padding(8.dp))
             }
         }

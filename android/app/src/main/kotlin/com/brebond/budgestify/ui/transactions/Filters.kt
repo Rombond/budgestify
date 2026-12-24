@@ -61,7 +61,7 @@ private fun Period.start(today: LocalDate): LocalDate? = when (this) {
 private enum class FilterPick { ACCOUNT, CATEGORY, TAG, FROM, TO }
 
 @Composable
-fun FilterSheet(filters: Filters, onClose: () -> Unit, onApply: (Filters) -> Unit) {
+fun FilterSheet(filters: Filters, start: Filters, onClose: () -> Unit, onApply: (Filters) -> Unit) {
     val today = LocalDate.now()
     var wanted by rememberSaveable(stateSaver = FiltersSaver) { mutableStateOf(filters) }
     var period by rememberSaveable {
@@ -105,12 +105,14 @@ fun FilterSheet(filters: Filters, onClose: () -> Unit, onApply: (Filters) -> Uni
                 RowDivider()
                 SwitchRow(text(R.string.m_tx_sharedOnly), wanted.shared) { wanted = wanted.copy(shared = it) }
                 RowDivider()
-                SwitchRow(text(R.string.m_tx_income), wanted.income) { wanted = wanted.copy(income = it) }
+                SwitchRow(text(R.string.m_tx_income), wanted.income) { wanted = wanted.copy(income = it, spending = false) }
+                RowDivider()
+                SwitchRow(text(R.string.m_tx_spending), wanted.spending) { wanted = wanted.copy(spending = it, income = false) }
             }
         }
         Column {
             MainButton(text(R.string.tx_filter_apply), { onApply(wanted) })
-            TextButton({ onApply(Filters(text = filters.text)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(text(R.string.m_filter_clearAll)) }
+            TextButton({ onApply(start.copy(text = filters.text)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(text(R.string.m_filter_clearAll)) }
         }
     }
     val close = { picking = null }

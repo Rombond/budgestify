@@ -211,7 +211,7 @@ private fun ChargeForm(origin: Origin) {
     }
     val close = { picking = null }
     when (picking) {
-        Picking.CATEGORY -> CategorySheet(householdId, categoryId, close, income = income) { categoryId = it }
+        Picking.CATEGORY -> CategorySheet(householdId, categoryId, close, income = income, removable = true) { categoryId = it }
         Picking.ACCOUNT -> AccountSheet(book.openAccounts, accountId, close, all = text(R.string.recurring_noAccount)) { picked ->
             if (picked?.householdId != account?.householdId) { if (picked?.householdId != null) sharedWith = null; categoryId = known.sameCategory(categoryId, home(picked, sharedWith)) }
             accountId = picked?.id

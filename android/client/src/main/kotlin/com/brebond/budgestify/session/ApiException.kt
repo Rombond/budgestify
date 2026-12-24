@@ -2,8 +2,8 @@ package com.brebond.budgestify.session
 
 import java.io.IOException
 
-/** The server refused: [code] is what the app branches on, the message is for logs and never shown. */
-class ApiException(val status: Int, val code: String, message: String, val retryAfterSeconds: Long? = null) : IOException("$status $code: $message") {
+/** The server refused: [code], and [reason] for some, are what the app branches on; the message is for logs and never shown. */
+class ApiException(val status: Int, val code: String, message: String, val retryAfterSeconds: Long? = null, val reason: String? = null) : IOException("$status $code: $message") {
     val isSignedOut get() = status == 401 && code == "unauthorized"
 }
 

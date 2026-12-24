@@ -81,12 +81,20 @@ data class Filters(
     val uncategorised: Boolean = false,
     val shared: Boolean = false,
     val income: Boolean = false,
+    val spending: Boolean = false,
+    /** Only what counts for the User: their own lines and Personal charges. */
+    val mine: Boolean = false,
+    /** Only what is on this Household: with [shared], what its figures count. */
+    val householdId: String? = null,
 ) {
     val isEmpty get() = this == Filters()
 
     suspend fun page(api: Api, cursor: String?) = api.ledger.listTransactions(
-        accountId = accountId, categoryId = categoryId, q = text.ifBlank { null }, tag = tag, from = from, to = to,
-        owner = if (shared) OwnerListTransactions.SHARED else null, sign = if (income) SignListTransactions.IN else null,
+        accountId = accountId, categoryId = categoryId, householdId = householdId, q = text.ifBlank { null }, tag = tag, from = from, to = to,
+        owner = if (shared) OwnerListTransactions.SHARED else if (mine) OwnerListTransactions.ME else null,
+        sign = if (income) SignListTransactions.IN else if (spending) SignListTransactions.OUT else null,
+        // Money that only changes Account is neither.
+        excludeTransfers = true.takeIf { income || spending },
         uncategorised = true.takeIf { uncategorised }, cursor = cursor, limit = PAGE,
     )
 }
@@ -95,10 +103,11 @@ private const val PAGE = 50
 
 private class Lines(val transactions: List<Transaction>, val more: Boolean, val uncategorised: String?, val pending: List<PendingLine>)
 
+/** The whole list; with [title], what is behind a figure of another page: [start], which can be narrowed further. */
 @Composable
-fun TransactionsScreen() {
+fun TransactionsScreen(title: String? = null, start: Filters = Filters()) {
     val navigator = LocalNavigator.current
-    var filters by rememberSaveable(stateSaver = FiltersSaver) { mutableStateOf(Filters()) }
+    var filters by rememberSaveable(stateSaver = FiltersSaver) { mutableStateOf(start) }
     var typed by rememberSaveable { mutableStateOf("") }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
@@ -120,10 +129,10 @@ fun TransactionsScreen() {
             Lines(read.lines, read.more, count.await(), pending.await())
         }
     }.keeping()
-    LoadedPage(text(R.string.nav_transactions), lines, root = true, actions = { AddButton(); AccountButton() }) { data ->
+    LoadedPage(title ?: text(R.string.nav_transactions), lines, root = title == null, actions = { if (title == null) { AddButton(); AccountButton() } }) { data ->
         block("search", gap = false) { Search(typed, { typed = it }) { choosing = true } }
-        block("chips") { Chips(filters, data.uncategorised) { filters = it; if (it.isEmpty) typed = "" } }
-        block("waiting", gap = false) { WaitingEntries() }
+        block("chips") { Chips(filters, start, data.uncategorised) { filters = it; if (it == start) typed = "" } }
+        if (title == null) block("waiting", gap = false) { WaitingEntries() }
         if (data.pending.isNotEmpty()) block("pending", gap = false) {
             Column {
                 GroupTitle(text(R.string.tx_pending_title))
@@ -143,10 +152,10 @@ fun TransactionsScreen() {
         }
         if (data.more) block("more") { LoadMore { pages++ } }
         if (data.transactions.isEmpty()) block("none") {
-            if (filters.isEmpty) Message(R.drawable.ic_swap_horiz, Hue.GREEN, text(R.string.nav_transactions), text(R.string.tx_empty))
+            if (filters == start) Message(R.drawable.ic_swap_horiz, Hue.GREEN, text(R.string.nav_transactions), text(R.string.tx_empty))
             else Message(
                 R.drawable.ic_search, Hue.SLATE, if (filters.text.isEmpty()) text(R.string.m_tx_noneFiltered) else text(R.string.m_tx_noneFor, "text" to filters.text),
-                text(R.string.m_tx_noneBody), text(R.string.m_tx_clear), { typed = ""; filters = Filters() },
+                text(R.string.m_tx_noneBody), text(R.string.m_tx_clear), { typed = ""; filters = start },
             )
         }
     }
@@ -155,7 +164,7 @@ fun TransactionsScreen() {
     asked?.let { (id, asking) ->
         lines.state.value?.transactions?.firstOrNull { it.id == id }?.let { line -> LineSheet(line, asking) { what -> asked = what?.let { id to it } } }
     }
-    if (choosing) FilterSheet(filters, { choosing = false }) { filters = it; if (it.isEmpty) typed = ""; choosing = false }
+    if (choosing) FilterSheet(filters, start, { choosing = false }) { filters = it; if (it == start) typed = ""; choosing = false }
 }
 
 /** What the day's lines add up to, Transfers left out; null when they are in several currencies. */
@@ -182,13 +191,14 @@ private fun Search(value: String, onChange: (String) -> Unit, onFilters: () -> U
 }
 
 @Composable
-private fun Chips(filters: Filters, uncategorised: String?, onChange: (Filters) -> Unit) {
+private fun Chips(filters: Filters, start: Filters, uncategorised: String?, onChange: (Filters) -> Unit) {
     val none = text(R.string.tx_filter_uncategorised)
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-        Chip(text(R.string.m_tx_all), filters.isEmpty) { onChange(Filters()) }
+        Chip(text(R.string.m_tx_all), filters == start) { onChange(start) }
         Chip(if (uncategorised != null) "$none · $uncategorised" else none, filters.uncategorised) { onChange(filters.copy(uncategorised = !filters.uncategorised)) }
         Chip(text(R.string.m_tx_sharedOnly), filters.shared) { onChange(filters.copy(shared = !filters.shared)) }
-        Chip(text(R.string.m_tx_income), filters.income) { onChange(filters.copy(income = !filters.income)) }
+        Chip(text(R.string.m_tx_income), filters.income) { onChange(filters.copy(income = !filters.income, spending = false)) }
+        Chip(text(R.string.m_tx_spending), filters.spending) { onChange(filters.copy(spending = !filters.spending, income = false)) }
         filters.accountId?.let { id -> Chip(book.account(id)?.name.orEmpty(), true) { onChange(filters.copy(accountId = null)) } }
         filters.categoryId?.let { id -> Chip(book.category(id)?.name.orEmpty(), true) { onChange(filters.copy(categoryId = null)) } }
         filters.tag?.let { Chip("#$it", true) { onChange(filters.copy(tag = null)) } }
