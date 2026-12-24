@@ -98,12 +98,14 @@ class SessionManager(
     private suspend fun start(answer: suspend (Api) -> AppSession) {
         val api = checkNotNull(api)
         val session = answer(api)
-        // Those of the token before can never be read again.
-        saved.clear()
-        secrets.write(TOKEN, session.token)
-        token = session.token
-        keep(session.user)
-        current.value = Session.SignedIn(api.serverUrl, session.user)
+        synchronized(this) {
+            // Those of the token before can never be read again.
+            saved.clear()
+            secrets.write(TOKEN, session.token)
+            token = session.token
+            keep(session.user)
+            current.value = Session.SignedIn(api.serverUrl, session.user)
+        }
     }
 
     /** The User changed (name, language, currency). */
@@ -129,15 +131,17 @@ class SessionManager(
         }
     }
 
-    /** A 401: only the token refused is dropped, a newer one is left alone. Entries waiting to be sent stay. */
+    /**
+     * A 401: the session was maybe ended from the web because this device is lost, so what it read goes with the token.
+     * Only for the token refused: a newer one and its answers are left alone. Entries waiting to be sent stay.
+     */
     private fun endedByServer(refused: String) {
         val api = api ?: return
         synchronized(this) {
             if (token != refused) return
-            token = null
-            secrets.remove(TOKEN)
+            forget()
+            current.value = Session.SignedOut(api.serverUrl, expired = true)
         }
-        current.value = Session.SignedOut(api.serverUrl, expired = true)
     }
 
     private fun forget() {

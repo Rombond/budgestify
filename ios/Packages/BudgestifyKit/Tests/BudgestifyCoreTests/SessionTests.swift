@@ -1,5 +1,6 @@
 import BudgestifyAPI
 import BudgestifyCore
+import BudgestifyValues
 import Foundation
 import Testing
 
@@ -89,12 +90,15 @@ struct SessionTests {
     @Test func aLateAnswerToTheOldTokenDoesNotEndTheNewSession() async throws {
         vault.save(Credentials(server: address, token: "old", userID: "u1"))
         server.answer("appLogin", .json(200, Sample.session("new")))
-        server.answer("getMe", .json(401, Sample.error("unauthorized")))
+        server.answer("getMe", .json(200, Sample.user()), .json(401, Sample.error("unauthorized")))
         let session = session()
         let old = try #require(session.connection)
         try await session.signIn(to: address, login: "camille", password: "pw")
+        _ = try await session.connection?.client.getMe()
         _ = try? await old.client.getMe()
         #expect(session.connection != nil && vault.read()?.token == "new")
+        let answers = try FileManager.default.subpathsOfDirectory(atPath: folder.appending(path: "Answers").path)
+        #expect(answers.count == 2, "the folder of the User and the answer of the new session")
     }
 
     @Test func signingOutForgetsTheTokenEvenWithoutNetwork() async throws {
@@ -117,16 +121,21 @@ struct SessionTests {
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "Answers").path))
     }
 
-    @Test func changingServerAfterTheSessionEndedForgetsTheAnswers() async throws {
+    /// Ended from the web because the device is lost, for one.
+    @Test func aSessionTheServerEndedLeavesNoAnswerButKeepsTheEntries() async throws {
         vault.save(Credentials(server: address, token: "t", userID: "u1"))
         server.answer("getMe", .json(200, Sample.user()), .json(401, Sample.error("unauthorized")))
         let session = session()
         let connection = try #require(session.connection)
-        for _ in 1...2 { _ = try? await connection.client.getMe() }
+        let answers = folder.appending(path: "Answers")
+        let input = Components.Schemas.TransactionInput(accountId: "a1", amount: .init(minor: -5800, currency: "CAD"), date: Day("2026-12-22")!)
+        #expect(try await session.outbox.submit(.transaction(input), on: connection) == .waiting)
+        _ = try await connection.client.getMe()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: answers.path).count == 1)
+        _ = try? await connection.client.getMe()
         #expect(session.connection == nil && session.hasExpired)
-        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "Answers").path))
-        session.forgetServer()
-        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "Answers").path))
+        #expect(!FileManager.default.fileExists(atPath: answers.path))
+        #expect(session.outbox.entries.count == 1)
     }
 
     @Test func showsTheLastKnownAnswerOffline() async throws {

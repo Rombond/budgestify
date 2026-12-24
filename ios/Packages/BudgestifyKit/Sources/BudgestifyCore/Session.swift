@@ -86,7 +86,6 @@ public final class Session {
         // first here: without network, the server takes long not to answer
         disconnect()
         hasExpired = false
-        AnswerCache.deleteAll(root: folder)
         _ = try? await connection.client.logout()
     }
 
@@ -131,8 +130,11 @@ public final class Session {
         }
     }
 
+    /// The User signed out, or ended this session from another device, maybe because this one is lost: what it read goes too.
+    /// The entries not sent yet stay.
     private func disconnect() {
         connection?.cache.close()
+        AnswerCache.deleteAll(root: folder)
         vault.delete()
         connection = nil
     }
