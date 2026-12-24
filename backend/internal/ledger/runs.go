@@ -559,6 +559,9 @@ func (s *Service) revert(ctx context.Context, sc scope, l store.RunLineRow, now 
 		back := t
 		if l.BeforeSharing != "" {
 			back = unshare(t, l.BeforeSharing, sc.actor)
+			if back.OwnerUserID == "" && sc.member(back.HouseholdID) != nil {
+				return false, nil // it was Shared with a Household the actor has left since
+			}
 			if err := s.dropStaleSharing(ctx, sc, t, back); err != nil {
 				return false, err
 			}

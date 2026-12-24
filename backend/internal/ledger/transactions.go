@@ -205,7 +205,8 @@ func (s *Service) row(ctx context.Context, sc scope, in TransactionInput, before
 		}
 	}
 	if household != "" {
-		if err := sc.member(household); err != nil && (before == nil || household != before.HouseholdID) {
+		// a former Member still edits their own private lines recorded there, but shares nothing with it any more
+		if err := sc.member(household); err != nil && (before == nil || shared || household != before.HouseholdID) {
 			return r, err
 		}
 	}
