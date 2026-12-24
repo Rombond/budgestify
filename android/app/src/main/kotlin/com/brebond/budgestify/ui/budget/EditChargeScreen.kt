@@ -120,7 +120,7 @@ private fun ChargeForm(origin: Origin) {
 
     val account = book.account(accountId)
     // On an Account of another Member: neither it nor the sharing can change from here.
-    val theirs = charge != null && accountId != null && account == null
+    val theirs = charge != null && accountId != null && account == null && charge.ownerUserId != known.me.id
     val currency = account?.currency ?: before?.currency ?: "CAD"
     val amount = Money.parse(typed, currency, decimal)?.takeIf { it.minor > 0 }
     // What was the User's alone inside a Household stays there, and its category is one of those.

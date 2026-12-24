@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import com.brebond.budgestify.R
 import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.session.Api
+import com.brebond.budgestify.ui.Act
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
@@ -89,6 +90,7 @@ import com.brebond.budgestify.ui.text
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.UUID
 
 /** A form over the whole screen: ✕ gives up, [done] saves. Giving up asks first once something was typed ([dirty]). */
 @Composable
@@ -148,12 +150,27 @@ fun Confirm(title: String, body: String?, action: String, onDismiss: () -> Unit,
 @Composable
 fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, @StringRes done: Int, hint: String? = null, words: Boolean = true, lines: Int = 1, empty: Boolean = true, save: suspend (Api, String) -> Unit) {
     val act = rememberAct()
-    var problem by rememberSaveable { mutableStateOf<Int?>(null) }
     var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    var problem by rememberSaveable { mutableStateOf<Int?>(null) }
+    var attempt by rememberSaveable { mutableStateOf<String?>(null) }
+    val outcome = act.outcome
+    LaunchedEffect(outcome) {
+        if (outcome == null || outcome.attempt != attempt) return@LaunchedEffect
+        act.outcome = null
+        problem = outcome.problem
+        if (outcome.problem == null) onDismiss()
+    }
+    // Closed while it is sent, it could not say that it was refused.
+    val close = { if (!act.busy) onDismiss() }
+    val send = {
+        val id = UUID.randomUUID().toString()
+        attempt = id
+        act(done, then = { act.outcome = Act.Outcome(id, null) }, onProblem = { act.outcome = Act.Outcome(id, it) }) { save(it, value.text.trim()) }
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
-        onDismiss, title = { Text(title) },
+        close, title = { Text(title) },
         text = {
             OutlinedTextField(
                 value, { value = it; problem = null }, Modifier.fillMaxWidth().focusRequester(focus), isError = problem != null, singleLine = lines == 1, minLines = lines,
@@ -161,8 +178,8 @@ fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, @StringRes
                 keyboardOptions = KeyboardOptions(if (words) KeyboardCapitalization.Sentences else KeyboardCapitalization.None),
             )
         },
-        confirmButton = { TextButton({ act(done, then = onDismiss, onProblem = { problem = it }) { save(it, value.text.trim()) } }, enabled = !act.busy && (empty || value.text.isNotBlank())) { Text(text(R.string.common_save)) } },
-        dismissButton = { TextButton(onDismiss) { Text(text(R.string.common_cancel)) } },
+        confirmButton = { TextButton(send, enabled = !act.busy && (empty || value.text.isNotBlank())) { Text(text(R.string.common_save)) } },
+        dismissButton = { TextButton(close, enabled = !act.busy) { Text(text(R.string.common_cancel)) } },
     )
 }
 

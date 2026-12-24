@@ -32,6 +32,10 @@ class Act(private val graph: AppGraph) : ViewModel() {
     var busy by mutableStateOf(false)
         private set
 
+    /** How the last attempt of a dialog ended: the one on screen by then, the phone may have been turned, reacts to it. */
+    class Outcome(val attempt: String, @StringRes val problem: Int?)
+    var outcome by mutableStateOf<Outcome?>(null)
+
     /** Those of the activity shown now: turning the phone makes another one. */
     internal lateinit var snackbar: SnackbarHostState
     internal lateinit var context: Context
