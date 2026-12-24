@@ -38126,6 +38126,23 @@
         }
       }
     },
+    "wealth.personalOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your own accounts. Joint accounts are not counted here."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tes comptes personnels. Les comptes joints ne sont pas comptés ici."
+          }
+        }
+      }
+    },
     "wealth.portfolio" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -71,6 +71,9 @@ struct WealthView: View {
                         Text(.wealthThisMonth(amount: amounts(change, sign: .always)))
                             .font(.subheadline).foregroundStyle(change.isNegative ? .danger : .income)
                     }
+                    if directory.accounts.contains(where: { $0.householdId != nil && !$0.archived }) {
+                        Text(.wealthPersonalOnly).font(.footnote).foregroundStyle(.secondaryInk)
+                    }
                     if !content.now.incompleteAccountIds.isEmpty { Text(.wealthIncomplete).font(.footnote).foregroundStyle(.secondaryInk) }
                 }
             }

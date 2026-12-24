@@ -613,5 +613,6 @@
   "figures.unconverted": "{count, plural, one {# amount left out: its exchange rate is missing.} other {# amounts left out: their exchange rates are missing.}}",
   "budget.scenario.ignored": "{count, plural, one {# charge of this scenario is no longer in the plan (deleted, archived or moved) and left out.} other {# charges of this scenario are no longer in the plan (deleted, archived or moved) and left out.}}",
   "settle.unlinked": "Payment recorded",
-  "settle.unlinkedMessage": "The transaction could not be linked to it. You can try again from the list of payments."
+  "settle.unlinkedMessage": "The transaction could not be linked to it. You can try again from the list of payments.",
+  "wealth.personalOnly": "Your own accounts. Joint accounts are not counted here."
 }
