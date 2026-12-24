@@ -1,7 +1,7 @@
 # A starting point for a real server: see docs/self-hosting.md, and docs/configuration.md for every setting.
 services:
   budgestify:
-    image: budgestify:local
+    image: ghcr.io/rombond/budgestify:latest
     container_name: budgestify
     restart: unless-stopped
     # the container runs as 65532 and only writes to /data
