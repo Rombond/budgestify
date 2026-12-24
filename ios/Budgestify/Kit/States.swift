@@ -75,9 +75,11 @@ struct FailureState: View {
 /// Says that the server does not answer, and how old what is on screen is.
 struct OfflineBanner: View {
     @Environment(Connection.self) private var connection
+    @Environment(\.place) private var place
 
     var body: some View {
-        if let date = connection.offlineSince {
+        // said once: the first column is always beside the second one
+        if place.column != .second, let date = connection.offlineSince {
             Section {
                 Row(title: Text(.offlineTitle), subtitle: Text(.offlineSubtitle(when: date.formatted(.relative(presentation: .named))))) {
                     Image(systemName: "wifi.slash").foregroundStyle(.hueYellowInk).accessibilityHidden(true)

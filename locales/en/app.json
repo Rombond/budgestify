@@ -236,7 +236,7 @@
   "trips.people": "{count, plural, one {# person} other {# people}}",
   "trips.footer": "A trip has its own participants, even without a Budgestify account.",
   "trips.none": "No trips yet",
-  "trips.noneMessage": "Share the costs of a week-end or holiday, with people who do not use Budgestify too.",
+  "trips.noneMessage": "Share the costs of a weekend or a holiday, even with people who do not use Budgestify.",
   "trip.owed": "{trip} · you are owed",
   "trip.owing": "{trip} · you owe",
   "trip.settled": "{trip} · all settled",

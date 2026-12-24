@@ -174,8 +174,8 @@ struct RouteLink<Label: View>: View {
             }
             .contentShape(.rect)
             .background {
-                // what the second column shows
-                if isOpen { RoundedRectangle(cornerRadius: 14).fill(.accent.opacity(0.12)).padding(.horizontal, -10).padding(.vertical, -6) }
+                // what the second column shows; the corners follow those of the card
+                if isOpen { RoundedRectangle(cornerRadius: 20).fill(.accent.opacity(0.12)).padding(.horizontal, -10).padding(.vertical, -6) }
             }
         }
         .foregroundStyle(.primary)
