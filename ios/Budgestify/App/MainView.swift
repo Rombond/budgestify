@@ -163,6 +163,19 @@ struct Columns: View {
     @Environment(\.horizontalSizeClass) private var horizontal
     @Environment(\.verticalSizeClass) private var vertical
     @State private var width = 0.0
+    /// The hinge of a partly folded iPhone Duo, across the width: nothing is laid out on it.
+    @State private var hinge: Hinge?
+
+    private nonisolated struct Hinge: Equatable {
+        let start: Double
+        let width: Double
+
+        /// Nil when the device is flat, or folded so that one half is above the other.
+        init?(_ proxy: GeometryProxy) {
+            guard #available(iOS 27.1, *), let frame = proxy.reservedRegions(kind: .division).first?.frame, frame.height > frame.width, frame.minX > 0 else { return nil }
+            (start, width) = (frame.minX, frame.width)
+        }
+    }
 
     private var isWide: Bool { horizontal == .regular && vertical == .regular && width >= 780 && tab.hasSecondColumn }
 
@@ -176,9 +189,13 @@ struct Columns: View {
             if isWide {
                 HStack(spacing: 0) {
                     NavigationStack { FirstScreen(tab: tab) }
-                        .frame(width: min(max(width * 0.42, 360), 480))
+                        .frame(width: hinge?.start ?? min(max(width * 0.42, 360), 480))
                         .environment(\.place, Place(tab: tab, column: .first))
-                    Divider().ignoresSafeArea()
+                    if let hinge {
+                        Color.clear.frame(width: hinge.width)
+                    } else {
+                        Divider().ignoresSafeArea()
+                    }
                     // the first route is the column itself, the next ones are pushed on it
                     NavigationStack(
                         path: Binding {
@@ -212,6 +229,14 @@ struct Columns: View {
                     FirstScreen(tab: tab).navigationDestination(for: Route.self) { RouteView(route: $0) }
                 }
                 .environment(\.place, Place(tab: tab, column: .only))
+            }
+        }
+        .background {
+            // in the safe area, like the columns
+            Color.clear.onGeometryChange(for: Hinge?.self) {
+                Hinge($0)
+            } action: {
+                hinge = $0
             }
         }
         .background {
