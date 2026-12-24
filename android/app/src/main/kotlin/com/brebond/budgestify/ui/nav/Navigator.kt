@@ -1,0 +1,117 @@
+package com.brebond.budgestify.ui.nav
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberNavBackStack
+import com.brebond.budgestify.R
+import kotlinx.serialization.Serializable
+
+/** Every screen of the app and what it is opened with. */
+@Serializable
+sealed interface Route : NavKey {
+    @Serializable data object Home : Route
+    @Serializable data object Transactions : Route
+    @Serializable data object Budget : Route
+    @Serializable data object Wealth : Route
+    @Serializable data object Household : Route
+
+    @Serializable data object Upcoming : Route
+    @Serializable data class Due(val chargeId: String, val date: String) : Route
+    @Serializable data object Review : Route
+    @Serializable data class TransactionDetail(val id: String) : Route
+    /** [waiting]: the key of an entry typed offline, to correct it. */
+    @Serializable data class NewTransaction(val accountId: String? = null, val waiting: String? = null) : Route
+
+    @Serializable data object LeftToLive : Route
+    @Serializable data class CapDetail(val categoryId: String, val month: String) : Route
+    @Serializable data class NewCap(val month: String) : Route
+    @Serializable data object Charges : Route
+    @Serializable data class EditCharge(val id: String? = null) : Route
+    @Serializable data object ChargeSuggestions : Route
+    @Serializable data object Scenarios : Route
+
+    @Serializable data class AccountDetail(val id: String) : Route
+    @Serializable data object NewAccount : Route
+    @Serializable data object Portfolio : Route
+    @Serializable data class Holding(val securityId: String) : Route
+    @Serializable data object ContributionRoom : Route
+    @Serializable data object Cashflow : Route
+    @Serializable data object Reports : Route
+
+    @Serializable data class Balances(val householdId: String) : Route
+    @Serializable data class SettleUp(val householdId: String) : Route
+    @Serializable data class Sharing(val householdId: String) : Route
+    @Serializable data class Invite(val householdId: String) : Route
+    @Serializable data class NewHousehold(val trip: Boolean) : Route
+    @Serializable data object Trips : Route
+    @Serializable data class Trip(val householdId: String) : Route
+
+    @Serializable data object Settings : Route
+    @Serializable data object Banks : Route
+    @Serializable data object CategorySettings : Route
+    @Serializable data object Rules : Route
+    @Serializable data object Tags : Route
+    @Serializable data object NotificationSettings : Route
+    @Serializable data object LockSettings : Route
+    @Serializable data object Appearance : Route
+    @Serializable data object Security : Route
+    @Serializable data object Users : Route
+}
+
+enum class Tab(val root: Route, @param:StringRes val label: Int, @param:DrawableRes val icon: Int, @param:DrawableRes val selected: Int) {
+    HOME(Route.Home, R.string.nav_home, R.drawable.ic_home, R.drawable.ic_home_filled),
+    TRANSACTIONS(Route.Transactions, R.string.nav_transactions, R.drawable.ic_swap_horiz, R.drawable.ic_swap_horiz),
+    BUDGET(Route.Budget, R.string.m_nav_budget, R.drawable.ic_savings, R.drawable.ic_savings_filled),
+    WEALTH(Route.Wealth, R.string.nav_group_wealth, R.drawable.ic_account_balance, R.drawable.ic_account_balance_filled),
+    HOUSEHOLD(Route.Household, R.string.nav_group_household, R.drawable.ic_group, R.drawable.ic_group_filled),
+}
+
+/** Each destination keeps its own way back; Accueil is under all of them, as Android's back expects. */
+class Navigator(val stacks: Map<Tab, NavBackStack<NavKey>>, tab: MutableState<Tab>) {
+    var tab by tab
+        private set
+    val stack get() = stacks.getValue(tab)
+    val current get() = stack.last()
+    val canGoBack get() = stack.size > 1
+
+    fun open(route: Route) {
+        if (current != route) stack.add(route)
+    }
+
+    /** Opens a detail in place of the one shown beside the list. */
+    fun show(route: Route, instead: (NavKey) -> Boolean) {
+        while (stack.size > 1 && instead(stack.last())) stack.removeAt(stack.lastIndex)
+        open(route)
+    }
+
+    /** Choosing the current destination again goes back to its first screen. */
+    fun select(tab: Tab) {
+        if (this.tab == tab) while (stack.size > 1) stack.removeAt(stack.lastIndex)
+        this.tab = tab
+    }
+
+    fun back() {
+        if (canGoBack) stack.removeAt(stack.lastIndex) else tab = Tab.HOME
+    }
+}
+
+@Composable
+fun rememberNavigator(): Navigator {
+    val stacks = Tab.entries.associateWith { rememberNavBackStack(it.root) }
+    val tab = rememberSaveable { mutableStateOf(Tab.HOME) }
+    return remember { Navigator(stacks, tab) }
+}
+
+val LocalNavigator = staticCompositionLocalOf<Navigator> { error("no navigator") }
+val LocalSnackbar = staticCompositionLocalOf { SnackbarHostState() }

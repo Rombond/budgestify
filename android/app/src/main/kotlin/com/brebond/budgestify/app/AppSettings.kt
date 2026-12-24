@@ -1,0 +1,39 @@
+package com.brebond.budgestify.app
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class ThemeChoice { LIGHT, DARK, SYSTEM }
+
+/** The choices of this device: nothing here is secret nor known by the server. */
+class AppSettings(context: Context) {
+    data class Values(
+        val theme: ThemeChoice = ThemeChoice.SYSTEM,
+        val dynamicColor: Boolean = false,
+        val hideAmounts: Boolean = false,
+        val lock: Boolean = false,
+        /** The Household the "Foyer" tab opens on. */
+        val householdId: String? = null,
+    )
+
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val current = MutableStateFlow(
+        Values(
+            theme = ThemeChoice.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeChoice.SYSTEM,
+            dynamicColor = prefs.getBoolean("dynamicColor", false),
+            hideAmounts = prefs.getBoolean("hideAmounts", false),
+            lock = prefs.getBoolean("lock", false),
+            householdId = prefs.getString("householdId", null),
+        ),
+    )
+    val values: StateFlow<Values> = current.asStateFlow()
+
+    fun update(change: (Values) -> Values) {
+        val next = change(current.value)
+        prefs.edit().putString("theme", next.theme.name).putBoolean("dynamicColor", next.dynamicColor)
+            .putBoolean("hideAmounts", next.hideAmounts).putBoolean("lock", next.lock).putString("householdId", next.householdId).apply()
+        current.value = next
+    }
+}

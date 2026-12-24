@@ -1,0 +1,235 @@
+package com.brebond.budgestify.ui.budget
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
+import com.brebond.budgestify.R
+import com.brebond.budgestify.api.models.CapReport
+import com.brebond.budgestify.api.models.ForecastTotals
+import com.brebond.budgestify.api.models.LeftToLive
+import com.brebond.budgestify.money.Money
+import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.components.ActionIcon
+import com.brebond.budgestify.ui.components.CapRow
+import com.brebond.budgestify.ui.components.CardShape
+import com.brebond.budgestify.ui.components.Footnote
+import com.brebond.budgestify.ui.components.GroupCard
+import com.brebond.budgestify.ui.components.ListRow
+import com.brebond.budgestify.ui.components.LoadedPage
+import com.brebond.budgestify.ui.components.MenuRow
+import com.brebond.budgestify.ui.components.MenuTile
+import com.brebond.budgestify.ui.components.RowDivider
+import com.brebond.budgestify.ui.components.Rows
+import com.brebond.budgestify.ui.components.SectionTitle
+import com.brebond.budgestify.ui.components.Amount
+import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.components.largeText
+import com.brebond.budgestify.ui.home.AccountButton
+import com.brebond.budgestify.ui.load
+import com.brebond.budgestify.ui.monthAndYear
+import com.brebond.budgestify.ui.monthName
+import com.brebond.budgestify.ui.nav.LocalNavigator
+import com.brebond.budgestify.ui.nav.Route
+import com.brebond.budgestify.ui.text
+import com.brebond.budgestify.ui.theme.Hue
+import com.brebond.budgestify.ui.theme.LocalPalette
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import java.time.LocalDate
+import java.time.YearMonth
+
+private class BudgetData(val leftToLive: LeftToLive, val caps: List<Pair<String?, CapReport>>)
+
+@Composable
+fun BudgetScreen() {
+    val navigator = LocalNavigator.current
+    var picked by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    val month = YearMonth.parse(picked)
+    val data = load("budget/$picked") { api ->
+        coroutineScope {
+            val leftToLive = async { api.budget.getLeftToLive(picked) }
+            val scopes = listOf(null) + api.ledger.listHouseholds().filterNot { it.archived }.map { it.id }
+            BudgetData(leftToLive.await(), scopes.map { async { it to api.budget.getCapStatus(picked, it) } }.awaitAll())
+        }
+    }
+    LoadedPage(text(R.string.budget_title), data, root = true, actions = {
+        ActionIcon(R.drawable.ic_event_repeat, text(R.string.budget_ltl_charges)) { navigator.open(Route.Charges) }
+        AccountButton()
+    }) { budget ->
+        block("month") { MonthPicker(month) { picked = it.toString() } }
+        block("ltl") { Summary(budget.leftToLive) { navigator.open(Route.LeftToLive) } }
+        val withCaps = budget.caps.filter { it.second.statuses.isNotEmpty() }
+        if (withCaps.isEmpty()) block("caps") { Caps(null, null) { navigator.open(Route.NewCap(picked)) } }
+        withCaps.forEachIndexed { index, (householdId, report) ->
+            block("caps/$householdId") {
+                Caps(householdId, report, fix = index == 0) { navigator.open(Route.NewCap(picked)) }
+            }
+        }
+        block("more") {
+            GroupCard {
+                MenuRow(R.drawable.ic_event_repeat, Hue.GREEN, text(R.string.budget_ltl_charges), "${book.charges.size}") { navigator.open(Route.Charges) }
+                RowDivider(64.dp)
+                MenuRow(R.drawable.ic_auto_awesome, Hue.VIOLET, text(R.string.m_budget_scenarios)) { navigator.open(Route.Scenarios) }
+            }
+        }
+    }
+}
+
+@Composable
+fun MonthPicker(month: YearMonth, onPick: (YearMonth) -> Unit) {
+    Box(Modifier.fillMaxWidth(), Alignment.Center) {
+        Surface(shape = CircleShape, color = LocalPalette.current.card) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ActionIcon(R.drawable.ic_chevron_left, text(R.string.budget_month_previous)) { onPick(month.minusMonths(1)) }
+                Text(monthAndYear(month), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.titleMedium)
+                ActionIcon(R.drawable.ic_chevron_right, text(R.string.budget_month_next)) { onPick(month.plusMonths(1)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Summary(data: LeftToLive, onClick: () -> Unit) {
+    val totals = data.together ?: data.totals
+    Surface(onClick, Modifier.fillMaxWidth(), shape = CardShape, color = LocalPalette.current.card) {
+        Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
+            if (totals.isEmpty()) Text(text(R.string.budget_ltl_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            totals.forEachIndexed { index, total ->
+                Column {
+                    Row {
+                        Text(text(R.string.home_ltl_heading), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (index == 0) Icon(painterResource(R.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.outline)
+                    }
+                    Text(total.leftToLive.text(), style = MaterialTheme.typography.headlineLarge)
+                    Split(total)
+                }
+            }
+        }
+    }
+}
+
+/** Where the month's income goes: charges, spending, and what is left. */
+@Composable
+private fun Split(total: ForecastTotals) {
+    val parts = listOf(
+        Triple(Hue.BLUE.colors.solid, text(R.string.m_budget_charges), total.charges.abs()),
+        Triple(Hue.ORANGE.colors.solid, text(R.string.m_budget_spent), total.spentOutsideCharges),
+    )
+    val left = MaterialTheme.colorScheme.primary
+    Row(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(12.dp), Arrangement.spacedBy(4.dp)) {
+        (parts.map { it.first to it.third.shareOf(total.income) } + (left to total.leftToLive.shareOf(total.income))).filter { it.second > 0f }.forEach { (color, share) ->
+            Box(Modifier.weight(share).height(12.dp).clip(CircleShape).background(color))
+        }
+    }
+    val legend = parts + Triple(MaterialTheme.colorScheme.outlineVariant, text(R.string.budget_whatif_income), total.income)
+    if (largeText) Column { legend.forEach { Legend(it, Modifier) } } else Row { legend.forEach { Legend(it, Modifier.weight(1f)) } }
+}
+
+@Composable
+private fun Legend(part: Triple<Color, String, Money>, modifier: Modifier) {
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(part.first).clearAndSetSemantics {})
+            Spacer(Modifier.width(6.dp))
+            Text(part.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(part.third.text(), style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+@Composable
+private fun Caps(householdId: String?, report: CapReport?, fix: Boolean = true, onFix: () -> Unit) {
+    val navigator = LocalNavigator.current
+    val name = book.household(householdId)?.name
+    Column {
+        SectionTitle(if (name == null) text(R.string.budget_caps_heading) else "${text(R.string.budget_caps_heading)} · $name", action = if (fix) text(R.string.m_budget_fix) else null, onAction = onFix)
+        if (report == null) Footnote(text(R.string.home_caps_empty))
+        else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            report.statuses.forEach { GroupCard { CapRow(it) { navigator.show(Route.CapDetail(it.categoryId, report.month)) { it is Route.CapDetail } } } }
+        }
+    }
+}
+
+@Composable
+fun LeftToLiveScreen() {
+    val navigator = LocalNavigator.current
+    val today = LocalDate.now()
+    val month = YearMonth.from(today)
+    val data = load("ltl/$month") { it.budget.getLeftToLive(month.toString()) }
+    LoadedPage(text(R.string.home_ltl_heading), data) { leftToLive ->
+        val totals = leftToLive.together ?: leftToLive.totals
+        if (totals.isEmpty()) block("none") { Footnote(text(R.string.home_ltl_empty)) }
+        for (total in totals) calculation(total, month, today, { navigator.open(Route.Charges) })
+        val parts = leftToLive.parts.orEmpty().filter { it.totals.isNotEmpty() }
+        if (parts.isNotEmpty()) block("parts") {
+            Column {
+                SectionTitle(text(R.string.m_ltl_parts))
+                GroupCard {
+                    leftToLive.totals.forEach { ListRow(text(R.string.home_ltl_own), leading = { MenuTile(R.drawable.ic_person, Hue.GREEN) }) { Amount(it.leftToLive) } }
+                    for (part in parts) for (total in part.totals) {
+                        RowDivider(64.dp)
+                        ListRow(text(R.string.home_ltl_part, "household" to book.household(part.householdId)?.name.orEmpty()), leading = { MenuTile(R.drawable.ic_home, Hue.BLUE) }) { Amount(total.leftToLive) }
+                    }
+                }
+                Footnote(text(R.string.m_ltl_how))
+                val unresolved = parts.sumOf { it.unresolved }
+                if (unresolved > 0) Footnote(text(R.string.home_ltl_unresolved, "count" to unresolved))
+            }
+        }
+    }
+}
+
+private fun LazyListScope.calculation(total: ForecastTotals, month: YearMonth, today: LocalDate, onCharges: () -> Unit) {
+    block("total/${total.currency}", gap = false) {
+        Column(Modifier.padding(horizontal = 4.dp)) {
+            Text("${monthName(month)} · ${total.currency}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(total.leftToLive.text(), style = MaterialTheme.typography.displaySmall)
+            val days = month.lengthOfMonth() - today.dayOfMonth + 1
+            if (!total.leftToLive.isNegative) Text(
+                text(R.string.m_ltl_perDay, "amount" to total.leftToLive.per(days).text(), "day" to month.lengthOfMonth()),
+                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium,
+            ) else Text(text(R.string.budget_ltl_negative), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    block("sum/${total.currency}") {
+        Column {
+            SectionTitle(text(R.string.m_ltl_calculation))
+            GroupCard {
+                ListRow(text(R.string.budget_ltl_income)) { Amount(total.income, plus = true) }
+                RowDivider()
+                ListRow(text(R.string.budget_ltl_charges), chevron = true, onClick = onCharges) { Amount(-total.charges.abs()) }
+                RowDivider()
+                ListRow(text(R.string.budget_ltl_spentOutside)) { Amount(-total.spentOutsideCharges) }
+                RowDivider()
+                ListRow(text(R.string.home_ltl_heading)) { Text(total.leftToLive.text(), style = MaterialTheme.typography.titleMedium) }
+            }
+        }
+    }
+}

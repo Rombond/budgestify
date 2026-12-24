@@ -1,0 +1,192 @@
+package com.brebond.budgestify.ui.household
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.brebond.budgestify.R
+import com.brebond.budgestify.api.apis.LedgerApi.OwnerListTransactions
+import com.brebond.budgestify.api.models.Balances
+import com.brebond.budgestify.api.models.Household
+import com.brebond.budgestify.api.models.Member
+import com.brebond.budgestify.api.models.Role
+import com.brebond.budgestify.api.models.SplitKind
+import com.brebond.budgestify.api.models.SplitRule
+import com.brebond.budgestify.api.models.Transaction
+import com.brebond.budgestify.app.graph
+import com.brebond.budgestify.ui.Book
+import com.brebond.budgestify.ui.LocalBook
+import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.components.ActionIcon
+import com.brebond.budgestify.ui.components.Avatar
+import com.brebond.budgestify.ui.components.GroupCard
+import com.brebond.budgestify.ui.components.ListRow
+import com.brebond.budgestify.ui.components.LoadedPage
+import com.brebond.budgestify.ui.components.MenuRow
+import com.brebond.budgestify.ui.components.Message
+import com.brebond.budgestify.ui.components.RowDivider
+import com.brebond.budgestify.ui.components.Rows
+import com.brebond.budgestify.ui.components.SectionTitle
+import com.brebond.budgestify.ui.components.TransactionRow
+import com.brebond.budgestify.ui.components.Value
+import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.dayShort
+import com.brebond.budgestify.ui.home.AccountButton
+import com.brebond.budgestify.ui.load
+import com.brebond.budgestify.ui.nav.LocalNavigator
+import com.brebond.budgestify.ui.nav.Route
+import com.brebond.budgestify.ui.percent
+import com.brebond.budgestify.ui.text
+import com.brebond.budgestify.ui.theme.Hue
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+
+private class HouseholdData(val household: Household, val balances: Balances, val rule: SplitRule, val recent: List<Transaction>)
+
+/** The Household the User last looked at, else their first one. */
+private fun Book.home(chosen: String?): Household? = homes.firstOrNull { it.id == chosen } ?: homes.firstOrNull()
+
+@Composable
+fun HouseholdScreen() {
+    val navigator = LocalNavigator.current
+    val settings = graph().settings
+    val chosen by settings.values.collectAsStateWithLifecycle()
+    val book = LocalBook.current.state.value
+    val id = book?.home(chosen.householdId)?.id
+    val data = load("household/${id ?: if (book == null) "?" else "none"}") { api ->
+        if (id == null) return@load null
+        coroutineScope {
+            val household = async { api.ledger.getHousehold(id) }
+            val balances = async { api.sharing.getBalances(id) }
+            val rule = async { api.sharing.getHouseholdSplitRule(id) }
+            val recent = async { api.ledger.listTransactions(householdId = id, owner = OwnerListTransactions.SHARED, excludeTransfers = true, limit = 3).transactions }
+            HouseholdData(household.await(), balances.await(), rule.await(), recent.await())
+        }
+    }
+    // Loaded with nothing in it: the User has no Household yet.
+    val state = data.state
+    val none = !state.loading && state.error == null && state.value == null && book != null
+    if (none) return NoHousehold()
+    LoadedPage(state.value?.household?.name ?: text(R.string.nav_group_household), data, root = true, actions = {
+        val homes = book?.homes.orEmpty()
+        if (homes.size > 1) Switch(homes) { household -> settings.update { it.copy(householdId = household.id) } }
+        AccountButton()
+    }) { home ->
+        if (home == null) return@LoadedPage
+        val household = home.household
+        block("balance") { BalanceCard(home.balances, members(household.id)) { navigator.open(Route.SettleUp(household.id)) } }
+        if (home.recent.isNotEmpty()) block("recent") {
+            Column {
+                SectionTitle(text(R.string.m_household_recent))
+                Rows(home.recent) { line -> TransactionRow(line, about = dayShort(LocalDate.parse(line.date)), note = null) { navigator.open(Route.TransactionDetail(line.id)) } }
+            }
+        }
+        block("members") {
+            val members = members(household.id)
+            val admin = members.any { it.userId == com.brebond.budgestify.ui.book.me.id && it.role == Role.ADMIN }
+            Column {
+                SectionTitle(text(R.string.m_household_members), action = if (admin) text(R.string.m_household_invite) else null) { navigator.open(Route.Invite(household.id)) }
+                GroupCard {
+                    members.forEachIndexed { index, member ->
+                        if (index > 0) RowDivider(72.dp)
+                        val role = text(if (member.role == Role.ADMIN) R.string.m_household_admin else R.string.m_household_member)
+                        val me = member.userId == com.brebond.budgestify.ui.book.me.id
+                        ListRow(member.displayName, subtitle = if (me) "$role · ${text(R.string.m_household_you)}" else role, leading = { Avatar(member.displayName, index) }) {
+                            home.rule.shareOf(member, members.size)?.let { Value(percent(it)) }
+                        }
+                    }
+                }
+            }
+        }
+        block("more") {
+            GroupCard {
+                MenuRow(R.drawable.ic_call_split, Hue.VIOLET, text(R.string.m_household_sharing)) { navigator.open(Route.Sharing(household.id)) }
+                RowDivider(64.dp)
+                MenuRow(R.drawable.ic_balance, Hue.GREEN, text(R.string.m_household_balances)) { navigator.open(Route.Balances(household.id)) }
+                RowDivider(64.dp)
+                MenuRow(R.drawable.ic_flight, Hue.TEAL, text(R.string.m_household_trips)) { navigator.open(Route.Trips) }
+            }
+        }
+    }
+}
+
+@Composable private fun members(householdId: String): List<Member> = book.members[householdId].orEmpty()
+
+/** What the default rule says a Member pays, as a ratio; null when it depends on the line or on incomes. */
+private fun SplitRule.shareOf(member: Member, count: Int): String? = when (kind) {
+    SplitKind.EQUAL -> {
+        val named = memberIds?.takeIf { it.isNotEmpty() }
+        if (named != null && member.userId !in named) "0" else BigDecimal.ONE.divide(BigDecimal(named?.size ?: count), 4, RoundingMode.HALF_UP).toPlainString()
+    }
+    SplitKind.FIXED_SHARES -> BigDecimal(shares.orEmpty().firstOrNull { it.memberId == member.userId }?.basisPoints ?: 0).movePointLeft(4).toPlainString()
+    else -> null
+}
+
+@Composable
+private fun BalanceCard(balances: Balances, members: List<Member>, onSettle: () -> Unit) {
+    val me = book.me.id
+    val names = balances.members.associate { it.memberId to it.name }
+    val mine = balances.suggestions.filter { it.fromMemberId == me || it.toMemberId == me }
+    GroupCard(color = MaterialTheme.colorScheme.primary) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onPrimary) {
+            Column(Modifier.padding(20.dp), Arrangement.spacedBy(12.dp)) {
+                Row { members.take(5).forEachIndexed { index, member -> Avatar(member.displayName, index, modifier = Modifier.offset(x = (-8 * index).dp)) } }
+                if (mine.isEmpty()) Text(text(if (balances.complete) R.string.m_household_settled else R.string.balances_incomplete_title), style = MaterialTheme.typography.titleLarge)
+                mine.forEachIndexed { index, debt ->
+                    val iOwe = debt.fromMemberId == me
+                    val other = names[if (iOwe) debt.toMemberId else debt.fromMemberId].orEmpty()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(text(if (iOwe) R.string.m_household_youOwe else R.string.m_household_owesYou, "name" to other))
+                            Text(debt.amount.text(), style = MaterialTheme.typography.headlineMedium)
+                        }
+                        if (index == 0) Button(onSettle, colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.onPrimary, MaterialTheme.colorScheme.primary)) { Text(text(R.string.m_household_settle)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Switch(homes: List<Household>, onPick: (Household) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ActionIcon(R.drawable.ic_expand_more, text(R.string.m_household_switch)) { open = true }
+        DropdownMenu(open, { open = false }) {
+            homes.forEach { home -> DropdownMenuItem({ Text(home.name) }, { onPick(home); open = false }, leadingIcon = { Icon(painterResource(R.drawable.ic_home), null) }) }
+        }
+    }
+}
+
+@Composable
+private fun NoHousehold() {
+    val navigator = LocalNavigator.current
+    com.brebond.budgestify.ui.components.Page(text(R.string.nav_group_household), root = true, actions = { AccountButton() }) {
+        block { Message(R.drawable.ic_group, Hue.GREEN, text(R.string.m_household_none), text(R.string.m_household_noneBody), text(R.string.m_household_create), { navigator.open(Route.NewHousehold(trip = false)) }) }
+    }
+}

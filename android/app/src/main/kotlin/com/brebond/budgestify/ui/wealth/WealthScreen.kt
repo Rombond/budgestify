@@ -1,0 +1,167 @@
+package com.brebond.budgestify.ui.wealth
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.brebond.budgestify.R
+import com.brebond.budgestify.api.models.Account
+import com.brebond.budgestify.api.models.AccountType
+import com.brebond.budgestify.api.models.NetWorth
+import com.brebond.budgestify.session.ApiException
+import com.brebond.budgestify.ui.LocalBook
+import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.components.AccountTile
+import com.brebond.budgestify.ui.components.ActionIcon
+import com.brebond.budgestify.ui.components.Amount
+import com.brebond.budgestify.ui.components.Choice
+import com.brebond.budgestify.ui.components.GroupCard
+import com.brebond.budgestify.ui.components.LineChart
+import com.brebond.budgestify.ui.components.ListRow
+import com.brebond.budgestify.ui.components.LoadedPage
+import com.brebond.budgestify.ui.components.MenuRow
+import com.brebond.budgestify.ui.components.RowDivider
+import com.brebond.budgestify.ui.components.Rows
+import com.brebond.budgestify.ui.components.SectionTitle
+import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.home.AccountButton
+import com.brebond.budgestify.ui.load
+import com.brebond.budgestify.ui.nav.LocalNavigator
+import com.brebond.budgestify.ui.nav.Route
+import com.brebond.budgestify.ui.text
+import com.brebond.budgestify.ui.theme.Hue
+import com.brebond.budgestify.ui.theme.LocalPalette
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+
+private enum class Period(val months: Long?, val label: Int) {
+    QUARTER(3, R.string.networth_period_3m), HALF(6, R.string.m_wealth_6m), YEAR(12, R.string.m_wealth_1y), ALL(null, R.string.networth_period_all)
+}
+
+private class WealthData(val now: NetWorth, val history: List<NetWorth>, val lastMonth: NetWorth?, val securities: Map<String, Int>)
+
+@Composable
+fun WealthScreen() {
+    val navigator = LocalNavigator.current
+    val accounts = LocalBook.current.state.value?.accounts.orEmpty()
+    var period by rememberSaveable { mutableStateOf(Period.YEAR) }
+    val data = load("wealth/$period") { api ->
+        coroutineScope {
+            val today = LocalDate.now()
+            val now = async { api.portfolio.getNetWorth() }
+            val lastMonth = async { api.portfolio.getNetWorth(date = YearMonth.from(today).atDay(1).minusDays(1).toString()) }
+            val portfolio = async {
+                try {
+                    api.portfolio.getPortfolio().accounts.associate { it.accountId to it.positions.size }
+                } catch (_: ApiException) {
+                    emptyMap()
+                }
+            }
+            val history = api.portfolio.getNetWorthHistory(from = period.months?.let { today.minusMonths(it).toString() }, all = true.takeIf { period.months == null })
+            WealthData(now.await(), history, lastMonth.await(), portfolio.await())
+        }
+    }
+    LoadedPage(text(R.string.nav_group_wealth), data, root = true, actions = {
+        ActionIcon(R.drawable.ic_add, text(R.string.accounts_new)) { navigator.open(Route.NewAccount) }
+        AccountButton()
+    }) { wealth ->
+        block("total") {
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                Text("${text(R.string.networth_title)} · ${wealth.now.currency}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(wealth.now.total.text(), style = MaterialTheme.typography.displaySmall)
+                wealth.lastMonth?.takeIf { it.currency == wealth.now.currency }?.let {
+                    val change = wealth.now.total - it.total
+                    Text(text(R.string.m_wealth_thisMonth, "amount" to change.text(plus = true)), color = if (change.isNegative) MaterialTheme.colorScheme.error else LocalPalette.current.income)
+                }
+            }
+        }
+        block("history") {
+            GroupCard {
+                val first = wealth.history.firstOrNull()?.total?.text().orEmpty()
+                LineChart(wealth.history.map { it.total.minor }, MaterialTheme.colorScheme.primary, text(R.string.m_wealth_chart, "from" to first, "to" to wealth.now.total.text()))
+                Choice(Period.entries.map { it to text(it.label) }, period, Modifier.padding(16.dp)) { period = it }
+            }
+        }
+        val shown = accounts.filterNot { it.archived || it.hidden }
+        val (investments, others) = shown.partition { it.type == AccountType.INVESTMENT }
+        if (others.isNotEmpty()) block("accounts") {
+            Column {
+                SectionTitle(text(R.string.nav_accounts))
+                Rows(others, inset = 64.dp) { AccountRow(it) }
+            }
+        }
+        if (investments.isNotEmpty()) block("investments") {
+            Rows(investments, inset = 64.dp) { account -> AccountRow(account, wealth.securities[account.id]?.let { text(R.string.m_wealth_securities, "count" to it) }) }
+        }
+        block("understand") {
+            Column {
+                SectionTitle(text(R.string.m_wealth_understand))
+                GroupCard {
+                    MenuRow(R.drawable.ic_work, Hue.BLUE, text(R.string.m_wealth_portfolio)) { navigator.open(Route.Portfolio) }
+                    RowDivider(64.dp)
+                    MenuRow(R.drawable.ic_speed, Hue.TEAL, text(R.string.room_title)) { navigator.open(Route.ContributionRoom) }
+                    RowDivider(64.dp)
+                    MenuRow(R.drawable.ic_account_tree, Hue.GREEN, text(R.string.nav_cashflow)) { navigator.open(Route.Cashflow) }
+                    RowDivider(64.dp)
+                    MenuRow(R.drawable.ic_bar_chart, Hue.PINK, text(R.string.reports_title)) { navigator.open(Route.Reports) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountRow(account: Account, about: String? = null) {
+    val navigator = LocalNavigator.current
+    ListRow(
+        account.name, leading = { AccountTile(account) }, chevron = true, subtitle = about ?: accountState(account),
+        onClick = { navigator.show(Route.AccountDetail(account.id)) { it is Route.AccountDetail } },
+    ) { Amount(account.balance) }
+}
+
+/** Whose it is when it is joint, else how fresh the bank's figures are, else what kind of Account it is. */
+@Composable
+fun accountState(account: Account): String {
+    val household = book.household(account.householdId)
+    val updated = account.bankUpdatedAt
+    return when {
+        household != null -> "${text(R.string.accounts_joint)} · ${household.name}"
+        updated != null -> text(R.string.m_account_updated, "when" to ago(updated))
+        else -> accountType(account.type)
+    }
+}
+
+@Composable
+fun ago(time: OffsetDateTime): String {
+    val minutes = ChronoUnit.MINUTES.between(time, OffsetDateTime.now()).coerceAtLeast(0)
+    return when {
+        minutes < 60 -> text(R.string.m_ago_minutes, "count" to minutes)
+        minutes < 60 * 24 -> text(R.string.m_ago_hours, "count" to minutes / 60)
+        else -> text(R.string.m_ago_days, "count" to minutes / (60 * 24))
+    }
+}
+
+@Composable
+fun accountType(type: AccountType): String = text(
+    when (type) {
+        AccountType.CHECKING -> R.string.accounts_type_checking
+        AccountType.SAVINGS -> R.string.accounts_type_savings
+        AccountType.CREDIT_CARD -> R.string.accounts_type_credit_card
+        AccountType.LOAN -> R.string.accounts_type_loan
+        AccountType.LINE_OF_CREDIT -> R.string.accounts_type_line_of_credit
+        AccountType.INVESTMENT -> R.string.accounts_type_investment
+        AccountType.CASH -> R.string.accounts_type_cash
+        else -> R.string.accounts_type_other
+    },
+)

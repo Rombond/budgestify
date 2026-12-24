@@ -38,6 +38,9 @@ data class Money(
         return Money(compute(), currency)
     }
 
+    /** One of [parts] equal parts, rounded down: "per day", never a sum to record. */
+    fun per(parts: Int) = Money(Math.floorDiv(minor, parts), currency)
+
     /** How much of [total] this is, from 0 to 1: the length of a bar, never an amount. */
     fun shareOf(total: Money): Float {
         require(currency == total.currency) { "cannot mix $currency and ${total.currency}" }

@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Budgestify"
-include(":client")
+include(":app", ":client")

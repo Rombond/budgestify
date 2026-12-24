@@ -1,0 +1,56 @@
+package com.brebond.budgestify.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import com.brebond.budgestify.api.models.Account
+import com.brebond.budgestify.api.models.Category
+import com.brebond.budgestify.api.models.Household
+import com.brebond.budgestify.api.models.HouseholdKind
+import com.brebond.budgestify.api.models.Member
+import com.brebond.budgestify.api.models.RecurringCharge
+import com.brebond.budgestify.api.models.User
+import com.brebond.budgestify.session.Api
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
+/** What gives lines their names and looks, read once for every screen: Accounts, categories, Households, charges. */
+class Book(
+    val me: User,
+    val accounts: List<Account>,
+    val households: List<Household>,
+    val members: Map<String, List<Member>>,
+    val charges: List<RecurringCharge>,
+    /** By Household id, null for the User's own. */
+    private val categories: Map<String?, Categories>,
+) {
+    fun account(id: String?): Account? = accounts.firstOrNull { it.id == id }
+    fun household(id: String?): Household? = households.firstOrNull { it.id == id }
+    fun charge(id: String?): RecurringCharge? = charges.firstOrNull { it.id == id }
+    fun categories(householdId: String?): Categories = categories[householdId] ?: Categories(emptyList<Category>())
+    fun category(id: String?): Categories.Known? = if (id == null) null else categories.values.firstNotNullOfOrNull { it[id] }
+    fun look(categoryId: String?): Look = if (categoryId == null) NO_CATEGORY else category(categoryId)?.look ?: Look(NO_CATEGORY.icon, NO_CATEGORY.hue)
+
+    /** The Accounts a new line can go on. */
+    val openAccounts get() = accounts.filterNot { it.archived }
+    val homes get() = households.filter { it.kind == HouseholdKind.HOME && !it.archived }
+    val trips get() = households.filter { it.kind == HouseholdKind.TRIP }
+
+    companion object {
+        suspend fun read(api: Api): Book = coroutineScope {
+            val me = async { api.auth.getMe() }
+            val accounts = async { api.ledger.listAccounts() }
+            val charges = async { api.recurring.listRecurringCharges() }
+            val own = async { api.ledger.listCategories() }
+            val households = api.ledger.listHouseholds()
+            val shared = households.map { async { it.id to Categories(api.ledger.listCategories(it.id)) } }
+            val members = households.map { async { it.id to api.ledger.listMembers(it.id) } }
+            Book(me.await(), accounts.await(), households, members.awaitAll().toMap(), charges.await(), mapOf<String?, Categories>(null to Categories(own.await())) + shared.awaitAll())
+        }
+    }
+}
+
+val LocalBook = compositionLocalOf<Loading<Book>> { error("no book") }
+
+/** Only used below a [com.brebond.budgestify.ui.components.LoadedPage], which waits for it. */
+val book: Book @Composable get() = checkNotNull(LocalBook.current.state.value)

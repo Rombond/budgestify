@@ -1,3 +1,4 @@
+import java.io.OutputStream
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // What the app knows without Android: money, the API client generated from ../api/openapi.yaml, the session and the
@@ -31,7 +32,7 @@ val generateApi by tasks.registering(JavaExec::class) {
     )
     doFirst {
         dir.deleteRecursively()
-        standardOutput = java.io.OutputStream.nullOutputStream() // one line per file
+        standardOutput = OutputStream.nullOutputStream() // one line per file
     }
 }
 
