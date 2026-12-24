@@ -259,7 +259,7 @@ private val screens = entryProvider<NavKey> {
     entry<Route.AccountDetail> { AccountScreen(it.id) }
     entry<Route.EditAccount> { EditAccountScreen(it) }
     entry<Route.Portfolio> { PortfolioScreen() }
-    entry<Route.Holding> { HoldingScreen(it.securityId, it.householdId) }
+    entry<Route.Holding> { HoldingScreen(it) }
     entry<Route.NewOperation> { NewOperationScreen(it) }
     entry<Route.ContributionRoom> { RoomScreen() }
     entry<Route.Cashflow> { CashflowScreen() }
