@@ -127,6 +127,7 @@ const KNOWN = new Set([
 	'invitation_required',
 	'invitation_invalid',
 	'recent_login_required',
+	'last_login_method',
 	'reset_invalid',
 	'bad_request',
 	'caps_exist',

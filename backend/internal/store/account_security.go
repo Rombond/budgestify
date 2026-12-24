@@ -75,6 +75,19 @@ func (s *Store) SetPassword(ctx context.Context, userID, hash, keep string, now 
 	return s.inTx(ctx, func(tx *sql.Tx) error { return setPassword(ctx, tx, userID, hash, keep, now) })
 }
 
+// RecoverUser gives a User back to their owner: a new password, enabled, every session ended and every identity unlinked.
+func (s *Store) RecoverUser(ctx context.Context, userID, hash string, now int64) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = NULL WHERE id = ?`, userID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM identities WHERE user_id = ?`, userID); err != nil {
+			return err
+		}
+		return setPassword(ctx, tx, userID, hash, "", now)
+	})
+}
+
 // CreatePasswordReset stores a reset link, replacing the User's previous ones.
 func (s *Store) CreatePasswordReset(ctx context.Context, userID, tokenHash string, expiresAt int64) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {

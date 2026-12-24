@@ -78,6 +78,30 @@ func (s Server) EndSession(ctx context.Context, req EndSessionRequestObject) (En
 	return EndSession204Response{}, nil
 }
 
+// ListIdentities lists the identities that log in as the current User.
+func (s Server) ListIdentities(ctx context.Context, _ ListIdentitiesRequestObject) (ListIdentitiesResponseObject, error) {
+	u, _ := currentUser(ctx)
+	list, err := s.auth.Identities(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	out := ListIdentities200JSONResponse{}
+	for _, i := range list {
+		out = append(out, LinkedIdentity{Id: i.ID, Name: ptr(i.Name), Issuer: i.Issuer, CreatedAt: i.CreatedAt})
+	}
+	return out, nil
+}
+
+// UnlinkIdentity removes an identity of the current User.
+func (s Server) UnlinkIdentity(ctx context.Context, req UnlinkIdentityRequestObject) (UnlinkIdentityResponseObject, error) {
+	u, _ := currentUser(ctx)
+	if err := s.auth.UnlinkIdentity(ctx, u, req.IdentityId); err != nil {
+		code, body, err := authError(err)
+		return UnlinkIdentitydefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return UnlinkIdentity204Response{}, nil
+}
+
 func managedUserJSON(m auth.User) ManagedUser {
 	return ManagedUser{Id: m.ID, Login: m.Login, DisplayName: m.DisplayName, IsAdmin: m.IsAdmin, Disabled: m.DisabledAt != 0,
 		CreatedAt: time.Unix(m.CreatedAt, 0).UTC()}

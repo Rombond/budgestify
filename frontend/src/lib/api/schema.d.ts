@@ -203,6 +203,10 @@ export interface paths {
          * @description For the web app only: the browser must be logged in when it comes back (403 `forbidden` with an App session).
          *     Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
          *     provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached.
+         *
+         *     An identity is a way to log in, so linking one asks for what changing the password does: 403 `invalid_credentials` for
+         *     a missing or wrong `currentPassword` (429 `rate_limited` after too many). A User without password sends none and needs
+         *     a session opened less than 15 minutes ago, else 403 `recent_login_required`.
          */
         post: operations["oidcLink"];
         delete?: never;
@@ -311,6 +315,46 @@ export interface paths {
         post?: never;
         /** End one session of the current User */
         delete: operations["endSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Linked identities the current User can log in with, oldest first */
+        get: operations["listIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/identities/{identityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identityId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a Linked identity of the current User
+         * @description It can no longer log in as this User; the sessions already open stay. 409 `last_login_method` when the User has no
+         *     password and no other identity of the configured provider: they could not log in any more.
+         */
+        delete: operations["unlinkIdentity"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3353,6 +3397,15 @@ export interface components {
             /** @description The device of an App session; absent for a browser. */
             deviceName?: string;
         };
+        LinkedIdentity: {
+            id: string;
+            /** @description What the provider calls it (username, else email or name); absent until it logs in again if it was linked before this field. */
+            name?: string;
+            /** @description The identity provider. */
+            issuer: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
         /** @description A User as an Admin sees them in the server's user list. */
         ManagedUser: {
             id: string;
@@ -5208,7 +5261,13 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    currentPassword?: string;
+                };
+            };
+        };
         responses: {
             /** @description Navigate to `url`. */
             200: {
@@ -5371,6 +5430,48 @@ export interface operations {
             header?: never;
             path: {
                 sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The identities. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedIdentity"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unlinkIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                identityId: string;
             };
             cookie?: never;
         };

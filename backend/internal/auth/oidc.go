@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"errors"
@@ -90,8 +91,19 @@ func (c *oidcClient) get(ctx context.Context) (*oidc.Provider, oauth2.Config, er
 // OIDCEnabled reports whether OIDC login is configured.
 func (s *Service) OIDCEnabled() bool { return s.oidc != nil }
 
+// OIDCLink starts linking an identity to u, as OIDCBegin, once u has confirmed it is them (see ChangePassword: same errors).
+func (s *Service) OIDCLink(ctx context.Context, u User, token, current string) (redirect, state string, err error) {
+	if s.oidc == nil {
+		return "", "", ErrOIDCDisabled
+	}
+	if err := s.confirmUser(ctx, u, token, current); err != nil {
+		return "", "", err
+	}
+	return s.OIDCBegin(ctx, &u, "")
+}
+
 // OIDCBegin starts an OIDC login. linkTo, when not nil, is the logged-in user the identity will be linked to
-// (only for the explicit link request, never a plain login); appChallenge the PKCE challenge of the native app the login is
+// (only through OIDCLink, never a plain login); appChallenge the PKCE challenge of the native app the login is
 // for ("" for a browser). Returns the provider URL to redirect to and the state, which the caller must bind to the browser (cookie)
 // and pass back to OIDCFinish.
 func (s *Service) OIDCBegin(ctx context.Context, linkTo *User, appChallenge string) (redirect, state string, err error) {
@@ -187,13 +199,19 @@ func (s *Service) OIDCFinish(ctx context.Context, browserState, state, code, old
 			return User{}, "", linking, err
 		}
 	}
-	ident := store.Identity{ID: uuid.NewString(), Issuer: idt.Issuer, Subject: idt.Subject}
+	ident := store.Identity{ID: uuid.NewString(), Issuer: idt.Issuer, Subject: idt.Subject,
+		Name: truncate(cmp.Or(claims.PreferredUsername, claims.Email, claims.Name), maxDisplayName)}
 	u, err = s.st.UserByIdentity(ctx, idt.Issuer, idt.Subject)
 	switch {
 	case err == nil && flow.LinkUserID != "" && u.ID != flow.LinkUserID:
 		// never log this browser in as someone else: the current session stays
 		return User{}, "", linking, ErrOIDCAlreadyLinked
 	case err == nil:
+		if ident.Name != "" {
+			if err := s.st.NameIdentity(ctx, ident); err != nil {
+				return User{}, "", linking, err
+			}
+		}
 	case !errors.Is(err, store.ErrNotFound):
 		return User{}, "", linking, err
 	case flow.LinkUserID != "":

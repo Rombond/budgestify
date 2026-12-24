@@ -13,6 +13,7 @@ var (
 	ErrLoginTaken         = errors.New("login taken")
 	ErrInvitationRequired = errors.New("invitation required")
 	ErrInvitationInvalid  = errors.New("invitation invalid")
+	ErrLastLogin          = errors.New("the only way to log in")
 )
 
 // User is a row of users. PasswordHash is "" for an OIDC-only user.
@@ -44,9 +45,10 @@ type NewUser struct {
 	OnCreate func(ctx context.Context, l Ledger, u User) error
 }
 
-// Identity links an OIDC issuer and subject to a user.
+// Identity links an OIDC issuer and subject to a user. Name is what the provider calls it, for the User to recognise it.
 type Identity struct {
-	ID, Issuer, Subject string
+	ID, Issuer, Subject, Name string
+	CreatedAt                 int64 // set when read
 }
 
 // LoginKey is the case-insensitive form of a login, the one uniqueness applies to.
@@ -153,8 +155,8 @@ func (s *Store) CreateUser(ctx context.Context, n NewUser) (User, error) {
 }
 
 func insertIdentity(ctx context.Context, tx *sql.Tx, userID string, id Identity, now int64) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO identities (id, user_id, issuer, subject, created_at) VALUES (?, ?, ?, ?, ?)`,
-		id.ID, userID, id.Issuer, id.Subject, now)
+	_, err := tx.ExecContext(ctx, `INSERT INTO identities (id, user_id, issuer, subject, name, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		id.ID, userID, id.Issuer, id.Subject, id.Name, now)
 	return err
 }
 
@@ -217,6 +219,55 @@ func (s *Store) UserByLogin(ctx context.Context, login string) (User, error) {
 func (s *Store) UserByIdentity(ctx context.Context, issuer, subject string) (User, error) {
 	return scanUser(s.read.QueryRowContext(ctx, `SELECT `+userColsU+` FROM users u JOIN identities i
 		ON i.user_id = u.id WHERE i.issuer = ? AND i.subject = ?`, issuer, subject))
+}
+
+// NameIdentity keeps the name of an identity as the provider last gave it.
+func (s *Store) NameIdentity(ctx context.Context, id Identity) error {
+	_, err := s.write.ExecContext(ctx, `UPDATE identities SET name = ? WHERE issuer = ? AND subject = ? AND name <> ?`,
+		id.Name, id.Issuer, id.Subject, id.Name)
+	return err
+}
+
+// Identities lists a User's identities, oldest first.
+func (s *Store) Identities(ctx context.Context, userID string) ([]Identity, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT id, issuer, subject, name, created_at FROM identities WHERE user_id = ?
+		ORDER BY created_at, id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Identity
+	for rows.Next() {
+		var i Identity
+		if err := rows.Scan(&i.ID, &i.Issuer, &i.Subject, &i.Name, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, i)
+	}
+	return out, rows.Err()
+}
+
+// UnlinkIdentity removes one of a User's identities (ErrNotFound for any other). ErrLastLogin, and nothing is removed, when
+// the User has no password and would be left without an identity of issuer, the provider in use.
+func (s *Store) UnlinkIdentity(ctx context.Context, userID, id, issuer string) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := affected(tx.ExecContext(ctx, `DELETE FROM identities WHERE id = ? AND user_id = ?`, id, userID)); err != nil {
+			return err
+		}
+		// a native app's login that this identity started must not finish
+		if _, err := tx.ExecContext(ctx, `DELETE FROM app_login_codes WHERE user_id = ?`, userID); err != nil {
+			return err
+		}
+		var ways int
+		if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM identities WHERE user_id = ? AND issuer = ?) +
+			(SELECT count(*) FROM users WHERE id = ? AND password_hash IS NOT NULL)`, userID, issuer, userID).Scan(&ways); err != nil {
+			return err
+		}
+		if ways == 0 {
+			return ErrLastLogin
+		}
+		return nil
+	})
 }
 
 // Session is a row of sessions.

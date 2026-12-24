@@ -236,7 +236,22 @@ paths:
         For the web app only: the browser must be logged in when it comes back (403 `forbidden` with an App session).
         Like /auth/oidc/login, but the identity that comes back is linked to the logged-in User. Returns the
         provider URL for the browser to navigate to. 503 `oidc_unavailable` when the provider cannot be reached.
+
+        An identity is a way to log in, so linking one asks for what changing the password does: 403 `invalid_credentials` for
+        a missing or wrong `currentPassword` (429 `rate_limited` after too many). A User without password sends none and needs
+        a session opened less than 15 minutes ago, else 403 `recent_login_required`.
       tags: [auth]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                currentPassword:
+                  type: string
+                  maxLength: 1024
       responses:
         '200':
           description: Navigate to `url`.
@@ -402,6 +417,42 @@ paths:
     delete:
       operationId: endSession
       summary: End one session of the current User
+      tags: [auth]
+      responses:
+        '204':
+          description: Done.
+        default:
+          $ref: '#/components/responses/Error'
+  /me/identities:
+    get:
+      operationId: listIdentities
+      summary: The Linked identities the current User can log in with, oldest first
+      tags: [auth]
+      responses:
+        '200':
+          description: The identities.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LinkedIdentity'
+        default:
+          $ref: '#/components/responses/Error'
+  /me/identities/{identityId}:
+    parameters:
+      - name: identityId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 191
+    delete:
+      operationId: unlinkIdentity
+      summary: Remove a Linked identity of the current User
+      description: |
+        It can no longer log in as this User; the sessions already open stay. 409 `last_login_method` when the User has no
+        password and no other identity of the configured provider: they could not log in any more.
       tags: [auth]
       responses:
         '204':
@@ -4660,6 +4711,22 @@ components:
         deviceName:
           type: string
           description: The device of an App session; absent for a browser.
+    LinkedIdentity:
+      type: object
+      additionalProperties: false
+      required: [id, issuer, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: What the provider calls it (username, else email or name); absent until it logs in again if it was linked before this field.
+        issuer:
+          type: string
+          description: The identity provider.
+        createdAt:
+          type: string
+          format: date-time
     ManagedUser:
       type: object
       additionalProperties: false

@@ -50,4 +50,16 @@ cost one read per request and at most one write per minute per session.
   is refused as a wrong password would be (OIDC included), no alert is sent. Nothing is deleted, so Shared lines and
   History keep their author, and their bank connections keep feeding the Accounts. An Admin cannot disable themselves.
 - `budgestify reset-password LOGIN`, run on the server, is the way back in of a locked-out Admin.
-- Not done: unlinking an OIDC identity.
+- Not done: unlinking an OIDC identity (done since, see below).
+
+## Addendum (2026-12-24): Linked identities and logins in flight (#188, #190)
+- An identity is a way to log in as strong as the password, so linking one asks for what changing the password does: the
+  current password, or a session opened less than 15 minutes ago for a User who has none.
+- The User sees their Linked identities (name, provider, date) under Security and removes them. The last way to log in is never
+  removed: without a password, one identity of the configured provider stays. Removing one ends no session: "log out everywhere
+  else" does.
+- A password change and an Admin's reset link keep the identities, since many Users log in with them every day; the screens ask to
+  check them. `budgestify reset-password` removes them all: it is for someone who lost control of the User. With auto-create on,
+  such an identity makes a new User if it logs in before being linked again.
+- A session is stored only if the User is still enabled and, for a password login, if the password is still the one that was
+  checked, in the same transaction. A login in flight during a password change is refused.

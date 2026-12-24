@@ -60,7 +60,7 @@ exist: the rest of the data is intact, but banks have to be linked again.
 ## Locked out
 
 An Admin makes a reset link under Settings > Users. If no Admin can log in:
-`docker exec budgestify /budgestify reset-password LOGIN` prints a new password once.
+`docker exec budgestify /budgestify reset-password LOGIN` prints a new password once, ends every session and removes the linked OIDC identities.
 
 ## Is it healthy?
 

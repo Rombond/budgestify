@@ -35,7 +35,9 @@ func authError(err error) (int, Error, error) {
 	case errors.Is(err, auth.ErrInvalidInput):
 		return http.StatusBadRequest, Error{Code: "bad_request", Message: err.Error()}, nil
 	case errors.Is(err, auth.ErrRecentLoginRequired):
-		return http.StatusForbidden, Error{Code: "recent_login_required", Message: "log in again to set a first password"}, nil
+		return http.StatusForbidden, Error{Code: "recent_login_required", Message: "log in again first"}, nil
+	case errors.Is(err, auth.ErrLastLogin):
+		return http.StatusConflict, Error{Code: "last_login_method", Message: "it is the only way this user can log in"}, nil
 	case errors.Is(err, auth.ErrResetInvalid):
 		return http.StatusForbidden, Error{Code: "reset_invalid", Message: "the reset link is unknown, used or expired"}, nil
 	case errors.Is(err, auth.ErrSelf):
@@ -158,7 +160,7 @@ func (s Server) GetAuthProviders(ctx context.Context, _ GetAuthProvidersRequestO
 // OidcLogin redirects to the identity provider. It never links an identity (see OidcLink).
 func (s Server) OidcLogin(ctx context.Context, req OidcLoginRequestObject) (OidcLoginResponseObject, error) {
 	challenge := deref(req.Params.AppChallenge)
-	to, err := s.beginOIDC(ctx, nil, challenge)
+	to, state, err := s.auth.OIDCBegin(ctx, nil, challenge)
 	if errors.Is(err, auth.ErrOIDCUnavailable) {
 		_, r := rawHTTP(ctx)
 		logInfo(r, "oidc provider unavailable", err)
@@ -171,17 +173,24 @@ func (s Server) OidcLogin(ctx context.Context, req OidcLoginRequestObject) (Oidc
 		code, body, err := authError(err)
 		return OidcLogindefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
+	if state != "" {
+		s.setOIDCState(ctx, state)
+	}
 	return OidcLogin302Response{Headers: OidcLogin302ResponseHeaders{Location: &to}}, nil
 }
 
 // OidcLink starts linking an OIDC identity to the current User and returns the provider URL.
-func (s Server) OidcLink(ctx context.Context, _ OidcLinkRequestObject) (OidcLinkResponseObject, error) {
+func (s Server) OidcLink(ctx context.Context, req OidcLinkRequestObject) (OidcLinkResponseObject, error) {
 	u, _ := currentUser(ctx)
 	if _, r := rawHTTP(ctx); isApp(r) { // the login browser would come back without the User's session
 		return OidcLinkdefaultJSONResponse{StatusCode: http.StatusForbidden,
 			Body: Error{Code: "forbidden", Message: "link an identity from the web app"}}, nil
 	}
-	to, err := s.beginOIDC(ctx, &u, "")
+	current := ""
+	if req.Body != nil {
+		current = deref(req.Body.CurrentPassword)
+	}
+	to, state, err := s.auth.OIDCLink(ctx, u, s.sessionToken(ctx), current)
 	if errors.Is(err, auth.ErrOIDCUnavailable) {
 		_, r := rawHTTP(ctx)
 		logInfo(r, "oidc provider unavailable", err)
@@ -189,22 +198,22 @@ func (s Server) OidcLink(ctx context.Context, _ OidcLinkRequestObject) (OidcLink
 			Body: Error{Code: "oidc_unavailable", Message: "the identity provider cannot be reached"}}, nil
 	}
 	if err != nil {
+		retryAfter(ctx, err)
 		code, body, err := authError(err)
+		if code == http.StatusUnauthorized { // the session is fine, as in ChangePassword
+			code = http.StatusForbidden
+		}
 		return OidcLinkdefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
+	s.setOIDCState(ctx, state)
 	return OidcLink200JSONResponse{Url: to}, nil
 }
 
-// beginOIDC starts a flow and binds its state to the browser with a short-lived cookie.
-func (s Server) beginOIDC(ctx context.Context, link *auth.User, appChallenge string) (string, error) {
-	to, state, err := s.auth.OIDCBegin(ctx, link, appChallenge)
-	if err != nil {
-		return "", err
-	}
+// setOIDCState binds a flow's state to the browser with a short-lived cookie.
+func (s Server) setOIDCState(ctx context.Context, state string) {
 	w, r := rawHTTP(ctx)
 	http.SetCookie(w, &http.Cookie{Name: s.cookieName(r, oidcStateCookie), Value: state, Path: "/", HttpOnly: true,
 		Secure: s.secure(r), SameSite: http.SameSiteLaxMode, MaxAge: 600})
-	return to, nil
 }
 
 // OidcCallback finishes an OIDC login and redirects into the web app.
