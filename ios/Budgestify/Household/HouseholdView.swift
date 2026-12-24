@@ -45,6 +45,7 @@ struct HouseholdView: View {
             async let recent = client.listTransactions(query: .init(householdId: household.id, owner: .shared, limit: 3)).ok.body.json
             return try await Content(balances: balances, rule: rule, recent: recent.transactions)
         } content: { content in
+            InvitationsSection()
             if directory.homes.count > 1 { HouseholdPicker() }
             Section { BalanceCard(household: household, balances: content.balances).listRowInsets(.init()).listRowBackground(Color.clear) }
             Section {
@@ -87,11 +88,12 @@ struct HouseholdView: View {
     }
 
     @ViewBuilder private var none: some View {
-        if directory.archivedHomes.isEmpty {
+        if directory.archivedHomes.isEmpty && directory.invitations.isEmpty {
             noHousehold
         } else {
-            // what was put away can still be brought back
+            // an invitation to answer, or a home that can still be brought back
             List {
+                InvitationsSection()
                 BareSection { noHousehold }
                 ArchivedHouseholds()
             }

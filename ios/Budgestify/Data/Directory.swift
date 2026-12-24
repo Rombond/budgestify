@@ -75,6 +75,8 @@ final class Directory {
 
     /// How many Transactions wait for a category, beside its shortcut.
     private(set) var toCategorise = 0
+    /// The Households and trips that wait for the User's answer.
+    private(set) var invitations: [API.HouseholdInvitation] = []
 
     func load() async {
         let client = connection.client
@@ -85,6 +87,7 @@ final class Directory {
                 async let accounts = client.listAccounts().ok.body.json
                 async let own = client.listCategories().ok.body.json
                 async let charges = client.listRecurringCharges(query: .init(includeArchived: true)).ok.body.json
+                async let invitations = client.listMyHouseholdInvitations().ok.body.json
                 async let suggestions = client.listCategorySuggestions(query: .init(countOnly: true)).ok.body.json
                 let list = try await households
                 var trees = ["": try await own]
@@ -110,6 +113,7 @@ final class Directory {
                 let myID = try await me.id
                 self.members = members.mapValues { $0.filter { $0.userId == myID } + $0.filter { $0.userId != myID } }
                 self.trees = trees
+                self.invitations = (try? await invitations) ?? []
                 self.toCategorise = (try? await suggestions.uncategorised) ?? 0
                 categories = trees.values.reduce(into: [:]) { CategoryInfo.collect($1, into: &$0) }
             }

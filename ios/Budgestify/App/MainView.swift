@@ -122,6 +122,7 @@ struct AppTabs: View {
                         Image(systemName: tab.symbol)
                     }
                 }
+                .badge(tab == .household ? directory.invitations.count : 0)
             }
             if horizontal == .regular {
                 TabSection {

@@ -15,14 +15,8 @@ struct SettingsView: View {
     @Environment(Directory.self) private var directory
     @Environment(\.locale) private var locale
     @Environment(\.openURL) private var openURL
-    @State private var loader = Loader<Content>()
-    @State private var submitter = Submitter()
+    @State private var loader = Loader<Int>()
     @State private var asksToSignOut = false
-
-    private struct Content: Sendable {
-        let banks: Int
-        let invitations: [API.HouseholdInvitation]
-    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -37,8 +31,8 @@ struct SettingsView: View {
                         }
                     }
                 }
-                ForEach(loader.value?.invitations ?? [], id: \.id) { invitation in Section { answer(invitation) } }
-                Section { link(.banks, .setBanks, "powerplug", .hueGreenSolid, value: loader.value.map { String($0.banks) }) }
+                InvitationsSection()
+                Section { link(.banks, .setBanks, "powerplug", .hueGreenSolid, value: loader.value.map(String.init)) }
                 Section {
                     link(.categories, .categoriesTitle, "square.grid.2x2", .hueYellowSolid)
                     link(.rules, .setRules, "wand.and.stars", .hueOrangeSolid)
@@ -102,13 +96,8 @@ struct SettingsView: View {
                 }
             }
         }
-        .failureAlert(submitter)
         .task(id: connection.revision) {
-            await loader.load(connection.client) { client in
-                async let banks = client.listConnections().ok.body.json
-                async let invitations = client.listMyHouseholdInvitations().ok.body.json
-                return try await Content(banks: banks.count, invitations: invitations)
-            }
+            await loader.load(connection.client) { try await $0.listConnections().ok.body.json.count }
         }
     }
 
@@ -122,28 +111,6 @@ struct SettingsView: View {
         } trailing: {
             if let value { Text(value).foregroundStyle(.secondaryInk) }
         }
-    }
-
-    private func answer(_ invitation: API.HouseholdInvitation) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label {
-                Text(.setInvited(name: invitation.invitedByName, household: invitation.householdName)).fontWeight(.semibold)
-            } icon: {
-                Image(systemName: "envelope")
-            }
-            Reflow(spacing: 10) {
-                PillButton(title: .setAccept, isMain: true) { run { _ = try await $0.acceptHouseholdInvitation(path: .init(invitationId: invitation.id)).ok } }
-                PillButton(title: .setDecline, isMain: false) { run { _ = try await $0.declineHouseholdInvitation(path: .init(invitationId: invitation.id)).noContent } }
-            }
-        }
-        .foregroundStyle(.onSoftTint)
-        .padding(.vertical, 6)
-        .listRowBackground(Color.softTint)
-        .disabled(submitter.isBusy)
-    }
-
-    private func run(_ call: @escaping (Client) async throws -> Void) {
-        Task { await submitter.run { try await connection.write(call) } }
     }
 }
 
