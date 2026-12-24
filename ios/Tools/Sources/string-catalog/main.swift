@@ -2,7 +2,8 @@
 //
 // Turns the shared messages (locales/<lang>/web.json, then app.json for the native apps, which wins) into the String Catalogs
 // Xcode reads, and the server's ISO 4217 table into Swift. Xcode makes a typed symbol of every message:
-// "home.upcoming.in" with {days} is `.homeUpcomingIn(days:)`. Keys starting with "InfoPlist." go to InfoPlist.xcstrings.
+// "home.upcoming.in" with {days} is `.homeUpcomingIn(days:)`. Keys starting with "InfoPlist." go to InfoPlist.xcstrings,
+// those starting with "Siri." (phrases separated by ";", with {app} for the name of the app) to AppShortcuts.xcstrings.
 //
 // The languages are those of languages.json. A text a language does not have yet is in English, marked "needs review".
 import Foundation
@@ -134,6 +135,9 @@ func localization(_ message: String, order: [(name: String, isCount: Bool)], isT
             }
         }.joined()
     }
+    // the catalog knows a plural by its argument: a second one would replace the first
+    let names = parts.compactMap { if case .plural(let name, _) = $0 { name } else { nil } }
+    guard Set(names).count == names.count else { throw Unsupported(what: "two plurals of one number: write a whole sentence for each form") }
     let plurals = parts.compactMap { if case .plural(let name, let branches) = $0 { (name, branches) } else { nil } }
     // one plural: each variation is the whole sentence, as translators prefer
     if plurals.count == 1, let (name, branches) = plurals.first {
@@ -194,7 +198,22 @@ let taken = Dictionary(grouping: messages[source]!.keys.sorted(), by: symbol).ma
     keys.first { $0.contains("_") } ?? keys.first(where: appKeys.contains) ?? keys[0]
 }
 
+/// What is said to Siri: the catalog's key is the first English phrase, as written in AppShortcuts.swift.
+var siri: JSON = [:]
+func phrases(_ message: String) -> [String] {
+    message.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "{app}", with: "${applicationName}") }
+}
+
 for (key, english) in messages[source]! {
+    if key.hasPrefix("Siri.") {
+        var localizations: JSON = [:]
+        for language in languages {
+            let message = messages[language]![key]
+            localizations[language] = ["stringSet": ["state": message == nil ? "needs_review" : "translated", "values": phrases(message ?? english)]]
+        }
+        siri[phrases(english)[0]] = ["extractionState": "manual", "localizations": localizations]
+        continue
+    }
     guard taken[symbol(key)] == key else {
         print("skipped \(key): same symbol as \(taken[symbol(key)]!)")
         continue
@@ -235,6 +254,7 @@ func write(_ strings: JSON, to name: String) throws {
 }
 try write(strings, to: "Localizable.xcstrings")
 try write(infoPlist, to: "InfoPlist.xcstrings")
+try write(siri, to: "../Budgestify/App/AppShortcuts.xcstrings")
 
 let digits = try object(URL(filePath: paths[2]), as: [String: Int].self)
 let table = digits.sorted { $0.key < $1.key }.map { "    \"\($0.key)\": \($0.value)," }.joined(separator: "\n")

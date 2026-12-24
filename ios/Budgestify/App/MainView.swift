@@ -34,6 +34,12 @@ struct MainView: View {
             await WidgetFeed.update(connection, directory, hidesAmounts: preferences.hidesAmounts)
         }
         .onChange(of: preferences.hidesAmounts) { WidgetFeed.hideAmounts(preferences.hidesAmounts) }
+        .focusedSceneValue(\.router, directory.isLoaded ? router : nil)
+        .onChange(of: directory.isLoaded ? Doorway.shared.isAsked : false, initial: true) { _, isAsked in
+            guard isAsked else { return }
+            Doorway.shared.isAsked = false
+            router.sheet = .newTransaction()
+        }
         .onOpenURL { url in
             // the widgets
             router.sheet = nil

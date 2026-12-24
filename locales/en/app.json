@@ -598,5 +598,20 @@
   "planned.nothing": "Nothing planned",
   "savings.yours": "Your savings",
   "savings.rate": "{percent} of your income",
-  "savings.scope": "Your own lines and your share of {household}. The others only see their share."
+  "savings.scope": "Your own lines and your share of {household}. The others only see their share.",
+  "Siri.newTransaction": "New transaction in {app}; Add a transaction in {app}; Add an expense in {app}",
+  "Siri.leftToLive": "What is left to live in {app}; How much can I spend with {app}",
+  "intents.newTransaction": "New transaction",
+  "intents.newTransactionHint": "Opens the entry form.",
+  "intents.leftToLive": "Left to live",
+  "intents.leftToLiveHint": "Says what is left to live this month.",
+  "intents.leftToLiveAnswer": "You have {amount} left to live this month, {daily} a day.",
+  "intents.leftToLiveOver": "You are {amount} over this month.",
+  "intents.hidden": "Amounts are hidden in Budgestify.",
+  "intents.noFigures": "Open Budgestify once to refresh the figures.",
+  "menu.goTo": "Go to",
+  "figures.unconverted": "{count, plural, one {# amount left out: its exchange rate is missing.} other {# amounts left out: their exchange rates are missing.}}",
+  "budget.scenario.ignored": "{count, plural, one {# charge of this scenario is no longer in the plan (deleted, archived or moved) and left out.} other {# charges of this scenario are no longer in the plan (deleted, archived or moved) and left out.}}",
+  "settle.unlinked": "Payment recorded",
+  "settle.unlinkedMessage": "The transaction could not be linked to it. You can try again from the list of payments."
 }

@@ -1,3 +1,4 @@
+import AppIntents
 import BudgestifyValues
 import SwiftUI
 import WidgetKit
@@ -8,6 +9,24 @@ struct BudgestifyWidgets: WidgetBundle {
         LeftToLiveWidget()
         CapWidget()
         UpcomingWidget()
+        NewTransactionControl()
+    }
+}
+
+/// In Control Center, on the lock screen or on the Action button.
+struct NewTransactionControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "newTransaction") {
+            ControlWidgetButton(action: NewTransactionIntent()) {
+                Label {
+                    Text(.intentsNewTransaction)
+                } icon: {
+                    Image(systemName: "plus")
+                }
+            }
+        }
+        .displayName(.intentsNewTransaction)
+        .description(.intentsNewTransactionHint)
     }
 }
 

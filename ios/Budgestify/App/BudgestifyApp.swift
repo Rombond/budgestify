@@ -30,6 +30,7 @@ struct BudgestifyApp: App {
                     .task { await DemoLaunch.signIn(session) }
                 #endif
         }
+        .commands { AppCommands(isLocked: preferences.isLockOn && lock.isLocked) }
     }
 }
 

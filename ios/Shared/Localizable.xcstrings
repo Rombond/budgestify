@@ -7202,28 +7202,18 @@
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%#@count@ dans le plan (supprimées, archivées ou déplacées) et %#@count@."
-          },
-          "substitutions" : {
-            "count" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "est ignorée"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "sont ignorées"
-                    }
-                  }
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld charge de ce scénario n’est plus dans le plan (supprimée, archivée ou déplacée) et est ignorée."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld charges de ce scénario ne sont plus dans le plan (supprimées, archivées ou déplacées) et sont ignorées."
                 }
               }
             }
@@ -8083,67 +8073,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compare ce scénario à une base du mois, par catégorie et par revenu. Tous les chiffres sont en trésorerie : ce qui est payé ou échoit dans le mois, contrairement au reste à vivre qui lisse les charges sur l’année. Choisis un mois passé ou en cours pour comparer à ce qui s’est vraiment passé, ou un mois futur."
-          }
-        }
-      }
-    },
-    "budget.whatif.ignored" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%#@count@ to a charge or category no longer in the plan and %#@count@ left out."
-          },
-          "substitutions" : {
-            "count" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "is"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "are"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%#@count@ une charge ou une catégorie qui n’est plus dans le plan et %#@count@."
-          },
-          "substitutions" : {
-            "count" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "est ignoré"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "sont ignorés"
-                    }
-                  }
-                }
-              }
-            }
           }
         }
       }
@@ -13448,6 +13377,47 @@
         }
       }
     },
+    "figures.unconverted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld amount left out: its exchange rate is missing."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld amounts left out: their exchange rates are missing."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld montant non compté : son taux de change manque."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld montants non comptés : leurs taux de change manquent."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "filters.accountAndCategory" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18633,6 +18603,142 @@
         }
       }
     },
+    "intents.hidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amounts are hidden in Budgestify."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les montants sont cachés dans Budgestify."
+          }
+        }
+      }
+    },
+    "intents.leftToLive" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left to live"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reste à vivre"
+          }
+        }
+      }
+    },
+    "intents.leftToLiveAnswer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have %1$(amount)@ left to live this month, %2$(daily)@ a day."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il te reste %1$(amount)@ à vivre ce mois-ci, soit %2$(daily)@ par jour."
+          }
+        }
+      }
+    },
+    "intents.leftToLiveHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Says what is left to live this month."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit ce qu’il reste à vivre ce mois-ci."
+          }
+        }
+      }
+    },
+    "intents.leftToLiveOver" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You are %1$(amount)@ over this month."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu as dépassé de %1$(amount)@ ce mois-ci."
+          }
+        }
+      }
+    },
+    "intents.newTransaction" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New transaction"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle transaction"
+          }
+        }
+      }
+    },
+    "intents.newTransactionHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the entry form."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre le formulaire de saisie."
+          }
+        }
+      }
+    },
+    "intents.noFigures" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Budgestify once to refresh the figures."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre Budgestify une fois pour mettre les chiffres à jour."
+          }
+        }
+      }
+    },
     "invest.col.amount" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21363,6 +21469,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Devenir membre"
+          }
+        }
+      }
+    },
+    "menu.goTo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aller à"
           }
         }
       }
@@ -26838,67 +26961,6 @@
         }
       }
     },
-    "reports.unconverted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%#@count@ no exchange rate and %#@count@ counted nowhere."
-          },
-          "substitutions" : {
-            "count" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "is"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "are"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%#@count@ pas de taux de change et %#@count@ nulle part."
-          },
-          "substitutions" : {
-            "count" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "n'est compté"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "ne sont comptés"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "reports.year" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -29104,67 +29166,6 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%1$(count)lld entrées sont peut-être des cotisations : %2$(total)@ utilisés dans ce cas."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "room.unconverted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%#@count@ no exchange rate and %#@count@ not counted."
-          },
-          "substitutions" : {
-            "count" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "is"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "are"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%#@count@ pas de taux de change et %#@count@ pas %#@count@."
-          },
-          "substitutions" : {
-            "count" : {
-              "argNum" : 1,
-              "formatSpecifier" : "lld",
-              "variations" : {
-                "plural" : {
-                  "one" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "comptée"
-                    }
-                  },
-                  "other" : {
-                    "stringUnit" : {
-                      "state" : "translated",
-                      "value" : "comptées"
-                    }
-                  }
                 }
               }
             }
@@ -32251,6 +32252,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Régler"
+          }
+        }
+      }
+    },
+    "settle.unlinked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payment recorded"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paiement enregistré"
+          }
+        }
+      }
+    },
+    "settle.unlinkedMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The transaction could not be linked to it. You can try again from the list of payments."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La transaction n’a pas pu y être liée. Tu peux réessayer depuis la liste des remboursements."
           }
         }
       }

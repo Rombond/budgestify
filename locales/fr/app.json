@@ -598,5 +598,20 @@
   "planned.nothing": "Rien de prévu",
   "savings.yours": "Ton épargne",
   "savings.rate": "{percent} de tes revenus",
-  "savings.scope": "Tes lignes à toi et ta part de {household}. Les autres ne voient que leur part."
+  "savings.scope": "Tes lignes à toi et ta part de {household}. Les autres ne voient que leur part.",
+  "Siri.newTransaction": "Nouvelle transaction dans {app}; Ajoute une transaction dans {app}; Ajoute une dépense dans {app}",
+  "Siri.leftToLive": "Reste à vivre dans {app}; Combien il me reste dans {app}; Combien je peux dépenser avec {app}",
+  "intents.newTransaction": "Nouvelle transaction",
+  "intents.newTransactionHint": "Ouvre le formulaire de saisie.",
+  "intents.leftToLive": "Reste à vivre",
+  "intents.leftToLiveHint": "Dit ce qu’il reste à vivre ce mois-ci.",
+  "intents.leftToLiveAnswer": "Il te reste {amount} à vivre ce mois-ci, soit {daily} par jour.",
+  "intents.leftToLiveOver": "Tu as dépassé de {amount} ce mois-ci.",
+  "intents.hidden": "Les montants sont cachés dans Budgestify.",
+  "intents.noFigures": "Ouvre Budgestify une fois pour mettre les chiffres à jour.",
+  "menu.goTo": "Aller à",
+  "figures.unconverted": "{count, plural, one {# montant non compté : son taux de change manque.} other {# montants non comptés : leurs taux de change manquent.}}",
+  "budget.scenario.ignored": "{count, plural, one {# charge de ce scénario n’est plus dans le plan (supprimée, archivée ou déplacée) et est ignorée.} other {# charges de ce scénario ne sont plus dans le plan (supprimées, archivées ou déplacées) et sont ignorées.}}",
+  "settle.unlinked": "Paiement enregistré",
+  "settle.unlinkedMessage": "La transaction n’a pas pu y être liée. Tu peux réessayer depuis la liste des remboursements."
 }
