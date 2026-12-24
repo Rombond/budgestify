@@ -5,9 +5,11 @@ import androidx.annotation.StringRes
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
@@ -21,6 +23,7 @@ import com.brebond.budgestify.ui.nav.LocalSnackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -42,9 +45,9 @@ class Act(private val graph: AppGraph) : ViewModel() {
 
     /**
      * [then] runs once done, when something else can already be asked for; [undo] offers to take it back. What went wrong is
-     * said in a message, or given to [onProblem].
+     * said in a message, or given to [onProblem]; [conflict] is what the server's "conflict" means for this change.
      */
-    operator fun invoke(@StringRes done: Int? = null, undo: (suspend (Api) -> Unit)? = null, then: () -> Unit = {}, onProblem: ((Int) -> Unit)? = null, change: suspend (Api) -> Unit) {
+    operator fun invoke(@StringRes done: Int? = null, undo: (suspend (Api) -> Unit)? = null, then: () -> Unit = {}, onProblem: ((Int) -> Unit)? = null, @StringRes conflict: Int? = null, change: suspend (Api) -> Unit) {
         var failure: Exception? = null
         run({
             try {
@@ -59,7 +62,7 @@ class Act(private val graph: AppGraph) : ViewModel() {
             // Refused: what is on screen is probably no longer true, it is read again too.
             if (failure !is IOException || failure is ApiException) graph.changed()
             if (failure == null) then()
-            val problem = failure?.explanation()
+            val problem = if ((failure as? ApiException)?.code == "conflict" && conflict != null) conflict else failure?.explanation()
             if (problem != null && onProblem != null) return@run onProblem(problem)
             val message = problem ?: done
             val wait = (failure as? ApiException)?.retryAfterSeconds
@@ -106,4 +109,20 @@ fun rememberAct(): Act {
         it.snackbar = snackbar
         it.context = context
     }
+}
+
+/**
+ * For a sheet that stays open until its change is recorded: what to give as its `then`. [onDone] is that of the sheet on
+ * screen by then, the phone may have been turned.
+ */
+@Composable
+fun rememberDone(act: Act, onDone: () -> Unit): () -> Unit {
+    val attempt = rememberSaveable { UUID.randomUUID().toString() }
+    val outcome = act.outcome
+    LaunchedEffect(outcome) {
+        if (outcome?.attempt != attempt) return@LaunchedEffect
+        act.outcome = null
+        onDone()
+    }
+    return { act.outcome = Act.Outcome(attempt, null) }
 }

@@ -170,14 +170,14 @@ fun Value(text: String) = Text(text, Modifier.widthIn(max = 220.dp), style = Mat
 
 /** An amount in a row: an inflow is green and has its sign. [note] goes under it ("Partagé", "Auto"). */
 @Composable
-fun Amount(money: Money, plus: Boolean = false, note: String? = null) {
+fun Amount(money: Money, plus: Boolean = false, note: String? = null, noteColor: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Column(horizontalAlignment = if (largeText) Alignment.Start else Alignment.End) {
         Text(
             money.text(plus), maxLines = 1,
             style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
             color = if (plus && !money.isNegative && !money.isZero) LocalPalette.current.income else Color.Unspecified,
         )
-        if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = noteColor)
     }
 }
 
