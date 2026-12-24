@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -13,6 +14,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -57,6 +59,7 @@ import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.percent
+import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
 import kotlinx.coroutines.async
@@ -98,6 +101,7 @@ fun HouseholdScreen() {
     }) { home ->
         if (home == null) return@LoadedPage
         val household = home.household
+        block("invited", gap = false) { ReceivedInvitations() }
         block("balance") { BalanceCard(home.balances, members(household.id)) { navigator.open(Route.SettleUp(household.id)) } }
         if (home.recent.isNotEmpty()) block("recent") {
             Column {
@@ -187,6 +191,24 @@ private fun Switch(homes: List<Household>, onPick: (Household) -> Unit) {
 private fun NoHousehold() {
     val navigator = LocalNavigator.current
     com.brebond.budgestify.ui.components.Page(text(R.string.nav_group_household), root = true, actions = { AccountButton() }) {
+        block("invited", gap = false) { ReceivedInvitations() }
         block { Message(R.drawable.ic_group, Hue.GREEN, text(R.string.m_household_none), text(R.string.m_household_noneBody), text(R.string.m_household_create), { navigator.open(Route.NewHousehold(trip = false)) }) }
+    }
+}
+
+/** Joining a Household is always the User's own choice: nothing is shared before they accept. */
+@Composable
+private fun ReceivedInvitations() {
+    val act = rememberAct()
+    val received = load("my-invitations") { it.ledger.listMyHouseholdInvitations() }.state.value.orEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        for (invitation in received) GroupCard(color = MaterialTheme.colorScheme.primaryContainer) {
+            ListRow(text(R.string.m_invited_title, "name" to invitation.householdName), subtitle = text(R.string.m_invited_by, "name" to invitation.invitedByName), leading = { Icon(painterResource(R.drawable.ic_mail), null) })
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
+                Button({ act(R.string.m_invited_joined) { it.ledger.acceptHouseholdInvitation(invitation.id) } }, Modifier.weight(1f), !act.busy) { Text(text(R.string.m_invited_join)) }
+                TextButton({ act { it.ledger.declineHouseholdInvitation(invitation.id) } }, Modifier.weight(1f), !act.busy) { Text(text(R.string.m_invited_decline)) }
+            }
+        }
+        if (received.isNotEmpty()) Spacer(Modifier)
     }
 }

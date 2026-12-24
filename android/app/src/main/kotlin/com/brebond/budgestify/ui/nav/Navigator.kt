@@ -34,7 +34,7 @@ sealed interface Route : NavKey {
     @Serializable data object Review : Route
     @Serializable data class TransactionDetail(val id: String) : Route
     /** [waiting]: the key of an entry typed offline, to correct it; [transactionId]: a recorded one, to change it. */
-    @Serializable data class NewTransaction(val accountId: String? = null, val waiting: String? = null, val transactionId: String? = null) : Route, Form
+    @Serializable data class NewTransaction(val accountId: String? = null, val waiting: String? = null, val transactionId: String? = null, val householdId: String? = null) : Route, Form
 
     @Serializable data object LeftToLive : Route
     @Serializable data class CapDetail(val categoryId: String, val month: String) : Route
@@ -53,7 +53,8 @@ sealed interface Route : NavKey {
     @Serializable data object Reports : Route
 
     @Serializable data class Balances(val householdId: String) : Route
-    @Serializable data class SettleUp(val householdId: String) : Route
+    /** [toId]: who is paid, when the suggested payment is not the one meant. */
+    @Serializable data class SettleUp(val householdId: String, val fromId: String? = null, val toId: String? = null) : Route, Form
     @Serializable data class Sharing(val householdId: String) : Route
     /** The Split rule of one Transaction or one Recurring charge. */
     @Serializable data class Split(val householdId: String, val transactionId: String? = null, val chargeId: String? = null) : Route, Form

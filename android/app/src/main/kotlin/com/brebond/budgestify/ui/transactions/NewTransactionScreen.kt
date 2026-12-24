@@ -111,7 +111,7 @@ private fun Form(route: Route.NewTransaction, start: Start) {
     var description by rememberSaveable { mutableStateOf(line?.description ?: typed?.description ?: transfer?.description ?: "") }
     var categoryId by rememberSaveable { mutableStateOf(line?.categoryId ?: typed?.categoryId) }
     var chosen by rememberSaveable { mutableStateOf(categoryId != null) }
-    var sharedWith by rememberSaveable { mutableStateOf(line?.householdId?.takeIf { line.shared } ?: typed?.householdId?.takeIf { typed.shared == true }) }
+    var sharedWith by rememberSaveable { mutableStateOf(line?.householdId?.takeIf { line.shared } ?: typed?.householdId?.takeIf { typed.shared == true } ?: route.householdId) }
     var asking by rememberSaveable { mutableStateOf<Picking?>(null) }
     var sending by remember { mutableStateOf(false) }
 

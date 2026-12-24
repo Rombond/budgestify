@@ -42,13 +42,21 @@ import com.brebond.budgestify.ui.budget.ChargesScreen
 import com.brebond.budgestify.ui.budget.EditChargeScreen
 import com.brebond.budgestify.ui.budget.LeftToLiveScreen
 import com.brebond.budgestify.ui.budget.NewCapScreen
+import com.brebond.budgestify.ui.household.BalancesScreen
 import com.brebond.budgestify.ui.household.HouseholdScreen
+import com.brebond.budgestify.ui.household.InviteScreen
+import com.brebond.budgestify.ui.household.NewHouseholdScreen
+import com.brebond.budgestify.ui.household.SettleUpScreen
+import com.brebond.budgestify.ui.household.SharingScreen
 import com.brebond.budgestify.ui.household.SplitScreen
+import com.brebond.budgestify.ui.household.TripScreen
+import com.brebond.budgestify.ui.household.TripsScreen
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.settings.SettingsScreen
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.LocalPalette
 import com.brebond.budgestify.ui.transactions.NewTransactionScreen
+import com.brebond.budgestify.ui.transactions.ReviewScreen
 import com.brebond.budgestify.ui.transactions.TransactionScreen
 import com.brebond.budgestify.ui.transactions.TransactionsScreen
 import com.brebond.budgestify.ui.wealth.AccountScreen
@@ -115,6 +123,7 @@ private val screens = entryProvider<NavKey> {
     entry<Route.Upcoming>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOME)) { UpcomingScreen() }
     entry<Route.Due>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOME)) { DueScreen(it) }
     entry<Route.NewTransaction>(metadata = FORM) { NewTransactionScreen(it) }
+    entry<Route.Review>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOME)) { ReviewScreen() }
     entry<Route.Transactions>(metadata = ListDetailSceneStrategy.listPane(Tab.TRANSACTIONS)) { TransactionsScreen() }
     entry<Route.TransactionDetail>(metadata = ListDetailSceneStrategy.detailPane(Tab.TRANSACTIONS)) { TransactionScreen(it.id) }
     entry<Route.Budget>(metadata = ListDetailSceneStrategy.listPane(Tab.BUDGET)) { BudgetScreen() }
@@ -127,6 +136,13 @@ private val screens = entryProvider<NavKey> {
     entry<Route.Wealth>(metadata = ListDetailSceneStrategy.listPane(Tab.WEALTH)) { WealthScreen() }
     entry<Route.AccountDetail>(metadata = ListDetailSceneStrategy.detailPane(Tab.WEALTH)) { AccountScreen(it.id) }
     entry<Route.Household>(metadata = ListDetailSceneStrategy.listPane(Tab.HOUSEHOLD)) { HouseholdScreen() }
+    entry<Route.Balances>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOUSEHOLD)) { BalancesScreen(it.householdId) }
+    entry<Route.SettleUp>(metadata = FORM) { SettleUpScreen(it) }
+    entry<Route.Sharing>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOUSEHOLD)) { SharingScreen(it.householdId) }
+    entry<Route.Invite>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOUSEHOLD)) { InviteScreen(it.householdId) }
+    entry<Route.NewHousehold>(metadata = FORM) { NewHouseholdScreen(it) }
+    entry<Route.Trips>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOUSEHOLD)) { TripsScreen() }
+    entry<Route.Trip>(metadata = ListDetailSceneStrategy.detailPane(Tab.HOUSEHOLD)) { TripScreen(it.householdId) }
     entry<Route.Split>(metadata = FORM) { SplitScreen(it) }
     entry<Route.Settings> { SettingsScreen() }
 }

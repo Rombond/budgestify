@@ -24,12 +24,11 @@ import com.brebond.budgestify.R
 import com.brebond.budgestify.api.models.CapInput
 import com.brebond.budgestify.api.models.CapStatus
 import com.brebond.budgestify.api.models.CategoryKind
-import com.brebond.budgestify.api.models.Role
 import com.brebond.budgestify.api.models.Transaction
 import com.brebond.budgestify.money.Money
-import com.brebond.budgestify.ui.Book
 import com.brebond.budgestify.ui.LocalBook
 import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.canManage
 import com.brebond.budgestify.ui.components.AmountField
 import com.brebond.budgestify.ui.components.Bar
 import com.brebond.budgestify.ui.components.BarChart
@@ -68,16 +67,13 @@ import java.time.YearMonth
 
 private class CapData(val months: List<Pair<YearMonth, CapStatus?>>, val lines: List<Transaction>)
 
-/** A Household's Caps are set by its admins, a personal one by its User. */
-fun Book.canSetCaps(householdId: String?) = householdId == null || members[householdId].orEmpty().any { it.userId == me.id && it.role == Role.ADMIN }
-
 @Composable
 fun CapScreen(route: Route.CapDetail) {
     val navigator = LocalNavigator.current
     val act = rememberAct()
     val month = YearMonth.parse(route.month)
     val householdId = LocalBook.current.state.value?.category(route.categoryId)?.category?.householdId
-    val editable = LocalBook.current.state.value?.canSetCaps(householdId) == true
+    val editable = LocalBook.current.state.value?.canManage(householdId) == true
     var removing by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(false) }
     val data = load("cap/$route/$householdId") { api ->
@@ -159,7 +155,7 @@ fun NewCapScreen(route: Route.NewCap) {
     val amount = Money.parse(text, currency, decimal)?.takeIf { it.minor > 0 }
     val save = { act(R.string.budget_caps_saved, then = { navigator.back() }) { it.budget.putCap(categoryId!!, CapInput(amount!!)) } }
     FormPage(text(R.string.m_cap_title), text(R.string.common_save), save, amount != null && categoryId != null, act.busy, typed != null) {
-        val scopes = listOf<Pair<String?, String>>(null to text(R.string.balances_you)) + book.homes.filter { book.canSetCaps(it.id) }.map { it.id to it.name }
+        val scopes = listOf<Pair<String?, String>>(null to text(R.string.balances_you)) + book.homes.filter { book.canManage(it.id) }.map { it.id to it.name }
         if (route.categoryId == null && scopes.size > 1) Choice(scopes, householdId) { householdId = it; categoryId = null }
         AmountField(text, { typed = it }, currency, text(R.string.budget_caps_amount, "currency" to currency), focused = route.categoryId != null)
         val category = book.category(categoryId)

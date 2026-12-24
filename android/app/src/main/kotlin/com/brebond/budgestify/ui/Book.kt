@@ -8,6 +8,7 @@ import com.brebond.budgestify.api.models.Household
 import com.brebond.budgestify.api.models.HouseholdKind
 import com.brebond.budgestify.api.models.Member
 import com.brebond.budgestify.api.models.RecurringCharge
+import com.brebond.budgestify.api.models.Role
 import com.brebond.budgestify.api.models.User
 import com.brebond.budgestify.session.Api
 import kotlinx.coroutines.async
@@ -51,6 +52,9 @@ class Book(
         }
     }
 }
+
+/** What only the admins of a Household can change; a User's own things are theirs. */
+fun Book.canManage(householdId: String?) = householdId == null || members[householdId].orEmpty().any { it.userId == me.id && it.role == Role.ADMIN }
 
 val LocalBook = compositionLocalOf<Loading<Book>> { error("no book") }
 

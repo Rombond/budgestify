@@ -1,0 +1,192 @@
+package com.brebond.budgestify.ui.transactions
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.brebond.budgestify.R
+import com.brebond.budgestify.api.models.CategorisationRun
+import com.brebond.budgestify.api.models.CategorisationRunGroup
+import com.brebond.budgestify.api.models.CategorisationRunInput
+import com.brebond.budgestify.api.models.CategoryKind
+import com.brebond.budgestify.api.models.CategorySuggestionGroup
+import com.brebond.budgestify.api.models.IgnoreMerchantsInput
+import com.brebond.budgestify.api.models.IgnoreMerchantsInputMerchantsInner
+import com.brebond.budgestify.ui.Book
+import com.brebond.budgestify.ui.NO_CATEGORY
+import com.brebond.budgestify.ui.TRANSFER
+import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.components.ActionIcon
+import com.brebond.budgestify.ui.components.Bar
+import com.brebond.budgestify.ui.components.CategorySheet
+import com.brebond.budgestify.ui.components.ChoiceSheet
+import com.brebond.budgestify.ui.components.Footnote
+import com.brebond.budgestify.ui.components.GroupCard
+import com.brebond.budgestify.ui.components.IconTile
+import com.brebond.budgestify.ui.components.ListRow
+import com.brebond.budgestify.ui.components.LoadedPage
+import com.brebond.budgestify.ui.components.Message
+import com.brebond.budgestify.ui.components.Rows
+import com.brebond.budgestify.ui.components.SectionTitle
+import com.brebond.budgestify.ui.components.SwitchRow
+import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.components.largeText
+import com.brebond.budgestify.ui.explanation
+import com.brebond.budgestify.ui.load
+import com.brebond.budgestify.ui.nav.LocalNavigator
+import com.brebond.budgestify.ui.nav.Route
+import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.shortDate
+import com.brebond.budgestify.ui.text
+import com.brebond.budgestify.ui.theme.Hue
+import com.brebond.budgestify.ui.theme.LocalPalette
+import java.time.LocalDate
+
+private val CategorySuggestionGroup.key get() = "$householdId/$merchantKey/$sign"
+
+/** One Merchant at a time: what it is, in one tap. */
+@Composable
+fun ReviewScreen() {
+    val navigator = LocalNavigator.current
+    val act = rememberAct()
+    // Those put off until later, and how many are done: the progress is that of this visit.
+    var later by rememberSaveable(stateSaver = listSaver<List<String>, String>({ it }, { it })) { mutableStateOf(emptyList()) }
+    var done by rememberSaveable { mutableStateOf(0) }
+    var always by rememberSaveable { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    var history by rememberSaveable { mutableStateOf(false) }
+    val data = load("review") { it.rules.listCategorySuggestions() }
+    val groups = data.state.value?.groups.orEmpty().filterNot { it.ignored }
+    val group = groups.firstOrNull { it.key !in later }
+
+    val file = { categoryId: String ->
+        group!!
+        val run = CategorisationRunGroup(group.merchantKey, CategorisationRunGroup.Sign.valueOf(group.sign.name), categoryId, createRule = always.takeIf { it })
+        var runId: String? = null
+        act(R.string.tx_saved, undo = { api -> runId?.let { api.rules.undoCategorisationRun(it) }; done-- }, then = { done++; always = false }) {
+            runId = it.rules.createCategorisationRun(CategorisationRunInput(CategorisationRunInput.Mode.GROUPS, householdId = group.householdId, groups = listOf(run))).runId
+        }
+    }
+    LoadedPage(text(R.string.review_title), data, actions = { ActionIcon(R.drawable.ic_history, text(R.string.review_runs_open)) { history = true } }) {
+        if (group == null) {
+            block("none") {
+                Message(R.drawable.ic_done_all, Hue.GREEN, text(R.string.m_review_done), text(if (later.isEmpty()) R.string.review_empty else R.string.m_review_later), if (later.isEmpty()) null else text(R.string.m_review_again), { later = emptyList() })
+            }
+            return@LoadedPage
+        }
+        val total = done + groups.size
+        val at = done + groups.count { it.key in later } + 1
+        block("progress") {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Bar(at / total.toFloat(), MaterialTheme.colorScheme.primary)
+                Text(text(R.string.m_review_progress, "at" to at, "total" to total), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        block("merchant") { Merchant(group) }
+        if (group.possibleTransfer) block("transfer") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Footnote(text(R.string.m_review_transfer))
+                group.samples.firstOrNull()?.let { FilledTonalButton({ navigator.open(Route.TransactionDetail(it.id)) }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(text(R.string.review_transfers_open)) } }
+            }
+        } else block("choices") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionTitle(text(R.string.m_review_what))
+                for (row in book.choices(group).chunked(if (largeText) 1 else 2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (known in row) Surface({ file(known.category.id) }, Modifier.weight(1f).heightIn(min = 64.dp), !act.busy, RoundedCornerShape(20.dp), LocalPalette.current.card) {
+                        Row(Modifier.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            IconTile(known.look)
+                            Text(known.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                FilledTonalButton({ choosing = true }, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(text(R.string.m_review_other), style = MaterialTheme.typography.titleMedium) }
+                GroupCard { SwitchRow(text(R.string.m_review_always, "merchant" to group.merchant), always) { always = it } }
+            }
+        }
+        block("later") {
+            Row {
+                TextButton({ later = later + group.key }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text(text(R.string.m_review_notNow)) }
+                TextButton({
+                    val merchants = listOf(IgnoreMerchantsInputMerchantsInner(group.merchantKey, IgnoreMerchantsInputMerchantsInner.Sign.valueOf(group.sign.name), group.householdId))
+                    act(R.string.m_review_ignored, undo = { it.rules.ignoreReviewMerchants(IgnoreMerchantsInput(false, merchants)) }) { it.rules.ignoreReviewMerchants(IgnoreMerchantsInput(true, merchants)) }
+                }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text(text(R.string.review_ignore)) }
+            }
+        }
+    }
+    if (choosing && group != null) {
+        CategorySheet(group.householdId, null, { choosing = false }, (listOfNotNull(group.suggestion) + group.alternatives).map { it.categoryId }) { it?.let(file) }
+    }
+    if (history) RunsSheet { history = false }
+}
+
+/** What the server suggests, filled up to four with the categories used most for this kind of line. */
+private fun Book.choices(group: CategorySuggestionGroup): List<com.brebond.budgestify.ui.Categories.Known> {
+    val categories = categories(group.householdId)
+    val kind = if (group.sign == CategorySuggestionGroup.Sign.IN) CategoryKind.INCOME else CategoryKind.EXPENSE
+    val suggested = (listOfNotNull(group.suggestion) + group.alternatives).mapNotNull { categories[it.categoryId] }
+    return (suggested + categories.all.filter { it.category.kind == kind && it.parent == null }).distinctBy { it.category.id }.take(4)
+}
+
+@Composable
+private fun Merchant(group: CategorySuggestionGroup) {
+    GroupCard {
+        Column(Modifier.fillMaxWidth().padding(20.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            IconTile(if (group.possibleTransfer) TRANSFER else NO_CATEGORY, 64.dp)
+            Text(group.merchant, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            val accounts = group.samples.mapNotNull { book.account(it.accountId)?.name }.distinct()
+            Text(listOfNotNull(text(R.string.review_group_lines, "count" to group.count), accounts.singleOrNull()).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            for (total in group.totals) Text(total.text(plus = true), style = MaterialTheme.typography.headlineSmall)
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = LocalPalette.current.separator)
+            val samples = group.samples.take(4).map { "${shortDate(LocalDate.parse(it.date))} ${it.amount.text(plus = true)}" }
+            Text(samples.joinToString("  ·  "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** The last times several lines were filed at once; each can be taken back. */
+@Composable
+private fun RunsSheet(onClose: () -> Unit) {
+    val act = rememberAct()
+    val runs = load("runs") { it.rules.listCategorisationRuns() }.state
+    ChoiceSheet(text(R.string.review_runs_title), onClose) {
+        val all = runs.value
+        when {
+            all == null -> Footnote(text(runs.error?.explanation() ?: R.string.common_loading))
+            all.isEmpty() -> Footnote(text(R.string.review_runs_empty))
+            else -> Rows(all, inset = 16.dp) { run ->
+                val title = when {
+                    run.kind == CategorisationRun.Kind.AUTO -> R.string.review_runs_kind_auto
+                    run.mode == CategorisationRun.Mode.GROUPS -> R.string.review_runs_mode_groups
+                    run.mode == CategorisationRun.Mode.SHARE -> R.string.review_runs_mode_share
+                    run.mode == CategorisationRun.Mode.RULES -> R.string.review_runs_mode_rules
+                    run.mode == CategorisationRun.Mode.SUGGESTIONS -> R.string.review_runs_mode_suggestions
+                    else -> R.string.review_runs_mode_lines
+                }
+                ListRow(text(title), subtitle = "${shortDate(run.createdAt.toLocalDate())} · ${text(R.string.review_group_lines, "count" to run.categorised)}") {
+                    if (run.undoneAt != null) Text(text(R.string.review_runs_undone), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else TextButton({ act(R.string.m_review_undone) { it.rules.undoCategorisationRun(run.id) } }) { Text(text(R.string.review_undo)) }
+                }
+            }
+        }
+    }
+}

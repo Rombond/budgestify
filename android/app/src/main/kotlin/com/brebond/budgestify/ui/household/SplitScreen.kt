@@ -43,15 +43,18 @@ import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.PickRow
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
+import com.brebond.budgestify.ui.components.Value
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.explanation
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
+import com.brebond.budgestify.ui.percent
 import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.text
 import java.math.BigDecimal
+import java.math.RoundingMode
 
 /** Someone who can pay a share: a Member or, in a trip, a Guest. */
 class Sharer(val id: String, val name: String)
@@ -100,19 +103,21 @@ class SplitDraft(rule: SplitRule, val sharers: List<Sharer>, private val total: 
     }
 }
 
-/** The kinds of split, then a line per Member with their part. */
+/** The kinds of split, then a line per Member with their part. A default rule is always for [everyone]. */
 @Composable
-fun SplitEditor(draft: SplitDraft, exact: Boolean) {
+fun SplitEditor(draft: SplitDraft, exact: Boolean, everyone: Boolean = false, enabled: Boolean = true) {
     val kinds = listOf(SplitKind.EQUAL to text(R.string.split_kind_equal), SplitKind.INCOME_PROPORTIONAL to text(R.string.m_split_income), SplitKind.FIXED_SHARES to text(R.string.m_split_free))
     GroupCard {
-        Choice(if (exact) kinds + (SplitKind.EXACT_AMOUNTS to text(R.string.m_split_exact)) else kinds, draft.kind, Modifier.padding(16.dp)) { draft.kind = it }
+        Choice(if (exact) kinds + (SplitKind.EXACT_AMOUNTS to text(R.string.m_split_exact)) else kinds, draft.kind, Modifier.padding(16.dp)) { if (enabled) draft.kind = it }
         draft.sharers.forEachIndexed { index, sharer ->
             val name = if (sharer.id == book.me.id) text(R.string.balances_you) else sharer.name
             val avatar = @Composable { Avatar(sharer.name, index) }
             when (draft.kind) {
-                SplitKind.FIXED_SHARES -> ListRow(name, leading = avatar) { Part(draft.percents[sharer.id].orEmpty(), name, "%") { draft.percents[sharer.id] = it } }
+                SplitKind.FIXED_SHARES -> ListRow(name, leading = avatar) { if (!enabled) Value("${draft.percents[sharer.id]} %") else Part(draft.percents[sharer.id].orEmpty(), name, "%") { draft.percents[sharer.id] = it } }
                 SplitKind.EXACT_AMOUNTS -> ListRow(name, leading = avatar) { Part(draft.amounts[sharer.id].orEmpty(), name, null) { draft.amounts[sharer.id] = it } }
-                else -> ListRow(name, leading = avatar, onClick = { draft.named[sharer.id] = draft.named[sharer.id] != true }) { Checkbox(draft.named[sharer.id] == true, null) }
+                else -> if (everyone) ListRow(name, leading = avatar) {
+                    if (draft.kind == SplitKind.EQUAL) Value(percent(BigDecimal.ONE.divide(BigDecimal(draft.sharers.size), 4, RoundingMode.HALF_UP).toPlainString()))
+                } else ListRow(name, leading = avatar, onClick = { draft.named[sharer.id] = draft.named[sharer.id] != true }) { Checkbox(draft.named[sharer.id] == true, null) }
             }
         }
     }

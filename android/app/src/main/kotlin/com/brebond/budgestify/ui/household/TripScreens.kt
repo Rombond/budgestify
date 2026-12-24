@@ -1,0 +1,210 @@
+package com.brebond.budgestify.ui.household
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.brebond.budgestify.R
+import com.brebond.budgestify.api.apis.LedgerApi.OwnerListTransactions
+import com.brebond.budgestify.api.models.Balances
+import com.brebond.budgestify.api.models.GuestInput
+import com.brebond.budgestify.api.models.Household
+import com.brebond.budgestify.api.models.HouseholdInput
+import com.brebond.budgestify.api.models.HouseholdKind
+import com.brebond.budgestify.api.models.Transaction
+import com.brebond.budgestify.money.Money
+import com.brebond.budgestify.session.Api
+import com.brebond.budgestify.ui.LocalBook
+import com.brebond.budgestify.ui.book
+import com.brebond.budgestify.ui.canManage
+import com.brebond.budgestify.ui.components.ActionIcon
+import com.brebond.budgestify.ui.components.Amount
+import com.brebond.budgestify.ui.components.Avatar
+import com.brebond.budgestify.ui.components.CardShape
+import com.brebond.budgestify.ui.components.Confirm
+import com.brebond.budgestify.ui.components.Footnote
+import com.brebond.budgestify.ui.components.GroupCard
+import com.brebond.budgestify.ui.components.GroupTitle
+import com.brebond.budgestify.ui.components.IconTile
+import com.brebond.budgestify.ui.components.ListRow
+import com.brebond.budgestify.ui.components.LoadedPage
+import com.brebond.budgestify.ui.components.MenuTile
+import com.brebond.budgestify.ui.components.Message
+import com.brebond.budgestify.ui.components.RowDivider
+import com.brebond.budgestify.ui.components.Rows
+import com.brebond.budgestify.ui.components.SectionTitle
+import com.brebond.budgestify.ui.components.TextDialog
+import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.components.title
+import com.brebond.budgestify.ui.load
+import com.brebond.budgestify.ui.nav.LocalNavigator
+import com.brebond.budgestify.ui.nav.Route
+import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.shortDate
+import com.brebond.budgestify.ui.text
+import com.brebond.budgestify.ui.theme.Hue
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import java.time.LocalDate
+
+private const val MOST = 200
+
+/** What a trip cost and between which dates, from its lines; [complete] when all of them were read. */
+private class TripSummary(val household: Household, val lines: List<Transaction>, val people: Int, private val complete: Boolean) {
+    val spent: Money? = lines.map { it.amount }.takeIf { complete && it.isNotEmpty() && it.distinctBy(Money::currency).size == 1 }?.reduce(Money::plus)?.let { -it }
+    val first = lines.minOfOrNull { it.date }?.let(LocalDate::parse)
+    val last = lines.maxOfOrNull { it.date }?.let(LocalDate::parse)
+}
+
+private suspend fun summary(api: Api, trip: Household): TripSummary = coroutineScope {
+    val people = async { api.sharers(trip.id).size }
+    val page = api.ledger.listTransactions(householdId = trip.id, owner = OwnerListTransactions.SHARED, excludeTransfers = true, limit = MOST)
+    TripSummary(trip, page.transactions, people.await(), page.nextCursor == null)
+}
+
+@Composable
+private fun TripSummary.about(): String {
+    val dates = if (first == null || last == null) null else if (first == last) shortDate(first) else text(R.string.m_trip_dates, "from" to shortDate(first), "to" to shortDate(last))
+    return listOfNotNull(dates, text(R.string.m_trip_people, "count" to people)).joinToString(" · ")
+}
+
+@Composable
+fun TripsScreen() {
+    val navigator = LocalNavigator.current
+    val create = { navigator.open(Route.NewHousehold(trip = true)) }
+    val data = load("trips") { api -> coroutineScope { api.ledger.listHouseholds().filter { it.kind == HouseholdKind.TRIP }.map { async { summary(api, it) } }.awaitAll() } }
+    LoadedPage(text(R.string.m_household_trips), data, actions = { ActionIcon(R.drawable.ic_add, text(R.string.m_trip_new), create) }) { trips ->
+        val (past, current) = trips.partition { it.household.archived }
+        if (trips.isEmpty()) block("none") { Message(R.drawable.ic_flight, Hue.TEAL, text(R.string.m_trip_none), text(R.string.m_trip_how), text(R.string.m_trip_new), create) }
+        for (trip in current) block(trip.household.id) {
+            val colors = Hue.TEAL.colors
+            Surface({ navigator.open(Route.Trip(trip.household.id)) }, Modifier.fillMaxWidth(), shape = CardShape, color = colors.background, contentColor = colors.ink) {
+                Column(Modifier.padding(20.dp)) {
+                    Icon(painterResource(R.drawable.ic_flight), null, Modifier.padding(bottom = 16.dp))
+                    Text(trip.household.name, style = MaterialTheme.typography.titleLarge)
+                    Text(trip.about(), style = MaterialTheme.typography.bodyMedium)
+                    trip.spent?.let { Text(text(R.string.m_trip_spent, "amount" to it.text()), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium) }
+                }
+            }
+        }
+        if (past.isNotEmpty()) block("past") {
+            Column {
+                GroupTitle(text(R.string.m_trip_past))
+                Rows(past, inset = 64.dp) { trip ->
+                    ListRow(trip.household.name, subtitle = trip.about(), leading = { MenuTile(R.drawable.ic_flight, Hue.BLUE) }, chevron = true, onClick = { navigator.open(Route.Trip(trip.household.id)) }) { trip.spent?.let { Amount(it) } }
+                }
+            }
+        }
+        if (trips.isNotEmpty()) block("how") { Footnote(text(R.string.m_trip_how)) }
+    }
+}
+
+private class TripData(val summary: TripSummary, val balances: Balances, val sharers: List<Sharer>, val guests: Set<String>, val payers: Map<String, String>)
+
+@Composable
+fun TripScreen(householdId: String) {
+    val navigator = LocalNavigator.current
+    val act = rememberAct()
+    var adding by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<Sharer?>(null) }
+    var ending by remember { mutableStateOf(false) }
+    val admin = LocalBook.current.state.value?.canManage(householdId) == true
+    val data = load("trip/$householdId") { api ->
+        coroutineScope {
+            val balances = async { api.sharing.getBalances(householdId) }
+            val guests = async { api.sharing.listGuests(householdId).map { it.id }.toSet() }
+            val sharers = async { api.sharers(householdId) }
+            val summary = summary(api, api.ledger.getHousehold(householdId))
+            // Who paid: said on the line when it is not the Account's User.
+            val payers = summary.lines.take(20).map { line -> async { line.id to (api.sharing.getTransactionSharing(line.id).paidByMemberId ?: line.ownerUserId) } }.awaitAll()
+            TripData(summary, balances.await(), sharers.await(), guests.await(), payers.mapNotNull { (id, who) -> who?.let { id to it } }.toMap())
+        }
+    }
+    val household = data.state.value?.summary?.household
+    LoadedPage(household?.name ?: text(R.string.m_trip_title), data, actions = {
+        if (household?.archived == false) ActionIcon(R.drawable.ic_add, text(R.string.tx_new)) { navigator.open(Route.NewTransaction(householdId = householdId)) }
+    }) { trip ->
+        val balances = trip.balances
+        block("balance") {
+            val net = balances.members.firstOrNull { it.memberId == book.me.id }?.net
+            GroupCard(color = MaterialTheme.colorScheme.primary) {
+                Column(Modifier.padding(20.dp)) {
+                    val on = MaterialTheme.colorScheme.onPrimary
+                    Text(text(if (net == null || net.minor == 0L) R.string.m_household_settled else if (net.isNegative) R.string.m_trip_youOwe else R.string.m_trip_owed), color = on)
+                    if (net != null && net.minor != 0L) Text(net.abs().text(), style = MaterialTheme.typography.displaySmall, color = on)
+                    trip.summary.spent?.let { Text(text(R.string.m_trip_spent, "amount" to it.text()), Modifier.padding(top = 8.dp), color = on, style = MaterialTheme.typography.bodyMedium) }
+                }
+            }
+        }
+        if (!balances.complete) block("issues") { Issues(balances) }
+        if (balances.suggestions.isNotEmpty()) block("debts") {
+            val names = names(balances)
+            Column {
+                SectionTitle(text(R.string.m_trip_who))
+                Rows(balances.suggestions) { debt ->
+                    ListRow(text(R.string.settlements_fromTo, "from" to names[debt.fromMemberId], "to" to names[debt.toMemberId]), chevron = true, leading = { Avatar(names.plain(debt.fromMemberId), names.index(debt.fromMemberId)) },
+                        onClick = { navigator.open(Route.SettleUp(householdId, debt.fromMemberId, debt.toMemberId)) }) { Amount(debt.amount) }
+                }
+            }
+        }
+        if (trip.summary.lines.isNotEmpty()) block("lines") {
+            val names = names(balances)
+            Column {
+                SectionTitle(text(R.string.m_trip_expenses))
+                Rows(trip.summary.lines) { line ->
+                    val payer = trip.payers[line.id]
+                    val about = if (payer != null) text(R.string.m_trip_paidBy, "name" to names[payer].let { if (payer == book.me.id) it.lowercase() else it }) else shortDate(LocalDate.parse(line.date))
+                    ListRow(line.title(), subtitle = about, leading = { IconTile(book.look(line.categoryId)) }, onClick = { navigator.open(Route.TransactionDetail(line.id)) }) { Amount(line.amount.abs()) }
+                }
+            }
+        }
+        block("people") {
+            Column {
+                SectionTitle(text(R.string.m_trip_participants), action = if (admin) text(R.string.m_household_invite) else null) { navigator.open(Route.Invite(householdId)) }
+                GroupCard {
+                    trip.sharers.forEachIndexed { index, sharer ->
+                        if (index > 0) RowDivider(72.dp)
+                        val guest = sharer.id in trip.guests
+                        ListRow(sharer.name, subtitle = if (guest) text(R.string.split_guest) else null, leading = { Avatar(sharer.name, index) }) {
+                            if (guest && admin) TextButton({ removing = sharer }) { Text(text(R.string.m_remove), color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                    if (admin) {
+                        RowDivider(72.dp)
+                        ListRow(text(R.string.m_trip_addGuest), titleColor = MaterialTheme.colorScheme.primary, onClick = { adding = true })
+                    }
+                }
+            }
+        }
+        block("more") {
+            GroupCard {
+                ListRow(text(R.string.m_household_balances), chevron = true, onClick = { navigator.open(Route.Balances(householdId)) })
+                RowDivider()
+                ListRow(text(R.string.m_household_sharing), chevron = true, onClick = { navigator.open(Route.Sharing(householdId)) })
+                if (admin) {
+                    RowDivider()
+                    ListRow(text(if (trip.summary.household.archived) R.string.m_trip_reopen else R.string.m_trip_end), onClick = { ending = true })
+                }
+            }
+        }
+    }
+    if (adding) TextDialog(text(R.string.m_trip_addGuest), "", { adding = false }, hint = text(R.string.m_trip_guestHint), empty = false) { name -> act(R.string.m_trip_guestAdded) { it.sharing.createGuest(householdId, GuestInput(name)) } }
+    removing?.let { guest -> Confirm(text(R.string.m_trip_removeGuest, "name" to guest.name), null, text(R.string.m_remove), { removing = null }) { act(R.string.m_trip_guestRemoved) { it.sharing.removeGuest(householdId, guest.id) } } }
+    if (ending && household != null) {
+        val archive = { act(R.string.m_household_saved) { it.ledger.updateHousehold(householdId, HouseholdInput(household.name, household.referenceCurrency, timezone = household.timezone, archived = !household.archived)) } }
+        if (household.archived) { ending = false; archive() } else Confirm(text(R.string.m_trip_end), text(R.string.m_trip_endBody), text(R.string.m_trip_end), { ending = false }) { archive() }
+    }
+}
