@@ -250,6 +250,7 @@ extension API.CategorySuggestionGroup {
 private struct IgnoredMerchants: View {
     let groups: [API.CategorySuggestionGroup]
     let restore: (API.CategorySuggestionGroup) -> Void
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -281,6 +282,7 @@ private struct IgnoredMerchants: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton() } }
         }
         .presentationDetents([.medium, .large])
+        .onChange(of: groups.isEmpty) { if groups.isEmpty { dismiss() } }
     }
 }
 
