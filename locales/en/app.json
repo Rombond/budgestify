@@ -620,5 +620,10 @@
   "wealth.isArchived": "Archived",
   "fx.forceHint": "A forced rate replaces the automatic ones for every date.",
   "review.ignoredTitle": "Ignored merchants",
-  "review.undoRuleStays": "These transactions are back as they were. The rule stays: to remove it, go to Settings, then Categorisation rules."
+  "review.undoRuleStays": "These transactions are back as they were. The rule stays: to remove it, go to Settings, then Categorisation rules.",
+  "sharingHistory.defaultFrom": "Default split from {date}",
+  "sharingHistory.line": "Split of a transaction",
+  "sharingHistory.cleared": "Back to the default split",
+  "sharingHistory.paidBy": "Paid by {name}",
+  "sharingHistory.equalAmong": "Equal shares: {names}"
 }

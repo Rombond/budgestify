@@ -102,11 +102,14 @@ struct TripView: View {
         let balances: API.Balances
         let transactions: [API.Transaction]
         let guests: [API.Guest]
+        /// There are more Transactions than read here.
+        let hasMore: Bool
     }
 
     let householdID: String
     @Environment(Directory.self) private var directory
     @Environment(Router.self) private var router
+    @Environment(\.place) private var place
     @State private var loader = Loader<Content>()
 
     var body: some View {
@@ -115,7 +118,7 @@ struct TripView: View {
             async let balances = client.getBalances(path: .init(householdId: householdID)).ok.body.json
             async let page = client.listTransactions(query: .init(householdId: householdID, owner: .shared, excludeTransfers: true, limit: 200)).ok.body.json
             async let guests = client.listGuests(path: .init(householdId: householdID)).ok.body.json
-            return try await Content(balances: balances, transactions: page.transactions, guests: guests)
+            return try await Content(balances: balances, transactions: page.transactions, guests: guests, hasMore: page.nextCursor != nil)
         } content: { content in
             if let trip { Section { TripBalance(trip: trip, content: content).listRowInsets(.init()).listRowBackground(Color.clear) } }
             let rights = trip.map { SettlementRights($0, content.balances, directory) }
@@ -154,10 +157,14 @@ struct TripView: View {
                     }
                 }
             } header: {
-                SectionTitle(.tripSpending)
+                SectionTitle(title: .tripSpending) {
+                    if content.hasMore { SeeAll { router.open(.transactions(TransactionFilter(householdID: householdID, isShared: true)), from: place) } }
+                }
             }
             .listRowBackground(Color.card)
             if let trip { PeopleSection(household: trip, guests: content.guests) { _ in EmptyView() } }
+            Section { RouteLink(.sharingHistory(householdID: householdID)) { Text(.sharingHistoryTitle).frame(maxWidth: .infinity, alignment: .leading) } }
+                .listRowBackground(Color.card)
         }
         .navigationTitle(trip?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)

@@ -33,6 +33,10 @@ struct SharingView: View {
                         Text(rule.kind == .incomeProportional ? .sharingIncomeHint : .sharingFooter)
                     }
                     .listRowBackground(Color.card)
+                    Section {
+                        RouteLink(.sharingHistory(householdID: household.id)) { Text(.sharingHistoryTitle).frame(maxWidth: .infinity, alignment: .leading) }
+                    }
+                    .listRowBackground(Color.card)
                 }
             }
         }

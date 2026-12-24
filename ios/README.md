@@ -124,6 +124,7 @@ The Human Interface Guidelines can be read as JSON:
 - A review of the older code (2026-12-24): figures are read again when the app comes back after five minutes or on another day; a widget no longer closes
   a form being typed; only admins are offered a Household's Caps; ignored Merchants can be brought back; the room says which inflows may be
   contributions; a Scenario compares each currency.
+- The history of the sharing of a Household or a trip. The form kept under a widget's tap was tried with a real widget.
 - The screens of the second pass in dark mode, at the largest text size, and on iPad in both orientations, in French and English.
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
@@ -160,7 +161,6 @@ Because the API does not give it:
 - Filters: no "Catégorie automatique", no count of what matches. "Sans catégorie" has no number: the server only counts Merchants that come back,
   the filter lists every line. Tags: names only. Users: login instead of last seen.
 - Notifications: no "Cacher les montants". ntfy and Telegram are set in the web app.
-- The history of a Household's sharing is only in the web app.
 
 Choices to confirm:
 

@@ -33103,23 +33103,6 @@
         }
       }
     },
-    "sharing.history.cleared" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "back to the default"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "retour à la règle par défaut"
-          }
-        }
-      }
-    },
     "sharing.history.defaultRule" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33150,40 +33133,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un changement dont tu ne vois pas le détail."
-          }
-        }
-      }
-    },
-    "sharing.history.line" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A line:"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Une ligne :"
-          }
-        }
-      }
-    },
-    "sharing.history.paidBy" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "paid by %1$(name)@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "payée par %1$(name)@"
           }
         }
       }
@@ -33320,6 +33269,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partage"
+          }
+        }
+      }
+    },
+    "sharingHistory.cleared" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to the default split"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retour au partage par défaut"
+          }
+        }
+      }
+    },
+    "sharingHistory.defaultFrom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default split from %1$(date)@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partage par défaut à partir du %1$(date)@"
+          }
+        }
+      }
+    },
+    "sharingHistory.equalAmong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Equal shares: %1$(names)@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parts égales : %1$(names)@"
+          }
+        }
+      }
+    },
+    "sharingHistory.line" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Split of a transaction"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partage d’une transaction"
+          }
+        }
+      }
+    },
+    "sharingHistory.paidBy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paid by %1$(name)@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payée par %1$(name)@"
           }
         }
       }

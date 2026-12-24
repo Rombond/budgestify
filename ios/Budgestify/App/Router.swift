@@ -68,6 +68,7 @@ enum Route: Hashable {
     case holding(securityID: String, accountID: String?)
     case balances, sharing, trips
     case trip(id: String)
+    case sharingHistory(householdID: String)
 }
 
 /// Where the app is: one stack per tab, kept when the window changes shape.

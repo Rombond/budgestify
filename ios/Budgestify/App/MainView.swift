@@ -309,6 +309,7 @@ private struct RouteView: View {
         case .sharing: SharingView()
         case .trips: TripsView()
         case .trip(let id): TripView(householdID: id)
+        case .sharingHistory(let id): SharingHistoryView(householdID: id)
         }
     }
 }

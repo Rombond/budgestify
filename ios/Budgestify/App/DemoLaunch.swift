@@ -77,6 +77,7 @@
             case "balances": .balances
             case "sharing": .sharing
             case "trips": .trips
+            case "sharingHistory": directory.household.map { .sharingHistory(householdID: $0.id) }
             case "trip": directory.trips.first.map { .trip(id: $0.id) }
             default: nil
             }

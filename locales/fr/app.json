@@ -620,5 +620,10 @@
   "wealth.isArchived": "Archivé",
   "fx.forceHint": "Un taux forcé remplace les taux automatiques à toutes les dates.",
   "review.ignoredTitle": "Marchands ignorés",
-  "review.undoRuleStays": "Ces transactions sont remises comme avant. La règle reste : pour l’enlever, va dans Réglages, puis Règles de catégorisation."
+  "review.undoRuleStays": "Ces transactions sont remises comme avant. La règle reste : pour l’enlever, va dans Réglages, puis Règles de catégorisation.",
+  "sharingHistory.defaultFrom": "Partage par défaut à partir du {date}",
+  "sharingHistory.line": "Partage d’une transaction",
+  "sharingHistory.cleared": "Retour au partage par défaut",
+  "sharingHistory.paidBy": "Payée par {name}",
+  "sharingHistory.equalAmong": "Parts égales : {names}"
 }
