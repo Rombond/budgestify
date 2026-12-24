@@ -218,13 +218,13 @@ struct SettlementActions<Content: View>: View {
             HStack {
                 content
                 if hasMore {
-                    MoreMenu(subject: settlement.date.formatted(.dateTime.day().month(.wide))) { buttons }
+                    MoreMenu(subject: settlement.date.formatted(.dateTime.day().month(.wide))) { buttons() }
                 }
             }
             if rights.canConfirm(settlement) { Button(action: confirm) { Text(.settlementsConfirm) }.buttonStyle(.soft) }
         }
-        .swipeActions(allowsFullSwipe: false) { buttons }
-        .contextMenu { buttons }
+        .swipeActions(allowsFullSwipe: false) { buttons(isSwipe: true) }
+        .contextMenu { buttons() }
         .disabled(submitter.isBusy)
         .failureAlert(submitter)
         .confirmationDialog(Text(settlement.status == .confirmed ? .settleReopenQuestion : .settleCancelQuestion), isPresented: $asksToCancel, titleVisibility: .visible) {
@@ -246,7 +246,8 @@ struct SettlementActions<Content: View>: View {
 
     private func confirm() { run { [settlement] in _ = try await $0.confirmSettlement(path: .init(settlementId: settlement.id)).ok } }
 
-    @ViewBuilder private var buttons: some View {
+    /// A swipe with the destructive role would take the row away before the answer, and the question with it.
+    @ViewBuilder private func buttons(isSwipe: Bool = false) -> some View {
         if rights.canConfirm(settlement) { button(.settleConfirm, "checkmark", confirm).tint(.accent) }
         if rights.canLink(settlement) {
             button(.settleLink, "link") { isLinking = true }.tint(.hueBlueSolid)
@@ -257,9 +258,9 @@ struct SettlementActions<Content: View>: View {
             .tint(.hueBlueSolid)
         }
         if rights.canCancel(settlement) {
-            button(.settleCancel, "xmark", role: .destructive) { asksToCancel = true }.tint(.danger)
+            button(.settleCancel, "xmark", role: isSwipe ? nil : .destructive) { asksToCancel = true }.tint(.danger)
         } else if rights.canReopen(settlement) {
-            button(.settlementsReopen, "arrow.uturn.backward", role: .destructive) { asksToCancel = true }.tint(.danger)
+            button(.settlementsReopen, "arrow.uturn.backward", role: isSwipe ? nil : .destructive) { asksToCancel = true }.tint(.danger)
         }
     }
 

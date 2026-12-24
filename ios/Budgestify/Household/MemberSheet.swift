@@ -162,7 +162,7 @@ struct PeopleSection<Trailing: View>: View {
                     }
                     if isAdmin { MoreMenu(subject: guest.name) { remove(guest) } }
                 }
-                .swipeActions(allowsFullSwipe: false) { if isAdmin { remove(guest) } }
+                .swipeActions(allowsFullSwipe: false) { if isAdmin { remove(guest, isSwipe: true) } }
                 .contextMenu { if isAdmin { remove(guest) } }
                 .confirmationDialog(Text(.guestsConfirmRemove), isPresented: $leaving.isSet(to: guest), titleVisibility: .visible) {
                     Button(role: .destructive) {
@@ -192,8 +192,9 @@ struct PeopleSection<Trailing: View>: View {
         .failureAlert(submitter)
     }
 
-    private func remove(_ guest: API.Guest) -> some View {
-        Button(role: .destructive) {
+    /// A swipe with the destructive role would take the row away before the answer, and the question with it.
+    private func remove(_ guest: API.Guest, isSwipe: Bool = false) -> some View {
+        Button(role: isSwipe ? nil : .destructive) {
             leaving = guest
         } label: {
             Label {

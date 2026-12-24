@@ -347,6 +347,19 @@ struct RulesView: View {
                         }
                     }
                     .foregroundStyle(.primary)
+                    // without the destructive role: the row would leave before the answer, and take the question with it
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button {
+                            deleted = rule
+                        } label: {
+                            Label {
+                                Text(.actionDelete)
+                            } icon: {
+                                Image(systemName: "trash")
+                            }
+                        }
+                        .tint(.danger)
+                    }
                     .confirmationDialog(Text(.rulesConfirmDelete), isPresented: $deleted.isSet(to: rule), titleVisibility: .visible) {
                         Button(role: .destructive) {
                             run { _ = try await $0.deleteCategorisationRule(path: .init(ruleId: rule.id)).noContent }
@@ -354,9 +367,6 @@ struct RulesView: View {
                             Text(.actionDelete)
                         }
                     }
-                }
-                .onDelete { offsets in
-                    deleted = offsets.first.map { content.rules[$0] }
                 }
                 .onMove { from, to in
                     var ids = content.rules.map(\.id)
