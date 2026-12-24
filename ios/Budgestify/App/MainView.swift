@@ -286,6 +286,7 @@ private struct RouteView: View {
         case .transactions(let filter): TransactionsView(filter: filter)
         case .account(let id): AccountView(accountID: id)
         case .portfolio: PortfolioView()
+        case .operations(let account): OperationsView(accountID: account)
         case .holding(let security, let account): HoldingView(securityID: security, accountID: account)
         case .room: RoomView()
         case .reports: ReportsView()

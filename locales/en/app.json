@@ -588,5 +588,8 @@
   "guest.from": "Arrives on",
   "guest.allAlongHint": "Shares every expense of the trip, even those already recorded.",
   "me.automatic": "Automatic",
-  "people.resetHeadline": "One link, one person, 24 hours"
+  "people.resetHeadline": "One link, one person, 24 hours",
+  "invest.operation": "Operation",
+  "invest.ratio": "Ratio",
+  "invest.ratioHint": "2 for a 2-for-1 split."
 }

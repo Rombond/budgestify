@@ -19660,6 +19660,23 @@
         }
       }
     },
+    "invest.operation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Operation"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opération"
+          }
+        }
+      }
+    },
     "invest.operations" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19690,6 +19707,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Positions"
+          }
+        }
+      }
+    },
+    "invest.ratio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratio"
+          }
+        }
+      }
+    },
+    "invest.ratioHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 for a 2-for-1 split."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 pour un fractionnement 2 pour 1."
           }
         }
       }

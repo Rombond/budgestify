@@ -10,6 +10,8 @@ struct AccountView: View {
         /// Three months of them.
         let page: API.TransactionPage
         let valuation: API.Valuation?
+        /// Of an investment Account, the last one first.
+        let operations: [API.Operation]
         /// Nil when nothing is planned on the Account.
         let projection: Projection?
     }
@@ -37,11 +39,12 @@ struct AccountView: View {
                 async let page = client.listTransactions(query: .init(accountId: account.id, from: today.adding(months: -3), limit: 200)).ok.body.json
                 async let valuation = account.isInvestment ? client.getAccountPortfolio(path: .init(accountId: account.id)).ok.body.json : nil
                 async let projected = account.isInvestment || account.archived ? nil : client.getAccountProjection(path: .init(accountId: account.id)).ok.body.json
+                async let operations = account.isInvestment ? client.listOperations(path: .init(accountId: account.id)).ok.body.json : []
                 let read = try await page
                 // the screen is complete without it
                 let projection = (try? await projected).flatMap { $0.items.isEmpty && $0.points.count < 2 && $0.overdue == 0 ? nil : $0 }
                 return try await Content(
-                    transactions: Array(read.transactions.prefix(5)), page: read, valuation: valuation,
+                    transactions: Array(read.transactions.prefix(5)), page: read, valuation: valuation, operations: operations.reversed(),
                     projection: projection)
             } content: { content in
                 BareSection {
@@ -70,17 +73,23 @@ struct AccountView: View {
                     }
                     .listRowBackground(Color.card)
                 }
-                Section {
-                    if content.transactions.isEmpty { Text(.accountNoTransactions).foregroundStyle(.secondaryInk) }
-                    ForEach(content.transactions, id: \.id) { transaction in
-                        RouteLink(.transaction(id: transaction.id), hasChevron: false) { TransactionRow(transaction: transaction, subtitle: .dateAndCategory) }
+                OperationsSection(
+                    operations: Array(content.operations.prefix(5)),
+                    seeAll: content.operations.count > 5 ? { router.open(.operations(accountID: account.id), from: place) } : nil)
+                // an investment Account usually has none
+                if !account.isInvestment || !content.transactions.isEmpty {
+                    Section {
+                        if content.transactions.isEmpty { Text(.accountNoTransactions).foregroundStyle(.secondaryInk) }
+                        ForEach(content.transactions, id: \.id) { transaction in
+                            RouteLink(.transaction(id: transaction.id), hasChevron: false) { TransactionRow(transaction: transaction, subtitle: .dateAndCategory) }
+                        }
+                    } header: {
+                        SectionTitle(title: .tabTransactions) {
+                            SeeAll { router.open(.transactions(TransactionFilter(accountID: account.id)), from: place) }
+                        }
                     }
-                } header: {
-                    SectionTitle(title: .tabTransactions) {
-                        SeeAll { router.open(.transactions(TransactionFilter(accountID: account.id)), from: place) }
-                    }
+                    .listRowBackground(Color.card)
                 }
-                .listRowBackground(Color.card)
                 if let projection = content.projection { ProjectionSection(projection: projection) }
                 Section {
                     LabeledContent {
@@ -107,6 +116,7 @@ struct AccountView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !account.isInvestment, !account.archived { ToolbarItem(placement: .topBarTrailing) { AddTransactionButton(accountID: account.id) } }
+                if account.isInvestment, !account.archived { ToolbarItem(placement: .topBarTrailing) { AddOperationButton(accountID: account.id) } }
                 if directory.canEdit(account) {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {

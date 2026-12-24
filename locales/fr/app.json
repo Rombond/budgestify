@@ -588,5 +588,8 @@
   "guest.from": "Arrive le",
   "guest.allAlongHint": "Partage toutes les dépenses du voyage, même celles déjà notées.",
   "me.automatic": "Automatique",
-  "people.resetHeadline": "Un lien, une personne, 24 heures"
+  "people.resetHeadline": "Un lien, une personne, 24 heures",
+  "invest.operation": "Opération",
+  "invest.ratio": "Ratio",
+  "invest.ratioHint": "2 pour un fractionnement 2 pour 1."
 }

@@ -86,14 +86,7 @@ struct HoldingView: View {
                 }
             }
             .listRowBackground(Color.card)
-            if !holding.operations.isEmpty {
-                Section {
-                    ForEach(holding.operations, id: \.id) { OperationRow(operation: $0) }
-                } header: {
-                    SectionTitle(.holdingOperations)
-                }
-                .listRowBackground(Color.card)
-            }
+            OperationsSection(operations: holding.operations.sorted { $0.date > $1.date })
         }
         .task(id: period) { [securityID, period] in
             let from = period.months.map { directory.today.adding(months: -$0) }
@@ -101,6 +94,7 @@ struct HoldingView: View {
         }
         .navigationTitle(loader.value?.security.symbol ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { if let accountID { ToolbarItem(placement: .topBarTrailing) { AddOperationButton(accountID: accountID, security: loader.value?.security) } } }
     }
 
     private var points: [ValueChart.Point]? {
@@ -130,23 +124,4 @@ struct HoldingView: View {
             .accessibilityElement(children: .combine)
         }
     }
-}
-
-private struct OperationRow: View {
-    let operation: API.Operation
-
-    var body: some View {
-        let shares = operation.quantity.map { String(localized: .holdingShares(count: $0.decimalText)) }
-        let day = operation.date.formatted(.dateTime.day().month(.abbreviated).year())
-        Row(title: Text(operation.kind.title), subtitle: Text([day, shares].compactMap(\.self).joined(separator: " · "))) {
-            SolidTile(operation.kind == .sell ? "arrow.up.right" : "arrow.down.left", operation.kind == .sell ? .hueOrangeSolid : .hueGreenSolid)
-        } trailing: {
-            AmountText(operation.amount.magnitude)
-        }
-    }
-}
-
-extension API.OperationKind {
-    /// The web app has a word for each kind.
-    var title: String { Bundle.main.localizedString(forKey: "invest.op.kind.\(rawValue)", value: rawValue, table: nil) }
 }
