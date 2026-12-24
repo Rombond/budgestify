@@ -160,6 +160,7 @@ Because it was clearer or missing in the images:
 
 - Hidden amounts are "••••". The parts of Left to live go under the house when there are more than two or the text is large. Dates have their own row.
 - Caps are grouped, yours then each Household's. A pencil instead of "…". "Le montant varie" is a switch. Suggested charges are accepted, ignored, or changed first.
+- Choosing a category shows the tree: a card per category of the first level, those under it as chips with their path ("Sport › Vélo"). A search keeps the first level in sight.
 - "À catégoriser" can ignore a Merchant, offers up to four categories, and warns of a possible Transfer.
 - Settling up shows who pays whom, with the action in the top bar. A trip can add guests and be ended; someone new shares since its start or from a chosen day.
 - The portfolio is broken down by kind; it and cash flow choose between you and the Household; reports are per Household, exported as CSV. Scenarios have a list.
