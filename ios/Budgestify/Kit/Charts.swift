@@ -14,8 +14,11 @@ struct MonthBars: View {
     let bars: [Bar]
     let color: Color
     @Environment(\.amounts) private var amounts
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // side by side, the names only fit at the largest text sizes as initials
+        let hasInitials = typeSize.isAccessibilitySize && bars.allSatisfy { $0.label == nil }
         Chart(bars) { bar in
             BarMark(x: .value(Text(.reportsMonth), name(bar)), y: .value(Text(.reportsSpending), bar.amount.plotted), width: .ratio(0.65))
                 .foregroundStyle(bar.id == bars.last?.id ? color : .accent.opacity(0.3))
@@ -24,8 +27,15 @@ struct MonthBars: View {
                 .accessibilityValue(Text(amounts(bar.amount)))
         }
         .chartYAxis(.hidden)
-        .chartXAxis { AxisMarks { AxisValueLabel().foregroundStyle(.secondaryInk) } }
-        .frame(height: 150)
+        .chartXAxis {
+            AxisMarks { value in
+                AxisValueLabel {
+                    if let name = value.as(String.self) { Text(hasInitials ? String(name.prefix(1)) : name).foregroundStyle(.secondaryInk) }
+                }
+            }
+        }
+        .dynamicTypeSize(...(hasInitials ? .accessibility5 : .xxLarge))
+        .frame(height: typeSize.isAccessibilitySize ? 200 : 150)
     }
 
     private func name(_ bar: Bar) -> String { bar.label ?? capitalizedFirst(bar.month.formatted(.dateTime.month(.abbreviated))) }

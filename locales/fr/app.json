@@ -568,5 +568,6 @@
   "widgets.openApp": "Ouvre Budgestify pour mettre à jour.",
   "widgets.left": "Reste {amount}",
   "widgets.over": "{amount} de trop",
-  "split.incomeShort": "Revenu"
+  "split.incomeShort": "Revenu",
+  "home.greetingShort": "Bonjour"
 }

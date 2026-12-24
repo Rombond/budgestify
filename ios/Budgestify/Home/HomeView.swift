@@ -15,13 +15,15 @@ struct HomeView: View {
     @Environment(Directory.self) private var directory
     @Environment(Router.self) private var router
     @Environment(\.place) private var place
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var loader = Loader<Content>()
 
     var body: some View {
+        let name = directory.me?.displayName ?? ""
         Group {
             if directory.accounts.isEmpty { NoAccountState() } else { list }
         }
-        .rootTitle(Text(.greeting(name: directory.me?.displayName ?? "")))
+        .rootTitle(name.isEmpty || name.count > 12 || typeSize.isAccessibilitySize ? Text(.homeGreetingShort) : Text(.greeting(name: name)))
         .toolbar { RootToolbar { AddTransactionButton() } }
     }
 

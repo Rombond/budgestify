@@ -568,5 +568,6 @@
   "widgets.openApp": "Open Budgestify to update.",
   "widgets.left": "{amount} left",
   "widgets.over": "{amount} over",
-  "split.incomeShort": "Income"
+  "split.incomeShort": "Income",
+  "home.greetingShort": "Hello"
 }
