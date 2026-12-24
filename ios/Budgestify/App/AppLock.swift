@@ -41,6 +41,8 @@ final class AppLock {
 struct LockView: View {
     @Environment(AppLock.self) private var lock
     @Environment(\.scenePhase) private var scenePhase
+    /// Asked by itself once each time the app comes back: closing the system's dialog makes the app active again.
+    @State private var hasAsked = false
 
     private var biometry: LABiometryType { AppLock.biometry }
     private var label: LocalizedStringResource {
@@ -88,7 +90,12 @@ struct LockView: View {
                 }
             }
             .accessibilityAddTraits(.isModal)
-            .task(id: scenePhase) { if scenePhase == .active { await lock.unlock() } }
+            .task(id: scenePhase) {
+                if scenePhase == .background { hasAsked = false }
+                guard scenePhase == .active, !hasAsked else { return }
+                hasAsked = true
+                await lock.unlock()
+            }
     }
 }
 
