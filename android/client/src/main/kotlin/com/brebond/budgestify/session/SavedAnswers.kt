@@ -14,6 +14,7 @@ import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 
 /**
  * Keeps the last answer of every read in [directory] and gives it back when the server cannot be reached, so the app
@@ -27,7 +28,9 @@ class SavedAnswers(private val directory: File, private val clock: Clock = Clock
         val request = chain.request()
         val file = if (request.method == "GET" && !request.url.encodedPath.endsWith(TYPING)) File(directory, name(request.url.toString() + request.header("Authorization"))) else null
         val response = try {
-            chain.proceed(request)
+            // A connection that died without a word is not worth the time a bank is given: less still when there is something to show.
+            val patience = if (file?.exists() == true) 10 else 20
+            (if (request.method == "GET") chain.withReadTimeout(patience, TimeUnit.SECONDS) else chain).proceed(request)
         } catch (e: ApiException) {
             state.value = null
             throw e

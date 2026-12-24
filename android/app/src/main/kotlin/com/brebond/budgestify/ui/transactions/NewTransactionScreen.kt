@@ -66,6 +66,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 import java.time.LocalDate
+import kotlinx.coroutines.withTimeoutOrNull
 
 private enum class Kind { SPENDING, INCOME, TRANSFER }
 private enum class Picking { CATEGORY, ACCOUNT, TO_ACCOUNT, DATE }
@@ -174,7 +175,8 @@ private fun Form(route: Route.NewTransaction, start: Start) {
             if (waiting == null) asLine?.let { graph.outbox.add(owner, it, key) } ?: graph.outbox.add(owner, asTransfer!!, key)
             // Before sending: the app may be stopped while it waits for the answer.
             SendWaiting.schedule(context)
-            val sent = graph.send(owner)
+            // Past this it is kept like one typed offline: sent again with its key, it is still recorded once.
+            val sent = withTimeoutOrNull(8_000) { graph.send(owner) } ?: Outbox.Sent.LATER
             val refused = graph.outbox.entries(owner).first().firstOrNull { it.key == key }?.refusal
             graph.settings.update { it.copy(accountId = accountId) }
             if (refused != null && waiting == null) {

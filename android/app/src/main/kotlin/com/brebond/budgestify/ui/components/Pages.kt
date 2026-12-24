@@ -3,6 +3,8 @@
 package com.brebond.budgestify.ui.components
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import com.brebond.budgestify.ui.nav.LocalBesideList
 import com.brebond.budgestify.ui.nav.LocalSaysMessages
 import androidx.compose.foundation.layout.isImeVisible
@@ -188,6 +190,13 @@ fun <T> LoadedPage(
     // Everything on screen, not only what this page reads: an invitation, what is beside it.
     val refresh = { onPull?.invoke(); graph.changed() }
     val offlineSince by graph.savedAnswers.offlineSince.collectAsStateWithLifecycle()
+    // The list holds on to the row it showed first: what comes above it at the top of the page would stay out of sight.
+    val notices = if (state.value == null) 0 else (if (offlineSince != null) 1 else 0) + (if (error != null) 1 else 0)
+    val said = remember { intArrayOf(0) }
+    SideEffect {
+        if (notices > said[0] && !listState.canScrollBackward) listState.requestScrollToItem(0)
+        said[0] = notices
+    }
     Page(title, root, actions, fab, refresh, state.loading && state.value != null, listState) {
         if (offlineSince != null && state.value != null) block("offline") {
             val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale()).withZone(ZoneId.systemDefault()).format(offlineSince)
