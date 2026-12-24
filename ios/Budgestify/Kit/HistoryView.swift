@@ -95,7 +95,8 @@ private struct Snapshot {
         ("date", .historyFieldDate), ("description", .historyFieldDescription), ("categoryId", .historyFieldCategoryId),
         ("householdId", .historyFieldHouseholdId), ("ownerUserId", .historyFieldOwner), ("personalChargeUserId", .historyFieldPersonalChargeUserId),
         ("tags", .historyFieldTags), ("note", .historyFieldNote), ("every", .chargeFormRepeat), ("dayMode", .historyFieldDayMode),
-        ("start", .historyFieldStart), ("end", .historyFieldEnd), ("graceDays", .historyFieldGraceDays), ("archived", .historyFieldArchived),
+        ("start", .historyFieldStart), ("end", .historyFieldEnd), ("graceDays", .historyFieldGraceDays), ("setAside", .historyFieldSetAside),
+        ("provisionFrom", .historyFieldProvisionFrom), ("archived", .historyFieldArchived),
     ]
 
     func text(_ field: String) -> String? {
@@ -105,7 +106,7 @@ private struct Snapshot {
             guard let money = value as? [String: (any Sendable)?], let currency = money["currency"] as? String, let minor = (money["minor"] ?? nil).flatMap({ Int64("\($0)") })
             else { return nil }
             return amounts(Money(minor: minor, currency: currency))
-        case "date", "start", "end": return (value as? String).flatMap { Day($0) }?.formatted(.dateTime.day().month(.abbreviated).year())
+        case "date", "start", "end", "provisionFrom": return (value as? String).flatMap { Day($0) }?.formatted(.dateTime.day().month(.abbreviated).year())
         case "accountId": return directory.account(value as? String)?.name
         case "householdId": return directory.household(value as? String)?.name
         case "categoryId": return directory.category(value as? String)?.fullName
@@ -120,7 +121,7 @@ private struct Snapshot {
             case .lastBusinessDay: String(localized: .scheduleLastBusinessDay)
             default: nil
             }
-        case "archived": return value as? Bool == true ? String(localized: .historyYes) : nil
+        case "archived", "setAside": return value as? Bool == true ? String(localized: .historyYes) : nil
         default: return "\(value)".nonEmpty
         }
     }

@@ -18,6 +18,7 @@ struct CapView: View {
     @Environment(Router.self) private var router
     @Environment(\.amounts) private var amounts
     @State private var loader = Loader<Content>()
+    @State private var showsHistory = false
 
     var body: some View {
         let shown = month ?? directory.today
@@ -81,6 +82,19 @@ struct CapView: View {
                 SectionTitle(.capInside)
             }
             .listRowBackground(Color.card)
+            if status != nil {
+                Section {
+                    Button {
+                        showsHistory = true
+                    } label: {
+                        FieldRow(title: .detailHistory, value: "")
+                    }.foregroundStyle(.primary)
+                }
+                .listRowBackground(Color.card)
+            }
+        }
+        .sheet(isPresented: $showsHistory) {
+            HistoryView { [categoryID] in try await $0.getCapHistory(path: .init(categoryId: categoryID)).ok.body.json }.environment(directory)
         }
         .navigationTitle(category?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)

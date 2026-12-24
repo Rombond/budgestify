@@ -14,6 +14,7 @@ struct ChargeView: View {
     @State private var submitter = Submitter()
     @State private var isEditing = false
     @State private var isSplitting = false
+    @State private var showsHistory = false
     @State private var asksToDelete = false
 
     var body: some View {
@@ -61,6 +62,9 @@ struct ChargeView: View {
             Text(.chargeDeleteMessage)
         }
         .sheet(isPresented: $isEditing) { if let charge = directory.charge(chargeID) { ChargeForm(.change(charge), today: today).environment(directory) } }
+        .sheet(isPresented: $showsHistory) {
+            HistoryView { [chargeID] in try await $0.getRecurringChargeHistory(path: .init(chargeId: chargeID)).ok.body.json }.environment(directory)
+        }
         .sheet(isPresented: $isSplitting) {
             if let charge = directory.charge(chargeID), let household = directory.household(charge.householdId) {
                 ChargeSplit(charge: charge, household: household).environment(directory)
@@ -147,6 +151,15 @@ struct ChargeView: View {
                     Text(charge.archived ? .chargeUnarchive : .chargeArchive)
                 } icon: {
                     Image(systemName: "archivebox")
+                }
+            }
+            Button {
+                showsHistory = true
+            } label: {
+                Label {
+                    Text(.detailHistory)
+                } icon: {
+                    Image(systemName: "clock.arrow.circlepath")
                 }
             }
             Button(role: .destructive) {

@@ -96,7 +96,7 @@ struct ScenarioView: View {
     private enum Sheet: Hashable, Identifiable {
         case name
         case line(API.ScenarioLine?)
-        case stop
+        case stop, history
         var id: Self { self }
     }
 
@@ -194,6 +194,15 @@ struct ScenarioView: View {
                             Image(systemName: "pencil")
                         }
                     }
+                    Button {
+                        sheet = .history
+                    } label: {
+                        Label {
+                            Text(.detailHistory)
+                        } icon: {
+                            Image(systemName: "clock.arrow.circlepath")
+                        }
+                    }
                     Button(role: .destructive) {
                         asksToDelete = true
                     } label: {
@@ -231,6 +240,7 @@ struct ScenarioView: View {
                     case .name: ScenarioNameForm(scenario: scenario)
                     case .line(let line): ScenarioLineForm(scenario: scenario, line: line, today: directory.today)
                     case .stop: StopCharge(scenario: scenario)
+                    case .history: HistoryView { [scenarioID] in try await $0.getScenarioHistory(path: .init(scenarioId: scenarioID)).ok.body.json }
                     }
                 }
                 .environment(directory)
