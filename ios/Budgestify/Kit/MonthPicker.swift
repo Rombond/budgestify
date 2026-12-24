@@ -8,12 +8,12 @@ struct MonthPicker: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            step(-1, "chevron.left", .monthPrevious)
+            step(-1, "chevron.backward", .monthPrevious)
             Text(month.monthTitle)
                 .font(.body.weight(.semibold))
                 .frame(minWidth: 150)
                 .contentTransition(.identity)
-            step(1, "chevron.right", .monthNext)
+            step(1, "chevron.forward", .monthNext)
         }
         .padding(.horizontal, 4)
         .glassEffect(.regular.interactive(), in: .capsule)

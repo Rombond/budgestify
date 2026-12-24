@@ -8,7 +8,7 @@ struct HouseScene: View {
     var body: some View {
         Color.sceneSky
             .overlay(alignment: .bottomTrailing) {
-                Image(.houseScene).resizable().scaledToFit().frame(height: height).fixedSize()
+                Image(.houseScene).resizable().flipsForRightToLeftLayoutDirection(true).scaledToFit().frame(height: height).fixedSize()
             }
             .clipped()
             .accessibilityHidden(true)

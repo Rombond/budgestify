@@ -49,7 +49,7 @@ struct SettleSheet: View {
                     VStack(spacing: 10) {
                         HStack(spacing: 16) {
                             Avatar(payment.fromName, hue: directory.hue(of: payment.from), size: 56)
-                            Image(systemName: "chevron.right").foregroundStyle(.secondaryInk)
+                            Image(systemName: "chevron.forward").foregroundStyle(.secondaryInk)
                             Avatar(payment.toName, hue: directory.hue(of: payment.to), size: 56)
                         }
                         .accessibilityHidden(true)

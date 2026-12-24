@@ -112,7 +112,7 @@ private struct LeftToLiveCard: View {
                 HStack {
                     Text(.homeLtlHeading).font(.headline)
                     Spacer()
-                    Image(systemName: "chevron.right").font(.body.weight(.semibold)).accessibilityHidden(true)
+                    Image(systemName: "chevron.forward").font(.body.weight(.semibold)).accessibilityHidden(true)
                 }
                 Text(.homeUntil(month: today.monthName, day: String(today.lastOfMonth.day))).font(.subheadline).opacity(0.75)
                 AmountText(left).font(.largeTitle.bold()).minimumScaleFactor(0.5).lineLimit(1)

@@ -112,8 +112,8 @@ private struct DueCalendar: View {
                 HStack {
                     Text(day.monthTitle).font(.headline).accessibilityAddTraits(.isHeader)
                     Spacer()
-                    step(-1, "chevron.left", .monthPrevious)
-                    step(1, "chevron.right", .monthNext)
+                    step(-1, "chevron.backward", .monthPrevious)
+                    step(1, "chevron.forward", .monthNext)
                 }
                 Grid(horizontalSpacing: 0, verticalSpacing: 4) {
                     GridRow {
