@@ -102,6 +102,17 @@ struct WealthView: View {
                 SectionTitle(.wealthUnderstand)
             }
             .listRowBackground(Color.card)
+            let away = directory.accounts.filter { $0.hidden || $0.archived }
+            if !away.isEmpty {
+                Section {
+                    DisclosureGroup {
+                        AccountRows(accounts: away)
+                    } label: {
+                        Text(.wealthPutAway).foregroundStyle(.secondaryInk)
+                    }
+                }
+                .listRowBackground(Color.card)
+            }
         }
         .task(id: HistoryID(period: period, revision: connection.revision)) { [period] in
             await history.open(connection.client, key: period) {
@@ -126,7 +137,7 @@ struct WealthView: View {
     }
 }
 
-/// The Accounts, everyday ones then investments; the hidden and archived ones are in the settings.
+/// The Accounts of every day, then the investments.
 private struct AccountSections: View {
     @Environment(Directory.self) private var directory
 
@@ -135,21 +146,27 @@ private struct AccountSections: View {
         let investments = directory.investmentAccounts
         if !everyday.isEmpty {
             Section {
-                rows(everyday)
+                AccountRows(accounts: everyday)
             } header: {
                 SectionTitle(.wealthAccounts)
             }.listRowBackground(Color.card)
         }
         if !investments.isEmpty {
             Section {
-                rows(investments)
+                AccountRows(accounts: investments)
             } header: {
                 if everyday.isEmpty { SectionTitle(.wealthAccounts) }
             }.listRowBackground(Color.card)
         }
     }
 
-    private func rows(_ accounts: [API.Account]) -> some View {
+}
+
+private struct AccountRows: View {
+    let accounts: [API.Account]
+    @Environment(Directory.self) private var directory
+
+    var body: some View {
         ForEach(accounts, id: \.id) { account in
             RouteLink(.account(id: account.id)) {
                 Row(title: Text(account.name), subtitle: subtitle(account)) {
@@ -162,6 +179,8 @@ private struct AccountSections: View {
     }
 
     private func subtitle(_ account: API.Account) -> Text {
+        if account.archived { return Text(.wealthIsArchived) }
+        if account.hidden { return Text(.wealthIsHidden) }
         if let household = directory.household(account.householdId) { return Text(household.name) }
         if let date = account.bankUpdatedAt { return Text(.wealthUpdated(when: date.formatted(.relative(presentation: .named)))) }
         return Text(.accountByHand)

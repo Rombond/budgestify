@@ -614,5 +614,8 @@
   "budget.scenario.ignored": "{count, plural, one {# charge de ce scénario n’est plus dans le plan (supprimée, archivée ou déplacée) et est ignorée.} other {# charges de ce scénario ne sont plus dans le plan (supprimées, archivées ou déplacées) et sont ignorées.}}",
   "settle.unlinked": "Paiement enregistré",
   "settle.unlinkedMessage": "La transaction n’a pas pu y être liée. Tu peux réessayer depuis la liste des remboursements.",
-  "wealth.personalOnly": "Tes comptes personnels. Les comptes joints ne sont pas comptés ici."
+  "wealth.personalOnly": "Tes comptes personnels. Les comptes joints ne sont pas comptés ici.",
+  "wealth.putAway": "Masqués et archivés",
+  "wealth.isHidden": "Masqué",
+  "wealth.isArchived": "Archivé"
 }
