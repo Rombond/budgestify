@@ -29,7 +29,7 @@ import com.brebond.budgestify.ui.date as dateText
 
 /** A Transaction in a list. [about] is the start of its subtitle, its category when absent; [onAccount] when every line is on the same Account. */
 @Composable
-fun TransactionRow(line: Transaction, about: String? = null, onAccount: Boolean = false, note: String? = lineNote(line), onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun TransactionRow(line: Transaction, about: String? = null, onAccount: Boolean = false, note: String? = lineNote(line), onLongClick: (() -> Unit)? = null, onClick: (() -> Unit)?) {
     val book = book
     val account = book.account(line.accountId)?.name ?: text(R.string.tx_otherMemberAccount)
     val category = book.category(line.categoryId)
@@ -45,7 +45,7 @@ fun TransactionRow(line: Transaction, about: String? = null, onAccount: Boolean 
         subtitle = if (kind == null) text(R.string.m_tx_pickCategory) else listOfNotNull(kind, tags.ifEmpty { account.takeUnless { onAccount } }).joinToString(" · "),
         subtitleColor = if (kind == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         leading = { IconTile(if (line.transferId != null) TRANSFER else book.look(line.categoryId)) },
-        selected = LocalNavigator.current.shows(Route.TransactionDetail(line.id)), onLongClick = onLongClick, onClick = onClick,
+        selected = onClick != null && LocalNavigator.current.shows(Route.TransactionDetail(line.id)), onLongClick = onLongClick, onClick = onClick,
     ) { Amount(line.amount, plus = true, note = note) }
 }
 

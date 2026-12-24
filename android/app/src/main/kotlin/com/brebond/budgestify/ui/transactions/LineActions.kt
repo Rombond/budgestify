@@ -41,6 +41,7 @@ import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.TransactionRow
 import com.brebond.budgestify.ui.components.isAutomatic
 import com.brebond.budgestify.ui.components.title
+import com.brebond.budgestify.ui.explanation
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.shortDate
@@ -55,12 +56,12 @@ suspend fun Api.confirmCategory(line: Transaction) {
 }
 
 fun Act.categorise(line: Transaction, categoryId: String?) =
-    invoke(R.string.tx_saved, undo = { it.ledger.updateTransaction(line.id, line.input()) }) { it.ledger.updateTransaction(line.id, line.input().copy(categoryId = categoryId)) }
+    invoke(R.string.tx_saved, undo = { it.ledger.updateTransaction(line.id, line.input()) }) { offerSimilar(it.ledger.updateTransaction(line.id, line.input().copy(categoryId = categoryId)), line.categoryId) }
 
 /** Shares the line with a Household, or takes it back with null. The server keeps its category when there is the same one there. */
 fun Act.share(line: Transaction, householdId: String?) {
     var runId: String? = null
-    invoke(R.string.tx_saved, undo = { api -> runId?.let { api.rules.undoCategorisationRun(it) } ?: api.ledger.updateTransaction(line.id, line.input()) }) { api ->
+    invoke(R.string.tx_saved, undo = { api -> runId?.let { undoRun(api, it) } ?: api.ledger.updateTransaction(line.id, line.input()) }) { api ->
         runId = api.rules.createCategorisationRun(CategorisationRunInput(CategorisationRunInput.Mode.SHARE, transactionIds = listOf(line.id), shareWithHouseholdId = householdId)).runId
         // Left as it was by the run: asked directly, the server says why.
         if (runId == null) api.ledger.updateTransaction(line.id, line.input().copy(shared = householdId != null, householdId = householdId ?: line.householdId, categoryId = null))
@@ -107,9 +108,9 @@ fun SwipeLine(line: Transaction, ask: (Asking) -> Unit, onOpen: () -> Unit) {
     }
 }
 
-/** What was asked for about [line]. On the page, not in the row: turning the phone may put the row out of sight. */
+/** What was asked for about [line]; [onSelect] starts a selection with it. On the page, not in the row: turning the phone may put the row out of sight. */
 @Composable
-fun LineSheet(line: Transaction, asking: Asking, ask: (Asking?) -> Unit) {
+fun LineSheet(line: Transaction, asking: Asking, onSelect: () -> Unit, ask: (Asking?) -> Unit) {
     val act = rememberAct()
     val close = { ask(null) }
     when (asking) {
@@ -124,6 +125,8 @@ fun LineSheet(line: Transaction, asking: Asking, ask: (Asking?) -> Unit) {
                     }
                     RowDivider()
                     Action(text(R.string.tx_link_open), R.drawable.ic_swap_horiz) { ask(Asking.LINK) }
+                    RowDivider()
+                    Action(text(R.string.m_tx_select), R.drawable.ic_check_circle) { close(); onSelect() }
                     RowDivider()
                 }
                 Action(text(R.string.tx_delete), R.drawable.ic_delete, danger = true) { ask(Asking.DELETE) }
@@ -143,7 +146,7 @@ private fun Action(label: String, icon: Int, danger: Boolean = false, onClick: (
 
 @Composable
 fun DeleteDialog(line: Transaction, onClose: () -> Unit, act: Act, then: () -> Unit) =
-    Confirm(text(R.string.m_tx_deleteTitle), text(if (line.shared) R.string.m_tx_deleteShared else R.string.m_tx_deleteBody), text(R.string.tx_delete), onClose) {
+    Confirm(text(R.string.m_tx_deleteTitle), text(if (line.transferId != null) R.string.m_tx_deleteTransfer else if (line.shared) R.string.m_tx_deleteShared else R.string.m_tx_deleteBody), text(R.string.tx_delete), onClose) {
         act(R.string.tx_deleted, then = then) { it.ledger.deleteTransaction(line.id) }
     }
 
@@ -154,7 +157,8 @@ fun LinkSheet(line: Transaction, onClose: () -> Unit, act: Act) {
     val link = { other: String? -> onClose(); act(R.string.tx_link_done, undo = { it.ledger.unlinkTransfer(line.id) }) { it.ledger.linkTransfer(line.id, LinkTransferRequest(other)) } }
     ChoiceSheet(text(R.string.tx_link_title), onClose) {
         val found = candidates.value.orEmpty()
-        if (candidates.loading && found.isEmpty()) Footnote(text(R.string.common_loading))
+        val error = candidates.error
+        if (found.isEmpty()) Footnote(text(if (candidates.loading) R.string.common_loading else error?.explanation() ?: R.string.tx_link_none))
         if (found.isNotEmpty()) Rows(found) { TransactionRow(it, about = shortDate(LocalDate.parse(it.date)), note = null) { link(it.id) } }
         GroupCard { ListRow(text(R.string.tx_link_elsewhere), subtitle = text(R.string.tx_link_elsewhereHint), chevron = true, onClick = { link(null) }) }
     }

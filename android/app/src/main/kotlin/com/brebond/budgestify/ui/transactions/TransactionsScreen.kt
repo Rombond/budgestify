@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.transactions
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import com.brebond.budgestify.ui.home.AccountButton
 import com.brebond.budgestify.ui.home.AddButton
 import com.brebond.budgestify.ui.keeping
 import com.brebond.budgestify.ui.load
+import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.shortDate
@@ -112,11 +114,25 @@ fun TransactionsScreen(title: String? = null, start: Filters = Filters()) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     var asked by rememberSaveable { mutableStateOf<Pair<String, Asking>?>(null) }
+    var selected by rememberSaveable(stateSaver = SelectionSaver) { mutableStateOf(null) }
     var pages by rememberSaveable(filters) { mutableIntStateOf(1) }
+    val narrow = { wanted: Filters ->
+        // Other lines are shown: what was selected is out of sight.
+        if (wanted != filters && selected != null) selected = emptySet()
+        filters = wanted
+    }
     LaunchedEffect(typed) {
         delay(300)
-        filters = filters.copy(text = typed.trim())
+        narrow(filters.copy(text = typed.trim()))
     }
+    val act = rememberAct()
+    val outcome = act.outcome
+    LaunchedEffect(outcome) {
+        if (outcome?.attempt != SELECTION) return@LaunchedEffect
+        act.outcome = null
+        selected = null
+    }
+    BackHandler(selected != null) { selected = null }
     val lines = load("transactions/$filters/$pages") { api ->
         coroutineScope {
             // As many as the filter shows: the server's own count leaves out the Merchants seen once.
@@ -129,11 +145,28 @@ fun TransactionsScreen(title: String? = null, start: Filters = Filters()) {
             Lines(read.lines, read.more, count.await(), pending.await())
         }
     }.keeping()
-    LoadedPage(title ?: text(R.string.nav_transactions), lines, root = title == null, actions = { if (title == null) { AddButton(); AccountButton() } }) { data ->
+    // Read again, the list may be shorter: only what is there is selected.
+    val shown = lines.state.value?.transactions.orEmpty()
+    val chosen = selected?.let { ids -> shown.filter { it.id in ids } }
+    val full = chosen != null && chosen.size >= MOST_SELECTED
+    LoadedPage(
+        title ?: text(R.string.nav_transactions), lines, root = title == null,
+        actions = {
+            if (shown.any { it.selectable }) ActionIcon(R.drawable.ic_check_circle, text(R.string.tx_select_start)) { selected = emptySet() }
+            if (title == null) { AddButton(); AccountButton() }
+        },
+        bar = chosen?.let {
+            {
+                val all = shown.filter { it.selectable }.take(MOST_SELECTED).map { it.id }.toSet()
+                SelectionBar(it.size, all.isNotEmpty() && it.size == all.size, { on -> selected = if (on) all else emptySet() }) { selected = null }
+            }
+        },
+        bottomBar = { if (chosen != null) SelectionActions(chosen) },
+    ) { data ->
         block("search", gap = false) { Search(typed, { typed = it }) { choosing = true } }
-        block("chips") { Chips(filters, start, data.uncategorised) { filters = it; if (it == start) typed = "" } }
-        if (title == null) block("waiting", gap = false) { WaitingEntries() }
-        if (data.pending.isNotEmpty()) block("pending", gap = false) {
+        block("chips") { Chips(filters, start, data.uncategorised) { narrow(it); if (it == start) typed = "" } }
+        if (title == null && chosen == null) block("waiting", gap = false) { WaitingEntries() }
+        if (data.pending.isNotEmpty() && chosen == null) block("pending", gap = false) {
             Column {
                 GroupTitle(text(R.string.tx_pending_title))
                 Rows(data.pending) { line -> Pending(line) { opened = line.id } }
@@ -146,7 +179,11 @@ fun TransactionsScreen(title: String? = null, start: Filters = Filters()) {
                     // The last day may go on in the next page: its total would be wrong.
                     val complete = !data.more || index < days.lastIndex
                     GroupTitle(dayTitle(LocalDate.parse(day)), trailing = if (complete) onDay.total()?.text() else null)
-                    Rows(onDay) { line -> SwipeLine(line, { asked = line.id to it }) { navigator.open(Route.TransactionDetail(line.id)) } }
+                    Rows(onDay) { line ->
+                        val on = selected.orEmpty().contains(line.id)
+                        if (chosen == null) SwipeLine(line, { asked = line.id to it }) { navigator.open(Route.TransactionDetail(line.id)) }
+                        else SelectRow(line, on, line.selectable && (on || !full)) { yes -> selected = chosen.map { it.id }.toSet().let { if (yes) it + line.id else it - line.id } }
+                    }
                 }
             }
         }
@@ -155,16 +192,16 @@ fun TransactionsScreen(title: String? = null, start: Filters = Filters()) {
             if (filters == start) Message(R.drawable.ic_swap_horiz, Hue.GREEN, text(R.string.nav_transactions), text(R.string.tx_empty))
             else Message(
                 R.drawable.ic_search, Hue.SLATE, if (filters.text.isEmpty()) text(R.string.m_tx_noneFiltered) else text(R.string.m_tx_noneFor, "text" to filters.text),
-                text(R.string.m_tx_noneBody), text(R.string.m_tx_clear), { typed = ""; filters = start },
+                text(R.string.m_tx_noneBody), text(R.string.m_tx_clear), { typed = ""; narrow(start) },
             )
         }
     }
     // Once posted it is a Transaction, and no longer here.
     lines.state.value?.pending?.firstOrNull { it.id == opened }?.let { PendingSheet(it) { opened = null } }
     asked?.let { (id, asking) ->
-        lines.state.value?.transactions?.firstOrNull { it.id == id }?.let { line -> LineSheet(line, asking) { what -> asked = what?.let { id to it } } }
+        lines.state.value?.transactions?.firstOrNull { it.id == id }?.let { line -> LineSheet(line, asking, onSelect = { selected = setOf(id) }) { what -> asked = what?.let { id to it } } }
     }
-    if (choosing) FilterSheet(filters, start, { choosing = false }) { filters = it; if (it == start) typed = ""; choosing = false }
+    if (choosing) FilterSheet(filters, start, { choosing = false }) { narrow(it); if (it == start) typed = ""; choosing = false }
 }
 
 /** What the day's lines add up to, Transfers left out; null when they are in several currencies. */

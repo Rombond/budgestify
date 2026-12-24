@@ -1,8 +1,12 @@
 package com.brebond.budgestify.ui.transactions
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -12,7 +16,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brebond.budgestify.R
@@ -32,6 +40,7 @@ import com.brebond.budgestify.ui.components.GroupTitle
 import com.brebond.budgestify.ui.components.IconTile
 import com.brebond.budgestify.ui.components.ListRow
 import com.brebond.budgestify.ui.components.MainButton
+import com.brebond.budgestify.ui.components.MenuTile
 import com.brebond.budgestify.ui.components.PickRow
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
@@ -40,8 +49,10 @@ import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.refusal
+import com.brebond.budgestify.ui.rememberAct
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
+import com.brebond.budgestify.ui.theme.Hue
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -111,7 +122,9 @@ fun FilterSheet(filters: Filters, start: Filters, onClose: () -> Unit, onApply: 
             }
         }
         Column {
-            MainButton(text(R.string.tx_filter_apply), { onApply(wanted) })
+            val backwards = wanted.from != null && wanted.to != null && wanted.from!! > wanted.to!!
+            if (backwards) Text(text(R.string.tx_filter_badRange), Modifier.padding(8.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            MainButton(text(R.string.tx_filter_apply), { onApply(wanted) }, enabled = !backwards)
             TextButton({ onApply(start.copy(text = filters.text)) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(text(R.string.m_filter_clearAll)) }
         }
     }
@@ -140,7 +153,9 @@ fun WaitingEntries() {
     val graph = graph()
     val owner = graph.signedIn?.owner
     val entries by remember(owner) { owner?.let(graph.outbox::entries) ?: emptyFlow() }.collectAsStateWithLifecycle(emptyList())
+    val elsewhere by remember(owner) { owner?.let(graph.outbox::entriesElsewhere) ?: emptyFlow() }.collectAsStateWithLifecycle(emptyList())
     var asking by remember { mutableStateOf<WaitingEntry?>(null) }
+    if (owner != null && elsewhere.isNotEmpty()) Elsewhere(elsewhere, owner)
     if (entries.isEmpty()) return
     Column {
         GroupTitle(text(R.string.m_waiting_title))
@@ -150,7 +165,7 @@ fun WaitingEntries() {
             ListRow(
                 (line?.description ?: entry.transfer?.description)?.ifBlank { null } ?: text(if (line == null) R.string.tx_transfer else R.string.tx_noDescription),
                 subtitle = text(if (refused != null) refusal(refused) else R.string.m_waiting_later),
-                subtitleColor = if (refused != null) androidx.compose.material3.MaterialTheme.colorScheme.error else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                subtitleColor = if (refused != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 leading = { IconTile(if (line == null) TRANSFER else book.look(line.categoryId)) },
                 onClick = { asking = entry },
             ) { Amount(line?.amount ?: entry.transfer!!.amount, plus = line != null) }
@@ -168,13 +183,32 @@ fun WaitingEntries() {
                 }
                 ListRow(text(R.string.m_waiting_now), onClick = { asking = null; graph.scope.launch { graph.sendWaiting() } })
                 RowDivider()
-                ListRow(text(R.string.tx_delete), titleColor = androidx.compose.material3.MaterialTheme.colorScheme.error, onClick = { asking = null; deleting = entry })
+                ListRow(text(R.string.tx_delete), titleColor = MaterialTheme.colorScheme.error, onClick = { asking = null; deleting = entry })
             }
         }
     }
     deleting?.let { entry ->
         Confirm(text(R.string.m_tx_deleteTitle), text(if (entry.maybeRecorded) R.string.m_waiting_deleteMaybe else R.string.m_waiting_deleteBody), text(R.string.tx_delete), { deleting = null }) {
             graph.scope.launch { graph.outbox.delete(entry.key) }
+        }
+    }
+}
+
+/** Typed when the same server, or a copy of it, was reached at another address: never sent on their own to this one. */
+@Composable
+private fun Elsewhere(entries: List<WaitingEntry>, owner: String) {
+    val graph = graph()
+    val act = rememberAct()
+    GroupCard(Modifier.padding(bottom = 16.dp)) {
+        Column(Modifier.padding(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                MenuTile(R.drawable.ic_inbox, Hue.ORANGE)
+                Column(Modifier.weight(1f)) {
+                    Text(text(R.string.m_waiting_elsewhere, "count" to entries.size, "address" to entries.first().server.substringAfter("://")), style = MaterialTheme.typography.bodyLarge)
+                    Text(text(R.string.m_waiting_elsewhereHint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            TextButton({ act.run({ graph.outbox.bring(owner) }) { graph.scope.launch { graph.sendWaiting() } } }, Modifier.align(Alignment.End).heightIn(min = 48.dp), !act.busy) { Text(text(R.string.m_waiting_bring)) }
         }
     }
 }

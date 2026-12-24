@@ -69,7 +69,7 @@ import com.brebond.budgestify.ui.theme.LocalPalette
  * The categories of [householdId], or the User's own, gone down like folders: every level is the same page, whatever the
  * depth. The first one has those [suggested], then all of them, the ones for the other kind of money apart. A search goes
  * through every level, and offers to create a name that does not exist, as one of [income] when it is for money that came in.
- * With [removable], a category there is can be taken away. With [all], a choice for "any", it is to look for lines: those of [others] can be chosen too, and none created.
+ * With [removable], a category there is can be taken away. Those of [others] can be chosen too. With [all], a choice for "any", it is to look for lines: none is created.
  */
 @Composable
 fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, suggested: List<String> = emptyList(), all: String? = null, kind: CategoryKind? = null, income: Boolean = false, others: List<Household> = emptyList(), removable: Boolean = false, onPick: (String?) -> Unit) {
@@ -151,7 +151,7 @@ fun CategorySheet(householdId: String?, selected: String?, onClose: () -> Unit, 
         // Outlives the categories read again, new one included, before the dialog closes.
         var created by remember { mutableStateOf<String?>(null) }
         TextDialog(text(R.string.m_category_newInside, "name" to open.name), "", { naming = false; created?.let(pick) }, done = null, empty = false) { api, name ->
-            created = api.ledger.createCategory(CategoryInput(name, householdId, parentId = open.category.id, kind = open.category.kind)).id
+            created = api.ledger.createCategory(CategoryInput(name, open.category.householdId, parentId = open.category.id, kind = open.category.kind)).id
         }
     }
 }

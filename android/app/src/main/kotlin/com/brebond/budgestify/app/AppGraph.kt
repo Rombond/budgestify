@@ -11,6 +11,7 @@ import com.brebond.budgestify.session.SavedAnswers
 import com.brebond.budgestify.session.Session
 import com.brebond.budgestify.session.SessionManager
 import com.brebond.budgestify.push.Push
+import com.brebond.budgestify.ui.transactions.Similar
 import com.brebond.budgestify.widgets.RefreshWidgets
 import com.brebond.budgestify.widgets.refreshWidgets
 import com.brebond.budgestify.widgets.showWidgetPreviews
@@ -48,6 +49,9 @@ class AppGraph(private val context: Context) {
     /** Goes up after every change made in the app, so what is on screen is read again. */
     val changes: StateFlow<Int> = revision.asStateFlow()
     fun changed() = revision.update { it + 1 }
+
+    /** What could be filed like the line filed last, until it is answered: asked over any screen. */
+    val similar = MutableStateFlow<Similar?>(null)
 
     /** The client of the chosen server. Screens only exist once there is one. */
     val api: Api get() = checkNotNull(sessions.api) { "no server chosen" }

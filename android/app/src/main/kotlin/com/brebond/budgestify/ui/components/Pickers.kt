@@ -59,4 +59,4 @@ fun CurrencySheet(selected: String?, onClose: () -> Unit, automatic: String? = n
 fun currencyName(code: String, locale: Locale): String = Currency.getInstance(code).getDisplayName(locale).replaceFirstChar { it.titlecase(locale) }
 
 @Composable
-private fun Chosen() = Icon(painterResource(R.drawable.ic_check), text(R.string.m_chosen), tint = MaterialTheme.colorScheme.primary)
+fun Chosen() = Icon(painterResource(R.drawable.ic_check), text(R.string.m_chosen), tint = MaterialTheme.colorScheme.primary)

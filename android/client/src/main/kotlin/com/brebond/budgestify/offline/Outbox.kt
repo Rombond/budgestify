@@ -40,7 +40,10 @@ data class WaitingEntry(
     val maybeRecorded: Boolean = false,
     /** The server's error code when it refused the entry: the User corrects it or deletes it. */
     val refusal: String? = null,
-)
+) {
+    val userId get() = owner.substringBefore('@')
+    val server get() = owner.substringAfter('@')
+}
 
 /** The entries waiting to be sent, oldest first, in one file written atomically. */
 class Outbox(private val store: DataStore<List<WaitingEntry>>, private val now: () -> Instant = Instant::now) {
@@ -68,6 +71,16 @@ class Outbox(private val store: DataStore<List<WaitingEntry>>, private val now: 
     }
 
     fun entries(owner: String): Flow<List<WaitingEntry>> = store.data.map { all -> all.filter { it.owner == owner } }
+
+    /** What the same User typed when this server, or a copy of it, was reached at another address. */
+    fun entriesElsewhere(owner: String): Flow<List<WaitingEntry>> = store.data.map { all -> all.filter { it.isElsewhere(owner) } }
+
+    /** Gives those to [owner], under the same keys: what the server already has is not recorded twice. */
+    suspend fun bring(owner: String) {
+        sending.withLock { store.updateData { all -> all.map { if (it.isElsewhere(owner)) it.copy(owner = owner) else it } } }
+    }
+
+    private fun WaitingEntry.isElsewhere(of: String) = owner != of && userId == of.substringBefore('@')
 
     /** A form that may be found again after the app stopped gives its own [key]: saved twice, it is one entry. */
     suspend fun add(owner: String, transaction: TransactionInput, key: String = newKey()) = add(WaitingEntry(key, owner, now().toEpochMilli(), transaction = transaction))

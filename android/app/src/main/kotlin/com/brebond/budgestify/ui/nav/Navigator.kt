@@ -83,7 +83,7 @@ sealed interface Route : NavKey {
     @Serializable data object Banks : Route
     @Serializable data object CategorySettings : Route
     @Serializable data object Rules : Route
-    @Serializable data class EditRule(val id: String? = null, val householdId: String? = null, val merchantKey: String? = null) : Route, Form
+    @Serializable data class EditRule(val id: String? = null, val householdId: String? = null, val merchantKey: String? = null, val transactionId: String? = null) : Route, Form
     @Serializable data object Tags : Route
     @Serializable data class TagLines(val tag: String) : Route
     @Serializable data object NotificationSettings : Route

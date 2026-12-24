@@ -99,6 +99,7 @@ import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.LocalPalette
 import com.brebond.budgestify.ui.transactions.NewTransactionScreen
 import com.brebond.budgestify.ui.transactions.ReviewScreen
+import com.brebond.budgestify.ui.transactions.SimilarQuestion
 import com.brebond.budgestify.ui.transactions.TransactionScreen
 import com.brebond.budgestify.ui.transactions.TransactionsScreen
 import com.brebond.budgestify.ui.wealth.AccountScreen
@@ -163,6 +164,7 @@ fun Shell(opened: String?, onOpened: () -> Unit) {
                 ),
             )
         }
+        SimilarQuestion()
     }
 }
 
