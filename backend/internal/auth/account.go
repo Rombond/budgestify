@@ -23,6 +23,7 @@ const (
 var (
 	ErrRecentLoginRequired = errors.New("log in again first")
 	ErrResetInvalid        = errors.New("the reset link is unknown, used or expired")
+	ErrNotDisabled         = errors.New("the user is not disabled")
 	ErrSelf                = errors.New("an admin cannot disable themselves")
 )
 
@@ -172,6 +173,27 @@ func (s *Service) SetDisabled(ctx context.Context, actor User, userID string, di
 		return User{}, ErrSelf
 	}
 	return s.st.SetUserDisabled(ctx, userID, disabled, s.now().Unix())
+}
+
+// CheckDisabled makes sure actor may act for a User who no longer can: Admin only, ErrNotFound for an unknown User,
+// ErrNotDisabled for one who can still log in and decide.
+func (s *Service) CheckDisabled(ctx context.Context, actor User, userID string) error {
+	if !actor.IsAdmin {
+		return ErrForbidden
+	}
+	users, err := s.st.Users(ctx)
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		if u.ID == userID {
+			if u.DisabledAt == 0 {
+				return ErrNotDisabled
+			}
+			return nil
+		}
+	}
+	return ErrNotFound
 }
 
 // CreatePasswordReset makes a single-use link with which a User sets a new password. Admin only.

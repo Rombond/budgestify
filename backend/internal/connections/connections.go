@@ -690,7 +690,8 @@ func (s *Service) Sync(ctx context.Context, actor, id string) (SyncResult, error
 }
 
 // SyncAll syncs every connection due (last attempt older than SyncInterval) that is not waiting for its User
-// (login required, accounts not decided, unreadable token) nor syncing already; failures are recorded on the
+// (login required, accounts not decided, unreadable token) nor syncing already, and of a disabled User only what feeds
+// joint Accounts; failures are recorded on the
 // connection and logged, never returned.
 func (s *Service) SyncAll(ctx context.Context) error {
 	rows, err := s.st.AllBankConnections(ctx)
@@ -703,12 +704,13 @@ func (s *Service) SyncAll(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if r.Provider != s.provider {
+		if r.Provider != s.provider || dormant(r) {
 			continue
 		}
 		s.recogniseLocked(ctx, r)
 		unreadableWait := r.ErrorCode == TokenUnreadable && r.LastAttemptAt > s.now().Add(-unreadableRetry).Unix()
-		if r.FullResync && r.Status != StatusLoginRequired && !unreadableWait && !blocked(r) {
+		// not for a disabled User: finishing it would lose the past of the personal Accounts that wait
+		if r.FullResync && !r.UserDisabled && r.Status != StatusLoginRequired && !unreadableWait && !blocked(r) {
 			s.resyncStep(ctx, r)
 		}
 		if r.LastAttemptAt > due || r.Status == StatusLoginRequired || unreadableWait || blocked(r) {
@@ -858,6 +860,7 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 	if blocked(r) {
 		return ledger.ImportResult{}, fmt.Errorf("%w: decide where every account of the connection goes first", ledger.ErrConflict)
 	}
+	r, waiting := setAside(r)
 	target, seen, history := map[string]string{}, map[string]bool{}, map[string]bool{}
 	var targets []string
 	for _, a := range r.Accounts {
@@ -940,7 +943,10 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 				return l.SetResyncProgress(ctx, r.ID, cursor, !more, r.ResyncGeneration, s.now().Unix())
 			}
 			n, reason := res.SkippedTotal()
-			return l.SetBankConnectionSynced(ctx, r.ID, cursor, institution, n, reason, s.now().Unix())
+			if err := l.SetBankConnectionSynced(ctx, r.ID, cursor, institution, n, reason, s.now().Unix()); err != nil {
+				return err
+			}
+			return l.PostponeBankAccounts(ctx, r.ID, waiting, s.now().Unix())
 		}})
 }
 
@@ -1094,6 +1100,7 @@ func (s *Service) syncHoldings(ctx context.Context, r store.BankConnectionRow) {
 	if err != nil {
 		return
 	}
+	cur, _ = setAside(cur)
 	targets := investmentTargets(cur)
 	if !cur.InvestmentsEnabled || len(targets) == 0 {
 		return // never before the User opted in, and never without a mapped investment account

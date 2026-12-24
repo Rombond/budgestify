@@ -98,6 +98,24 @@ func (s Server) UpdateUser(ctx context.Context, req UpdateUserRequestObject) (Up
 	return UpdateUser200JSONResponse(managedUserJSON(m)), nil
 }
 
+// UnlinkUserConnections unlinks every bank of a disabled User (admin).
+func (s Server) UnlinkUserConnections(ctx context.Context, req UnlinkUserConnectionsRequestObject) (UnlinkUserConnectionsResponseObject, error) {
+	u, _ := currentUser(ctx)
+	if err := s.auth.CheckDisabled(ctx, u, req.UserId); err != nil {
+		code, body, err := authError(err)
+		return UnlinkUserConnectionsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	c, err := s.connsOrErr()
+	if err == nil {
+		err = c.UnlinkAll(ctx, req.UserId)
+	}
+	if err != nil {
+		code, body, err := connError(err)
+		return UnlinkUserConnectionsdefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	return UnlinkUserConnections204Response{}, nil
+}
+
 // CreatePasswordReset makes a reset link for a User (admin).
 func (s Server) CreatePasswordReset(ctx context.Context, req CreatePasswordResetRequestObject) (CreatePasswordResetResponseObject, error) {
 	u, _ := currentUser(ctx)

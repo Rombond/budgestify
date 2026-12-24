@@ -42,6 +42,8 @@ func authError(err error) (int, Error, error) {
 		return http.StatusForbidden, Error{Code: "reset_invalid", Message: "the reset link is unknown, used or expired"}, nil
 	case errors.Is(err, auth.ErrSelf):
 		return http.StatusConflict, Error{Code: "conflict", Message: "an admin cannot disable themselves"}, nil
+	case errors.Is(err, auth.ErrNotDisabled):
+		return http.StatusConflict, Error{Code: "conflict", Message: "disable the user first"}, nil
 	case errors.Is(err, auth.ErrForbidden):
 		return http.StatusForbidden, Error{Code: "forbidden", Message: "admin only"}, nil
 	case errors.Is(err, auth.ErrNotFound), errors.Is(err, auth.ErrOIDCDisabled):

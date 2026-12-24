@@ -469,8 +469,9 @@ paths:
       operationId: updateUser
       summary: Disable a User, or enable them again (admin)
       description: |
-        A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted, and their bank
-        connections keep feeding the Accounts. 409 `conflict` for oneself.
+        A disabled User cannot log in and all their sessions end. Nothing of theirs is deleted. Their bank
+        connections keep feeding the joint Accounts only: the personal ones wait, and catch up if the User is enabled
+        again. 409 `conflict` for oneself.
       tags: [auth]
       requestBody:
         required: true
@@ -490,6 +491,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ManagedUser'
+        default:
+          $ref: '#/components/responses/Error'
+  /users/{userId}/connections:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 191
+    delete:
+      operationId: unlinkUserConnections
+      summary: Unlink every bank of a disabled User (admin)
+      description: |
+        For a User who can no longer do it. As `DELETE /connections/{connectionId}` for each of their Bank connections,
+        without telling which or how many: the same 204 when there is none. Imported Transactions stay; the joint
+        Accounts they fed stop receiving any. 409 `conflict` for a User who is not disabled, 409 `sync_in_progress`
+        while one is syncing (the others are unlinked), 503 `connector_unavailable` as for /connections.
+      tags: [auth]
+      responses:
+        '204':
+          description: No bank is linked any more.
         default:
           $ref: '#/components/responses/Error'
   /users/{userId}/password-reset:

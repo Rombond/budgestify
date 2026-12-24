@@ -43,6 +43,9 @@ func (s *Service) recogniseLocked(ctx context.Context, r store.BankConnectionRow
 // of the User is too, and that Account goes, when its lines prove it is the same bank account
 // (ledger.AbsorbAccount); otherwise nothing changes.
 func (s *Service) recogniseShared(ctx context.Context, r store.BankConnectionRow) error {
+	if r.UserDisabled {
+		return nil // nothing of theirs is moved or removed while they cannot see it
+	}
 	twins, err := s.st.LedgerRead().SharedTwins(ctx, r.ID)
 	if err != nil || len(twins) == 0 {
 		return err

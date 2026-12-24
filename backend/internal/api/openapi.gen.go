@@ -5173,6 +5173,9 @@ type ServerInterface interface {
 	// UpdateUser Disable a User, or enable them again (admin)
 	// (PUT /users/{userId})
 	UpdateUser(w http.ResponseWriter, r *http.Request, userId string)
+	// UnlinkUserConnections Unlink every bank of a disabled User (admin)
+	// (DELETE /users/{userId}/connections)
+	UnlinkUserConnections(w http.ResponseWriter, r *http.Request, userId string)
 	// CreatePasswordReset Make a single-use link with which a User sets a new password (admin)
 	// (POST /users/{userId}/password-reset)
 	CreatePasswordReset(w http.ResponseWriter, r *http.Request, userId string)
@@ -6246,6 +6249,12 @@ func (_ Unimplemented) ListUsers(w http.ResponseWriter, r *http.Request) {
 // UpdateUser Disable a User, or enable them again (admin)
 // (PUT /users/{userId})
 func (_ Unimplemented) UpdateUser(w http.ResponseWriter, r *http.Request, userId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UnlinkUserConnections Unlink every bank of a disabled User (admin)
+// (DELETE /users/{userId}/connections)
+func (_ Unimplemented) UnlinkUserConnections(w http.ResponseWriter, r *http.Request, userId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -11430,6 +11439,32 @@ func (siw *ServerInterfaceWrapper) UpdateUser(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// UnlinkUserConnections operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkUserConnections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "userId" -------------
+	var userId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", chi.URLParam(r, "userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkUserConnections(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreatePasswordReset operation middleware
 func (siw *ServerInterfaceWrapper) CreatePasswordReset(w http.ResponseWriter, r *http.Request) {
 
@@ -11629,6 +11664,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/users/{userId}", wrapper.UpdateUser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/users/{userId}/connections", wrapper.UnlinkUserConnections)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/users/{userId}/password-reset", wrapper.CreatePasswordReset)
@@ -18910,6 +18948,39 @@ func (response UpdateUserdefaultJSONResponse) VisitUpdateUserResponse(w http.Res
 	return err
 }
 
+type UnlinkUserConnectionsRequestObject struct {
+	UserId string `json:"userId"`
+}
+
+type UnlinkUserConnectionsResponseObject interface {
+	VisitUnlinkUserConnectionsResponse(w http.ResponseWriter) error
+}
+
+type UnlinkUserConnections204Response struct {
+}
+
+func (response UnlinkUserConnections204Response) VisitUnlinkUserConnectionsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnlinkUserConnectionsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response UnlinkUserConnectionsdefaultJSONResponse) VisitUnlinkUserConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreatePasswordResetRequestObject struct {
 	UserId string `json:"userId"`
 }
@@ -19488,6 +19559,9 @@ type StrictServerInterface interface {
 	// UpdateUser Disable a User, or enable them again (admin)
 	// (PUT /users/{userId})
 	UpdateUser(ctx context.Context, request UpdateUserRequestObject) (UpdateUserResponseObject, error)
+	// UnlinkUserConnections Unlink every bank of a disabled User (admin)
+	// (DELETE /users/{userId}/connections)
+	UnlinkUserConnections(ctx context.Context, request UnlinkUserConnectionsRequestObject) (UnlinkUserConnectionsResponseObject, error)
 	// CreatePasswordReset Make a single-use link with which a User sets a new password (admin)
 	// (POST /users/{userId}/password-reset)
 	CreatePasswordReset(ctx context.Context, request CreatePasswordResetRequestObject) (CreatePasswordResetResponseObject, error)
@@ -24509,6 +24583,32 @@ func (sh *strictHandler) UpdateUser(w http.ResponseWriter, r *http.Request, user
 	}
 }
 
+// UnlinkUserConnections operation middleware
+func (sh *strictHandler) UnlinkUserConnections(w http.ResponseWriter, r *http.Request, userId string) {
+	var request UnlinkUserConnectionsRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkUserConnections(ctx, request.(UnlinkUserConnectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkUserConnections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkUserConnectionsResponseObject); ok {
+		if err := validResponse.VisitUnlinkUserConnectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreatePasswordReset operation middleware
 func (sh *strictHandler) CreatePasswordReset(w http.ResponseWriter, r *http.Request, userId string) {
 	var request CreatePasswordResetRequestObject
@@ -25312,11 +25412,15 @@ var swaggerSpec = []string{
 	"T77BuPbM+qObCMg5X9WJmrfZvLDZsUmL/vv1ak5U9elcmhMMPlgT5L5qHFSHdUniXZq6tnrwL05voFoO",
 	"Xp1ljqxNFThyv+sU1VZVsYqwLkj/ZCmy5ykqI2g5VTl0uIvs/HWAUGmncB9CirYuQmgRvbVEKFm7WbyC",
 	"zz/Cf9gPnIpeXUgEkvEBSvjy0Srx7hm0na7MJ/LCylGp8lYIbmmmgrMuZVl6REZlLfJepaNa6N5oZIFh",
-	"sGk5i2L8QLqGJFCtFbNudNtNlMo9ML0n0uTFbrQCBa/bn4UE8CQXq1+qdGhYtDs/N6/+cq979fSAuT3R",
-	"KUlrlKgwPNyVTzMWsnGwKo2/oOBGabx7HI3nC2kthNoeV8oq96QnJSke/EmWRS5evhIzU1f23GdueRDO",
-	"EChnNNexceZGaZKXS4JwYq8coYE1ufetI9h9277jBXmP6/HAm2sPsle/LopK2QtsFVJ+pTs6O4Kjd+wK",
-	"DG9dz+SAqSdyPFZOCb2WRT2kj0s6zedAMqYUttDTUh3XBDN7Q2aOu1kxnjE1C6ucFRJDkDxZbqBl6MND",
-	"AAGhMuM8Ovv5Fwh0lIvFVfTLL9kRQTwQVddVeXR29Fwuiue3L8Do8f8fAA==",
+	"sGkZRaGiQskaEkC1Vsy20WU3USr3oPQJU9NZ2xlnMMxLFmzRGQNTFPXCuzVw2AUMCqcx0GkpG51vWoGu",
+	"2O0aQ1p6kjvar3o6yiza6J+bV3+51xV9esA0oejApZVT1D0eHhVAMxay8dXS7pIMiBu8zyl7HlHgdq0Q",
+	"CQrMLmOpI9UuNxDjIy6sGLJYGjf7/GPzjzf5b0RviHMWjKpfgZoZfcLCP4jdTpWI8X03K+CLSszMnZhL",
+	"vTxr7vyXkbegYj1RqxPxZk4AoW3xCBTT8+aABUnAV+9WubDOLDiHsUB0q2VasG4WhBVOT5CcB2SXenxd",
+	"6OtFZaaVsnY40ARHb0idhedYDinoESTl16xc9jPxOUSs8NKY6rrW8lYWJXQy9KAs8WJ3a7cw1MvmxZ2U",
+	"3B8NWwCsvx/BWDU31QFMfjQqvhywF1R72zy3k5KzJ7obEidmIa2FOPfjSlm66p/smkrK5n+SZZGLl6/E",
+	"zNSVPfdpkx4BN0Sp4pHA7B5zozQpqyXhp7FLnKD4GuCL1l50i7rveEHe43o8UGzc46JQvy6KStkLbBXy",
+	"7aU7OjuCy+rYFRhbvp5GBVNPJFit3Cv0Whb1kL5g0jl2B1LwpLCFnpbquCaM5xuyMRIjlD5WwVkhMf7P",
+	"k+UG7g99ePwtIFSWWo7Ofv7ltww35ir65ZfsiPBViKrrqjw6O3ouF8Xz2xdgcfz/DwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
