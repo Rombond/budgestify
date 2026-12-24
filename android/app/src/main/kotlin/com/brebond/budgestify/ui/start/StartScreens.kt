@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -40,11 +43,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -70,12 +75,19 @@ import com.brebond.budgestify.api.models.AuthProviders
 import com.brebond.budgestify.app.graph
 import com.brebond.budgestify.session.ServerInfo
 import com.brebond.budgestify.session.Session
+import com.brebond.budgestify.session.UnreachableException
+import com.brebond.budgestify.ui.components.ActionIcon
 import com.brebond.budgestify.ui.components.HouseScene
 import com.brebond.budgestify.ui.components.MainButton
 import com.brebond.budgestify.ui.explanation
 import com.brebond.budgestify.ui.locale
 import com.brebond.budgestify.ui.refusal
 import com.brebond.budgestify.ui.text
+import java.io.IOException
+import java.net.UnknownServiceException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -165,7 +177,8 @@ private fun ServerScreen(onInvitation: () -> Unit) {
     var found by remember { mutableStateOf<ServerInfo?>(null) }
     var problem by remember { mutableStateOf<Int?>(null) }
     // Looks as soon as the typing stops, so "Continuer" never leads nowhere.
-    LaunchedEffect(address) {
+    var tries by remember { mutableIntStateOf(0) }
+    LaunchedEffect(address, tries) {
         found = null
         problem = null
         if (address.isBlank()) return@LaunchedEffect
@@ -174,10 +187,15 @@ private fun ServerScreen(onInvitation: () -> Unit) {
             found = sessions.find(address)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            // Another program than Budgestify can answer anything.
-            problem = R.string.m_start_notFound
+        } catch (e: Exception) {
+            problem = e.whyNotFound()
         }
+    }
+    // Above the keyboard only the line typed in is sure to be seen: what is said under it has to be too.
+    val whole = remember { BringIntoViewRequester() }
+    LaunchedEffect(problem, found) {
+        withFrameNanos {}
+        whole.bringIntoView()
     }
     StartPage(actions = {
         MainButton(text(R.string.m_start_continue), { found?.let(sessions::choose) }, enabled = found != null)
@@ -189,13 +207,14 @@ private fun ServerScreen(onInvitation: () -> Unit) {
         Title(text(R.string.m_start_title), text(R.string.m_start_body))
         Spacer(Modifier.height(24.dp))
         OutlinedTextField(
-            address, { address = it }, Modifier.fillMaxWidth(),
+            address, { address = it }, Modifier.fillMaxWidth().bringIntoViewRequester(whole),
             label = { Text(text(R.string.m_start_address)) },
             placeholder = { Text("budget.example.org") },
             leadingIcon = { Icon(painterResource(R.drawable.ic_dns), null) },
             trailingIcon = {
                 if (found != null) Icon(painterResource(R.drawable.ic_check_circle), null, tint = MaterialTheme.colorScheme.primary)
-                else if (address.isNotBlank() && problem == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else if (problem != null) ActionIcon(R.drawable.ic_refresh, text(R.string.error_retry)) { tries++ }
+                else if (address.isNotBlank()) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             },
             supportingText = {
                 val message = problem?.let { text(it) } ?: found?.let { text(R.string.m_start_found, "version" to it.version) }
@@ -203,9 +222,20 @@ private fun ServerScreen(onInvitation: () -> Unit) {
             },
             isError = problem != null, singleLine = true, shape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions { found?.let(sessions::choose) },
+            keyboardActions = KeyboardActions { found?.let(sessions::choose) ?: tries++ },
         )
     }
+}
+
+/** What to put right for the server to be found. Another program than Budgestify can answer anything. */
+@StringRes
+private fun Exception.whyNotFound(): Int = when (this) {
+    is UnreachableException -> R.string.m_start_notFound
+    // Plain HTTP, that Android refuses, then a server that does not speak TLS.
+    is UnknownServiceException -> R.string.m_start_https
+    is SSLException -> if (this is SSLPeerUnverifiedException || generateSequence<Throwable>(this) { it.cause }.any { it is CertificateException }) R.string.m_start_certificate else R.string.m_start_https
+    is IOException -> R.string.m_start_noAnswer
+    else -> R.string.m_start_notFound
 }
 
 @Composable
