@@ -645,7 +645,7 @@
   "room.couldExceed": "Dans ce cas, tu dépasserais le plafond : vérifie avant d’ajouter de l’argent.",
   "action.select": "Sélectionner",
   "action.selectAll": "Tout sélectionner",
-  "action.selectNone": "Tout désélectionner",
+  "action.selectNone": "Désélectionner",
   "tx.similar.message": "Même commerçant : {merchant}.",
   "tx.similar.always": "Appliquer, maintenant et à l’avenir",
   "tx.select.title": "{count, plural, =0 {Sélectionner} one {# sélectionnée} other {# sélectionnées}}",
@@ -689,5 +689,8 @@
   "suggestions.fromNext": "La charge commence à sa prochaine échéance.",
   "charge.amounts": "Évolution du montant",
   "charge.amountFirst": "Au début",
-  "charge.amountFrom": "À partir du {date}"
+  "charge.amountFrom": "À partir du {date}",
+  "tx.select.full": "500 au maximum",
+  "tx.personalCharge.recorderOnly": "Seule la personne qui a saisi cette transaction, ou un admin du foyer, peut l’indiquer.",
+  "chargeForm.replacedHint": "Avec une autre devise ou un autre sens, les anciens montants et les paiements déjà rattachés ne sont pas gardés."
 }

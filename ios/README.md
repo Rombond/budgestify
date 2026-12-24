@@ -177,6 +177,6 @@ Choices to confirm:
 
 - Caps share one card, the Household's under their own title. Holdings are grouped by Account.
 - The balance card has no "Trop payé par…" sentence.
-- Net worth, under its amount, and the titles of Portfolio, Cash flow and Left to live have a menu: the User or a Household. The images show the User's only.
+- Net worth, above its amount, and the titles of Portfolio, Cash flow and Left to live have a menu: the User or a Household. The images show the User's only.
 - A Scenario has a choice of month, and says "Sans ce scénario" instead of "Aujourd'hui": it often starts later than this month.
 - The Cap widget shows the Cap closest to its limit; it cannot be set to another one.

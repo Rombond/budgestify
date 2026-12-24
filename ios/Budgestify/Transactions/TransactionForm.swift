@@ -56,7 +56,7 @@ struct TransactionDraft {
 struct TransactionForm: View {
     enum Subject {
         case new(TransactionDraft)
-        case change(API.Transaction)
+        case change(API.Transaction, isRecordedByMe: Bool)
         case waiting(Entry)
     }
 
@@ -78,7 +78,7 @@ struct TransactionForm: View {
         let draft: TransactionDraft =
             switch subject {
             case .new(let draft): draft
-            case .change(let transaction): TransactionDraft(transaction.input)
+            case .change(let transaction, _): TransactionDraft(transaction.input)
             case .waiting(let entry):
                 switch entry.content {
                 case .transaction(let input): TransactionDraft(input)
@@ -172,10 +172,10 @@ struct TransactionForm: View {
     /// What was suggested for other words is not for these.
     private var isSuggestionCurrent: Bool { suggestion.key == AnyHashable(suggestionKey) }
 
-    /// Only an admin of the Household takes the mark away or gives it to someone else.
+    /// The mark is set by whoever recorded the line; only an admin of the Household takes it away or gives it to someone else.
     private var keepsCharge: Bool {
-        guard let changed, changed.personalChargeUserId != nil, let household = changed.householdId else { return false }
-        return !directory.isAdmin(of: household)
+        guard case .change(let changed, let isRecordedByMe) = subject, let household = directory.account(draft.accountID)?.householdId else { return false }
+        return !directory.isAdmin(of: household) && (changed.personalChargeUserId != nil || !isRecordedByMe)
     }
     private var isChange: Bool { if case .change = subject { true } else { false } }
     /// It may have reached the server: another content under the same key is refused there.
@@ -184,7 +184,7 @@ struct TransactionForm: View {
     /// The set of categories: the joint Account's Household, the one it is shared with, or the User's own.
     private var treeID: String? { directory.account(draft.accountID)?.householdId ?? draft.householdID ?? changed?.householdId }
 
-    private var changed: API.Transaction? { if case .change(let transaction) = subject { transaction } else { nil } }
+    private var changed: API.Transaction? { if case .change(let transaction, _) = subject { transaction } else { nil } }
     /// The line is on the personal Account of another Member: that Account, and with whom it is shared, are theirs to change.
     private var isOnOthersAccount: Bool { changed.map { directory.account($0.accountId) == nil } ?? false }
     private var currency: String { directory.account(draft.accountID)?.currency ?? changed?.amount.currency ?? directory.currency }
@@ -240,7 +240,11 @@ struct TransactionForm: View {
                 }
             }
         } footer: {
-            if draft.personalChargeUserID != nil { Text(keepsCharge ? .txPersonalChargeAdminOnly : .txPersonalChargeHint) }
+            if draft.personalChargeUserID != nil {
+                Text(keepsCharge ? .txPersonalChargeAdminOnly : .txPersonalChargeHint)
+            } else if keepsCharge {
+                Text(.txPersonalChargeRecorderOnly)
+            }
         }
         .listRowBackground(Color.card)
         .onChange(of: treeID) {
@@ -348,7 +352,7 @@ struct TransactionForm: View {
             await session.outbox.send(on: connection)
             connection.changed()
             if let refusal = session.outbox.entries(of: connection).first(where: { $0.id == entry.id })?.refusal { throw Failure.refused(refusal) }
-        case .change(let transaction):
+        case .change(let transaction, _):
             guard case .transaction(let input) = content else { return }
             let line = try await connection.write { try await $0.updateTransaction(path: .init(transactionId: transaction.id), body: .json(input)).ok.body.json }
             Task { await runs.offerSimilar(to: line, before: transaction.categoryId, on: connection) }

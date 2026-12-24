@@ -15,6 +15,8 @@ struct TransactionsView: View {
     @State private var isFiltering = false
     @State private var isSelecting = false
     @State private var selected: Set<String> = []
+    /// The server takes no more in one go.
+    private static let mostSelected = 500
 
     init(filter: TransactionFilter? = nil) {
         start = filter
@@ -41,7 +43,8 @@ struct TransactionsView: View {
                     ForEach(day.transactions, id: \.id) { transaction in
                         if isSelecting {
                             // a Transfer has no category and is not shared
-                            TransactionRow(transaction: transaction).selectionDisabled(transaction.transferId != nil)
+                            TransactionRow(transaction: transaction).selectionDisabled(
+                                transaction.transferId != nil || selected.count >= Self.mostSelected && !selected.contains(transaction.id))
                         } else {
                             TransactionActions(transaction: transaction)
                         }
@@ -73,6 +76,8 @@ struct TransactionsView: View {
         .modifier(SelectionBar(lines: isSelecting ? feed.transactions.filter { selected.contains($0.id) } : [], isSelecting: isSelecting) { stopSelecting() })
         // other lines are shown: the ticks no longer mean what they did
         .onChange(of: filter) { selected = [] }
+        // read again, the list may be shorter: what is ticked is what is there
+        .onChange(of: feed.transactions.map(\.id)) { _, ids in selected.formIntersection(ids) }
         .environment(\.isStale, feed.isStale)
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(.txSearchPrompt))
         .task(id: search) {
@@ -88,12 +93,12 @@ struct TransactionsView: View {
             await feed.load(filter, connection.client)
             await loadExtras()
         }
-        .navigationTitle(isSelecting ? Text(.txSelectTitle(count: selected.count)) : Text(.tabTransactions))
+        .navigationTitle(isSelecting ? Text(selected.count >= Self.mostSelected ? .txSelectFull : .txSelectTitle(count: selected.count)) : Text(.tabTransactions))
         .navigationBarTitleDisplayMode(start == nil && !isSelecting ? .large : .inline)
         .toolbar {
             if isSelecting {
                 ToolbarItem(placement: .topBarLeading) {
-                    let all = Set(feed.transactions.filter { $0.transferId == nil }.map(\.id))
+                    let all = Set(feed.transactions.filter { $0.transferId == nil }.prefix(Self.mostSelected).map(\.id))
                     Button {
                         selected = selected == all ? [] : all
                     } label: {
@@ -219,11 +224,25 @@ private struct SelectionBar: ViewModifier {
                 if isSelecting {
                     ToolbarItem(placement: .bottomBar) {
                         Button {
+                            // one chosen before and not confirmed is forgotten
+                            category = nil
                             picksCategory = true
                         } label: {
                             Text(.swipeCategory)
                         }
                         .disabled(lines.isEmpty || runs.submitter.isBusy)
+                        .confirmationDialog(Text(.txSelectReplaceUser(count: ownChoices)), isPresented: $asksToReplace, titleVisibility: .visible) {
+                            Button {
+                                file(replacesOwn: true)
+                            } label: {
+                                Text(.txSelectReplaceMine)
+                            }
+                            Button {
+                                file(replacesOwn: false)
+                            } label: {
+                                Text(.txSelectKeepMine)
+                            }
+                        }
                     }
                     ToolbarSpacer(.flexible, placement: .bottomBar)
                     ToolbarItem(placement: .bottomBar) { shareMenu.disabled(lines.isEmpty || runs.submitter.isBusy) }
@@ -233,18 +252,6 @@ private struct SelectionBar: ViewModifier {
                 let trees = Set(lines.map(\.householdId))
                 CategoryPicker(treeID: trees.first ?? nil, isIncome: lines.allSatisfy { !$0.amount.isNegative }, hasBothKinds: true, hasAllTrees: trees.count > 1) { category = $0 }
                     .environment(directory)
-            }
-            .confirmationDialog(Text(.txSelectReplaceUser(count: ownChoices)), isPresented: $asksToReplace, titleVisibility: .visible) {
-                Button {
-                    file(replacesOwn: true)
-                } label: {
-                    Text(.txSelectReplaceMine)
-                }
-                Button {
-                    file(replacesOwn: false)
-                } label: {
-                    Text(.txSelectKeepMine)
-                }
             }
     }
 

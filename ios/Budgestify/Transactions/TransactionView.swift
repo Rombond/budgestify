@@ -265,7 +265,7 @@ struct TransactionView: View {
                 input.categoryId = id
                 save(input)
             }
-        case .edit: TransactionForm(.change(transaction), directory)
+        case .edit: TransactionForm(.change(transaction, isRecordedByMe: !transaction.shared || content.isRecordedByMe), directory)
         case .rule: RuleForm(like: transaction)
         case .note:
             TextSheet(title: .detailNote, text: transaction.note) { text in

@@ -349,7 +349,9 @@ private struct MatchView: View {
                 async let suggested = client.listDueItemSuggestions(path: .init(chargeId: item.chargeId, date: item.date)).ok.body.json
                 async let around = client.listTransactions(
                     query: .init(
-                        householdId: charge?.shared == true ? charge?.householdId : nil, from: item.date.adding(days: -14), to: item.graceEnd.adding(days: 14), limit: 50)
+                        householdId: charge?.shared == true ? charge?.householdId : nil, owner: charge.map { $0.shared ? .shared : .me },
+                        sign: item.amount.isNegative ? .out : ._in,
+                        from: item.date.adding(days: -14), to: item.graceEnd.adding(days: 14), limit: 200)
                 ).ok.body.json
                 let suggestions = try await suggested
                 let known = Set(suggestions.map(\.transaction.id))

@@ -2693,13 +2693,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deselect all"
+            "value" : "Deselect All"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tout désélectionner"
+            "value" : "Désélectionner"
           }
         }
       }
@@ -11015,6 +11015,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Répéter"
+          }
+        }
+      }
+    },
+    "chargeForm.replacedHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With another currency or direction, the former amounts and the payments already matched are not kept."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec une autre devise ou un autre sens, les anciens montants et les paiements déjà rattachés ne sont pas gardés."
           }
         }
       }
@@ -38002,6 +38019,23 @@
         }
       }
     },
+    "tx.personalCharge.recorderOnly" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the person who recorded this transaction, or an admin of the household, can set it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seule la personne qui a saisi cette transaction, ou un admin du foyer, peut l’indiquer."
+          }
+        }
+      }
+    },
     "tx.personalChargeOf" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38158,6 +38192,23 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "tx.select.full" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "500 at most"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "500 au maximum"
           }
         }
       }

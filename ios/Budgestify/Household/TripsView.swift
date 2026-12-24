@@ -193,37 +193,39 @@ struct TripView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { AddTransactionButton(householdID: householdID) }
-            if directory.isAdmin(of: householdID) {
+            let isAdmin = directory.isAdmin(of: householdID)
+            let payment = trip.flatMap { trip in loader.value.flatMap { Payment(in: trip, $0.balances, directory) } }
+            if isAdmin || payment != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        if let trip, let content = loader.value, let payment = Payment(in: trip, content.balances, directory) {
-                            RecordPaymentButton(payment: payment, symbol: "arrow.left.arrow.right")
-                        }
-                        Button {
-                            router.sheet = .guest(householdID: householdID)
-                        } label: {
-                            Label {
-                                Text(.newHouseholdGuest)
-                            } icon: {
-                                Image(systemName: "person.badge.plus")
+                        if let payment { RecordPaymentButton(payment: payment, symbol: "arrow.left.arrow.right") }
+                        if isAdmin {
+                            Button {
+                                router.sheet = .guest(householdID: householdID)
+                            } label: {
+                                Label {
+                                    Text(.newHouseholdGuest)
+                                } icon: {
+                                    Image(systemName: "person.badge.plus")
+                                }
                             }
-                        }
-                        Button {
-                            router.sheet = .invite(householdID: householdID)
-                        } label: {
-                            Label {
-                                Text(.inviteTitle)
-                            } icon: {
-                                Image(systemName: "envelope")
+                            Button {
+                                router.sheet = .invite(householdID: householdID)
+                            } label: {
+                                Label {
+                                    Text(.inviteTitle)
+                                } icon: {
+                                    Image(systemName: "envelope")
+                                }
                             }
-                        }
-                        Button {
-                            if let trip { router.sheet = .editHousehold(trip) }
-                        } label: {
-                            Label {
-                                Text(.newHouseholdRename)
-                            } icon: {
-                                Image(systemName: "pencil")
+                            Button {
+                                if let trip { router.sheet = .editHousehold(trip) }
+                            } label: {
+                                Label {
+                                    Text(.newHouseholdRename)
+                                } icon: {
+                                    Image(systemName: "pencil")
+                                }
                             }
                         }
                     } label: {

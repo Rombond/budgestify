@@ -38,7 +38,7 @@ struct WealthView: View {
     @State private var history = Loader<[API.NetWorth]>()
     @State private var period = Period.year
     /// Whose net worth: the joint Accounts of a Household are not in the User's.
-    @State private var householdID: String?
+    @State private var chosenID: String?
 
     var body: some View {
         Group {
@@ -63,29 +63,36 @@ struct WealthView: View {
     private var list: some View {
         let today = directory.today
         let joint = directory.homes.filter { home in directory.accounts.contains { $0.householdId == home.id && !$0.archived } }
+        // a Household the User left, or without any Account now, is no longer a choice
+        let householdID = joint.contains { $0.id == chosenID } ? chosenID : nil
         return AppList(loader, key: householdID) { [householdID] client in
             async let now = client.getNetWorth(query: .init(householdId: householdID)).ok.body.json
             async let before = client.getNetWorth(query: .init(householdId: householdID, date: today.firstOfMonth.adding(days: -1))).ok.body.json
             return try await Content(now: now, lastMonth: before)
+        } header: {
+            // the User's net worth leaves the joint Accounts out: each Household has its own
+            if !joint.isEmpty { BareSection { whose(joint, householdID) } }
         } content: { content in
             BareSection {
-                VStack(spacing: 0) {
-                    Headline(caption: String(localized: .networthTitle) + " · " + content.now.currency, money: content.now.total) {
-                        if let change = Money.sum([content.now.total, content.lastMonth.total.negated]) {
-                            Text(.wealthThisMonth(amount: amounts(change, sign: .always)))
-                                .font(.subheadline).foregroundStyle(change.isNegative ? .danger : .income)
-                        }
-                        if !content.now.incompleteAccountIds.isEmpty { Text(.wealthIncomplete).font(.footnote).foregroundStyle(.secondaryInk) }
+                Headline(caption: String(localized: .networthTitle) + " · " + content.now.currency, money: content.now.total) {
+                    if let change = Money.sum([content.now.total, content.lastMonth.total.negated]) {
+                        Text(.wealthThisMonth(amount: amounts(change, sign: .always)))
+                            .font(.subheadline).foregroundStyle(change.isNegative ? .danger : .income)
                     }
-                    // the User's net worth leaves the joint Accounts out: each Household has its own
-                    if !joint.isEmpty { whose(joint) }
+                    if !content.now.incompleteAccountIds.isEmpty { Text(.wealthIncomplete).font(.footnote).foregroundStyle(.secondaryInk) }
                 }
             }
             Section {
                 VStack(spacing: 12) {
-                    ChartOrReason(
-                        failure: history.key == AnyHashable(HistoryKey(period: period, householdID: householdID)) ? nil : history.failure,
-                        points: (history.value ?? []).map { .init(day: $0.date, value: $0.total.plotted, text: amounts($0.total)) }, label: .networthChart)
+                    let shown = history.key?.base as? HistoryKey
+                    if shown?.householdID == householdID || history.failure != nil {
+                        ChartOrReason(
+                            failure: shown == HistoryKey(period: period, householdID: householdID) ? nil : history.failure,
+                            points: (history.value ?? []).map { .init(day: $0.date, value: $0.total.plotted, text: amounts($0.total)) }, label: .networthChart)
+                    } else {
+                        // never the curve of someone else under this amount
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 170)
+                    }
                     Picker(selection: $period) {
                         ForEach(Period.allCases, id: \.self) { Text($0.title).tag($0) }
                     } label: {
@@ -127,9 +134,9 @@ struct WealthView: View {
         }
     }
 
-    private func whose(_ joint: [API.Household]) -> some View {
+    private func whose(_ joint: [API.Household], _ householdID: String?) -> some View {
         Menu {
-            Picker(selection: $householdID) {
+            Picker(selection: $chosenID) {
                 Text(.wealthMine).tag(String?.none)
                 ForEach(joint, id: \.id) { Text(.wealthJoint(household: $0.name)).tag(Optional($0.id)) }
             } label: {

@@ -87,6 +87,17 @@ struct ChargeForm: View {
         case .suggestion(let found): found.householdId
         }
     }
+    /// The former amounts are kept only next to one in the same currency and direction.
+    private var keepsAmounts: Bool { typed?.currency == former?.currency && typed?.isNegative == former?.isNegative }
+    /// The User's own charge in a Household's set of categories has no set of rules.
+    private var canCreateRule: Bool { categoryID != nil && (account?.householdId != nil || householdID != nil || formerHouseholdID == nil) }
+    /// An Account of another Member: which one it is stays as it is.
+    private var isOnOthersAccount: Bool { accountID != nil && account == nil }
+    private var accounts: [API.Account] {
+        let usable = directory.usableAccounts
+        guard let account, !usable.contains(where: { $0.id == account.id }) else { return usable }
+        return [account] + usable
+    }
     private var typed: Money? { Money(typed: amount, currency: currency).flatMap { $0.minor > 0 ? (isIncome ? $0 : $0.negated) : nil } }
 
     var body: some View {
@@ -104,11 +115,15 @@ struct ChargeForm: View {
                 }
             }
             if let former, let typed, typed != former {
-                Section {
-                    DayPicker(title: .chargeFormChangedFrom, day: $changedFrom)
-                } footer: {
-                    Text(.chargeFormChangedHint)
-                }.listRowBackground(Color.card)
+                if keepsAmounts {
+                    Section {
+                        DayPicker(title: .chargeFormChangedFrom, day: $changedFrom)
+                    } footer: {
+                        Text(.chargeFormChangedHint)
+                    }.listRowBackground(Color.card)
+                } else {
+                    BareSection { Text(.chargeFormReplacedHint).font(.footnote).foregroundStyle(.secondaryInk) }
+                }
             }
             Section {
                 LabeledContent {
@@ -122,13 +137,15 @@ struct ChargeForm: View {
                     FieldRow(title: .entryCategory, value: directory.category(categoryID)?.fullName ?? String(localized: .txNoCategory))
                 }
                 .foregroundStyle(.primary)
-                Picker(selection: $accountID) {
-                    Text(.chargeFormAnyAccount).tag(String?.none)
-                    ForEach(directory.usableAccounts, id: \.id) { Text($0.name).tag(Optional($0.id)) }
-                } label: {
-                    Text(.entryAccount)
+                if !isOnOthersAccount {
+                    Picker(selection: $accountID) {
+                        Text(.chargeFormAnyAccount).tag(String?.none)
+                        ForEach(accounts, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                    } label: {
+                        Text(.entryAccount)
+                    }
                 }
-                if account == nil {
+                if accountID == nil {
                     CurrencyPicker(
                         title: .accountsFieldCurrency,
                         currency: Binding {
@@ -164,6 +181,8 @@ struct ChargeForm: View {
             .listRowBackground(Color.card)
         }
         .onChange(of: isIncome) { categoryID = nil }
+        // nothing is put aside after the first payment
+        .onChange(of: schedule.start) { if let from = provisionFrom, from > schedule.start { provisionFrom = schedule.start } }
         .onChange(of: treeID) { if directory.category(categoryID)?.householdID != treeID { categoryID = nil } }
         .sheet(isPresented: $picksCategory) {
             CategoryPicker(treeID: treeID, isIncome: isIncome, canRemove: categoryID != nil) { categoryID = $0 }.environment(directory)
@@ -195,7 +214,7 @@ struct ChargeForm: View {
                 // without them, it starts with what comes next
                 .onChange(of: matchesPast) { schedule.start = matchesPast ? found.schedule.start : Day(found.nextStart) ?? directory.today }
             // the rule files in the category chosen here
-            if !found.shared && found.householdId == nil || found.shared, categoryID != nil {
+            if canCreateRule {
                 Toggle(isOn: $createsRule) { Text(.recurringSuggestedCreateRule) }
             }
         } footer: {
@@ -216,19 +235,19 @@ struct ChargeForm: View {
         if setsAside, !isIncome, ends, let provisionFrom, provisionFrom <= schedule.start { input.provisionFrom = provisionFrom }
         input.graceDays = graceDays
         if case .change = subject {
-            input.amountFrom = typed == former ? nil : changedFrom
+            input.amountFrom = typed == former || !keepsAmounts ? nil : changedFrom
         }
         return input
     }
 
     private func save() async throws {
         guard let input else { return }
-        let accepted = try await connection.write { [subject, matchesPast, createsRule] client -> API.AcceptChargeSuggestionResult? in
+        let accepted = try await connection.write { [subject, matchesPast, createsRule = createsRule && canCreateRule] client -> API.AcceptChargeSuggestionResult? in
             switch subject {
             case .new: _ = try await client.createRecurringCharge(body: .json(input)).created
             case .change(let charge): _ = try await client.updateRecurringCharge(path: .init(chargeId: charge.id), body: .json(input)).ok
             case .suggestion(let found):
-                let acceptance = found.acceptance(input, matchesPast: matchesPast, createsRule: createsRule && input.categoryId != nil)
+                let acceptance = found.acceptance(input, matchesPast: matchesPast, createsRule: createsRule)
                 return try await client.acceptChargeSuggestion(body: .json(acceptance)).created.body.json
             }
             return nil

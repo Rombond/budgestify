@@ -645,7 +645,7 @@
   "room.couldExceed": "In that case you would be over the limit: check before adding money.",
   "action.select": "Select",
   "action.selectAll": "Select all",
-  "action.selectNone": "Deselect all",
+  "action.selectNone": "Deselect All",
   "tx.similar.message": "Same merchant: {merchant}.",
   "tx.similar.always": "Apply, now and from now on",
   "tx.select.title": "{count, plural, =0 {Select transactions} one {# selected} other {# selected}}",
@@ -689,5 +689,8 @@
   "suggestions.fromNext": "The charge starts at its next payment.",
   "charge.amounts": "How the amount changed",
   "charge.amountFirst": "At first",
-  "charge.amountFrom": "From {date}"
+  "charge.amountFrom": "From {date}",
+  "tx.select.full": "500 at most",
+  "tx.personalCharge.recorderOnly": "Only the person who recorded this transaction, or an admin of the household, can set it.",
+  "chargeForm.replacedHint": "With another currency or direction, the former amounts and the payments already matched are not kept."
 }
