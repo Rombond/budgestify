@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -65,6 +64,7 @@ import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
 import com.brebond.budgestify.ui.rememberAct
+import com.brebond.budgestify.ui.rememberTyped
 import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
@@ -131,7 +131,7 @@ private class TripData(val summary: TripSummary, val balances: Balances, val sha
 fun TripScreen(householdId: String) {
     val navigator = LocalNavigator.current
     val act = rememberAct()
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberTyped("adding") { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Sharer?>(null) }
     var ending by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf<Member?>(null) }
@@ -218,8 +218,8 @@ fun TripScreen(householdId: String) {
         }
     }
     if (adding) ChoiceSheet(text(R.string.m_trip_addGuest), { adding = false }) {
-        var name by rememberSaveable { mutableStateOf("") }
-        var from by rememberSaveable { mutableStateOf<String?>(null) }
+        var name by rememberTyped("name") { mutableStateOf("") }
+        var from by rememberTyped("from") { mutableStateOf<String?>(null) }
         OutlinedTextField(name, { name = it.take(100) }, Modifier.fillMaxWidth(), label = { Text(text(R.string.guests_field_name)) }, supportingText = { Text(text(R.string.m_trip_guestHint)) }, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words))
         SharesFrom(householdId, from) { from = it }
         MainButton(text(R.string.guests_add), { act(R.string.m_trip_guestAdded, then = { adding = false }) { it.sharing.createGuest(householdId, GuestInput(name.trim(), from)) } }, enabled = name.isNotBlank() && !act.busy)
