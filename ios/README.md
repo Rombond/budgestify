@@ -118,7 +118,9 @@ The Human Interface Guidelines can be read as JSON:
 - Siri and Shortcuts (new Transaction, left to live), a control for Control Center, keyboard shortcuts and menus on iPad. The two actions were run in the
   Shortcuts app. Not tried: speaking to Siri, the control itself, the menus and shortcuts (the simulator was driven without a keyboard).
 - Flexible matching of Siri phrases is off: Xcode 27.2 then adds Arabic and German folders, and the app would claim these languages.
-- Figures that leave amounts out (no exchange rate) say so in reports, Caps, cash flow, room and scenarios.
+- Figures that leave amounts out (no exchange rate) say so in reports, Caps, cash flow, room and scenarios. The admins of a Household can force a rate.
+- Amounts carry the full currency symbol ("400,00 $ US"), as on the web: the short one wrote the same "$" for two currencies.
+- Net worth says that joint Accounts are not in it; hidden and archived Accounts are listed under it. Deleting a category says what changes.
 - The screens of the second pass in dark mode, at the largest text size, and on iPad in both orientations, in French and English.
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
@@ -155,6 +157,7 @@ Because the API does not give it:
 - Filters: no "Catégorie automatique", no count of what matches. "Sans catégorie" has no number: the server only counts Merchants that come back,
   the filter lists every line. Tags: names only. Users: login instead of last seen.
 - Notifications: no "Cacher les montants". ntfy and Telegram are set in the web app.
+- The history of a Household's sharing is only in the web app.
 
 Choices to confirm:
 
