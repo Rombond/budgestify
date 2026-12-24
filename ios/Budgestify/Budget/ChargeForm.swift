@@ -14,6 +14,7 @@ struct ChargeForm: View {
     let subject: Subject
     @Environment(Connection.self) private var connection
     @Environment(Directory.self) private var directory
+    @Environment(Runs.self) private var runs
     @State private var isIncome = false
     @State private var amount = ""
     @State private var name = ""
@@ -25,6 +26,14 @@ struct ChargeForm: View {
     @State private var schedule: API.Schedule
     @State private var changedFrom: Day
     @State private var picksCategory = false
+    /// What counts when no Account says it.
+    @State private var ownCurrency = ""
+    @State private var graceDays = 3
+    /// Something that ends can be put aside from an earlier month.
+    @State private var provisionFrom: Day?
+    /// What to do with the lines a suggestion was found in.
+    @State private var matchesPast = true
+    @State private var createsRule = false
     private let former: Money?
 
     init(_ subject: Subject, today: Day) {
@@ -46,6 +55,9 @@ struct ChargeForm: View {
             _householdID = State(initialValue: charge.shared ? charge.householdId : nil)
             _varies = State(initialValue: charge.amountVaries ?? false)
             _setsAside = State(initialValue: charge.setAside ?? false || charge.provisionFrom != nil)
+            _graceDays = State(initialValue: charge.graceDays)
+            _provisionFrom = State(initialValue: charge.provisionFrom)
+            _ownCurrency = State(initialValue: charge.amount.currency)
         case .suggestion(let found):
             former = nil
             let charge = found.charge
@@ -57,11 +69,15 @@ struct ChargeForm: View {
             _accountID = State(initialValue: charge.accountId)
             _householdID = State(initialValue: found.shared ? found.householdId : nil)
             _varies = State(initialValue: charge.amountVaries ?? false)
+            _graceDays = State(initialValue: found.graceDays)
+            _ownCurrency = State(initialValue: charge.amount.currency)
         }
     }
 
     private var account: API.Account? { directory.account(accountID) }
-    private var currency: String { account?.currency ?? former?.currency ?? directory.currency }
+    private var currency: String { account?.currency ?? (ownCurrency.isEmpty ? directory.currency : ownCurrency) }
+    /// Only what ends has a date to start putting aside from.
+    private var ends: Bool { schedule.end != nil || schedule.count != nil }
     private var treeID: String? { account?.householdId ?? householdID ?? formerHouseholdID }
     /// A charge kept to oneself stays in its Household's set of categories.
     private var formerHouseholdID: String? {
@@ -112,13 +128,38 @@ struct ChargeForm: View {
                 } label: {
                     Text(.entryAccount)
                 }
+                if account == nil {
+                    CurrencyPicker(
+                        title: .accountsFieldCurrency,
+                        currency: Binding {
+                            currency
+                        } set: {
+                            ownCurrency = $0
+                        })
+                }
             }
             .listRowBackground(Color.card)
+            if case .suggestion(let found) = subject { past(found) }
             ScheduleFields(schedule: $schedule)
             Section {
                 if account?.householdId == nil { ShareField(householdID: $householdID) }
                 Toggle(isOn: $varies) { Text(.chargeFormVaries) }
                 if !isIncome { Toggle(isOn: $setsAside) { Text(.chargeFormSetAside) } }
+                if !isIncome, setsAside, ends { provision }
+            } footer: {
+                if !isIncome, setsAside, ends, provisionFrom != nil { Text(.chargeFormProvisionHint) }
+            }
+            .listRowBackground(Color.card)
+            Section {
+                Stepper(value: $graceDays, in: 0...90) {
+                    LabeledContent {
+                        Text(.chargeFormGraceDays(count: graceDays))
+                    } label: {
+                        Text(.chargeFormGrace)
+                    }
+                }
+            } footer: {
+                Text(.chargeFormGraceHint)
             }
             .listRowBackground(Color.card)
         }
@@ -127,6 +168,40 @@ struct ChargeForm: View {
         .sheet(isPresented: $picksCategory) {
             CategoryPicker(treeID: treeID, isIncome: isIncome, canRemove: categoryID != nil) { categoryID = $0 }.environment(directory)
         }
+    }
+
+    @ViewBuilder private var provision: some View {
+        Toggle(
+            isOn: Binding {
+                provisionFrom != nil
+            } set: {
+                provisionFrom = $0 ? schedule.start.adding(months: -3) : nil
+            }
+        ) { Text(.chargeFormProvision) }
+        if let from = provisionFrom {
+            DayPicker(
+                title: .chargeFormProvisionFrom,
+                day: Binding {
+                    from
+                } set: {
+                    provisionFrom = $0
+                }, upTo: schedule.start)
+        }
+    }
+
+    private func past(_ found: API.ChargeSuggestion) -> some View {
+        Section {
+            Toggle(isOn: $matchesPast) { Text(.suggestionsMatchPast) }
+                // without them, it starts with what comes next
+                .onChange(of: matchesPast) { schedule.start = matchesPast ? found.schedule.start : Day(found.nextStart) ?? directory.today }
+            // the rule files in the category chosen here
+            if !found.shared && found.householdId == nil || found.shared, categoryID != nil {
+                Toggle(isOn: $createsRule) { Text(.recurringSuggestedCreateRule) }
+            }
+        } footer: {
+            Text(matchesPast ? .suggestionsMatchPastHint(count: found.pastLines) : .suggestionsFromNext)
+        }
+        .listRowBackground(Color.card)
     }
 
     private var input: API.RecurringChargeInput? {
@@ -138,25 +213,27 @@ struct ChargeForm: View {
             input.shared = householdID != nil
             input.householdId = householdID ?? formerHouseholdID
         }
-        if case .change(let charge) = subject {
+        if setsAside, !isIncome, ends, let provisionFrom, provisionFrom <= schedule.start { input.provisionFrom = provisionFrom }
+        input.graceDays = graceDays
+        if case .change = subject {
             input.amountFrom = typed == former ? nil : changedFrom
-            // only what ends has a date to start putting aside from
-            let ends = schedule.end != nil || schedule.count != nil
-            if setsAside, !isIncome, ends, let from = charge.provisionFrom, from <= schedule.start { input.provisionFrom = from }
         }
-        if case .suggestion(let found) = subject { input.graceDays = found.graceDays }
         return input
     }
 
     private func save() async throws {
         guard let input else { return }
-        _ = try await connection.write { [subject] client in
+        let accepted = try await connection.write { [subject, matchesPast, createsRule] client -> API.AcceptChargeSuggestionResult? in
             switch subject {
             case .new: _ = try await client.createRecurringCharge(body: .json(input)).created
             case .change(let charge): _ = try await client.updateRecurringCharge(path: .init(chargeId: charge.id), body: .json(input)).ok
-            case .suggestion(let found): _ = try await client.acceptChargeSuggestion(body: .json(found.acceptance(input))).created
+            case .suggestion(let found):
+                let acceptance = found.acceptance(input, matchesPast: matchesPast, createsRule: createsRule && input.categoryId != nil)
+                return try await client.acceptChargeSuggestion(body: .json(acceptance)).created.body.json
             }
+            return nil
         }
+        if let accepted { Task { await runs.tell(accepted) } }
     }
 }
 
@@ -172,8 +249,8 @@ extension API.ChargeSuggestion {
     }
 
     /// The lines already there settle its past Due items.
-    func acceptance(_ charge: API.RecurringChargeInput) -> API.AcceptChargeSuggestionInput {
-        .init(scope: scope, merchantKey: merchantKey, sign: sign == ._in ? ._in : .out, accountId: accountId, charge: charge, matchPast: true)
+    func acceptance(_ charge: API.RecurringChargeInput, matchesPast: Bool = true, createsRule: Bool = false) -> API.AcceptChargeSuggestionInput {
+        .init(scope: scope, merchantKey: merchantKey, sign: sign == ._in ? ._in : .out, accountId: accountId, charge: charge, matchPast: matchesPast, createRule: createsRule)
     }
 }
 
@@ -184,6 +261,7 @@ struct ChargeSuggestionsView: View {
     @State private var loader = Loader<[API.ChargeSuggestion]>()
     @State private var submitter = Submitter()
     @State private var changed: API.ChargeSuggestion?
+    @Environment(Runs.self) private var runs
 
     var body: some View {
         AppList(loader) {
@@ -212,7 +290,7 @@ struct ChargeSuggestionsView: View {
                 AmountText(movement: suggestion.amount)
             }
             Reflow(spacing: 10) {
-                PillButton(title: .actionConfirm, isMain: true) { run { _ = try await $0.acceptChargeSuggestion(body: .json(suggestion.acceptance(suggestion.charge))).created } }
+                PillButton(title: .actionConfirm, isMain: true) { accept(suggestion) }
                     .about(Text(suggestion.merchant))
                 PillButton(title: .actionChange, isMain: false, isOnCard: true) { changed = suggestion }.about(Text(suggestion.merchant))
             }
@@ -227,6 +305,15 @@ struct ChargeSuggestionsView: View {
             .padding(.vertical, -10)
         }
         .padding(.vertical, 6)
+    }
+
+    private func accept(_ suggestion: API.ChargeSuggestion) {
+        Task {
+            await submitter.run {
+                let accepted = try await connection.write { try await $0.acceptChargeSuggestion(body: .json(suggestion.acceptance(suggestion.charge))).created.body.json }
+                Task { await runs.tell(accepted) }
+            }
+        }
     }
 
     private func ignore(_ suggestion: API.ChargeSuggestion) {

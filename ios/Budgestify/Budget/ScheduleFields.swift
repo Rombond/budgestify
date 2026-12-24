@@ -6,6 +6,8 @@ import SwiftUI
 /// How often something comes back, from when and until when.
 struct ScheduleFields: View {
     @Binding var schedule: API.Schedule
+    /// A pace of one's own, typed rather than picked.
+    @State private var isOther = false
 
     private struct Pace: Hashable {
         let every: Int
@@ -24,18 +26,38 @@ struct ScheduleFields: View {
     var body: some View {
         let pace = Pace(every: schedule.every, unit: schedule.unit)
         Section {
+            let isUsual = Self.usual.contains(pace) && !isOther
             Picker(
                 selection: Binding {
-                    pace
+                    isUsual ? pace : nil
                 } set: { new in
+                    isOther = new == nil
+                    guard let new else { return }
                     schedule.every = new.every
-                    schedule.unit = new.unit
-                    if new.unit != .month { schedule.dayMode = nil }
+                    set(new.unit)
                 }
             ) {
-                ForEach(Self.usual + (Self.usual.contains(pace) ? [] : [pace]), id: \.self) { Text($0.title).tag($0) }
+                ForEach(Self.usual, id: \.self) { Text($0.title).tag(Optional($0)) }
+                Text(.scheduleOther).tag(Pace?.none)
             } label: {
                 Text(.chargeFormRepeat)
+            }
+            if !isUsual {
+                Stepper(value: $schedule.every, in: 1...1000) { Text(pace.title) }
+                Picker(
+                    selection: Binding {
+                        schedule.unit
+                    } set: {
+                        set($0)
+                    }
+                ) {
+                    Text(.scheduleDays).tag(API.Schedule.UnitPayload.day)
+                    Text(.scheduleWeeks).tag(API.Schedule.UnitPayload.week)
+                    Text(.scheduleMonths).tag(API.Schedule.UnitPayload.month)
+                    Text(.scheduleYears).tag(API.Schedule.UnitPayload.year)
+                } label: {
+                    Text(.scheduleUnit)
+                }
             }
             if schedule.unit == .month {
                 Picker(
@@ -93,6 +115,12 @@ struct ScheduleFields: View {
             }
         }
         .listRowBackground(Color.card)
+    }
+
+    private func set(_ unit: API.Schedule.UnitPayload) {
+        schedule.unit = unit
+        // the other units have no last day
+        if unit != .month { schedule.dayMode = nil }
     }
 }
 

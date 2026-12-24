@@ -66,6 +66,13 @@ final class Runs {
         }
     }
 
+    /// The charge and its rule are there, but its past Due items are left to match by hand.
+    func tell(_ accepted: API.AcceptChargeSuggestionResult) async {
+        guard accepted.matchFailed == true else { return }
+        try? await Task.sleep(for: .milliseconds(500))
+        outcome = Outcome(title: .recurringSuggestedAcceptedMatchFailed)
+    }
+
     func undo(_ runID: String, madeRules: Bool = false, on connection: Connection) async {
         await submitter.run {
             let undone = try await connection.write { try await $0.undoCategorisationRun(path: .init(runId: runID)).ok.body.json }

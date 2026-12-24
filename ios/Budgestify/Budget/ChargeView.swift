@@ -41,6 +41,7 @@ struct ChargeView: View {
                     SectionTitle(.chargeUpcoming)
                 }
                 .listRowBackground(Color.card)
+                if let past = charge.amounts, past.count > 1 { AmountsOverTime(amounts: past) }
             }
         }
         .disabled(submitter.isBusy)
@@ -183,6 +184,26 @@ struct ChargeView: View {
 
     private func run(_ call: @escaping (Client) async throws -> Void) {
         Task { await submitter.run { try await connection.write(call) } }
+    }
+}
+
+/// What a Recurring charge cost, and what is planned, the latest first.
+private struct AmountsOverTime: View {
+    let amounts: [API.ChargeAmount]
+
+    var body: some View {
+        Section {
+            ForEach(Array(amounts.reversed()), id: \.self) { step in
+                LabeledContent {
+                    AmountText(movement: step.amount)
+                } label: {
+                    Text(step.from.map { .chargeAmountFrom(date: $0.formatted(.dateTime.day().month(.abbreviated).year())) } ?? .chargeAmountFirst)
+                }
+            }
+        } header: {
+            SectionTitle(.chargeAmounts)
+        }
+        .listRowBackground(Color.card)
     }
 }
 

@@ -61,7 +61,7 @@
             case "upcoming": .upcoming
             case "leftToLive": .leftToLive()
             case "charges": .charges
-            case "charge": directory.charges.first.map { .charge(id: $0.id) }
+            case "charge": (UserDefaults.standard.string(forKey: "demoID") ?? directory.charges.first?.id).map { .charge(id: $0) }
             case "suggestions": .chargeSuggestions
             case "scenarios": .scenarios
             case "scenario": UserDefaults.standard.string(forKey: "demoID").map { .scenario(id: $0) }
