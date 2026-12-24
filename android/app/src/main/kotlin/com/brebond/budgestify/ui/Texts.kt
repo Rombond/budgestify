@@ -96,7 +96,14 @@ fun dateInside(date: TemporalAccessor, skeleton: String): String {
     return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(date)
 }
 
-@Composable @ReadOnlyComposable fun shortDate(date: LocalDate) = dateInside(date, if (date.year == LocalDate.now().year || date.isAfter(LocalDate.now())) "dMMM" else "dMMMyyyy")
+/** Without its year when there is no doubt: this year, or the months to come. */
+@Composable
+@ReadOnlyComposable
+fun shortDate(date: LocalDate): String {
+    val today = LocalDate.now()
+    return dateInside(date, if (date.year == today.year || date > today && date < today.plusMonths(11)) "dMMM" else "dMMMyyyy")
+}
+
 @Composable @ReadOnlyComposable fun fullDate(date: LocalDate) = date(date, "EEEEdMMMMyyyy")
 @Composable @ReadOnlyComposable fun monthName(month: YearMonth) = date(month.atDay(1), "LLLL")
 @Composable @ReadOnlyComposable fun monthAndYear(month: YearMonth) = date(month.atDay(1), "LLLLyyyy")

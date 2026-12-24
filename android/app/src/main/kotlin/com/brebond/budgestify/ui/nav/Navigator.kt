@@ -147,6 +147,8 @@ class Navigator private constructor(private val shown: Shown, val stacks: Map<Ta
 
     private fun go(tab: Tab, route: Route?) {
         this.tab = tab
+        // Something is being typed there: it is shown again, never thrown away.
+        if (stack.any { it is Form }) return
         while (stack.size > 1) stack.removeAt(stack.lastIndex)
         if (route != null) open(route)
     }
