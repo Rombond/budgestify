@@ -18,7 +18,8 @@ struct BudgestifyApp: App {
         // a file and not a preference: preferences read as empty when the system starts the app before the first unlock
         let mark = folder.appending(path: "installed")
         if !FileManager.default.fileExists(atPath: mark.path) {
-            vault.delete()
+            // a version from before the file left a preference: an update must not sign out
+            if !UserDefaults.standard.bool(forKey: "installed") { vault.delete() }
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: mark.path, contents: nil, attributes: [.protectionKey: FileProtectionType.none])
         }
