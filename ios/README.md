@@ -125,6 +125,11 @@ The Human Interface Guidelines can be read as JSON:
   a form being typed; only admins are offered a Household's Caps; ignored Merchants can be brought back; the room says which inflows may be
   contributions; a Scenario compares each currency.
 - The history of the sharing of a Household or a trip. The form kept under a widget's tap was tried with a real widget.
+- An accessibility review (2026-12-24): a form asks before losing what was typed; removals ask first; every swipe or long-press action also has a
+  visible button; buttons with the same name say what they act on; rows reflow at accessibility sizes; a refresh the server refused says so, with
+  "Réessayer"; sign-in results are announced.
+- Scenarios of a Household, and the month a Scenario is looked at. A trip's total counts every expense, in each currency.
+- The price history of a Security is fetched the first time it is opened (tried with a relay that imitates a price provider).
 - The screens of the second pass in dark mode, at the largest text size, and on iPad in both orientations, in French and English.
 - What VoiceOver reads was checked in the accessibility tree of these screens, not by listening.
 
@@ -166,4 +171,5 @@ Choices to confirm:
 
 - Caps share one card, the Household's under their own title. Holdings are grouped by Account.
 - The balance card has no "Trop payé par…" sentence.
+- A Scenario has a choice of month, and says "Sans ce scénario" instead of "Aujourd'hui": it often starts later than this month.
 - The Cap widget shows the Cap closest to its limit; it cannot be set to another one.
