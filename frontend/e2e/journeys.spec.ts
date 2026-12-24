@@ -407,6 +407,47 @@ test('a Cap alert address opens on its category', async ({
 	expect(ann.page.url()).not.toContain('household=');
 });
 
+test('the token of an invitation or reset link is never sent in an address', async ({
+	browser,
+	world: { bob }
+}) => {
+	const admin = await browser.newContext();
+	const root = await admin.newPage();
+	await root.goto('/login');
+	await root.getByLabel('Login').fill('root');
+	await root.getByLabel('Password').fill('correct horse battery');
+	await root.getByRole('button', { name: 'Log in', exact: true }).click();
+	await expect(root).toHaveURL(/\/$/);
+	await root.goto('/settings/users');
+	await root.getByRole('button', { name: 'Invite a user' }).click();
+	const link = await root.locator('#user-invite-link').inputValue();
+	const token = new URL(link).hash.replace('#invite=', '');
+	expect(token).not.toBe('');
+
+	const visitor = bob.page;
+	await visitor.context().clearCookies();
+	const sent: string[] = [];
+	visitor.on('request', async (r) => {
+		sent.push(r.url().split('#')[0], (await r.allHeaders()).referer ?? '');
+	});
+	// opened in a tab that already shows the page without a token
+	await visitor.goto('/register');
+	await expect(visitor.getByLabel('Display name')).toHaveCount(0);
+	await visitor.goto(link);
+	await expect(visitor.getByLabel('Display name')).toBeVisible();
+	await expect(visitor).toHaveURL(/\/register$/);
+	await visitor.goto('about:blank');
+	await visitor.goto(link);
+	await expect(visitor.getByLabel('Display name')).toBeVisible();
+	await expect(visitor).toHaveURL(/\/register$/);
+	expect(sent.filter((s) => s.includes(token))).toEqual([]);
+	// a link of an older version
+	await visitor.goto('/reset-password?token=old-link');
+	await expect(visitor.locator('#password')).toBeVisible();
+	await expect(visitor).toHaveURL(/\/reset-password$/);
+	await admin.close();
+});
+
 test('a session that ended leaves nothing in the tab', async ({ world: { ann, household } }) => {
 	await ann.open('/transactions', household);
 	await expect(ann.page.getByRole('combobox', { name: 'Household' }).first()).toBeVisible();

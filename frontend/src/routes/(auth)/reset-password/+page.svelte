@@ -11,12 +11,21 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
 	import { request } from '#lib/ledger/request.js';
+	import { tokenOf } from '#lib/link-token.js';
 
-	// read once: the token is then dropped from the URL so it stays out of history and screenshots
-	const token = page.url.searchParams.get('token') ?? '';
+	// the token is dropped from the address bar at once, so it stays out of screenshots
+	let token = $state(tokenOf(page.url, 'token'));
+	const clean = () => replaceState(resolve('/(auth)/reset-password'), {});
 	onMount(() => {
-		if (token) replaceState(resolve('/(auth)/reset-password'), {});
+		if (token) clean();
 	});
+	// another link opened in this tab: only the part after the # changes, so the page is not loaded again
+	function onhashchange() {
+		const next = tokenOf(new URL(location.href), 'token');
+		if (!next) return;
+		token = next;
+		clean();
+	}
 
 	let password = $state('');
 	let error = $state('');
@@ -36,6 +45,8 @@
 		await goto(resolve('/(auth)/login'), { replaceState: true });
 	}
 </script>
+
+<svelte:window {onhashchange} />
 
 <svelte:head>
 	<title>{pageTitle(t('reset.title'))}</title>

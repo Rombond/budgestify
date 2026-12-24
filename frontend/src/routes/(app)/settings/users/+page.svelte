@@ -11,6 +11,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { formatDate } from '#lib/i18n/format.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import { withToken } from '#lib/link-token.js';
 	import { SELECT_CLASS } from '#lib/ledger/data.js';
 	import { request } from '#lib/ledger/request.js';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -47,7 +48,7 @@
 			error = res.message;
 			return;
 		}
-		link = `${location.origin}${resolve('/(auth)/register')}?invite=${encodeURIComponent(res.data.token)}`;
+		link = withToken(location.origin + resolve('/(auth)/register'), 'invite', res.data.token);
 		expires = formatDate(res.data.expiresAt, { dateStyle: 'medium', timeStyle: 'short' });
 	}
 
@@ -68,7 +69,7 @@
 		}
 		reset = {
 			userId: u.id,
-			link: `${location.origin}${resolve('/(auth)/reset-password')}?token=${encodeURIComponent(res.data.token)}`,
+			link: withToken(location.origin + resolve('/(auth)/reset-password'), 'token', res.data.token),
 			expires: formatDate(res.data.expiresAt, { dateStyle: 'medium', timeStyle: 'short' })
 		};
 	}

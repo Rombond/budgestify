@@ -10,6 +10,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { formatDate } from '#lib/i18n/format.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import { withToken } from '#lib/link-token.js';
 	import { errorMessage } from '#lib/session.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import CopyIcon from '@lucide/svelte/icons/copy';
@@ -60,7 +61,7 @@
 				error = errorMessage(err?.code, response);
 				return;
 			}
-			link = `${location.origin}${resolve('/(auth)/register')}?invite=${encodeURIComponent(created.token)}`;
+			link = withToken(location.origin + resolve('/(auth)/register'), 'invite', created.token);
 			await load();
 		} catch {
 			error = t('error.network');

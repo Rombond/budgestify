@@ -7,14 +7,24 @@
 	import FormError from '#lib/components/app/form-error.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { pageTitle, t } from '#lib/i18n/index.svelte.js';
+	import { tokenOf } from '#lib/link-token.js';
 
-	// read once: the token is then dropped from the URL so it stays out of history and screenshots
-	const invitation = page.url.searchParams.get('invite') ?? '';
-
+	// the token is dropped from the address bar at once, so it stays out of screenshots
+	let invitation = $state(tokenOf(page.url, 'invite'));
+	const clean = () => replaceState(resolve('/(auth)/register'), {});
 	onMount(() => {
-		if (invitation) replaceState(resolve('/(auth)/register'), {});
+		if (invitation) clean();
 	});
+	// another link opened in this tab: only the part after the # changes, so the page is not loaded again
+	function onhashchange() {
+		const next = tokenOf(new URL(location.href), 'invite');
+		if (!next) return;
+		invitation = next;
+		clean();
+	}
 </script>
+
+<svelte:window {onhashchange} />
 
 <svelte:head>
 	<title>{pageTitle(t('auth.register.pageTitle'))}</title>
