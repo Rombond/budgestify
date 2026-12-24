@@ -2,6 +2,7 @@
 
 package com.brebond.budgestify.ui.components
 
+import androidx.compose.runtime.LaunchedEffect
 import com.brebond.budgestify.ui.nav.LocalBesideList
 import com.brebond.budgestify.ui.nav.LocalSaysMessages
 import androidx.compose.foundation.layout.isImeVisible
@@ -99,6 +100,15 @@ fun Page(
     // A short window (a phone on its side) has no room for the large title.
     val large = root && windowSize().isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     val scroll = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else TopAppBarDefaults.pinnedScrollBehavior()
+    if (root) {
+        val toTop = LocalNavigator.current.toTop
+        LaunchedEffect(toTop, listState, scroll) {
+            toTop.collect {
+                listState.animateScrollToItem(0)
+                scroll.state.heightOffset = 0f
+            }
+        }
+    }
     val colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer)
     val name: @Composable () -> Unit = { Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     Scaffold(

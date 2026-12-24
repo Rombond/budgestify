@@ -17,6 +17,8 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.brebond.budgestify.R
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.serialization.Serializable
 
 /** A form over the whole window, without the destinations; a dialog where there is room around it. */
@@ -104,7 +106,11 @@ class Navigator private constructor(private val shown: Shown, val stacks: Map<Ta
     /** The navigator on screen: turning the phone makes another one, which what was started before must act on. */
     class Shown : ViewModel() {
         internal lateinit var navigator: Navigator
+        internal val toTop = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     }
+
+    /** Asks the first screen of the destination shown to go back to its top. */
+    val toTop: SharedFlow<Unit> get() = shown.toTop
 
     var tab by chosen
         private set
@@ -130,9 +136,12 @@ class Navigator private constructor(private val shown: Shown, val stacks: Map<Ta
         return at >= 0 && (stack.getOrNull(at + 1)?.takeIf { it !is Form } ?: beside) == route
     }
 
-    /** Choosing the current destination again goes back to its first screen. */
+    /** Choosing the current destination again goes back to its first screen, then to the top of it. */
     fun select(tab: Tab) {
-        if (this.tab == tab) while (stack.size > 1) stack.removeAt(stack.lastIndex)
+        if (this.tab == tab) {
+            if (stack.size == 1) shown.toTop.tryEmit(Unit)
+            while (stack.size > 1) stack.removeAt(stack.lastIndex)
+        }
         this.tab = tab
     }
 
