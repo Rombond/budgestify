@@ -111,9 +111,8 @@ private struct AccountSections: View {
     @Environment(Directory.self) private var directory
 
     var body: some View {
-        let shown = directory.accounts.filter { !$0.hidden && !$0.archived }
-        let everyday = shown.filter { !$0.isInvestment }
-        let investments = shown.filter(\.isInvestment)
+        let everyday = directory.everydayAccounts
+        let investments = directory.investmentAccounts
         if !everyday.isEmpty {
             Section {
                 rows(everyday)

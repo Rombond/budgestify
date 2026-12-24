@@ -36,16 +36,6 @@ enum AppTab: String, Hashable, CaseIterable {
         }
     }
 
-    /// What the second column shows before anything is chosen.
-    var detail: Route? {
-        switch self {
-        case .home: .upcoming
-        case .budget: .leftToLive
-        case .household: .balances
-        default: nil
-        }
-    }
-
     var hasSecondColumn: Bool { [.home, .transactions, .budget, .wealth, .household, .charges].contains(self) }
 
     /// Where a shortcut's screen is when there is no sidebar.
@@ -82,6 +72,23 @@ final class Router {
     var tab: AppTab = .home
     var paths: [AppTab: [Route]] = [:]
     var sheet: AppSheet?
+    /// The first Account of the list, which Patrimoine opens with.
+    var firstAccountID: String?
+
+    /// What the second column shows: what was chosen, else what the tab opens with.
+    func detail(of tab: AppTab) -> Route? {
+        if let chosen = paths[tab]?.first { return chosen }
+        return switch tab {
+        case .home: .upcoming
+        case .budget: .leftToLive
+        case .wealth: firstAccountID.map { .account(id: $0) }
+        case .household: .balances
+        default: nil
+        }
+    }
+
+    /// Whether the second column shows this screen, seen from the first one.
+    func isOpen(_ route: Route, beside place: Place) -> Bool { place.column == .first && route == detail(of: place.tab) }
 
     /// From the first column of a wide window, a screen takes the place of the one beside it; elsewhere it is pushed.
     func open(_ route: Route, from place: Place) {
@@ -89,8 +96,7 @@ final class Router {
         case .only: paths[place.tab, default: []].append(route)
         case .first: paths[place.tab] = [route]
         case .second:
-            let path = paths[place.tab] ?? []
-            paths[place.tab] = (path.isEmpty ? place.tab.detail.map { [$0] } ?? [] : path) + [route]
+            paths[place.tab] = (detail(of: place.tab).map { [$0] } ?? []) + (paths[place.tab] ?? []).dropFirst() + [route]
         }
     }
 }
@@ -110,13 +116,16 @@ extension EnvironmentValues {
 struct RouteLink<Label: View>: View {
     let route: Route
     var hasChevron = true
+    /// False where several rows lead to the same screen.
+    var showsOpen = true
     @ViewBuilder var label: Label
     @Environment(Router.self) private var router
     @Environment(\.place) private var place
 
-    init(_ route: Route, hasChevron: Bool = true, @ViewBuilder label: () -> Label) {
+    init(_ route: Route, hasChevron: Bool = true, showsOpen: Bool = true, @ViewBuilder label: () -> Label) {
         self.route = route
         self.hasChevron = hasChevron
+        self.showsOpen = showsOpen
         self.label = label()
     }
 
@@ -138,7 +147,7 @@ struct RouteLink<Label: View>: View {
         .accessibilityAddTraits(isOpen ? .isSelected : [])
     }
 
-    private var isOpen: Bool { place.column == .first && route == (router.paths[place.tab]?.first ?? place.tab.detail) }
+    private var isOpen: Bool { showsOpen && router.isOpen(route, beside: place) }
 }
 
 struct Chevron: View {

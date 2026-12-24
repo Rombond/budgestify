@@ -42,12 +42,12 @@ struct HomeView: View {
             Section {
                 if content.due.isEmpty { Text(.homeNothingUpcoming).foregroundStyle(.secondaryInk) }
                 ForEach(content.due.prefix(3), id: \.self) { item in
-                    RouteLink(.upcoming, hasChevron: false) { DueRow(item: item, subtitle: DueDate.near(item.date, today: today)) }
+                    RouteLink(.upcoming, hasChevron: false, showsOpen: false) { DueRow(item: item, subtitle: DueDate.near(item.date, today: today)) }
                 }
             } header: {
                 SectionTitle(title: .homeUpcoming) { SeeAll { router.open(.upcoming, from: place) } }
             }
-            .listRowBackground(Color.card)
+            .listRowBackground(Color.card.overlay(.accent.opacity(router.isOpen(.upcoming, beside: place) ? 0.12 : 0)))
             let atRisk = content.caps.atRisk
             if !atRisk.isEmpty {
                 Section {

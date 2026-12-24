@@ -30,6 +30,7 @@ struct MainView: View {
         .environment(\.amounts, AmountFormat(isHidden: preferences.hidesAmounts))
         .task(id: connection.revision) {
             await directory.load()
+            router.firstAccountID = (directory.everydayAccounts.first ?? directory.investmentAccounts.first)?.id
             await WidgetFeed.update(connection, directory, hidesAmounts: preferences.hidesAmounts)
         }
         .onChange(of: preferences.hidesAmounts) { Task { await WidgetFeed.update(connection, directory, hidesAmounts: preferences.hidesAmounts) } }
@@ -79,6 +80,13 @@ struct AppTabs: View {
     @Environment(Directory.self) private var directory
     @Environment(\.horizontalSizeClass) private var horizontal
 
+    private var placement: AdaptableTabBarPlacement {
+        #if DEBUG
+            if UserDefaults.standard.bool(forKey: "demoTopBar") { return .tabBar }
+        #endif
+        return .sidebar
+    }
+
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
@@ -121,7 +129,7 @@ struct AppTabs: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .defaultAdaptableTabBarPlacement(.sidebar)
+        .defaultAdaptableTabBarPlacement(placement)
         .tabViewSidebarHeader { Text(verbatim: "Budgestify").font(.title2.bold()).foregroundStyle(.ink).frame(maxWidth: .infinity, alignment: .leading) }
         .tabViewSidebarBottomBar { AccountRow() }
     }
@@ -180,7 +188,7 @@ struct Columns: View {
                         }
                     ) {
                         Group {
-                            if let route = path.wrappedValue.first ?? tab.detail {
+                            if let route = router.detail(of: tab) {
                                 RouteView(route: route).id(route)
                             } else {
                                 ContentUnavailableView {

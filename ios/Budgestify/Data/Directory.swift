@@ -33,6 +33,10 @@ final class Directory {
     var trips: [API.Household] { households.filter { $0.kind == .trip } }
     var household: API.Household? { homes.first { $0.id == householdID } ?? homes.first }
 
+    /// The Accounts the lists show: neither hidden nor archived.
+    var everydayAccounts: [API.Account] { accounts.filter { !$0.hidden && !$0.archived && !$0.isInvestment } }
+    var investmentAccounts: [API.Account] { accounts.filter { !$0.hidden && !$0.archived && $0.isInvestment } }
+
     /// What day it is for the User (ADR 0020): their time zone, else their Household's.
     var today: Day { Day(.now, in: timeZone(me?.timezone ?? homes.first?.timezone)) }
     func today(in household: API.Household) -> Day { Day(.now, in: timeZone(household.timezone)) }
