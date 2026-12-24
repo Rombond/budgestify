@@ -3,7 +3,9 @@ package com.brebond.budgestify.ui.wealth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import com.brebond.budgestify.R
@@ -36,6 +40,7 @@ import com.brebond.budgestify.api.models.AccountIcon
 import com.brebond.budgestify.api.models.AccountInput
 import com.brebond.budgestify.api.models.AccountMoveRequest
 import com.brebond.budgestify.api.models.AccountType
+import com.brebond.budgestify.api.models.Household
 import com.brebond.budgestify.api.models.InvestmentSubtype
 import com.brebond.budgestify.money.Money
 import com.brebond.budgestify.ui.LocalBook
@@ -44,14 +49,17 @@ import com.brebond.budgestify.ui.budget.Chosen
 import com.brebond.budgestify.ui.canManage
 import com.brebond.budgestify.ui.components.ChoiceSheet
 import com.brebond.budgestify.ui.components.Confirm
+import com.brebond.budgestify.ui.components.CurrencySheet
 import com.brebond.budgestify.ui.components.Footnote
 import com.brebond.budgestify.ui.components.FormPage
 import com.brebond.budgestify.ui.components.GroupCard
 import com.brebond.budgestify.ui.components.ListRow
+import com.brebond.budgestify.ui.components.MainButton
 import com.brebond.budgestify.ui.components.PickRow
 import com.brebond.budgestify.ui.components.RowDivider
 import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SwitchRow
+import com.brebond.budgestify.ui.components.currencyName
 import com.brebond.budgestify.ui.decimalSeparator
 import com.brebond.budgestify.ui.drawable
 import com.brebond.budgestify.ui.locale
@@ -89,7 +97,10 @@ private val ICONS = listOf(
     AccountIcon.BITCOIN to R.string.accounts_icon_bitcoin, AccountIcon.BUILDING to R.string.accounts_icon_building, AccountIcon.STORE to R.string.accounts_icon_store,
 )
 
-private enum class Asking { TYPE, SUBTYPE, OWNER, DELETE, MOVE_IN, MOVE_OUT }
+/** Their balance is what is owed: below zero. */
+private val DEBTS = setOf(AccountType.CREDIT_CARD, AccountType.LOAN, AccountType.LINE_OF_CREDIT)
+
+private enum class Asking { TYPE, SUBTYPE, OWNER, CURRENCY, DELETE, MOVE_IN, MOVE_OUT }
 
 @Composable
 fun EditAccountScreen(route: Route.EditAccount) {
@@ -102,7 +113,7 @@ fun EditAccountScreen(route: Route.EditAccount) {
     var name by rememberTyped("name") { mutableStateOf(firstName) }
     var type by rememberTyped("type") { mutableStateOf(account?.type ?: AccountType.CHECKING) }
     var subtype by rememberTyped("subtype") { mutableStateOf(account?.investmentSubtype) }
-    val usual = book.accounts.firstOrNull()?.currency ?: "CAD"
+    val usual = book.me.currency ?: book.homes.firstOrNull()?.referenceCurrency ?: book.accounts.firstOrNull()?.currency ?: "CAD"
     var currency by rememberTyped("currency") { mutableStateOf(account?.currency ?: usual) }
     val firstBalance = account?.openingBalance?.input(decimal).orEmpty()
     var typed by rememberTyped("typed") { mutableStateOf(firstBalance) }
@@ -114,8 +125,9 @@ fun EditAccountScreen(route: Route.EditAccount) {
     var icon by rememberTyped("icon") { mutableStateOf(account?.icon) }
     var asking by rememberTyped("asking") { mutableStateOf<Asking?>(null) }
 
-    val known = Money.digits(currency) != null
-    val opening = if (!known) null else if (typed.isBlank()) Money(0, currency) else Money.parse(typed, currency, decimal)
+    // A new debt is typed as what is owed.
+    val owed = account == null && type in DEBTS
+    val opening = (if (typed.isBlank()) Money(0, currency) else Money.parse(typed, currency, decimal))?.let { if (owed) -it.abs() else it }
     val save = {
         val input = AccountInput(name.trim(), type, currency, opening!!, householdId, subtype.takeIf { type == AccountType.INVESTMENT }, hidden, archived, color, icon)
         act(if (account == null) R.string.accounts_created else R.string.accounts_saved, then = navigator.closing()) { if (account == null) it.ledger.createAccount(input) else it.ledger.updateAccount(account.id, input) }
@@ -131,10 +143,14 @@ fun EditAccountScreen(route: Route.EditAccount) {
             if (account == null) {
                 RowDivider()
                 PickRow(text(R.string.m_account_owner), book.household(householdId)?.name ?: text(R.string.balances_you)) { asking = Asking.OWNER }
+                RowDivider()
+                PickRow(text(R.string.accounts_field_currency), if (Money.digits(currency) != null) currencyName(currency, locale()) else currency) { asking = Asking.CURRENCY }
             }
         }
-        OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), label = { Text(text(R.string.accounts_field_openingBalance)) }, supportingText = { Text(text(R.string.m_account_openingHint)) }, isError = known && opening == null, singleLine = true, shape = RoundedCornerShape(16.dp))
-        if (account == null) OutlinedTextField(currency, { currency = it.uppercase().take(3) }, Modifier.fillMaxWidth(), label = { Text(text(R.string.accounts_field_currency)) }, supportingText = { Text(text(R.string.accounts_field_currencyHint)) }, isError = currency.length == 3 && !known, singleLine = true, shape = RoundedCornerShape(16.dp), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters))
+        OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), label = { Text(text(if (account != null) R.string.accounts_field_openingBalance else if (owed) R.string.m_account_owed else R.string.m_account_today)) },
+            supportingText = if (account != null) ({ Text(text(R.string.m_account_openingHint)) }) else null, suffix = { Text(currency) }, isError = opening == null, singleLine = true, shape = RoundedCornerShape(16.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = if (account == null) KeyboardType.Decimal else KeyboardType.Text))
+        if (account == null) Footnote(text(R.string.m_account_connectHint))
         GroupCard {
             Text(text(R.string.accounts_appearance), Modifier.padding(start = 16.dp, top = 16.dp), style = MaterialTheme.typography.bodyLarge)
             FlowRow(Modifier.padding(12.dp)) {
@@ -184,16 +200,43 @@ fun EditAccountScreen(route: Route.EditAccount) {
         Asking.MOVE_IN -> ChoiceSheet(text(R.string.accounts_move_household), close) {
             Rows(book.shareable().filter { book.canManage(it.id) }, inset = 16.dp) { home -> ListRow(home.name, chevron = true, onClick = { target = home.id; close() }) }
         }
-        Asking.MOVE_OUT -> Confirm(
-            text(R.string.accounts_move_confirmOutTitle, "name" to account!!.name), text(R.string.accounts_move_out_1, "household" to (book.household(account.householdId)?.name ?: "")), text(R.string.accounts_move_confirmOut), close,
-        ) { act(R.string.accounts_move_doneOut, then = navigator.closing()) { it.ledger.moveAccount(account.id, AccountMoveRequest()) } }
+        Asking.MOVE_OUT -> book.household(account?.householdId)?.let { MoveSheet(account!!, it, close) }
+        Asking.CURRENCY -> CurrencySheet(currency, close) { currency = it ?: currency }
         Asking.DELETE -> Confirm(text(R.string.m_account_deleteAsk, "name" to account!!.name), text(R.string.m_account_deleteBody), text(R.string.accounts_delete), close) {
-            act(R.string.accounts_deleted, then = navigator.closing(under = 1)) { it.ledger.deleteAccount(account.id) }
+            act(R.string.accounts_deleted, then = navigator.closing(under = 1), conflict = R.string.accounts_delete_used) { it.ledger.deleteAccount(account.id) }
         }
         null -> {}
     }
     val home = book.household(target)
-    if (home != null && account != null) Confirm(text(R.string.accounts_move_confirmInTitle, "name" to account.name, "household" to home.name), text(R.string.m_account_moveIn, "household" to home.name), text(R.string.accounts_move_confirmIn), { target = null }) {
-        act(R.string.accounts_move_doneIn, then = navigator.closing()) { it.ledger.moveAccount(account.id, AccountMoveRequest(home.id)) }
+    if (home != null && account != null) MoveSheet(account, home) { target = null }
+}
+
+/** Gives the Account to [home], or takes it back from there. Its lines follow it: who will see what is said first. */
+@Composable
+private fun MoveSheet(account: Account, home: Household, onClose: () -> Unit) {
+    val navigator = LocalNavigator.current
+    val act = rememberAct()
+    val leaving = account.householdId != null
+    var understood by rememberSaveable { mutableStateOf(false) }
+    val title = if (leaving) text(R.string.accounts_move_confirmOutTitle, "name" to account.name) else text(R.string.accounts_move_confirmInTitle, "name" to account.name, "household" to home.name)
+    ChoiceSheet(title, onClose) {
+        val points = if (leaving) listOf(
+            R.drawable.ic_visibility_off to text(R.string.accounts_move_out_1, "household" to home.name), R.drawable.ic_bar_chart to text(R.string.accounts_move_out_2), R.drawable.ic_sell to text(R.string.accounts_move_out_3),
+        ) else listOf(
+            R.drawable.ic_visibility to text(R.string.accounts_move_in_1, "household" to home.name), R.drawable.ic_group to text(R.string.accounts_move_in_2), R.drawable.ic_sell to text(R.string.accounts_move_in_3),
+        )
+        GroupCard {
+            Column(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp)) {
+                for ((icon, words) in points) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary)
+                    Text(words, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        Footnote(text(R.string.accounts_move_blockers))
+        GroupCard { SwitchRow(text(R.string.accounts_move_understood), understood) { understood = it } }
+        MainButton(text(if (leaving) R.string.accounts_move_confirmOut else R.string.accounts_move_confirmIn), {
+            act(if (leaving) R.string.accounts_move_doneOut else R.string.accounts_move_doneIn, then = navigator.closing()) { it.ledger.moveAccount(account.id, if (leaving) AccountMoveRequest() else AccountMoveRequest(home.id)) }
+        }, enabled = understood && !act.busy)
     }
 }

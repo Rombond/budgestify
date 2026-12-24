@@ -1,13 +1,10 @@
 {
-  "m.account.alignHow": "Budgestify moves the opening balance so that both match. No Transaction changes.",
   "m.account.all": "See all",
   "m.account.bankSays": "Your bank says",
   "m.account.connectHint": "To connect your bank instead, open Banks in the settings.",
   "m.account.deleteAsk": "Delete {name}?",
   "m.account.deleteBody": "Only an Account that never had a Transaction can be deleted. Archive the others.",
-  "m.account.drift": "Your bank says {amount}. Check that no Transaction is missing, then set the balance right.",
   "m.account.jointHint": "Joint Account, seen by every Member",
-  "m.account.moveIn": "Every Member of {household} will see this Account and all its lines, past ones too.",
   "m.account.noOperation": "No Operation yet. Record a purchase or a contribution to follow this Account.",
   "m.account.openingHint": "What it held before its first Transaction",
   "m.account.owed": "What you owe today",

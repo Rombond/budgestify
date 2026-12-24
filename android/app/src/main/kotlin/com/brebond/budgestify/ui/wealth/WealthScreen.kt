@@ -35,12 +35,13 @@ import com.brebond.budgestify.ui.components.Rows
 import com.brebond.budgestify.ui.components.SectionTitle
 import com.brebond.budgestify.ui.components.SwitchRow
 import com.brebond.budgestify.ui.components.block
+import com.brebond.budgestify.ui.day
 import com.brebond.budgestify.ui.home.AccountButton
 import com.brebond.budgestify.ui.home.NoAccount
-import com.brebond.budgestify.ui.keeping
 import com.brebond.budgestify.ui.load
 import com.brebond.budgestify.ui.nav.LocalNavigator
 import com.brebond.budgestify.ui.nav.Route
+import com.brebond.budgestify.ui.shortDate
 import com.brebond.budgestify.ui.text
 import com.brebond.budgestify.ui.theme.Hue
 import com.brebond.budgestify.ui.theme.LocalPalette
@@ -55,7 +56,7 @@ private enum class Period(val months: Long?, val label: Int) {
     QUARTER(3, R.string.networth_period_3m), HALF(6, R.string.m_wealth_6m), YEAR(12, R.string.m_wealth_1y), ALL(null, R.string.networth_period_all)
 }
 
-private class WealthData(val now: NetWorth, val history: List<NetWorth>, val lastMonth: NetWorth?, val securities: Map<String, Int>)
+private class WealthData(val now: NetWorth, val lastMonth: NetWorth?, val securities: Map<String, Int>)
 
 @Composable
 fun WealthScreen() {
@@ -71,7 +72,7 @@ fun WealthScreen() {
     val scope = householdId.takeIf { id -> sharing.any { it.id == id } }
     // The amounts of one are never shown for the other while they are read.
     val data = key(scope) {
-        load("wealth/$period/$scope") { api ->
+        load("wealth/$scope") { api ->
             coroutineScope {
                 val today = LocalDate.now()
                 val now = async { api.portfolio.getNetWorth(householdId = scope) }
@@ -83,10 +84,14 @@ fun WealthScreen() {
                         emptyMap()
                     }
                 }
-                val history = api.portfolio.getNetWorthHistory(householdId = scope, from = period.months?.let { today.minusMonths(it).toString() }, all = true.takeIf { period.months == null })
-                WealthData(now.await(), history, lastMonth.await(), portfolio.await())
+                WealthData(now.await(), lastMonth.await(), portfolio.await())
             }
-        }.keeping()
+        }
+    }
+    val history = key(scope) {
+        load("wealth-history/$period/$scope") { api ->
+            api.portfolio.getNetWorthHistory(householdId = scope, from = period.months?.let { LocalDate.now().minusMonths(it).toString() }, all = true.takeIf { period.months == null })
+        }
     }
     LoadedPage(text(R.string.nav_group_wealth), data, root = true, actions = {
         ActionIcon(R.drawable.ic_add, text(R.string.accounts_new)) { navigator.open(Route.EditAccount()) }
@@ -110,8 +115,11 @@ fun WealthScreen() {
             if (partial > 0) block("partial") { Notice(R.drawable.ic_warning, text(R.string.networth_incomplete, "count" to partial)) }
             block("history") {
                 GroupCard {
-                    val first = wealth.history.firstOrNull()?.total?.text().orEmpty()
-                    LineChart(wealth.history.map { Point(LocalDate.parse(it.date), it.total.minor, it.total.text()) }, MaterialTheme.colorScheme.primary, text(R.string.m_wealth_chart, "from" to first, "to" to wealth.now.total.text()))
+                    key(scope) {
+                        Curve(history, R.string.m_wealth_few) { days ->
+                            LineChart(days.map { Point(LocalDate.parse(it.date), it.total.minor, it.total.text()) }, MaterialTheme.colorScheme.primary, text(R.string.m_wealth_chart, "from" to days.first().total.text(), "to" to days.last().total.text()))
+                        }
+                    }
                     Choice(Period.entries.map { it to text(it.label) }, period, Modifier.padding(16.dp)) { period = it }
                 }
             }
@@ -145,11 +153,25 @@ fun WealthScreen() {
 @Composable
 private fun AccountRow(account: Account, about: String? = null) {
     val navigator = LocalNavigator.current
+    // Put away, how fresh it is no longer matters.
+    val away = account.archived || account.hidden
+    val alert = if (away) null else silentSince(account) ?: text(R.string.accounts_drift_badge).takeIf { account.driftPersistent == true }
+    val state = when {
+        about == null || away -> accountState(account)
+        account.householdId != null -> "${accountState(account)} · $about"
+        else -> about
+    }
     ListRow(
-        account.name, leading = { AccountTile(account) }, chevron = true, subtitle = about ?: accountState(account),
+        account.name, leading = { AccountTile(account) }, chevron = true, subtitle = alert ?: state,
+        subtitleColor = if (alert != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         selected = navigator.shows(Route.AccountDetail(account.id)), onClick = { navigator.open(Route.AccountDetail(account.id)) },
-    ) { Amount(account.balance) }
+    ) { Amount(account.balance, note = text(R.string.invest_incomplete).takeIf { account.balanceIncomplete }, noteColor = MaterialTheme.colorScheme.error) }
 }
+
+/** Said when the bank that feeds the Account went silent for two days: its balance may be old. */
+@Composable
+fun silentSince(account: Account): String? =
+    account.bankUpdatedAt?.takeIf { it < OffsetDateTime.now().minusDays(2) }?.let { text(R.string.accounts_stale, "date" to shortDate(it.day())) }
 
 /** Whose it is when it is joint, else how fresh the bank's figures are, else what kind of Account it is. */
 @Composable
@@ -158,6 +180,7 @@ fun accountState(account: Account): String {
     val updated = account.bankUpdatedAt
     return when {
         account.archived -> text(R.string.accounts_archived)
+        account.hidden -> text(R.string.m_wealth_hidden)
         household != null -> "${text(R.string.accounts_joint)} · ${household.name}"
         updated != null -> text(R.string.m_account_updated, "when" to agoInside(updated))
         else -> accountType(account.type)
