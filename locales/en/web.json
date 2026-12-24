@@ -670,7 +670,7 @@
   "notifications.channels.reason.relay": "the push relay refused it",
   "notifications.channels.reason.error": "unexpected error",
   "notifications.relay.title": "Mobile app devices",
-  "notifications.relay.description": "Devices of the Budgestify app that receive alerts through this server's push relay.",
+  "notifications.relay.description": "Devices of the Budgestify app that receive alerts through this server’s push relay. Their text also passes through Apple or Google; it never holds an amount.",
   "notifications.relay.empty": "No device registered yet. Log in from the mobile app to add one.",
   "notifications.relay.ios": "iPhone or iPad",
   "notifications.relay.android": "Android",

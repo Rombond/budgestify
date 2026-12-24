@@ -670,7 +670,7 @@
   "notifications.channels.reason.relay": "le relais push l’a refusé",
   "notifications.channels.reason.error": "erreur inattendue",
   "notifications.relay.title": "Appareils de l’app mobile",
-  "notifications.relay.description": "Appareils de l’app Budgestify qui reçoivent les alertes par le relais push de ce serveur.",
+  "notifications.relay.description": "Appareils de l’app Budgestify qui reçoivent les alertes par le relais push de ce serveur. Leur texte passe aussi par Apple ou Google ; il ne contient jamais de montant.",
   "notifications.relay.empty": "Aucun appareil enregistré. Connecte-toi depuis l’app mobile pour en ajouter un.",
   "notifications.relay.ios": "iPhone ou iPad",
   "notifications.relay.android": "Android",

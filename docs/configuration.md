@@ -65,3 +65,4 @@ Off without a client id and secret. See [self-hosting](self-hosting.md#banks-wit
 | `BUDGESTIFY_NTFY_HOSTS` | none | ntfy servers Users may add besides `https://ntfy.sh`, as origins, comma-separated |
 | `BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS` | none | Exact origins (host and port) allowed on a private address, such as a ntfy server on the LAN |
 | `BUDGESTIFY_PUSH_RELAY_URL`, `BUDGESTIFY_PUSH_RELAY_KEY` | none | Self-hosted push relay for the native apps, both or neither (ADR 0009) |
+| `BUDGESTIFY_PUSH_TEXT` | `on` | `off`: alerts on the native apps show a generic text ("A Due item is overdue."). When on, the relay and Apple or Google can read the name of the charge, Category or bank, never an amount |

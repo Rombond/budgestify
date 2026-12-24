@@ -36,6 +36,9 @@ type Config struct {
 	// PushRelayURL and PushRelayKey, from BUDGESTIFY_PUSH_RELAY_URL and _KEY (both or neither), are the
 	// self-hosted Push relay native apps' devices are reached through (ADR 0009). Never logged.
 	PushRelayURL, PushRelayKey string
+	// PushTextHidden, from BUDGESTIFY_PUSH_TEXT=off (default on), sends the relay no text of ours: devices show its generic
+	// one, so neither it nor Apple or Google reads what an alert is about.
+	PushTextHidden bool
 	// NtfyHosts, from BUDGESTIFY_NTFY_HOSTS (comma-separated origins, scheme://host[:port]), adds ntfy servers
 	// Users may use to the default https://ntfy.sh.
 	NtfyHosts []string
@@ -194,6 +197,13 @@ func Load() (Config, error) {
 	}
 	if u := c.PushRelayURL; u != "" && !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
 		return Config{}, errors.New("BUDGESTIFY_PUSH_RELAY_URL must be an http:// or https:// URL")
+	}
+	switch strings.ToLower(getenv("BUDGESTIFY_PUSH_TEXT", "on")) {
+	case "on", "true", "1":
+	case "off", "false", "0":
+		c.PushTextHidden = true
+	default:
+		return Config{}, errors.New("BUDGESTIFY_PUSH_TEXT must be on or off")
 	}
 	for _, h := range strings.Split(getenv("BUDGESTIFY_OUTBOUND_PRIVATE_HOSTS", ""), ",") {
 		if h = strings.TrimSpace(h); h != "" {

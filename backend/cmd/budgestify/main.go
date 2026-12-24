@@ -213,7 +213,7 @@ func serve() error {
 		Box: box, Outbound: outbound, Relay: cfg.PushRelayURL != "",
 		// the relay is the Admin's own service (maybe on the LAN): a plain client, no redirects
 		Channels: &notify.HTTPChannels{Client: outbound.Client(), RelayClient: relayClient,
-			RelayURL: cfg.PushRelayURL, RelayKey: cfg.PushRelayKey},
+			RelayURL: cfg.PushRelayURL, RelayKey: cfg.PushRelayKey, RelayTextHidden: cfg.PushTextHidden},
 		VAPID:     store.VAPIDKeys{Public: cfg.VAPIDPublic, Private: cfg.VAPIDPrivate},
 		NewSender: func(k store.VAPIDKeys) notify.Sender { return notify.NewWebPush(k, cfg.VAPIDSubject) },
 		Hosts:     append(append(notify.Hosts{}, notify.DefaultPushHosts...), cfg.PushHosts...)})

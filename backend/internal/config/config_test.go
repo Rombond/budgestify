@@ -90,6 +90,18 @@ func TestPushRelayAndOutboundEnv(t *testing.T) {
 		strings.Join(c.OutboundPrivate, ",") != "http://ntfy.lan:8080,http://10.0.0.5" || strings.Join(c.NtfyHosts, ",") != "https://ntfy.example.com" {
 		t.Fatalf("config = %+v", c)
 	}
+	if c.PushTextHidden {
+		t.Fatal("the text of alerts is sent unless turned off")
+	}
+	t.Setenv("BUDGESTIFY_PUSH_TEXT", "off")
+	if c, err := Load(); err != nil || !c.PushTextHidden {
+		t.Fatalf("push text off: %v %v", c.PushTextHidden, err)
+	}
+	t.Setenv("BUDGESTIFY_PUSH_TEXT", "maybe")
+	if _, err := Load(); err == nil {
+		t.Fatal("want an error for an unknown BUDGESTIFY_PUSH_TEXT")
+	}
+	t.Setenv("BUDGESTIFY_PUSH_TEXT", "")
 	t.Setenv("BUDGESTIFY_PUSH_RELAY_URL", "ftp://x")
 	if _, err := Load(); err == nil {
 		t.Fatal("want an error for a non-http relay URL")

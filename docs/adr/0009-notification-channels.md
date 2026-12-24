@@ -28,6 +28,10 @@ apps (later) need a way to receive alerts without Apple/Google credentials insid
 - **Relay app configuration (required):** the key must belong to an app (say `budgestify`) with `free_text: true`
   (otherwise `title` and `body`, which carry the localised text, are ignored) and templates for every event this
   server sends: use `deployments/push-relay-budgestify.yaml`. The relay rejects an event with no template. Run `relay check` after editing its config.
+- **Who reads the text (#206):** `title` and `body` pass through the relay, then Apple or Google, in clear. They name a
+  charge, a Category or a bank, never an amount. `BUDGESTIFY_PUSH_TEXT=off` leaves both out, so the device shows the
+  relay's generic template of the event. On by default: a generic alert must be opened to know what it is about. The
+  setting is the Admin's, next to the relay's own.
 - **Secrets at rest:** the ntfy token and the Telegram bot token are sealed with `internal/secretbox` (ADR 0008),
   bound to the channel id, never returned (`hasSecret`), never logged. The sealing key is now resolved at every
   start (not only with Plaid): a `budgestify.key` is generated next to the database on first start of this version

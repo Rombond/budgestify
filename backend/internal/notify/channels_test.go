@@ -105,6 +105,16 @@ func TestRelayPostsV1PushWithBearerKey(t *testing.T) {
 	if got.body["sandbox"] != true {
 		t.Errorf("sandbox = %v, want true", got.body["sandbox"])
 	}
+	h.RelayTextHidden = true
+	got.body = nil // the next answer is decoded into it
+	if err := h.Relay(context.Background(), RelayTarget{Platform: "ios", Token: "tok-1"}, hello); err != nil {
+		t.Fatal(err)
+	}
+	delete(want, "title")
+	delete(want, "body")
+	if len(got.body) != len(want) || got.body["event"] != want["event"] {
+		t.Errorf("without text = %v, want %v", got.body, want)
+	}
 }
 
 func TestRelayOutcomes(t *testing.T) {

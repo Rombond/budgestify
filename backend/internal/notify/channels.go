@@ -62,6 +62,8 @@ type HTTPChannels struct {
 	Client, RelayClient *http.Client
 	// RelayURL and RelayKey are the Push relay's base URL and bearer key; empty: no relay.
 	RelayURL, RelayKey string
+	// RelayTextHidden leaves the title and body out of what the relay gets: it uses its own template of the event.
+	RelayTextHidden bool
 	// TelegramBase overrides TelegramAPI (tests).
 	TelegramBase string
 }
@@ -158,7 +160,10 @@ func (h *HTTPChannels) Relay(ctx context.Context, t RelayTarget, n Notice) error
 		Error  string `json:"error"`
 	}
 	msg := map[string]any{"platform": t.Platform, "token": t.Token, "event": string(n.Event), "id": n.ID,
-		"lang": n.Lang, "title": n.Title, "body": n.Body}
+		"lang": n.Lang}
+	if !h.RelayTextHidden {
+		msg["title"], msg["body"] = n.Title, n.Body
+	}
 	if t.Sandbox {
 		msg["sandbox"] = true
 	}
