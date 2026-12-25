@@ -1315,11 +1315,22 @@ func (sc scope) convertScenario(ctx context.Context, t tree, month Month, s *Sce
 			return err
 		}
 	}
-	for i := range s.Categories {
-		if s.Categories[i].Amount, _, err = conv.convert(s.Categories[i].Amount, rateDay); err != nil {
+	// one category may have an amount per currency: they add up once converted
+	kept := make([]CategoryOverride, 0, len(s.Categories))
+	for _, o := range s.Categories {
+		if o.Amount, _, err = conv.convert(o.Amount, rateDay); err != nil {
 			return err
 		}
+		i := slices.IndexFunc(kept, func(k CategoryOverride) bool {
+			return k.CategoryID == o.CategoryID && k.Amount.Currency() == o.Amount.Currency()
+		})
+		if i < 0 {
+			kept = append(kept, o)
+		} else if kept[i].Amount, err = kept[i].Amount.Add(o.Amount); err != nil {
+			return forecastError(err)
+		}
 	}
+	s.Categories = kept
 	return nil
 }
 

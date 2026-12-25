@@ -114,9 +114,9 @@ func TestThePersonalBudgetIsInOneCurrency(t *testing.T) {
 	paid := f.record("ann", ledger.TransactionInput{AccountID: card.ID, Amount: usd(t, -2500), Date: "2026-11-18", CategoryID: groceries})
 	must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", charge.ID, "2026-11-25", paid.ID))
 	s := must[ledger.Scenario](t)(f.l.CreateScenario(ctx, "ann", ledger.ScenarioInput{Name: "Less",
-		Categories: []ledger.CategoryOverride{{CategoryID: groceries, Amount: usd(t, 1250)}}}))
+		Categories: []ledger.CategoryOverride{{CategoryID: groceries, Amount: usd(t, 1250)}, {CategoryID: groceries, Amount: eur(t, 500)}}}))
 	cmp := must[ledger.Comparison](t)(f.l.CompareScenario(ctx, "ann", s.ID, "2026-11", ledger.BaselineInput{}))
-	if r := rowOf(t, cmp, forecast.Charge, groceries); cmp.Currency != "EUR" || len(cmp.Totals) != 1 || r.Baseline.Minor() != 4000 || r.Scenario.Minor() != 1000 {
+	if r := rowOf(t, cmp, forecast.Charge, groceries); cmp.Currency != "EUR" || len(cmp.Totals) != 1 || r.Baseline.Minor() != 4000 || r.Scenario.Minor() != 1500 {
 		t.Fatalf("comparison = %+v", cmp)
 	}
 

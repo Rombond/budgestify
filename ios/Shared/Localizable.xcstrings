@@ -17530,6 +17530,23 @@
         }
       }
     },
+    "home.ltl.converted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Including %1$(amounts)@, converted."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dont %1$(amounts)@, convertis."
+          }
+        }
+      }
+    },
     "home.ltl.empty" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17628,6 +17645,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En attente"
+          }
+        }
+      }
+    },
+    "home.ltl.unconverted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amounts)@ not counted: no exchange rate."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amounts)@ non comptés : aucun taux de change."
           }
         }
       }
