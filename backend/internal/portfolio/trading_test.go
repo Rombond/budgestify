@@ -8,6 +8,7 @@ import (
 
 	"github.com/Rombond/budgestify/backend/internal/connector"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
+	"github.com/Rombond/budgestify/backend/internal/money"
 	"github.com/Rombond/budgestify/backend/internal/portfolio"
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
@@ -118,6 +119,60 @@ func TestTradingCurrencyReplacesConnectorPricesAndAListingChangeRefetches(t *tes
 	if ps, _ := l.Prices(ctx, sec.ID, "", ""); len(ps) != 2 {
 		t.Errorf("the whole window was not fetched again: %+v", ps)
 	}
+}
+
+// A Connector labels a US share's price and cost CAD when both are in USD: 10 shares bought for 1000 USD and worth 900 are
+// a loss of 10 %, not a gain on 1000 CAD. A price that is really in CAD leaves the cost in CAD.
+func TestACostLabelledWithTheAccountsCurrencyIsReadInTheTradingOne(t *testing.T) {
+	f := newFixture(t)
+	prov := &listingPrices{pts: []portfolio.PricePoint{{Date: "2026-11-16", Price: "135", TradingPrice: "90", TradingCurrency: "USD"}}}
+	p := portfolio.New(f.st, f.led, portfolio.Options{Prices: prov, Now: func() time.Time { return f.now }})
+	fed := f.account("ann", "", "Demo Broker", ledger.Investment, ledger.NonRegistered, "CAD", 0)
+	if err := f.st.InsertBankConnection(ctx, store.BankConnectionRow{ID: "conn", UserID: "ann", Provider: "fake", ItemID: "item",
+		AccessToken: "x", InstitutionName: "Bank", Status: "ok", CreatedAt: 1, UpdatedAt: 1,
+		Accounts: []store.BankAccountRow{{ExternalID: "x", Name: "Inv", Type: "investment", Currency: "CAD"}}}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.LedgerWrite(ctx, func(l store.Ledger) error {
+		return l.MapBankAccounts(ctx, "conn", []store.BankAccountRow{{ExternalID: "x", AccountID: fed}}, 1)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := func(price string) {
+		t.Helper()
+		cost, err := money.New(100000, "CAD")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.ApplyHoldings(ctx, "ann", "conn", fed, []connector.Holding{{AccountID: "x", Ticker: "AMZN", Name: "Amazon",
+			Type: "equity", Currency: "CAD", Quantity: "10", Price: price, PriceAsOf: "2026-11-16", CostBasis: &cost}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(when string, cost, gain int64, ret string) {
+		t.Helper()
+		v, err := p.AccountPortfolio(ctx, "ann", fed, "", "CAD")
+		if err != nil || len(v.Positions) != 1 {
+			t.Fatal(v, err)
+		}
+		x := v.Positions[0]
+		if x.CostBasis.Minor() != cost || x.CostBasis.Currency().Code() != "CAD" || x.Gain == nil || x.Gain.Minor() != gain || *x.Return != ret || v.Gain.Minor() != gain {
+			t.Errorf("%s: %+v, total gain %v", when, x, v.Gain)
+		}
+		d, err := p.HoldingDetail(ctx, "ann", x.Security.ID, "", "", "CAD")
+		if err != nil || d.CostBasis.Minor() != cost || d.Gain.Minor() != gain || d.Incomplete {
+			t.Errorf("%s, detail: %+v %v", when, d, err)
+		}
+	}
+	snapshot("90.5") // the trading currency is not known yet: the refresh that finds it corrects the cost
+	if err := p.RefreshPrices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check("after the refresh", 150000, -15000, "-0.1")
+	snapshot("90.5")
+	check("after a later snapshot", 150000, -15000, "-0.1")
+	snapshot("134.8")
+	check("a price really in CAD", 100000, 35000, "0.35")
 }
 
 // listings is a provider whose Security moves from one listing to another in the same currency.

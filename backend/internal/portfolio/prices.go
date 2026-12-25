@@ -361,6 +361,12 @@ func (s *Service) refreshOne(ctx context.Context, l store.Ledger, row store.Secu
 				return err
 			}
 		}
+		// the snapshot that came before the trading currency was known: its costs carry the same wrong label as its price
+		if n := len(pts); n > 0 && trading != "" && mislabelled(sec.RefPrice, pts[n-1].Price, pts[n-1].TradingPrice) && sameDigits(row.Currency, trading) {
+			if err := w.RelabelFedCosts(ctx, row.ID, row.Currency, trading); err != nil {
+				return err
+			}
+		}
 		if err := w.PutPrices(ctx, rows); err != nil {
 			return err
 		}
