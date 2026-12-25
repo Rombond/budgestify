@@ -471,3 +471,99 @@ func (c *Client) Holdings(ctx context.Context, accessToken string, accountIDs []
 	}
 	return snap, nil
 }
+
+type movementRow struct {
+	ID          string           `json:"investment_transaction_id"`
+	AccountID   string           `json:"account_id"`
+	SecurityID  *string          `json:"security_id"`
+	Date        string           `json:"date"`
+	Type        string           `json:"type"`
+	Subtype     *string          `json:"subtype"`
+	Quantity    *decimal.Decimal `json:"quantity"`
+	Price       *decimal.Decimal `json:"price"`
+	Amount      *decimal.Decimal `json:"amount"`
+	Fees        *decimal.Decimal `json:"fees"`
+	ISOCurrency *string          `json:"iso_currency_code"`
+}
+
+// movementPage is what Plaid returns at most in one answer; maxMovements bounds what is read of one Item.
+const (
+	movementPage = 500
+	maxMovements = 10000
+)
+
+// Movements implements connector.Connector (/investments/transactions/get). The first call on an Item adds Plaid's Investments
+// Transactions subscription to it (ADR 0027). The history is prepared in the background: ErrNotReady until it is there.
+func (c *Client) Movements(ctx context.Context, accessToken string, accountIDs []string, from, to string) ([]connector.Movement, error) {
+	var out []connector.Movement
+	for offset := 0; offset < maxMovements; {
+		var page struct {
+			Total      int           `json:"total_investment_transactions"`
+			Rows       []movementRow `json:"investment_transactions"`
+			Securities []securityRow `json:"securities"`
+		}
+		if err := c.call(ctx, "/investments/transactions/get", map[string]any{"access_token": accessToken, "start_date": from, "end_date": to,
+			"options": map[string]any{"account_ids": accountIDs, "count": movementPage, "offset": offset, "async_update": true}}, &page); err != nil {
+			return nil, investmentsUnavailable(err)
+		}
+		secs := map[string]securityRow{}
+		for _, s := range page.Securities {
+			secs[s.SecurityID] = s
+		}
+		for _, r := range page.Rows {
+			sec := secs[deref(r.SecurityID)]
+			m := connector.Movement{ID: r.ID, Date: r.Date, Currency: deref(r.ISOCurrency), Security: connector.Holding{AccountID: r.AccountID,
+				Ticker: deref(sec.Ticker), Name: deref(sec.Name), ISIN: deref(sec.ISIN), CUSIP: deref(sec.CUSIP), Type: deref(sec.Type),
+				Cash: deref(sec.Type) == "cash" || strings.HasPrefix(strings.ToUpper(deref(sec.Ticker)), "CUR:")}}
+			if m.Kind = movementKind(r, m.Security.Cash); m.Kind == "" {
+				continue
+			}
+			m.Amount, m.Fees = unsigned(r.Amount), unsigned(r.Fees)
+			if m.Kind == connector.MovementBuy || m.Kind == connector.MovementSell {
+				m.Quantity, m.Price = unsigned(r.Quantity), unsigned(r.Price)
+			}
+			out = append(out, m)
+		}
+		offset += len(page.Rows)
+		if len(page.Rows) == 0 || offset >= page.Total {
+			return out, nil
+		}
+	}
+	return nil, &connector.Error{Code: "TOO_MANY_MOVEMENTS"}
+}
+
+// movementKind reads Plaid's type and subtype; "" for what neither moves a Security nor says something of one (a deposit).
+func movementKind(r movementRow, cash bool) string {
+	switch r.Type {
+	case "buy", "sell":
+		if cash {
+			return ""
+		}
+		return r.Type
+	case "cancel":
+		return ""
+	case "fee":
+		return connector.MovementFee
+	case "cash":
+		switch sub := deref(r.Subtype); {
+		case strings.Contains(sub, "dividend"):
+			return connector.MovementDividend
+		case strings.Contains(sub, "interest"):
+			return connector.MovementInterest
+		case strings.Contains(sub, "fee"):
+			return connector.MovementFee
+		}
+		return ""
+	}
+	if cash || r.SecurityID == nil || r.Quantity == nil || r.Quantity.IsZero() {
+		return ""
+	}
+	return connector.MovementOther
+}
+
+func unsigned(d *decimal.Decimal) string {
+	if d == nil {
+		return ""
+	}
+	return d.Abs().String()
+}

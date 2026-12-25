@@ -40,3 +40,5 @@
 | [0022](adr/0022-description-model.md) | A small model reads the descriptions |
 | [0023](adr/0023-app-sessions.md) | App sessions: a token per device for native apps |
 | [0024](adr/0024-entries-sent-twice.md) | An entry sent twice is recorded once |
+| [0026](adr/0026-gain-history.md) | The gain over time starts when its cost is kept |
+| [0027](adr/0027-reported-operations.md) | What a bank reports of an investment Account's past |

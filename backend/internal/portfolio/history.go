@@ -21,10 +21,12 @@ type history struct {
 	// today, and there is no history before it.
 	feeds  map[string]store.FeedRow
 	stored map[string][]Holding
-	today  string
-	values map[[2]string]money.Amount // (investment Account, date): its stored value (see loadKnown)
-	gains  map[[2]string]gained       // the same for what it had cost and gained, on the days that have it
-	dates  map[string][]string        // per Account, the dates that have a stored value, sorted (see knownOrEarlier)
+	// reported are the Operations a Connector told of a fed Account (see loadReported)
+	reported map[string][]Operation
+	today    string
+	values   map[[2]string]money.Amount // (investment Account, date): its stored value (see loadKnown)
+	gains    map[[2]string]gained       // the same for what it had cost and gained, on the days that have it
+	dates    map[string][]string        // per Account, the dates that have a stored value, sorted (see knownOrEarlier)
 }
 
 func newHistory(ctx context.Context, l store.Ledger, accountIDs []string, to, today string) (*history, error) {

@@ -729,29 +729,6 @@ func TestSecuritiesBelongToTheOwnerOfTheAccount(t *testing.T) {
 	}
 }
 
-// --- Investments hook (pending Plaid: fake feed only)
-
-func TestImportOperationsFromAFeedIsIdempotent(t *testing.T) {
-	f := newFixture(t)
-	acc := f.account("ann", "", "Broker", ledger.Investment, ledger.NonRegistered, "CAD", 0)
-	feed := &portfolio.FakeFeed{Ops: map[string][]portfolio.ImportedOperation{"ext-1": {
-		{ExternalID: "o1", Kind: portfolio.Buy, Date: "2026-11-02", SecuritySymbol: "msft", SecurityName: "Microsoft", Curr: "USD", Quantity: "2", Price: "400"},
-		{ExternalID: "o2", Kind: portfolio.Contribution, Date: "2026-11-03", Amount: ptrAmt(amt(t, 50000, "CAD"))},
-	}}}
-	n, err := f.p.ImportOperations(ctx, "ann", acc, feed, "ext-1", "2026-01-01")
-	if err != nil || n != 2 {
-		t.Fatalf("first import: %d %v", n, err)
-	}
-	n, err = f.p.ImportOperations(ctx, "ann", acc, feed, "ext-1", "2026-01-01")
-	if err != nil || n != 0 {
-		t.Fatalf("second import: %d %v", n, err)
-	}
-	v, _ := f.p.AccountPortfolio(ctx, "ann", acc, "", "")
-	if len(v.Positions) != 1 || v.Positions[0].Security.Symbol != "MSFT" || v.Positions[0].Quantity != "2" {
-		t.Errorf("positions = %+v", v.Positions)
-	}
-}
-
 func TestReplayOrdersAWholeDayBuysBeforeSales(t *testing.T) {
 	sell := portfolio.Operation{ID: "a", SecurityID: "s", Kind: portfolio.Sell, Date: "2026-01-05", Quantity: "1", Amount: amt(t, 100, "USD"), Fees: amt(t, 0, "USD")}
 	buy := portfolio.Operation{ID: "b", SecurityID: "s", Kind: portfolio.Buy, Date: "2026-01-05", Quantity: "1", Amount: amt(t, 100, "USD"), Fees: amt(t, 0, "USD")}

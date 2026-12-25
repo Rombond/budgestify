@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/shopspring/decimal"
 
@@ -263,7 +262,7 @@ func (s *Service) RecordOperation(ctx context.Context, actor, accountID string, 
 	return s.withSecurity(ctx, operationOf(row)), err
 }
 
-// operation reads a live Operation of an Account the actor can see.
+// operation reads a live Operation of an Account the actor can see, to change it: one its bank reported cannot be.
 func (s *Service) operation(ctx context.Context, l store.Ledger, accountID, id string) (store.OperationRow, error) {
 	r, err := l.Operation(ctx, id)
 	if err != nil {
@@ -271,6 +270,9 @@ func (s *Service) operation(ctx context.Context, l store.Ledger, accountID, id s
 	}
 	if r.AccountID != accountID || r.DeletedAt != 0 {
 		return r, ledger.ErrNotFound
+	}
+	if r.ExternalID != "" {
+		return r, ErrConnectorPositions
 	}
 	return r, nil
 }
@@ -351,7 +353,7 @@ func (s *Service) Operations(ctx context.Context, actor, accountID string, q Ope
 		return nil, invalid("from and to are dates YYYY-MM-DD")
 	}
 	rows, err := s.st.LedgerRead().Operations(ctx, store.OperationFilter{AccountIDs: []string{accountID},
-		SecurityID: q.SecurityID, From: q.From, To: q.To})
+		SecurityID: q.SecurityID, From: q.From, To: q.To, WithReported: true})
 	out := make([]Operation, 0, len(rows))
 	known := map[string]*Security{}
 	for _, r := range rows {
@@ -383,107 +385,6 @@ func (s *Service) withSecurity(ctx context.Context, o Operation) Operation {
 	}
 	return o
 }
-
-// --- Plaid Investments hook (ADR 0014: pending, never called against Plaid)
-
-// ImportedOperation is an Operation as an investments Connector reports it.
-type ImportedOperation struct {
-	ExternalID                                       string
-	Kind                                             OpKind
-	Date                                             string
-	SecuritySymbol, SecurityName, SecurityKind, Curr string
-	Quantity, Price                                  string
-	Amount, Fees                                     *money.Amount
-}
-
-// InvestmentFeed is the seam of an investments Connector (Plaid Investments later): the Operations of one
-// account at the provider since a date.
-type InvestmentFeed interface {
-	Operations(ctx context.Context, externalAccountID, since string) ([]ImportedOperation, error)
-}
-
-// FakeFeed is an in-memory InvestmentFeed for tests and development.
-type FakeFeed struct {
-	Ops  map[string][]ImportedOperation
-	Fail error
-}
-
-// Operations implements InvestmentFeed.
-func (f *FakeFeed) Operations(_ context.Context, externalAccountID, since string) ([]ImportedOperation, error) {
-	if f.Fail != nil {
-		return nil, f.Fail
-	}
-	var out []ImportedOperation
-	for _, o := range f.Ops[externalAccountID] {
-		if o.Date >= since {
-			out = append(out, o)
-		}
-	}
-	return out, nil
-}
-
-// ImportOperations records what feed reports for externalAccountID into an investment Account, creating
-// unknown Securities and skipping Operations already imported (same external id). It returns how many were new.
-func (s *Service) ImportOperations(ctx context.Context, actor, accountID string, feed InvestmentFeed, externalAccountID, since string) (int, error) {
-	a, err := s.investmentAccount(ctx, actor, accountID)
-	if err != nil {
-		return 0, err
-	}
-	imported, err := feed.Operations(ctx, externalAccountID, since)
-	if err != nil {
-		return 0, err
-	}
-	n := 0
-	for _, o := range imported {
-		if o.ExternalID == "" {
-			return n, invalid("imported operation without external id")
-		}
-		in := OperationInput{Kind: o.Kind, Date: o.Date, Quantity: o.Quantity, Price: o.Price, Amount: o.Amount,
-			Fees: o.Fees, ExternalID: o.ExternalID}
-		if o.SecuritySymbol != "" {
-			sec, err := s.securityFor(ctx, actor, o, a.Currency)
-			if err != nil {
-				return n, err
-			}
-			in.SecurityID = sec.ID
-		}
-		if _, err := s.RecordOperation(ctx, actor, a.ID, in); err != nil {
-			if errors.Is(err, ledger.ErrConflict) && !errors.Is(err, ErrOversell) && !errors.Is(err, ErrConnectorPositions) {
-				continue // already imported
-			}
-			return n, err
-		}
-		n++
-	}
-	return n, nil
-}
-
-// securityFor is actor's own Security for an imported Operation (recording it makes it the Account's).
-func (s *Service) securityFor(ctx context.Context, actor string, o ImportedOperation, fallbackCurrency string) (Security, error) {
-	cur := o.Curr
-	if cur == "" {
-		cur = fallbackCurrency
-	}
-	have, err := s.st.LedgerRead().SecuritiesBySymbol(ctx, actor, "", upper(o.SecuritySymbol), cur)
-	if err != nil {
-		return Security{}, err
-	}
-	for _, r := range have {
-		if o.SecurityKind == "" || o.SecurityKind == r.Kind {
-			return securityOf(r), nil
-		}
-	}
-	name, kind := o.SecurityName, o.SecurityKind
-	if name == "" {
-		name = o.SecuritySymbol
-	}
-	if kind == "" {
-		kind = KindStock
-	}
-	return s.CreateSecurity(ctx, actor, SecurityInput{Symbol: o.SecuritySymbol, Name: name, Currency: cur, Kind: kind})
-}
-
-func upper(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
 
 // opSnapshot is the stored form of an Operation in the audit trail (ADR 0004: History of who changed what, and
 // when, kept after a delete). Never change a field's meaning: add fields, or bump V.

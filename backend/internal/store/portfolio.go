@@ -222,6 +222,8 @@ type OperationFilter struct {
 	SecurityID string
 	From, To   string
 	Kind       string
+	// WithReported adds those a Connector reported (they have an external id), which never count for Positions (ADR 0027).
+	WithReported bool
 }
 
 // Operations lists live Operations by date, then creation (the replay order).
@@ -233,6 +235,9 @@ func (l Ledger) Operations(ctx context.Context, f OperationFilter) ([]OperationR
 		placeholders(len(f.AccountIDs))+`)`, []any{}
 	for _, a := range f.AccountIDs {
 		args = append(args, a)
+	}
+	if !f.WithReported {
+		q += " AND external_id IS NULL"
 	}
 	add := func(cond, v string) {
 		if v != "" {
@@ -555,7 +560,7 @@ func (l Ledger) EarliestDataDate(ctx context.Context, accountIDs []string) (stri
 	err := l.q.QueryRowContext(ctx, `SELECT MIN(d) FROM (
 		SELECT date(created_at, 'unixepoch') AS d FROM accounts WHERE id IN (`+in+`)
 		UNION ALL SELECT date FROM transactions WHERE deleted_at IS NULL AND account_id IN (`+in+`)
-		UNION ALL SELECT date FROM investment_operations WHERE deleted_at IS NULL AND account_id IN (`+in+`))`, args...).Scan(&d)
+		UNION ALL SELECT date FROM investment_operations WHERE deleted_at IS NULL AND external_id IS NULL AND account_id IN (`+in+`))`, args...).Scan(&d)
 	return d.String, err
 }
 
@@ -681,7 +686,9 @@ func (l Ledger) SecurityInAccounts(ctx context.Context, accountIDs []string, sec
 // FeedRow says an Account's Positions come from a connection's Holdings snapshot.
 type FeedRow struct {
 	AccountID, ConnectionID, AsOf, FedSince string
-	SyncedAt                                int64
+	// KnownFrom is the first day from which every movement was reported ("": none was), see ADR 0027.
+	KnownFrom string
+	SyncedAt  int64
 }
 
 // PutFeed makes accountID's Positions come from the connection (or records a newer snapshot).
@@ -690,9 +697,33 @@ func (l Ledger) PutFeed(ctx context.Context, f FeedRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO investment_feeds (account_id, connection_id, as_of, synced_at, fed_since) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (account_id) DO UPDATE SET as_of = excluded.as_of, synced_at = excluded.synced_at,
 		fed_since = CASE WHEN investment_feeds.connection_id = excluded.connection_id THEN investment_feeds.fed_since
-			ELSE excluded.fed_since END, connection_id = excluded.connection_id`,
+			ELSE excluded.fed_since END,
+		known_from = CASE WHEN investment_feeds.connection_id = excluded.connection_id THEN investment_feeds.known_from
+			ELSE '' END, connection_id = excluded.connection_id`,
 		f.AccountID, f.ConnectionID, f.AsOf, f.SyncedAt, f.FedSince)
 	return err
+}
+
+// SetFeedKnownFrom records the first day from which every movement of a fed Account is known.
+func (l Ledger) SetFeedKnownFrom(ctx context.Context, accountID, day string) error {
+	return affected(l.q.ExecContext(ctx, `UPDATE investment_feeds SET known_from = ? WHERE account_id = ?`, day, accountID))
+}
+
+// DeleteReportedOperations deletes the Operations a Connector reported on an Account: those dated from from on, but keep.
+func (l Ledger) DeleteReportedOperations(ctx context.Context, accountID, from string, keep map[string]bool) error {
+	rows, err := l.Operations(ctx, OperationFilter{AccountIDs: []string{accountID}, From: from, WithReported: true})
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if r.ExternalID == "" || keep[r.ExternalID] {
+			continue
+		}
+		if _, err := l.q.ExecContext(ctx, `DELETE FROM investment_operations WHERE id = ?`, r.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeleteFeed returns accountID's Positions to its Operations.
@@ -704,8 +735,8 @@ func (l Ledger) DeleteFeed(ctx context.Context, accountID string) error {
 // Feed reads the feed of an Account (ErrNotFound when its Positions come from Operations).
 func (l Ledger) Feed(ctx context.Context, accountID string) (FeedRow, error) {
 	var f FeedRow
-	err := l.q.QueryRowContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since FROM investment_feeds WHERE account_id = ?`,
-		accountID).Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince)
+	err := l.q.QueryRowContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since, known_from FROM investment_feeds WHERE account_id = ?`,
+		accountID).Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince, &f.KnownFrom)
 	return f, one(err)
 }
 
@@ -715,7 +746,7 @@ func (l Ledger) Feeds(ctx context.Context, accountIDs []string) (map[string]Feed
 	if len(accountIDs) == 0 {
 		return out, nil
 	}
-	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since FROM investment_feeds
+	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since, known_from FROM investment_feeds
 		WHERE account_id IN (`+placeholders(len(accountIDs))+`)`, anys(accountIDs)...)
 	if err != nil {
 		return nil, err
@@ -723,7 +754,7 @@ func (l Ledger) Feeds(ctx context.Context, accountIDs []string) (map[string]Feed
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var f FeedRow
-		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince); err != nil {
+		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince, &f.KnownFrom); err != nil {
 			return nil, err
 		}
 		out[f.AccountID] = f
@@ -733,7 +764,7 @@ func (l Ledger) Feeds(ctx context.Context, accountIDs []string) (map[string]Feed
 
 // FeedsOfConnection lists the feeds a connection holds.
 func (l Ledger) FeedsOfConnection(ctx context.Context, connID string) ([]FeedRow, error) {
-	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since FROM investment_feeds
+	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since, known_from FROM investment_feeds
 		WHERE connection_id = ? ORDER BY account_id`, connID)
 	if err != nil {
 		return nil, err
@@ -742,7 +773,7 @@ func (l Ledger) FeedsOfConnection(ctx context.Context, connID string) ([]FeedRow
 	var out []FeedRow
 	for rows.Next() {
 		var f FeedRow
-		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince); err != nil {
+		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince, &f.KnownFrom); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -782,7 +813,7 @@ func (l Ledger) LastTradeOnOrBefore(ctx context.Context, accountIDs []string, se
 		args = append(args, a)
 	}
 	return scanOperation(l.q.QueryRowContext(ctx, `SELECT `+operationCols+` FROM investment_operations WHERE security_id = ?
-		AND deleted_at IS NULL AND kind IN ('buy', 'sell') AND price IS NOT NULL AND date <= ? AND account_id IN (`+
+		AND deleted_at IS NULL AND external_id IS NULL AND kind IN ('buy', 'sell') AND price IS NOT NULL AND date <= ? AND account_id IN (`+
 		placeholders(len(accountIDs))+`) ORDER BY date DESC, created_at DESC, id DESC LIMIT 1`, args...))
 }
 
@@ -795,7 +826,7 @@ func (l Ledger) CountSecuritiesBy(ctx context.Context, userID string, since int6
 
 // OrphanFeeds lists the feeds whose connection no longer exists (an interrupted unlink).
 func (l Ledger) OrphanFeeds(ctx context.Context) ([]FeedRow, error) {
-	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since FROM investment_feeds
+	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since, known_from FROM investment_feeds
 		WHERE connection_id NOT IN (SELECT id FROM bank_connections) ORDER BY account_id`)
 	if err != nil {
 		return nil, err
@@ -804,7 +835,7 @@ func (l Ledger) OrphanFeeds(ctx context.Context) ([]FeedRow, error) {
 	var out []FeedRow
 	for rows.Next() {
 		var f FeedRow
-		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince); err != nil {
+		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince, &f.KnownFrom); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -814,7 +845,7 @@ func (l Ledger) OrphanFeeds(ctx context.Context) ([]FeedRow, error) {
 
 // FeedsNotOfProvider lists the feeds whose connection is not a live one of provider ("" matches none: every feed).
 func (l Ledger) FeedsNotOfProvider(ctx context.Context, provider string) ([]FeedRow, error) {
-	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since FROM investment_feeds
+	rows, err := l.q.QueryContext(ctx, `SELECT account_id, connection_id, as_of, synced_at, fed_since, known_from FROM investment_feeds
 		WHERE connection_id NOT IN (SELECT id FROM bank_connections WHERE provider = ?) ORDER BY account_id`, provider)
 	if err != nil {
 		return nil, err
@@ -823,7 +854,7 @@ func (l Ledger) FeedsNotOfProvider(ctx context.Context, provider string) ([]Feed
 	var out []FeedRow
 	for rows.Next() {
 		var f FeedRow
-		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince); err != nil {
+		if err := rows.Scan(&f.AccountID, &f.ConnectionID, &f.AsOf, &f.SyncedAt, &f.FedSince, &f.KnownFrom); err != nil {
 			return nil, err
 		}
 		out = append(out, f)

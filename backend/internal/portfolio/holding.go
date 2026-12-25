@@ -185,7 +185,7 @@ func (s *Service) HoldingDetail(ctx context.Context, actor, securityID, accountI
 	if anyGainRef {
 		d.GainRef = &gainRef
 	}
-	rows, err := l.Operations(ctx, store.OperationFilter{AccountIDs: opAccounts, SecurityID: securityID})
+	rows, err := l.Operations(ctx, store.OperationFilter{AccountIDs: opAccounts, SecurityID: securityID, WithReported: true})
 	if err != nil {
 		return d, err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,6 +40,7 @@ type fakeItem struct {
 	unsupported  bool
 	holdings     HoldingsSnapshot
 	holdingsFail error
+	movements    []Movement
 }
 
 type change struct {
@@ -218,6 +220,30 @@ func (f *Fake) Holdings(_ context.Context, accessToken string, accountIDs []stri
 	for _, h := range it.holdings.Holdings {
 		if len(want) == 0 || want[h.AccountID] {
 			out.Holdings = append(out.Holdings, h)
+		}
+	}
+	return out, nil
+}
+
+// SetMovements sets what happened in the Item's investment accounts.
+func (f *Fake) SetMovements(itemID string, ms ...Movement) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.items[itemID].movements = ms
+}
+
+// Movements implements Connector.
+func (f *Fake) Movements(_ context.Context, accessToken string, accountIDs []string, from, to string) ([]Movement, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	it, err := f.item(accessToken)
+	if err != nil {
+		return nil, err
+	}
+	var out []Movement
+	for _, m := range it.movements {
+		if slices.Contains(accountIDs, m.Security.AccountID) && m.Date >= from && m.Date <= to {
+			out = append(out, m)
 		}
 	}
 	return out, nil

@@ -142,6 +142,26 @@ type HoldingsSnapshot struct {
 	Holdings   []Holding
 }
 
+// Movement kinds. MovementOther is one that moves Securities in a way the adapter cannot tell (a transfer, a merger).
+const (
+	MovementBuy      = "buy"
+	MovementSell     = "sell"
+	MovementDividend = "dividend"
+	MovementInterest = "interest"
+	MovementFee      = "fee"
+	MovementOther    = "other"
+)
+
+// Movement is something that happened in an investment account. Its figures are exact decimal text without a sign, in
+// Currency; Amount is the whole of it, Fees included for a buy and taken off for a sale. Quantity and Price are only for
+// a buy or a sale.
+type Movement struct {
+	ID, Kind, Date                string
+	Security                      Holding // what identifies the Security, and the account; empty Ticker, ISIN and CUSIP: none
+	Currency                      string
+	Quantity, Price, Amount, Fees string
+}
+
 // Connector is an aggregator.
 type Connector interface {
 	// LinkToken starts a link flow for userID; with accessToken it is update mode (log in again, same login, or
@@ -156,6 +176,9 @@ type Connector interface {
 	// Holdings returns the Holdings snapshot of the given investment accounts of the Item (none: all of them).
 	// ErrConsentRequired, ErrProductsNotSupported and ErrNotReady are the errors callers act on.
 	Holdings(ctx context.Context, accessToken string, accountIDs []string) (HoldingsSnapshot, error)
+	// Movements returns what happened in the given investment accounts of the Item from..to (YYYY-MM-DD, inclusive), as far
+	// back as the institution tells. Its errors are those of Holdings.
+	Movements(ctx context.Context, accessToken string, accountIDs []string, from, to string) ([]Movement, error)
 	// Remove revokes the Item at the provider.
 	Remove(ctx context.Context, accessToken string) error
 }

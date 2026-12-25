@@ -1,6 +1,6 @@
 # 0026 — The gain over time starts when its cost is kept
 
-**Status:** accepted (2026-12-24). Completes 0014 and 0017.
+**Status:** accepted (2026-12-24). Completes 0014 and 0017. Completed by 0027: the past of a fed Account is known as far as its bank tells its movements.
 
 ## Context
 The owner wants a curve of the unrealized gain of a Portfolio. An Account with Operations has its whole past: Positions are
