@@ -1,5 +1,6 @@
 package com.brebond.budgestify.ui.home
 
+import com.brebond.budgestify.ui.budget.otherCurrencies
 import com.brebond.budgestify.ui.dayNow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -197,6 +198,7 @@ private fun LeftToLiveCard(data: LeftToLive, month: YearMonth, onClick: () -> Un
                             for (total in totals.ifEmpty { listOf(null) }) {
                                 Text(total?.leftToLive?.text() ?: "—", style = if (total == main) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge)
                             }
+                            otherCurrencies(data).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.8f)) }
                         }
                         Spacer(Modifier.height(if (below) 172.dp else 116.dp))
                         if (!below && parts.isNotEmpty()) Row(Modifier.padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(LocalPalette.current.card.copy(alpha = 0.92f)).height(IntrinsicSize.Min)) {

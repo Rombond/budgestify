@@ -151,7 +151,7 @@ func (s *Service) roomStatus(ctx context.Context, l store.Ledger, user string, s
 		a, _ := money.New(limit.LimitMinor, cur)
 		rs.Limit = &a
 	case errors.Is(err, store.ErrNotFound):
-		if cur, err = defaultCurrency(ctx, l, user); err != nil {
+		if cur, err = ledger.PersonalCurrency(ctx, l, user); err != nil {
 			return rs, err
 		}
 	default:

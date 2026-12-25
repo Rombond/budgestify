@@ -3,6 +3,21 @@ import BudgestifyCore
 import BudgestifyValues
 import SwiftUI
 
+/// What the Left to live holds from other currencies, and what it leaves out for want of an exchange rate.
+struct OtherCurrencies: View {
+    let value: API.LeftToLive
+    @Environment(\.amounts) private var amounts
+
+    var body: some View {
+        if let converted = value.converted, !converted.isEmpty { Text(.homeLtlConverted(amounts: list(converted))) }
+        if let unconverted = value.unconverted, !unconverted.isEmpty { Text(.homeLtlUnconverted(amounts: list(unconverted))) }
+    }
+
+    private func list(_ totals: [API.ForecastTotals]) -> String {
+        totals.map { amounts($0.leftToLive) }.formatted(.list(type: .and))
+    }
+}
+
 /// How the Left to live of the month is worked out.
 struct LeftToLiveView: View {
     /// Today's when nil.
@@ -27,6 +42,7 @@ struct LeftToLiveView: View {
             Section {
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
+                    OtherCurrencies(value: value)
                     let unresolved = (value.parts ?? []).reduce(0) { $0 + $1.unresolved }
                     if unresolved > 0 { Text(.ltlUnresolved(count: unresolved)).foregroundStyle(.danger) }
                     Text(directory.household(householdID).map { .ltlFooterHousehold(household: $0.name) } ?? .ltlFooter)

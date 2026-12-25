@@ -10,6 +10,7 @@
 	import { loadPending, pendingSpending, type PendingLine } from '#lib/ledger/pending.js';
 	import { households } from '#lib/ledger/household.svelte.js';
 	import type { components } from '#lib/api/schema.js';
+	import LtlCurrencies from '#lib/components/app/ltl-currencies.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
 	import HouseScene from './house-scene.svelte';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -17,13 +18,14 @@
 	import HouseIcon from '@lucide/svelte/icons/house';
 	import UserIcon from '@lucide/svelte/icons/user';
 
-	/** The month's Left to live of a scope, one hero figure per currency (a charge is spread only when set aside). */
+	/** The month's Left to live of a scope, a hero figure in its Reference currency (a charge is spread only when set aside). */
 	let { householdId, month }: { householdId?: string; month: string } = $props();
 
 	// the personal view counts the User's part of the Shared costs; `own` is the same without it
 	let totals = $state<ForecastTotals[] | null>(null);
 	let own = $state<ForecastTotals[]>([]);
 	let parts = $state<components['schemas']['HouseholdPart'][]>([]);
+	let data = $state<components['schemas']['LeftToLive'] | null>(null);
 	let error = $state('');
 	let pending = $state<PendingLine[]>([]);
 
@@ -34,6 +36,7 @@
 		const query = { month, ...(householdId ? { householdId } : {}) };
 		let stale = false;
 		totals = null;
+		data = null;
 		pending = [];
 		void loadPending(householdId ? { householdId } : {}).then((list) => {
 			if (!stale) pending = list.filter((l) => l.date.startsWith(month));
@@ -42,6 +45,7 @@
 		void request(api.GET('/budget/left-to-live', { params: { query } })).then((res) => {
 			if (stale) return;
 			if (res.ok) {
+				data = res.data;
 				own = res.data.totals;
 				parts = res.data.parts ?? [];
 				totals = res.data.together ?? own;
@@ -145,6 +149,7 @@
 				</p>
 			{/if}
 		{/if}
+		{#if data}<LtlCurrencies {data} class="max-w-xl text-sm text-(--quiet)" />{/if}
 	</div>
 </section>
 

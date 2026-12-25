@@ -710,6 +710,8 @@
   "home.ltl.own": "À toi seul",
   "home.ltl.part": "Ta part de {household}",
   "home.ltl.unresolved": "{count, plural, one {# charge ou dépense est écartée : sa règle de partage ne peut pas être calculée.} other {# charges ou dépenses sont écartées : leur règle de partage ne peut pas être calculée.}}",
+  "home.ltl.converted": "Dont {amounts}, convertis.",
+  "home.ltl.unconverted": "{amounts} non comptés : aucun taux de change.",
   "home.ltl.heading": "Reste à vivre",
   "home.ltl.label": "Reste à vivre ce mois-ci · {currency}",
   "home.ltl.empty": "Rien à afficher pour l’instant. Ajoute tes revenus et tes charges récurrentes pour voir ton reste à vivre.",

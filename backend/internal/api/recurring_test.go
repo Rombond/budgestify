@@ -149,6 +149,7 @@ func TestOutsidersGet404OnDueItemsAndSchedulesStayWithin1900To2200(t *testing.T)
 func TestProvisionFromOverHTTPSpreadsALeftToLiveCharge(t *testing.T) {
 	e, ann, _ := ledgerUsers(t)
 	v1 := "/api/v1"
+	e.expect(e.do(ann, "POST", v1+"/accounts", map[string]any{"name": "Mine", "type": "checking", "currency": "EUR", "openingBalance": eurJSON("0")}), 201, "")
 	one := func(provisionFrom any) map[string]any {
 		b := map[string]any{"name": "Tyres", "amount": eurJSON("-120000"),
 			"schedule": map[string]any{"every": 1, "unit": "year", "start": "2026-12-01", "count": 1}}

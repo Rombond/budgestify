@@ -64,6 +64,39 @@ func PersonalDefault(hs []store.HouseholdRow) (store.HouseholdRow, bool) {
 	return out, found
 }
 
+// DefaultCurrency is the Reference currency of a User who chose none and has neither home nor Account.
+const DefaultCurrency = "CAD"
+
+// PersonalCurrency is a User's personal Reference currency: the one they chose, else their oldest home's, else
+// the one most of their Accounts are in, else DefaultCurrency.
+func PersonalCurrency(ctx context.Context, l store.Ledger, user string) (string, error) {
+	cur, _, err := l.UserPersonal(ctx, user)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	if cur != "" {
+		return cur, nil
+	}
+	hs, err := l.HouseholdsOf(ctx, user)
+	if err != nil {
+		return "", err
+	}
+	if h, ok := PersonalDefault(hs); ok {
+		return h.ReferenceCurrency, nil
+	}
+	accs, err := l.Accounts(ctx, user, nil)
+	if err != nil {
+		return "", err
+	}
+	best, n := DefaultCurrency, map[string]int{}
+	for _, a := range accs {
+		if n[a.Currency]++; n[a.Currency] > n[best] || (n[a.Currency] == n[best] && a.Currency < best) {
+			best = a.Currency
+		}
+	}
+	return best, nil
+}
+
 // zoneOf is a Household's time zone; the server's when it has none, or one this build does not know.
 func (s *Service) zoneOf(h store.HouseholdRow) *time.Location {
 	if h.Timezone != "" {

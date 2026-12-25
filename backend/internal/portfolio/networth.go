@@ -316,7 +316,7 @@ func (s *Service) Snapshot(ctx context.Context) error {
 			today: s.led.TodayInHousehold(row)}, rows))
 	}
 	for _, u := range us {
-		cur, err := defaultCurrency(ctx, l, u)
+		cur, err := ledger.PersonalCurrency(ctx, l, u)
 		if err != nil {
 			return err
 		}

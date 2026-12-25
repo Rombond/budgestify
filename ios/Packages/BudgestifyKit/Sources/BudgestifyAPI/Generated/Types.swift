@@ -1097,7 +1097,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /budget/caps/{categoryId}/history`.
     /// - Remark: Generated from `#/paths//budget/caps/{categoryId}/history/get(getCapHistory)`.
     func getCapHistory(_ input: Operations.GetCapHistory.Input) async throws -> Operations.GetCapHistory.Output
-    /// Left to live of a month, per currency, smoothed and cash
+    /// Left to live of a month, smoothed and cash
     ///
     /// Income (Recurring charges with a positive amount, plus what was received outside them: income categories and
     /// uncategorised inflows, never Transfers) − Monthly-equivalent charges − real spending
@@ -1106,8 +1106,9 @@ public protocol APIProtocol: Sendable {
     /// the month of the payment; a skipped one for nothing. Active charges only (not archived). A Household uses
     /// its Shared charges and lines; without `householdId`, the User's own. A Household converts amounts in another
     /// currency into its Reference currency (ADR 0012): lines at the rate of their date, charges at the rate of the
-    /// month's last day (today's for a later month); an amount with no rate keeps its own currency's entry. A
-    /// personal tree converts nothing: one entry per currency.
+    /// month's last day (today's for a later month). A personal tree does the same into the User's Reference currency:
+    /// the one of their profile, else their oldest home's, else that of most of their Accounts. `totals` and `together` therefore hold one entry at most;
+    /// an amount with no rate is in none of them but in `unconverted`.
     ///
     ///
     /// - Remark: HTTP `GET /budget/left-to-live`.
@@ -1122,10 +1123,9 @@ public protocol APIProtocol: Sendable {
     /// parent carries beyond them is its own lines. Income above spending flows to `savings`, spending above income is drawn
     /// from `deficit`. Same scope and Spending rule as Left to live (Transfers excluded, expense categories
     /// netted per category); uncategorised inflows count as income. A Household uses its Shared lines and its
-    /// Reference currency; without `householdId`, the User's own lines in the currency most of them use. A
-    /// Household converts lines in another currency into its Reference currency at the rate of each line's date
-    /// (ADR 0012); lines with no rate available, and every line in another currency of a personal tree, are
-    /// listed in `unconverted` and counted nowhere.
+    /// Reference currency; without `householdId`, the User's own lines and Reference currency. Lines in another
+    /// currency are converted at the rate of their date (ADR 0012); lines with no rate available are listed in
+    /// `unconverted` and counted nowhere.
     ///
     ///
     /// - Remark: HTTP `GET /budget/cashflow`.
@@ -3684,7 +3684,7 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Left to live of a month, per currency, smoothed and cash
+    /// Left to live of a month, smoothed and cash
     ///
     /// Income (Recurring charges with a positive amount, plus what was received outside them: income categories and
     /// uncategorised inflows, never Transfers) − Monthly-equivalent charges − real spending
@@ -3693,8 +3693,9 @@ extension APIProtocol {
     /// the month of the payment; a skipped one for nothing. Active charges only (not archived). A Household uses
     /// its Shared charges and lines; without `householdId`, the User's own. A Household converts amounts in another
     /// currency into its Reference currency (ADR 0012): lines at the rate of their date, charges at the rate of the
-    /// month's last day (today's for a later month); an amount with no rate keeps its own currency's entry. A
-    /// personal tree converts nothing: one entry per currency.
+    /// month's last day (today's for a later month). A personal tree does the same into the User's Reference currency:
+    /// the one of their profile, else their oldest home's, else that of most of their Accounts. `totals` and `together` therefore hold one entry at most;
+    /// an amount with no rate is in none of them but in `unconverted`.
     ///
     ///
     /// - Remark: HTTP `GET /budget/left-to-live`.
@@ -3717,10 +3718,9 @@ extension APIProtocol {
     /// parent carries beyond them is its own lines. Income above spending flows to `savings`, spending above income is drawn
     /// from `deficit`. Same scope and Spending rule as Left to live (Transfers excluded, expense categories
     /// netted per category); uncategorised inflows count as income. A Household uses its Shared lines and its
-    /// Reference currency; without `householdId`, the User's own lines in the currency most of them use. A
-    /// Household converts lines in another currency into its Reference currency at the rate of each line's date
-    /// (ADR 0012); lines with no rate available, and every line in another currency of a personal tree, are
-    /// listed in `unconverted` and counted nowhere.
+    /// Reference currency; without `householdId`, the User's own lines and Reference currency. Lines in another
+    /// currency are converted at the rate of their date (ADR 0012); lines with no rate available are listed in
+    /// `unconverted` and counted nowhere.
     ///
     ///
     /// - Remark: HTTP `GET /budget/cashflow`.

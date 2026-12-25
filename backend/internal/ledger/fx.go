@@ -11,12 +11,12 @@ import (
 	"github.com/Rombond/budgestify/backend/internal/store"
 )
 
-// Currency conversion of a tree's budget numbers (ADR 0012). A Household aggregates in its Reference currency:
+// Currency conversion of a tree's budget numbers (ADR 0012, 0025). A Household aggregates in its Reference currency, a
+// personal tree in its User's (PersonalCurrency):
 // each line in another currency is converted at the rate of its own date (a future date uses today's), one
 // rounding per line, then summed. A line with no rate stays in its currency and is reported as Unconverted.
-// A personal tree has no Reference currency and converts nothing.
 
-// converter converts amounts into a Household's Reference currency, remembering the rates it looked up.
+// converter converts amounts into a tree's Reference currency, remembering the rates it looked up.
 type converter struct {
 	ctx   context.Context
 	r     fx.Reader
@@ -24,12 +24,13 @@ type converter struct {
 	ref   string
 	today string
 	cache map[[2]string]*decimal.Decimal // (currency, date); nil value: no rate
+	used  *bool                          // set once an amount was converted (nil: nobody asks)
 }
 
-// converter is the converter of a tree; for a personal tree its convert leaves every amount as is.
+// converter is the converter of a tree; without a currency its convert leaves every amount as is.
 func (sc scope) converter(ctx context.Context, t tree) *converter {
 	return &converter{ctx: ctx, r: fx.StoreReader{L: sc.l}, hh: t.householdID, ref: t.currency, today: sc.clock.in(t.householdID),
-		cache: map[[2]string]*decimal.Decimal{}}
+		cache: map[[2]string]*decimal.Decimal{}, used: t.converted}
 }
 
 // rate is the rate of from into the Reference currency on date (capped at today); ok is false without one.
@@ -68,6 +69,9 @@ func (c *converter) convert(a money.Amount, date string) (money.Amount, bool, er
 	out, err := a.Convert(rate, c.ref)
 	if errors.Is(err, money.ErrOverflow) {
 		return a, false, nil // too big to express: left out as unconverted, never a failure
+	}
+	if err == nil && c.used != nil {
+		*c.used = true
 	}
 	return out, err == nil, err
 }

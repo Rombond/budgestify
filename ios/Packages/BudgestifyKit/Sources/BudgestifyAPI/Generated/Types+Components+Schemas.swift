@@ -6480,6 +6480,17 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/LeftToLive/together`.
             public var together: [Components.Schemas.ForecastTotals]?
+            /// What amounts in other currencies came to, by currency and in that currency, before they were converted into
+            /// the figures (`together` in the personal view, else `totals`). In the personal view, a Household whose Reference currency is
+            /// another one counts as a whole.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/LeftToLive/converted`.
+            public var converted: [Components.Schemas.ForecastTotals]?
+            /// What has no exchange rate, by currency and in that currency. It is counted in no figure.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LeftToLive/unconverted`.
+            public var unconverted: [Components.Schemas.ForecastTotals]?
             /// Creates a new `LeftToLive`.
             ///
             /// - Parameters:
@@ -6487,22 +6498,30 @@ extension Components {
             ///   - totals: By currency code.
             ///   - parts: Personal view only: the User's part of each of their Households, their share of its Shared charges, incomes
             ///   - together: Personal view only, `totals` with every part added.
+            ///   - converted: What amounts in other currencies came to, by currency and in that currency, before they were converted into
+            ///   - unconverted: What has no exchange rate, by currency and in that currency. It is counted in no figure.
             public init(
                 month: Swift.String,
                 totals: [Components.Schemas.ForecastTotals],
                 parts: [Components.Schemas.HouseholdPart]? = nil,
-                together: [Components.Schemas.ForecastTotals]? = nil
+                together: [Components.Schemas.ForecastTotals]? = nil,
+                converted: [Components.Schemas.ForecastTotals]? = nil,
+                unconverted: [Components.Schemas.ForecastTotals]? = nil
             ) {
                 self.month = month
                 self.totals = totals
                 self.parts = parts
                 self.together = together
+                self.converted = converted
+                self.unconverted = unconverted
             }
             public enum CodingKeys: String, CodingKey {
                 case month
                 case totals
                 case parts
                 case together
+                case converted
+                case unconverted
             }
         }
         /// - Remark: Generated from `#/components/schemas/HouseholdPart`.

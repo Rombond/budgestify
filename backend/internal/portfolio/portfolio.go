@@ -30,9 +30,6 @@ const (
 	PositionsFromConnector  = "connector"
 )
 
-// DefaultCurrency is the Reference currency of a personal tree when the User has no Household.
-const DefaultCurrency = "CAD"
-
 // Caps of a Net worth history (ErrTooManyItems beyond): a daily one covers about three months, a monthly one ten years.
 const (
 	MaxDayPoints   = 92
@@ -169,7 +166,7 @@ func (s *Service) treeOf(ctx context.Context, actor, householdID, currency strin
 		}
 		t = tree{scope: "household", scopeID: householdID, householdID: householdID, currency: h.ReferenceCurrency}
 	} else if t.currency == "" {
-		if t.currency, err = defaultCurrency(ctx, s.st.LedgerRead(), actor); err != nil {
+		if t.currency, err = ledger.PersonalCurrency(ctx, s.st.LedgerRead(), actor); err != nil {
 			return tree{}, err
 		}
 	}
@@ -185,25 +182,6 @@ func (s *Service) treeOf(ctx context.Context, actor, householdID, currency strin
 		}
 	}
 	return t, nil
-}
-
-// defaultCurrency is a User's personal Reference currency: the one they chose, else their oldest home's, else CAD.
-func defaultCurrency(ctx context.Context, l store.Ledger, user string) (string, error) {
-	cur, _, err := l.UserPersonal(ctx, user)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return "", err
-	}
-	if cur != "" {
-		return cur, nil
-	}
-	hs, err := l.HouseholdsOf(ctx, user)
-	if err != nil {
-		return "", err
-	}
-	if h, ok := ledger.PersonalDefault(hs); ok {
-		return h.ReferenceCurrency, nil
-	}
-	return DefaultCurrency, nil
 }
 
 // writableAccount is an investment Account the actor sees that is not archived: Operations are only recorded,

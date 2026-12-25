@@ -375,7 +375,7 @@ func skipped(rows []store.SpendingRow) ([]CashflowSkipped, error) {
 }
 
 // Cashflow is the month's flow of a Household (any Member) or of the actor's personal tree (householdID "").
-// A personal tree has no Reference currency: it uses the currency most of its lines are in.
+// Lines are converted into the tree's Reference currency; those with no rate are listed as unconverted.
 // subcategories asks for every level of the category tree (see BuildCashflow).
 func (s *Service) Cashflow(ctx context.Context, actor, householdID string, month Month, subcategories bool) (Cashflow, error) {
 	var out Cashflow

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Rombond/budgestify/backend/internal/forecast"
 	"github.com/Rombond/budgestify/backend/internal/fx"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/money"
@@ -43,13 +44,14 @@ func TestForeignLinesAndChargesAreConvertedIntoTheReferenceCurrency(t *testing.T
 	must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{Name: "vpn",
 		Amount: usd(t, -1250), AccountID: card.ID, Rule: monthlyFrom(9)}))
 
-	// no rate yet: the USD lines are Unconverted and the USD charge stays in its own currency
+	// no rate yet: the USD lines are Unconverted and the USD charge is in no total
 	r := must[ledger.CapReport](t)(f.l.CapStatus(ctx, "ann", h.ID, "2026-11"))
 	if len(r.Unconverted) != 1 || r.Unconverted[0].Amount.Minor() != 700 || r.Statuses[0].Spent.Minor() != 42000 {
 		t.Fatalf("without rates: %+v", r)
 	}
-	if lt := must[map[string]ledgerTotals](t)(leftToLive(f, "ann", h.ID, "2026-11")); lt["USD"][1] != 1250 {
-		t.Fatalf("without rates, left to live = %v", lt)
+	if lt := must[ledger.Left](t)(f.l.LeftToLive(ctx, "ann", h.ID, "2026-11")); len(lt.Totals) != 1 || len(lt.Converted) != 0 ||
+		lt.Unconverted["USD"].Charges.Minor() != 1250 {
+		t.Fatalf("without rates, left to live = %+v", lt)
 	}
 
 	f.rates()
@@ -67,6 +69,91 @@ func TestForeignLinesAndChargesAreConvertedIntoTheReferenceCurrency(t *testing.T
 	lt := must[map[string]ledgerTotals](t)(leftToLive(f, "ann", h.ID, "2026-11"))
 	if _, ok := lt["USD"]; ok || lt["EUR"][1] != 1000 {
 		t.Fatalf("left to live = %v", lt)
+	}
+}
+
+// Ann's personal budget is in EUR, her home's currency, whatever her Accounts hold: one Left to live, one Cashflow, one
+// Scenario comparison, her Caps, each line at the rate of its day.
+func TestThePersonalBudgetIsInOneCurrency(t *testing.T) {
+	f := newFixture(t)
+	f.household() // EUR
+	groceries, salary := f.seedID("ann", "", "groceries"), f.seedID("ann", "", "salary")
+	own := f.account("ann", "", "Mine", "EUR")
+	card := must[ledger.Account](t)(f.l.CreateAccount(ctx, "ann", ledger.AccountInput{Name: "Card", Type: ledger.Checking, Currency: "USD", OpeningBalance: usd(t, 0)}))
+	f.record("ann", ledger.TransactionInput{AccountID: own.ID, Amount: eur(t, 100000), Date: "2026-11-03", CategoryID: salary})
+	f.record("ann", ledger.TransactionInput{AccountID: card.ID, Amount: usd(t, -1100), Date: "2026-11-04", CategoryID: groceries})
+	f.record("ann", ledger.TransactionInput{AccountID: card.ID, Amount: usd(t, -1250), Date: "2026-11-17", CategoryID: groceries})
+	charge := must[ledger.RecurringCharge](t)(f.l.CreateRecurringCharge(ctx, "ann", ledger.RecurringChargeInput{Name: "vpn",
+		Amount: usd(t, -2500), AccountID: card.ID, CategoryID: groceries, Rule: monthlyFrom(25)}))
+	left := func() ledger.PersonalLeft {
+		return must[ledger.PersonalLeft](t)(f.l.PersonalLeftToLive(ctx, "ann", "2026-11"))
+	}
+
+	p := left() // no rate yet: said, and in no total
+	if len(p.Together) != 1 || p.Together["EUR"].LeftToLive.Minor() != 100000 || len(p.Converted) != 0 ||
+		p.Unconverted["USD"].LeftToLive.Minor() != -1100-1250-2500 {
+		t.Fatalf("without rates: %+v", p)
+	}
+
+	f.rates()
+	// 11.00 / 1.10 + 12.50 / 1.25 = 20.00 spent, and a charge of 25.00 / 1.25 = 20.00
+	p = left()
+	if len(p.Together) != 1 || p.Together["EUR"].SpentOutsideCharges.Minor() != 2000 || p.Together["EUR"].Charges.Minor() != 2000 ||
+		p.Together["EUR"].LeftToLive.Minor() != 96000 || len(p.Unconverted) != 0 {
+		t.Fatalf("with rates: %+v", p)
+	}
+	if len(p.Converted) != 1 || p.Converted["USD"].LeftToLive.Minor() != -4850 {
+		t.Fatalf("converted = %+v", p.Converted)
+	}
+	c := must[ledger.Cashflow](t)(f.l.Cashflow(ctx, "ann", "", "2026-11", false))
+	if c.Currency != "EUR" || c.Income.Minor() != 100000 || c.Expenses.Minor() != 2000 || len(c.Unconverted) != 0 {
+		t.Fatalf("cashflow = %+v", c)
+	}
+
+	// a Scenario typed in USD, and a payment of the USD charge
+	paid := f.record("ann", ledger.TransactionInput{AccountID: card.ID, Amount: usd(t, -2500), Date: "2026-11-18", CategoryID: groceries})
+	must[ledger.DueItem](t)(f.l.MatchDueItem(ctx, "ann", charge.ID, "2026-11-25", paid.ID))
+	s := must[ledger.Scenario](t)(f.l.CreateScenario(ctx, "ann", ledger.ScenarioInput{Name: "Less",
+		Categories: []ledger.CategoryOverride{{CategoryID: groceries, Amount: usd(t, 1250)}, {CategoryID: groceries, Amount: eur(t, 500)}}}))
+	cmp := must[ledger.Comparison](t)(f.l.CompareScenario(ctx, "ann", s.ID, "2026-11", ledger.BaselineInput{}))
+	if r := rowOf(t, cmp, forecast.Charge, groceries); cmp.Currency != "EUR" || len(cmp.Totals) != 1 || r.Baseline.Minor() != 4000 || r.Scenario.Minor() != 1500 {
+		t.Fatalf("comparison = %+v", cmp)
+	}
+
+	// a Cap keeps the currency it was typed in, and the spending comes into it
+	must[ledger.Cap](t)(f.l.PutCap(ctx, "ann", groceries, usd(t, 10000)))
+	r := must[ledger.CapReport](t)(f.l.CapStatus(ctx, "ann", "", "2026-11"))
+	if r.Currency != "USD" || r.Statuses[0].Spent.Minor() != 4850 {
+		t.Fatalf("caps = %+v", r)
+	}
+
+	// her own choice wins over her home's currency
+	if _, err := f.st.SetProfile(ctx, "ann", "Ann", "en", "USD", "UTC", 1); err != nil {
+		t.Fatal(err)
+	}
+	if p = left(); len(p.Together) != 1 || p.Together["USD"].Income.Minor() != 110000 || p.Converted["EUR"].Income.Minor() != 100000 {
+		t.Fatalf("in USD: %+v", p)
+	}
+}
+
+// The part of a Household in another currency is brought into the User's.
+func TestAPartOfAForeignHouseholdIsConverted(t *testing.T) {
+	f := newFixture(t)
+	f.household() // EUR
+	f.now = f.now.Add(time.Minute)
+	trip := must[ledger.Household](t)(f.l.CreateHousehold(ctx, "ann", ledger.HouseholdInput{Name: "Trip", ReferenceCurrency: "USD", Kind: ledger.KindTrip}))
+	joint := must[ledger.Account](t)(f.l.CreateAccount(ctx, "ann", ledger.AccountInput{HouseholdID: trip.ID, Name: "Trip",
+		Type: ledger.Checking, Currency: "USD", OpeningBalance: usd(t, 0)}))
+	f.record("ann", ledger.TransactionInput{AccountID: joint.ID, Amount: usd(t, -1250), Date: "2026-11-17"})
+	p := must[ledger.PersonalLeft](t)(f.l.PersonalLeftToLive(ctx, "ann", "2026-11"))
+	if len(p.Together) != 0 || p.Unconverted["USD"].LeftToLive.Minor() != -1250 {
+		t.Fatalf("without rates: %+v", p)
+	}
+	f.rates()
+	p = must[ledger.PersonalLeft](t)(f.l.PersonalLeftToLive(ctx, "ann", "2026-11"))
+	if len(p.Parts) != 1 || p.Parts[0].Totals["EUR"].LeftToLive.Minor() != -1000 || p.Together["EUR"].LeftToLive.Minor() != -1000 ||
+		p.Converted["USD"].LeftToLive.Minor() != -1250 || len(p.Unconverted) != 0 {
+		t.Fatalf("with rates: %+v", p)
 	}
 }
 
