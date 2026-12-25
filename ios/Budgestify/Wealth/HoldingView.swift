@@ -120,6 +120,13 @@ struct HoldingView: View {
                         Text(.investColReturn)
                     }
                 }
+                if let weight = holding.weight?.percent {
+                    LabeledContent {
+                        Text(weight).foregroundStyle(.ink)
+                    } label: {
+                        Text(accountID == nil ? .holdingShareOfPortfolio : .holdingShareOfAccount)
+                    }
+                }
             }
             .listRowBackground(Color.card)
             if holding.accounts.count > 1 {

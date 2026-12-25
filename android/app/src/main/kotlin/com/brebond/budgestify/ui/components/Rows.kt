@@ -207,10 +207,10 @@ private fun Tile(@DrawableRes icon: Int, background: Color, ink: Color, size: Dp
 
 /** A Member's first letter, or the first [letters] of a Security. Two people of a Household never get the same colour next to each other. */
 @Composable
-fun Avatar(name: String, index: Int = 0, size: Dp = 40.dp, modifier: Modifier = Modifier, letters: Int = 1) {
-    val hue = AVATAR_HUES[index % AVATAR_HUES.size].colors
-    Box(modifier.size(size).clip(CircleShape).background(hue.background), Alignment.Center) {
-        Text(name.trim().take(letters).uppercase(), Modifier.clearAndSetSemantics {}, color = hue.ink, style = MaterialTheme.typography.titleMedium)
+fun Avatar(name: String, index: Int = 0, size: Dp = 40.dp, modifier: Modifier = Modifier, letters: Int = 1, hue: Hue = AVATAR_HUES[index % AVATAR_HUES.size]) {
+    val colors = hue.colors
+    Box(modifier.size(size).clip(CircleShape).background(colors.background), Alignment.Center) {
+        Text(name.trim().take(letters).uppercase(), Modifier.clearAndSetSemantics {}, color = colors.ink, style = MaterialTheme.typography.titleMedium)
     }
 }
 

@@ -7953,6 +7953,49 @@ extension Components {
                 case incomplete
             }
         }
+        /// - Remark: Generated from `#/components/schemas/GainPoint`.
+        public struct GainPoint: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GainPoint/date`.
+            public var date: Components.Schemas.Date
+            /// - Remark: Generated from `#/components/schemas/GainPoint/value`.
+            public var value: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/GainPoint/cost`.
+            public var cost: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/GainPoint/gain`.
+            public var gain: Components.Schemas.Money
+            /// `gain` over `cost` ("0.0834"), absent without a cost.
+            ///
+            /// - Remark: Generated from `#/components/schemas/GainPoint/simpleReturn`.
+            public var simpleReturn: Swift.String?
+            /// Creates a new `GainPoint`.
+            ///
+            /// - Parameters:
+            ///   - date:
+            ///   - value:
+            ///   - cost:
+            ///   - gain:
+            ///   - simpleReturn: `gain` over `cost` ("0.0834"), absent without a cost.
+            public init(
+                date: Components.Schemas.Date,
+                value: Components.Schemas.Money,
+                cost: Components.Schemas.Money,
+                gain: Components.Schemas.Money,
+                simpleReturn: Swift.String? = nil
+            ) {
+                self.date = date
+                self.value = value
+                self.cost = cost
+                self.gain = gain
+                self.simpleReturn = simpleReturn
+            }
+            public enum CodingKeys: String, CodingKey {
+                case date
+                case value
+                case cost
+                case gain
+                case simpleReturn
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/RoomSubtype`.
         @frozen public enum RoomSubtype: String, Codable, Hashable, Sendable, CaseIterable {
             case tfsa = "tfsa"

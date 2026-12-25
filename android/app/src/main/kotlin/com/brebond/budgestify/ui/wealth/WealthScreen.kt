@@ -142,8 +142,11 @@ fun WealthScreen() {
             Column {
                 SectionTitle(text(R.string.m_wealth_placements))
                 GroupCard {
-                    MenuRow(R.drawable.ic_work, Hue.BLUE, text(R.string.m_wealth_portfolio), Route.Portfolio)
-                    RowDivider(64.dp)
+                    // With a single investment Account, its own page already shows the same Securities.
+                    if (accounts.count { it.type == AccountType.INVESTMENT && !it.archived } != 1) {
+                        MenuRow(R.drawable.ic_work, Hue.BLUE, text(R.string.m_wealth_portfolio), Route.Portfolio)
+                        RowDivider(64.dp)
+                    }
                     MenuRow(R.drawable.ic_speed, Hue.TEAL, text(R.string.room_title), Route.ContributionRoom)
                 }
             }

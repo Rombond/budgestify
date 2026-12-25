@@ -16538,6 +16538,40 @@
         }
       }
     },
+    "holding.shareOfAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of the account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part du compte"
+          }
+        }
+      }
+    },
+    "holding.shareOfPortfolio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share of the portfolio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part du portefeuille"
+          }
+        }
+      }
+    },
     "holding.shares" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24891,6 +24925,23 @@
         }
       }
     },
+    "portfolio.evolution" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Performance"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Évolution"
+          }
+        }
+      }
+    },
     "portfolio.funds" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24921,6 +24972,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$(amount)@ de gain latent"
+          }
+        }
+      }
+    },
+    "portfolio.gainChart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unrealized gain over time"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gain ou perte dans le temps"
+          }
+        }
+      }
+    },
+    "portfolio.gainFew" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough days yet. The curve gains a point a day."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore assez de jours. La courbe gagne un point par jour."
           }
         }
       }

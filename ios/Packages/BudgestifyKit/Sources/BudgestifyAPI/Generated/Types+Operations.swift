@@ -26887,6 +26887,183 @@ public enum Operations {
             }
         }
     }
+    /// The unrealized gain of the investment Accounts over time, oldest first
+    ///
+    /// Same scope as `/portfolio`, or `accountId` alone (`householdId` is then ignored). From `from` (default as far back
+    /// as it is known) to today, at most 120 points: over a longer period the days are spaced out evenly. Operations are
+    /// replayed at the Prices of each day. An Account whose Positions come from a Connector only has the days stored
+    /// since the server keeps its cost: its past Positions are not known, and never guessed. A day on which any Account
+    /// cannot be told in full has no point.
+    ///
+    ///
+    /// - Remark: HTTP `GET /portfolio/gain-history`.
+    /// - Remark: Generated from `#/paths//portfolio/gain-history/get(getGainHistory)`.
+    public enum GetGainHistory {
+        public static let id: Swift.String = "getGainHistory"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/portfolio/gain-history/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// A Household the User is a Member of; omitted for the User's personal tree.
+                ///
+                /// - Remark: Generated from `#/paths/portfolio/gain-history/GET/query/householdId`.
+                public var householdId: Components.Parameters.BudgetHouseholdId?
+                /// - Remark: Generated from `#/paths/portfolio/gain-history/GET/query/accountId`.
+                public var accountId: Swift.String?
+                /// - Remark: Generated from `#/paths/portfolio/gain-history/GET/query/from`.
+                public var from: Components.Schemas.Date?
+                /// Reference currency of a personal tree (default: that of the User's first Household, else CAD). A
+                /// Household is always in its own Reference currency (a different one is 400).
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/portfolio/gain-history/GET/query/currency`.
+                public var currency: Components.Parameters.PortfolioCurrency?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - householdId: A Household the User is a Member of; omitted for the User's personal tree.
+                ///   - accountId:
+                ///   - from:
+                ///   - currency: Reference currency of a personal tree (default: that of the User's first Household, else CAD). A
+                public init(
+                    householdId: Components.Parameters.BudgetHouseholdId? = nil,
+                    accountId: Swift.String? = nil,
+                    from: Components.Schemas.Date? = nil,
+                    currency: Components.Parameters.PortfolioCurrency? = nil
+                ) {
+                    self.householdId = householdId
+                    self.accountId = accountId
+                    self.from = from
+                    self.currency = currency
+                }
+            }
+            public var query: Operations.GetGainHistory.Input.Query
+            /// - Remark: Generated from `#/paths/portfolio/gain-history/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetGainHistory.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetGainHistory.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetGainHistory.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.GetGainHistory.Input.Query = .init(),
+                headers: Operations.GetGainHistory.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/portfolio/gain-history/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/portfolio/gain-history/GET/responses/200/content/application\/json`.
+                    case json([Components.Schemas.GainPoint])
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: [Components.Schemas.GainPoint] {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetGainHistory.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetGainHistory.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Points.
+            ///
+            /// - Remark: Generated from `#/paths//portfolio/gain-history/get(getGainHistory)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetGainHistory.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetGainHistory.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. Clients branch on `code`; `message` is for logs and is never localised.
+            ///
+            /// - Remark: Generated from `#/paths//portfolio/gain-history/get(getGainHistory)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses._Error)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses._Error {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
     /// The current User's Contribution room for a year (TFSA, RRSP, FHSA)
     ///
     /// The limit is entered by hand. Used is the sum of the year's contributions to the User's own personal
