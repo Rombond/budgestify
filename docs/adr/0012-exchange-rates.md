@@ -1,6 +1,6 @@
 # 0012 — Exchange rates and conversion into the Reference currency
 
-**Status:** accepted (2026-11-19)
+**Status:** accepted (2026-11-19). The personal tree and Left to live's missing rates are superseded by 0025.
 
 ## Context
 Cashflow, Left to live and Caps (ADR 0006) counted only the Household's Reference currency and listed every other

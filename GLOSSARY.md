@@ -38,9 +38,9 @@ Domain language for Budgestify. No implementation details here.
 | **Savings** | A month's income minus spending (Transfers excluded), for the Household's Shared lines or for one Member: their share of Shared lines plus, for themselves only, their own private lines. Negative when spending is higher. Not Left to live: no Monthly-equivalent amounts. | — |
 | **Savings rate** | Savings divided by income for a month. Empty when income is zero. | — |
 | **Planned vs actual** | A month's Due items of Recurring charges and Caps set against the Transactions that happened, per category. | budget vs actual |
-| **Reference currency** | The currency a Household aggregates in. | base currency |
+| **Reference currency** | The currency a Household aggregates in, and a User their personal budget and Net worth: the one of their profile, else their oldest home's, else that of most of their Accounts. | base currency |
 | **Exchange rate** | Units of one currency per unit of another on a date, an exact decimal, from the Bank of Canada (CAD pairs) or the ECB (EUR pairs), or crossed through CAD or EUR. A weekend or holiday takes the latest earlier one. Converts a line into the Reference currency. | fx rate (in UI and docs) |
-| **Forced rate** | An exchange rate a Household admin sets by hand for one currency into the Reference currency; it overrides the automatic ones for every date. | manual rate, override |
+| **Forced rate** | An exchange rate a Household admin sets by hand for one currency into the Household's Reference currency; it overrides the automatic ones for every date. | manual rate, override |
 | **Account** | A bank account, card, savings, loan or investment account, with its own currency. Owned by a User or a Household (joint). | — |
 | **Category** | A label classifying Transactions, nested to any depth. Belongs to a Household, or to a User for lines outside any Household. Seeded defaults keep a stable key and are shown in the UI language until a User renames them. | — |
 | **Tag** | A free-form label on a Transaction, several per line. | label |

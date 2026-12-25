@@ -45,3 +45,8 @@ export function formatPercent(ratio: number): string {
 		ratio
 	);
 }
+
+/** Joins words as the current language does ("a, b and c"). */
+export function formatList(items: string[]): string {
+	return new Intl.ListFormat(i18n.tag, { type: 'conjunction' }).format(items);
+}

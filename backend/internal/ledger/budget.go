@@ -21,7 +21,7 @@ import (
 // Budget: Caps, Left to live and Scenarios (ADR 0006). Each works on one tree: a Household (its categories,
 // its Shared charges and its Shared lines; every Member reads the same numbers) or the actor's personal one
 // (their personal categories, their own charges and their own lines, whatever their Household). The pure
-// internal/caps and internal/forecast do the arithmetic; nothing here converts currencies (M3).
+// internal/caps and internal/forecast do the arithmetic; amounts are converted into the tree's currency first (fx.go).
 
 // Limits.
 const (
@@ -38,12 +38,14 @@ const (
 type tree struct {
 	householdID string
 	owner       string // the actor for a personal tree, "" for a Household
-	currency    string // the Household's Reference currency ("" for a personal tree: see personalCurrency)
+	currency    string // the Reference currency: the Household's, or the User's (PersonalCurrency); "" converts nothing
+	converted   *bool  // when set, told whether an amount was converted
 }
 
 func (sc scope) tree(ctx context.Context, householdID string) (tree, error) {
 	if householdID == "" {
-		return tree{owner: sc.actor}, nil
+		cur, err := PersonalCurrency(ctx, sc.l, sc.actor)
+		return tree{owner: sc.actor, currency: cur}, err
 	}
 	if err := sc.member(householdID); err != nil {
 		return tree{}, err
@@ -99,8 +101,8 @@ func (s *Service) readTx(ctx context.Context, actor string, fn func(scope) error
 	})
 }
 
-// monthLines is the tree's Transactions of the month, with their category's kind. A Household's lines in
-// another currency are converted into its Reference currency where a rate exists (see converter).
+// monthLines is the tree's Transactions of the month, with their category's kind. Lines in another currency are
+// converted into the tree's Reference currency where a rate exists (see converter).
 func monthLines(ctx context.Context, sc scope, t tree, m Month) ([]store.SpendingRow, error) {
 	rows, _, err := treeLines(ctx, sc, t, m)
 	if err != nil {
@@ -332,9 +334,8 @@ type CategorySpending struct {
 }
 
 // CapReport is caps.Check over one tree for one month. Currency is the tree's (a Household's Reference
-// currency, or the personal Caps' one; "" with no personal Cap). Only spending in Currency rolls into the Caps:
-// spending in another currency is listed in Unconverted, by category then currency, and counts nowhere until
-// conversion comes (M3). Uncategorised spending never rolls into a Cap.
+// currency; the personal Caps' one, else the User's). Spending in another currency is converted into it; what has no
+// rate is listed in Unconverted, by category then currency, and counts nowhere. Uncategorised spending never rolls into a Cap.
 type CapReport struct {
 	Currency    string
 	Caps        []Cap
@@ -351,8 +352,8 @@ type CapReport struct {
 const NearPercent = 80
 
 // plannedUnder is what the month's planned charges add up to in each category and its subcategories, in minor units of
-// currency (others are left out).
-func (sc scope) plannedUnder(ctx context.Context, t tree, cats []store.CategoryRow, currency string, month Month) (map[string]int64, error) {
+// the tree's currency (what has no rate is left out).
+func (sc scope) plannedUnder(ctx context.Context, t tree, cats []store.CategoryRow, month Month) (map[string]int64, error) {
 	parents, kinds := map[string]string{}, make([]reports.Category, 0, len(cats))
 	for _, c := range cats {
 		parents[c.ID] = c.ParentID
@@ -362,13 +363,21 @@ func (sc scope) plannedUnder(ctx context.Context, t tree, cats []store.CategoryR
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]int64{}
+	out, conv := map[string]int64{}, sc.converter(ctx, t)
+	_, rateDay := month.bounds()
 	for _, p := range items {
-		if p.Income || p.Amount.Currency().Code() != currency {
+		if p.Income {
+			continue
+		}
+		a, ok, err := conv.convert(p.Amount, rateDay)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
 			continue
 		}
 		for id, n := p.CategoryID, 0; id != "" && n <= len(parents); id, n = parents[id], n+1 {
-			out[id] += p.Amount.Minor()
+			out[id] += a.Minor()
 		}
 	}
 	return out, nil
@@ -434,10 +443,10 @@ func (s *Service) CapStatus(ctx context.Context, actor, householdID string, mont
 		if err != nil {
 			return err
 		}
-		rep.Currency = t.currency
 		if t.householdID == "" && len(capRows) > 0 {
-			rep.Currency = capRows[0].Currency
+			t.currency = capRows[0].Currency // a limit stays the amount its User typed: the spending is converted
 		}
+		rep.Currency = t.currency
 		nodes := make([]caps.Category, 0, len(cats))
 		inTree := map[string]bool{}
 		for _, c := range cats {
@@ -477,7 +486,7 @@ func (s *Service) CapStatus(ctx context.Context, actor, householdID string, mont
 		if err != nil || len(rep.Statuses) == 0 {
 			return err
 		}
-		planned, err := sc.plannedUnder(ctx, t, cats, rep.Currency, month)
+		planned, err := sc.plannedUnder(ctx, t, cats, month)
 		if err != nil {
 			return err
 		}
@@ -805,26 +814,85 @@ func sortedCodes[V any](m map[string]V) []string {
 	return out
 }
 
-// LeftToLive is the Left to live of a month for a Household (any Member) or the actor's personal tree
-// (householdID ""), per currency, smoothed and cash (forecast.Evaluate).
-func (s *Service) LeftToLive(ctx context.Context, actor, householdID string, month Month) (forecast.Result, error) {
-	y, m, err := month.parse()
-	if err != nil {
-		return nil, err
-	}
-	var out forecast.Result
-	err = s.readTx(ctx, actor, func(sc scope) error {
+// Left is a tree's month in its Reference currency. Converted is what amounts in other currencies came to, each in its
+// own, before they were converted into Totals; Unconverted is what has no rate, in no total.
+type Left struct {
+	Totals, Converted, Unconverted forecast.Result
+}
+
+// LeftToLive is the Left to live of a month for a Household (any Member) or the actor's own lines and charges
+// (householdID ""), smoothed and cash (forecast.Evaluate).
+func (s *Service) LeftToLive(ctx context.Context, actor, householdID string, month Month) (Left, error) {
+	var out Left
+	err := s.readTx(ctx, actor, func(sc scope) error {
 		t, err := sc.tree(ctx, householdID)
 		if err != nil {
 			return err
 		}
+		out, err = sc.left(ctx, t, month)
+		return err
+	})
+	return out, err
+}
+
+func (sc scope) left(ctx context.Context, t tree, month Month) (Left, error) {
+	out := Left{Totals: forecast.Result{}, Converted: forecast.Result{}, Unconverted: forecast.Result{}}
+	y, m, err := month.parse()
+	if err != nil {
+		return out, err
+	}
+	evaluate := func(t tree) (forecast.Result, error) {
 		p, _, err := plan(ctx, sc, t, month)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		out, err = forecast.Evaluate(p, y, m)
-		return forecastError(err)
-	})
+		r, err := forecast.Evaluate(p, y, m)
+		return r, forecastError(err)
+	}
+	ref, converted := t.currency, false
+	t.converted = &converted
+	all, err := evaluate(t)
+	if err != nil {
+		return out, err
+	}
+	for code, x := range all {
+		if code == t.currency {
+			out.Totals[code] = x
+		} else {
+			out.Unconverted[code] = x
+		}
+	}
+	if !converted {
+		return out, nil
+	}
+	// the same month with nothing converted: what the other currencies hold, less what had no rate
+	t.currency, t.converted = "", nil
+	own, err := evaluate(t)
+	if err != nil {
+		return out, err
+	}
+	delete(own, ref)
+	sum := totalsSum{}
+	if err := sum.add(own); err != nil {
+		return out, err
+	}
+	for code, x := range out.Unconverted {
+		if sum[code] == nil {
+			continue
+		}
+		to, from := totalsFields(sum[code]), totalsFields(&x)
+		for i := range to {
+			if *to[i], err = to[i].Sub(*from[i]); err != nil {
+				return out, forecastError(err)
+			}
+		}
+	}
+	for code, x := range sum {
+		if !slices.ContainsFunc(totalsFields(x), func(a *money.Amount) bool { return a.Minor() != 0 }) {
+			delete(sum, code)
+		}
+	}
+	out.Converted, err = sum.result()
 	return out, err
 }
 
@@ -1192,7 +1260,10 @@ func (s *Service) EvaluateScenario(ctx context.Context, actor, id string, month 
 		if err != nil {
 			return err
 		}
-		t := tree{householdID: row.HouseholdID, owner: row.OwnerUserID}
+		t, err := sc.tree(ctx, row.HouseholdID)
+		if err != nil {
+			return err
+		}
 		p, _, err := plan(ctx, sc, t, month)
 		if err != nil {
 			return err
@@ -1203,6 +1274,9 @@ func (s *Service) EvaluateScenario(ctx context.Context, actor, id string, month 
 		}
 		scen, err := scenarioOf(row)
 		if err != nil {
+			return err
+		}
+		if err := sc.convertScenario(ctx, t, month, &scen); err != nil {
 			return err
 		}
 		var fs forecast.Scenario
@@ -1229,6 +1303,24 @@ func (s *Service) EvaluateScenario(ctx context.Context, actor, id string, month 
 		return forecastError(err)
 	})
 	return out, err
+}
+
+// convertScenario converts the amounts typed in a Scenario into its tree's currency, as the month's charges are.
+func (sc scope) convertScenario(ctx context.Context, t tree, month Month, s *Scenario) error {
+	conv := sc.converter(ctx, t)
+	_, rateDay := month.bounds()
+	var err error
+	for i := range s.Lines {
+		if s.Lines[i].Amount, _, err = conv.convert(s.Lines[i].Amount, rateDay); err != nil {
+			return err
+		}
+	}
+	for i := range s.Categories {
+		if s.Categories[i].Amount, _, err = conv.convert(s.Categories[i].Amount, rateDay); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // forecastError: the plan's inputs are checked when written, so what forecast still refuses (a month's sum

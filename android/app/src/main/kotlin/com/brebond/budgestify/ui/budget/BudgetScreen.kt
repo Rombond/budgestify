@@ -157,6 +157,12 @@ private fun Summary(data: LeftToLive, onClick: () -> Unit) {
     }
 }
 
+/** What the Left to live holds from other currencies, and what it leaves out for want of an exchange rate. */
+@Composable
+fun otherCurrencies(data: LeftToLive): List<String> = listOf(R.string.home_ltl_converted to data.converted, R.string.home_ltl_unconverted to data.unconverted)
+    .filter { !it.second.isNullOrEmpty() }
+    .map { (label, totals) -> text(label, "amounts" to ListFormatter.getInstance(locale()).format(totals.orEmpty().map { it.leftToLive.text() })) }
+
 /** Where the month's income goes: charges, spending, and what is left. */
 @Composable
 private fun Split(total: ForecastTotals) {
@@ -224,6 +230,7 @@ fun LeftToLiveScreen(picked: String?) {
         val totals = leftToLive.together ?: leftToLive.totals
         if (totals.isEmpty()) block("none") { Footnote(text(if (month == YearMonth.from(today)) R.string.home_ltl_empty else R.string.budget_ltl_empty)) }
         for (total in totals) calculation(total, month, today, navigator, scope)
+        if (!leftToLive.converted.isNullOrEmpty() || !leftToLive.unconverted.isNullOrEmpty()) block("currencies", gap = false) { Column { otherCurrencies(leftToLive).forEach { Footnote(it) } } }
         val parts = leftToLive.parts.orEmpty().filter { it.totals.isNotEmpty() }
         if (parts.isNotEmpty()) block("parts") {
             Column {

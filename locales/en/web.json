@@ -710,6 +710,8 @@
   "home.ltl.own": "Yours alone",
   "home.ltl.part": "Your part of {household}",
   "home.ltl.unresolved": "{count, plural, one {# charge or expense is left out: its Split rule cannot be computed.} other {# charges or expenses are left out: their Split rule cannot be computed.}}",
+  "home.ltl.converted": "Including {amounts}, converted.",
+  "home.ltl.unconverted": "{amounts} not counted: no exchange rate.",
   "home.ltl.heading": "Left to live",
   "home.ltl.label": "Left to live this month · {currency}",
   "home.ltl.empty": "Nothing to show yet. Add your income and recurring charges to see what is left to live.",

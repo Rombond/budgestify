@@ -2165,7 +2165,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Left to live of a month, per currency, smoothed and cash
+         * Left to live of a month, smoothed and cash
          * @description Income (Recurring charges with a positive amount, plus what was received outside them: income categories and
          *     uncategorised inflows, never Transfers) − Monthly-equivalent charges − real spending
          *     outside charges (the month's Spending without the Transactions that settle a Due item). The Cash view
@@ -2173,8 +2173,9 @@ export interface paths {
          *     the month of the payment; a skipped one for nothing. Active charges only (not archived). A Household uses
          *     its Shared charges and lines; without `householdId`, the User's own. A Household converts amounts in another
          *     currency into its Reference currency (ADR 0012): lines at the rate of their date, charges at the rate of the
-         *     month's last day (today's for a later month); an amount with no rate keeps its own currency's entry. A
-         *     personal tree converts nothing: one entry per currency.
+         *     month's last day (today's for a later month). A personal tree does the same into the User's Reference currency:
+         *     the one of their profile, else their oldest home's, else that of most of their Accounts. `totals` and `together` therefore hold one entry at most;
+         *     an amount with no rate is in none of them but in `unconverted`.
          */
         get: operations["getLeftToLive"];
         put?: never;
@@ -2201,10 +2202,9 @@ export interface paths {
          *     parent carries beyond them is its own lines. Income above spending flows to `savings`, spending above income is drawn
          *     from `deficit`. Same scope and Spending rule as Left to live (Transfers excluded, expense categories
          *     netted per category); uncategorised inflows count as income. A Household uses its Shared lines and its
-         *     Reference currency; without `householdId`, the User's own lines in the currency most of them use. A
-         *     Household converts lines in another currency into its Reference currency at the rate of each line's date
-         *     (ADR 0012); lines with no rate available, and every line in another currency of a personal tree, are
-         *     listed in `unconverted` and counted nowhere.
+         *     Reference currency; without `householdId`, the User's own lines and Reference currency. Lines in another
+         *     currency are converted at the rate of their date (ADR 0012); lines with no rate available are listed in
+         *     `unconverted` and counted nowhere.
          */
         get: operations["getCashflow"];
         put?: never;
@@ -4697,6 +4697,14 @@ export interface components {
             parts?: components["schemas"]["HouseholdPart"][];
             /** @description Personal view only, `totals` with every part added. */
             together?: components["schemas"]["ForecastTotals"][];
+            /**
+             * @description What amounts in other currencies came to, by currency and in that currency, before they were converted into
+             *     the figures (`together` in the personal view, else `totals`). In the personal view, a Household whose Reference currency is
+             *     another one counts as a whole.
+             */
+            converted?: components["schemas"]["ForecastTotals"][];
+            /** @description What has no exchange rate, by currency and in that currency. It is counted in no figure. */
+            unconverted?: components["schemas"]["ForecastTotals"][];
         };
         HouseholdPart: {
             householdId: string;

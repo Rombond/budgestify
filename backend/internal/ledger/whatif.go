@@ -63,7 +63,7 @@ type BaselineInput struct {
 // Scenario refers to but that are no longer in the plan or the tree: they are left out.
 type Comparison struct {
 	forecast.Comparison
-	Currency          string // the tree's: the Reference currency, or the most used one of a personal tree
+	Currency          string // the tree's Reference currency
 	Month             Month
 	Basis             Basis
 	MonthsUsed        int
@@ -86,12 +86,16 @@ type monthSplit struct {
 // splitMonth reads the tree's month: Spending per category (the Spending rule) and income, leaving out the
 // Transactions that settle a Due item of an active charge through a match that counts (they are in paid).
 // Income is the net per income category (never below zero) and the uncategorised inflows; Transfers never count.
-func splitMonth(ctx context.Context, sc scope, t tree, m Month, info planInfo) (monthSplit, error) {
+func splitMonth(ctx context.Context, sc scope, t tree, m Month, lines []forecast.Line, info planInfo) (monthSplit, error) {
 	out := monthSplit{outside: forecast.Baseline{}, paid: map[string]money.Amount{}, settled: map[string]int64{}}
 	from, to := m.bounds()
 	stored, err := sc.l.DueItemsSettledBetween(ctx, treeChargeFilter(sc, t), from, to)
 	if err != nil {
 		return out, err
+	}
+	conv, planned := sc.converter(ctx, t), map[string]string{}
+	for _, l := range lines {
+		planned[l.ID] = l.Amount.Currency().Code()
 	}
 	skip := map[string]bool{}
 	for i := range stored {
@@ -103,6 +107,14 @@ func splitMonth(ctx context.Context, sc scope, t tree, m Month, info planInfo) (
 		amt, err := money.New(stored[i].Tx.AmountMinor, stored[i].Tx.Currency)
 		if err != nil {
 			return out, err
+		}
+		if planned[c.ID] == t.currency { // else the charge itself has no rate: both stay in their own currency
+			var ok bool
+			if amt, ok, err = conv.convert(amt, stored[i].Tx.Date); err != nil {
+				return out, err
+			} else if !ok {
+				continue
+			}
 		}
 		if amt.Minor() < 0 {
 			if amt, err = money.MulRatio(amt, -1, 1); err != nil {
@@ -117,7 +129,7 @@ func splitMonth(ctx context.Context, sc scope, t tree, m Month, info planInfo) (
 		out.paid[c.ID] = amt
 		out.settled[c.ID]++
 	}
-	rows, _, err := treeLines(ctx, sc, t, m)
+	rows, err := monthLines(ctx, sc, t, m)
 	if err != nil {
 		return out, err
 	}
@@ -208,35 +220,15 @@ func visibleCategories(ctx context.Context, sc scope, t tree) ([]store.CategoryR
 	return rows, nil
 }
 
-// treeCurrency is a Household's Reference currency, or a personal tree's: its Caps' currency, else the most
-// used one in the comparison.
-func treeCurrency(ctx context.Context, sc scope, t tree, rows []forecast.Row) (string, error) {
-	if t.householdID != "" {
-		h, err := sc.l.Household(ctx, t.householdID)
-		return h.ReferenceCurrency, err
-	}
-	if c, err := personalCurrency(ctx, sc, t.owner, ""); c != "" || err != nil {
-		return c, err
-	}
-	n := map[string]int{}
-	best := ""
-	for _, r := range rows {
-		c := r.Key.Currency
-		n[c]++
-		if best == "" || n[c] > n[best] || (n[c] == n[best] && c < best) {
-			best = c
-		}
-	}
-	return best, nil
-}
-
 // baselineOf reads the entries of a manual baseline: categories of the tree, one entry per category, kind and
-// currency.
-func baselineOf(ctx context.Context, sc scope, t tree, in []BaselineEntry) (forecast.Baseline, error) {
+// currency, converted as the month's charges are.
+func baselineOf(ctx context.Context, sc scope, t tree, month Month, in []BaselineEntry) (forecast.Baseline, error) {
 	if len(in) > MaxBaselineEntries {
 		return nil, invalid("baseline.entries: at most %d", MaxBaselineEntries)
 	}
-	out := forecast.Baseline{}
+	out, seen := forecast.Baseline{}, map[forecast.Key]bool{}
+	conv := sc.converter(ctx, t)
+	_, rateDay := month.bounds()
 	for i, e := range in {
 		kind := forecast.Charge
 		switch e.Kind {
@@ -259,10 +251,21 @@ func baselineOf(ctx context.Context, sc scope, t tree, in []BaselineEntry) (fore
 			}
 		}
 		k := forecast.Key{Kind: kind, Category: e.CategoryID, Currency: e.Amount.Currency().Code()}
-		if _, dup := out[k]; dup {
+		if seen[k] {
 			return nil, invalid("baseline.entries[%d]: category %q appears twice", i, e.CategoryID)
 		}
-		out[k] = e.Amount
+		seen[k] = true
+		a, _, err := conv.convert(e.Amount, rateDay)
+		if err != nil {
+			return nil, err
+		}
+		k.Currency = a.Currency().Code()
+		if cur, ok := out[k]; ok {
+			if a, err = a.Add(cur); err != nil {
+				return nil, forecastError(err)
+			}
+		}
+		out[k] = a
 	}
 	return out, nil
 }
@@ -298,7 +301,10 @@ func (s *Service) CompareScenario(ctx context.Context, actor, id string, month M
 				return invalid("baseline.mode")
 			}
 		}
-		t := tree{householdID: row.HouseholdID, owner: row.OwnerUserID}
+		t, err := sc.tree(ctx, row.HouseholdID)
+		if err != nil {
+			return err
+		}
 		p, info, err := plan(ctx, sc, t, month)
 		if err != nil {
 			return err
@@ -309,19 +315,19 @@ func (s *Service) CompareScenario(ctx context.Context, actor, id string, month M
 		case !future:
 			out.Basis = BasisActuals
 			var split monthSplit
-			if split, err = splitMonth(ctx, sc, t, month, info); err == nil {
+			if split, err = splitMonth(ctx, sc, t, month, p.Lines, info); err == nil {
 				base = split.outside
 				w.Contribution, err = contributions(p, info, y, m, &split, month == cur)
 			}
 		case b.Mode == BaselineManual:
 			out.Basis = BasisManual
-			base, err = baselineOf(ctx, sc, t, b.Entries)
+			base, err = baselineOf(ctx, sc, t, month, b.Entries)
 		default:
 			out.Basis, out.MonthsUsed = BasisMedians, b.Months
 			var history []forecast.Baseline
 			for i := 1; i <= b.Months && err == nil; i++ {
 				var split monthSplit
-				if split, err = splitMonth(ctx, sc, t, cur.shift(-i), info); err == nil {
+				if split, err = splitMonth(ctx, sc, t, cur.shift(-i), p.Lines, info); err == nil {
 					history = append(history, split.outside)
 				}
 			}
@@ -341,6 +347,9 @@ func (s *Service) CompareScenario(ctx context.Context, actor, id string, month M
 		}
 		scen, err := scenarioOf(row)
 		if err != nil {
+			return err
+		}
+		if err := sc.convertScenario(ctx, t, month, &scen); err != nil {
 			return err
 		}
 		for _, id := range scen.RemoveChargeIDs {
@@ -386,8 +395,8 @@ func (s *Service) CompareScenario(ctx context.Context, actor, id string, month M
 		if out.Comparison, err = forecast.Compare(base, w, y, m); err != nil {
 			return forecastError(err)
 		}
-		out.Currency, err = treeCurrency(ctx, sc, t, out.Rows)
-		return err
+		out.Currency = t.currency
+		return nil
 	})
 	return out, err
 }

@@ -177,7 +177,7 @@ type ledgerTotals [7]int64
 func leftToLive(f *fixture, actor, household string, m ledger.Month) (map[string]ledgerTotals, error) {
 	r, err := f.l.LeftToLive(ctx, actor, household, m)
 	out := map[string]ledgerTotals{}
-	for c, x := range r {
+	for c, x := range r.Totals {
 		out[c] = ledgerTotals{x.Income.Minor(), x.Charges.Minor(), x.SpentOutsideCharges.Minor(), x.LeftToLive.Minor(),
 			x.CashIncome.Minor(), x.CashCharges.Minor(), x.CashLeftToLive.Minor()}
 	}

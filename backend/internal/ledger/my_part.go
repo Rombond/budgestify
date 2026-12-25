@@ -20,32 +20,33 @@ type HouseholdPart struct {
 	Unresolved  int
 }
 
-// PersonalLeft is a User's month: their own (Own), their part of each of their Households (Parts) and both together.
+// PersonalLeft is a User's month in their personal Reference currency: their own (Own), their part of each of their
+// Households (Parts) and both together. A part that has no rate stays in its Household's currency. Converted and
+// Unconverted are Together's, as in Left; a Household in another currency is in them as a whole.
 type PersonalLeft struct {
-	Own, Together forecast.Result
-	Parts         []HouseholdPart
+	Own, Together, Converted, Unconverted forecast.Result
+	Parts                                 []HouseholdPart
 }
 
 // PersonalLeftToLive is what is left for the actor once their part of the Shared costs is counted. A Shared line counts
 // by who bears it, not by who paid it: Member balances settle the difference.
 func (s *Service) PersonalLeftToLive(ctx context.Context, actor string, month Month) (PersonalLeft, error) {
 	out := PersonalLeft{Parts: []HouseholdPart{}}
-	y, m, err := month.parse()
-	if err != nil {
-		return out, err
-	}
-	err = s.readTx(ctx, actor, func(sc scope) error {
-		p, _, err := plan(ctx, sc, tree{owner: sc.actor}, month)
+	err := s.readTx(ctx, actor, func(sc scope) error {
+		t, err := sc.tree(ctx, "")
 		if err != nil {
 			return err
 		}
-		if out.Own, err = forecast.Evaluate(p, y, m); err != nil {
-			return forecastError(err)
-		}
-		sum := totalsSum{}
-		if err := sum.add(out.Own); err != nil {
+		own, err := sc.left(ctx, t, month)
+		if err != nil {
 			return err
 		}
+		out.Own = own.Totals
+		sum, converted, unconverted := totalsSum{}, totalsSum{}, totalsSum{}
+		if err := errors.Join(sum.add(own.Totals), converted.add(own.Converted), unconverted.add(own.Unconverted)); err != nil {
+			return err
+		}
+		conv := sc.converter(ctx, t)
 		for _, h := range sc.householdIDs() {
 			part, err := sc.householdPart(ctx, h, month)
 			if err != nil {
@@ -54,15 +55,55 @@ func (s *Service) PersonalLeftToLive(ctx context.Context, actor string, month Mo
 			if len(part.Totals) == 0 && part.Unresolved == 0 {
 				continue
 			}
+			before := part.Totals
+			var ok bool
+			if part.Totals, ok, err = conv.convertTotals(before, month); err != nil {
+				return err
+			}
 			out.Parts = append(out.Parts, part)
-			if err := sum.add(part.Totals); err != nil {
+			switch {
+			case !ok:
+				err = unconverted.add(before)
+			case before[t.currency] == part.Totals[t.currency]:
+				err = sum.add(part.Totals)
+			default:
+				err = errors.Join(sum.add(part.Totals), converted.add(before))
+			}
+			if err != nil {
 				return err
 			}
 		}
-		out.Together, err = sum.result()
+		if out.Together, err = sum.result(); err != nil {
+			return err
+		}
+		if out.Converted, err = converted.result(); err != nil {
+			return err
+		}
+		out.Unconverted, err = unconverted.result()
 		return err
 	})
 	return out, err
+}
+
+// convertTotals converts a month's figures at the rate of its last day (today's for a later month); ok is false, and r
+// unchanged, when a rate is missing.
+func (c *converter) convertTotals(r forecast.Result, month Month) (forecast.Result, bool, error) {
+	_, rateDay := month.bounds()
+	sum := totalsSum{}
+	for _, x := range r {
+		for _, f := range totalsFields(&x) {
+			a, ok, err := c.convert(*f, rateDay)
+			if err != nil || !ok {
+				return r, false, err
+			}
+			*f = a
+		}
+		if err := sum.add(forecast.Result{c.ref: x}); err != nil {
+			return r, false, err
+		}
+	}
+	out, err := sum.result()
+	return out, err == nil, err
 }
 
 func (sc scope) householdPart(ctx context.Context, householdID string, month Month) (HouseholdPart, error) {

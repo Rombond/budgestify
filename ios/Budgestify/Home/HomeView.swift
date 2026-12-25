@@ -120,6 +120,7 @@ private struct LeftToLiveCard: View {
                 }
                 Text(.homeUntil(month: today.monthName, day: String(today.lastOfMonth.day))).font(.subheadline).opacity(0.75)
                 AmountText(left).font(.largeTitle.bold()).minimumScaleFactor(0.5).lineLimit(1)
+                OtherCurrencies(value: value).font(.footnote).opacity(0.75)
                 Spacer(minLength: typeSize.isAccessibilitySize || vertical == .compact ? 24 : 150)
                 Parts(value: value, currency: left.currency)
             }

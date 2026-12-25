@@ -5,6 +5,7 @@
 	import { api } from '#lib/api/client.js';
 	import CapTree from '#lib/components/app/cap-tree.svelte';
 	import FormError from '#lib/components/app/form-error.svelte';
+	import LtlCurrencies from '#lib/components/app/ltl-currencies.svelte';
 	import LeftToLiveCard from '#lib/components/app/left-to-live-card.svelte';
 	import MonthPicker from '#lib/components/app/month-picker.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -21,6 +22,7 @@
 		type Category
 	} from '#lib/budget/caps.js';
 	import { monthFromParams } from '#lib/budget/month.js';
+	import type { components } from '#lib/api/schema.js';
 	import type { ForecastTotals } from '#lib/budget/scenario.js';
 	import { loadAccounts, loadMembers, SELECT_CLASS } from '#lib/ledger/data.js';
 	import { households } from '#lib/ledger/household.svelte.js';
@@ -81,6 +83,7 @@
 		// the User's part of the Shared costs is in it, as on the home page
 		totals = ltl.ok ? (ltl.data.together ?? ltl.data.totals) : [];
 		unresolved = ltl.ok ? (ltl.data.parts ?? []).reduce((n, p) => n + p.unresolved, 0) : 0;
+		leftToLive = ltl.ok ? ltl.data : null;
 		withParts = ltl.ok && (ltl.data.parts ?? []).length > 0;
 		report = caps.ok ? caps.data : null;
 		tree = cats.ok ? cats.data : [];
@@ -90,7 +93,7 @@
 		if (!households.loaded) return;
 		const hh = householdId;
 		const m = month;
-		totals = null;
+		totals = leftToLive = null;
 		report = null;
 		ltlError = capsError = treeError = '';
 		void load(hh, m);
@@ -132,6 +135,7 @@
 		};
 	});
 
+	let leftToLive = $state<components['schemas']['LeftToLive'] | null>(null);
 	let withParts = $state(false);
 	let unresolved = $state(0);
 	const reload = () => load(householdId, month);
@@ -174,6 +178,9 @@
 					<LeftToLiveCard totals={tot} />
 				{/each}
 			</div>
+		{/if}
+		{#if leftToLive}
+			<LtlCurrencies data={leftToLive} class="text-sm text-muted-foreground" />
 		{/if}
 	</section>
 

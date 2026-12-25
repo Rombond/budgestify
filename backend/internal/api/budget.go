@@ -100,18 +100,20 @@ func (s Server) GetLeftToLive(ctx context.Context, req GetLeftToLiveRequestObjec
 			code, body, err := ledgerError(err)
 			return GetLeftToLivedefaultJSONResponse{StatusCode: code, Body: body}, err
 		}
-		parts, together := []HouseholdPart{}, totalsJSON(p.Together)
+		parts, together, converted, unconverted := []HouseholdPart{}, totalsJSON(p.Together), totalsJSON(p.Converted), totalsJSON(p.Unconverted)
 		for _, x := range p.Parts {
 			parts = append(parts, HouseholdPart{HouseholdId: x.HouseholdID, Totals: totalsJSON(x.Totals), Unresolved: x.Unresolved})
 		}
-		return GetLeftToLive200JSONResponse{Month: req.Params.Month, Totals: totalsJSON(p.Own), Parts: &parts, Together: &together}, nil
+		return GetLeftToLive200JSONResponse{Month: req.Params.Month, Totals: totalsJSON(p.Own), Parts: &parts, Together: &together,
+			Converted: &converted, Unconverted: &unconverted}, nil
 	}
 	r, err := s.ledger.LeftToLive(ctx, actor(ctx), householdParam(req.Params.HouseholdId), ledger.Month(req.Params.Month))
 	if err != nil {
 		code, body, err := ledgerError(err)
 		return GetLeftToLivedefaultJSONResponse{StatusCode: code, Body: body}, err
 	}
-	return GetLeftToLive200JSONResponse{Month: req.Params.Month, Totals: totalsJSON(r)}, nil
+	converted, unconverted := totalsJSON(r.Converted), totalsJSON(r.Unconverted)
+	return GetLeftToLive200JSONResponse{Month: req.Params.Month, Totals: totalsJSON(r.Totals), Converted: &converted, Unconverted: &unconverted}, nil
 }
 
 func scenarioJSON(sc ledger.Scenario) Scenario {
