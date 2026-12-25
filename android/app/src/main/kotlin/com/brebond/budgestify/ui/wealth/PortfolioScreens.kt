@@ -289,8 +289,8 @@ fun OperationKind.label() = text(
 
 @Composable
 fun OperationRow(operation: Operation, named: Boolean = false, onClick: () -> Unit) {
-    // Those of an archived Account can only be read.
-    val open = book.account(operation.accountId)?.archived == false
+    // Those of an archived Account, or that a bank reported, can only be read.
+    val open = operation.externalId == null && book.account(operation.accountId)?.archived == false
     val split = operation.kind == OperationKind.SPLIT
     val out = operation.kind == OperationKind.SELL || operation.kind == OperationKind.WITHDRAWAL || operation.kind == OperationKind.FEE
     val units = operation.quantity?.takeIf { !split }?.let { text(R.string.m_holding_units, "count" to number(it)) }

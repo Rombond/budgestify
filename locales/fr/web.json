@@ -1605,7 +1605,7 @@
   "holding.account": "Compte",
   "holding.noOperations": "Aucune opération enregistrée pour ce titre.",
   "holding.unitPrice": "Prix",
-  "holding.snapshotNote": "Les positions de ta banque sont remplacées à chaque synchronisation : seuls leurs prix sont conservés dans l’historique, pas les quantités passées.",
+  "holding.snapshotNote": "Les positions qui viennent de votre banque sont remplacées à chaque synchronisation. Les opérations qu’elle indique sont listées, mais ne les modifient pas.",
   "invest.col.price": "Prix",
   "invest.col.dayChange": "Variation du jour"
 }

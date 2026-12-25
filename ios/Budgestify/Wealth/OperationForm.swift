@@ -352,7 +352,7 @@ struct OperationsView: View {
     }
 }
 
-/// Some Operations; one opens to be corrected, by whoever may.
+/// Some Operations; one opens to be corrected, by whoever may. Those a bank reported can only be read.
 struct OperationsSection: View {
     let operations: [API.Operation]
     var title: LocalizedStringResource? = .holdingOperations
@@ -371,7 +371,7 @@ struct OperationsSection: View {
         if !operations.isEmpty {
             Section {
                 ForEach(operations, id: \.id) { operation in
-                    if let account = directory.account(operation.accountId), !account.archived {
+                    if operation.externalId == nil, let account = directory.account(operation.accountId), !account.archived {
                         Button {
                             edited = Edited(operation: operation, account: account)
                         } label: {
