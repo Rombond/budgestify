@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -67,7 +68,7 @@ class Point(val day: LocalDate, val size: Long, val amount: String)
  * only in the drawing.
  */
 @Composable
-fun LineChart(points: List<Point>, color: Color, description: String, modifier: Modifier = Modifier, height: Dp = 160.dp) {
+fun LineChart(points: List<Point>, color: Color, description: String, modifier: Modifier = Modifier, height: Dp = 160.dp, zero: Color? = null) {
     if (points.isEmpty()) return
     var chosen by remember(points) { mutableStateOf<Int?>(null) }
     val low = points.minOf { it.size }.toDouble()
@@ -108,6 +109,11 @@ fun LineChart(points: List<Point>, color: Color, description: String, modifier: 
                 close()
             }
             drawPath(area, color.copy(alpha = 0.16f))
+            // A gain can be a loss: where it changes from one to the other.
+            if (zero != null && low < 0 && low + range > 0) {
+                val y = top + (room * (1 + low / range)).toFloat()
+                drawLine(zero, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+            }
             drawPath(line, color, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             chosen?.let {
                 val spot = at(it)

@@ -69,9 +69,11 @@ struct AccountView: View {
                 }
                 BankBalanceSection(account: account) { align(account) }
                 if let valuation = content.valuation, !valuation.positions.isEmpty {
+                    let allocation = Allocation(valuation.positions)
+                    HoldingsCharts(allocation: allocation, accountID: account.id, householdID: nil)
                     Section {
                         ForEach(valuation.positions, id: \.security.id) { position in
-                            RouteLink(.holding(securityID: position.security.id, accountID: account.id)) { PositionRow(position: position) }
+                            RouteLink(.holding(securityID: position.security.id, accountID: account.id)) { PositionRow(position: position, hue: allocation.hue(of: position.security)) }
                         }
                     } header: {
                         SectionTitle(.portfolioHoldings)
@@ -207,26 +209,31 @@ private struct ValuationNotes: View {
     }
 }
 
-/// A security held: how much of it, and what it weighs.
+/// A security held: what it is worth, and what it gained or lost.
 struct PositionRow: View {
     let position: API.PositionValue
+    let hue: Hue
 
     var body: some View {
         Row(title: Text(position.security.symbol), subtitle: Text(position.security.name)) {
-            SymbolBadge(security: position.security)
+            SymbolBadge(security: position.security, hue: hue)
         } trailing: {
             if let value = position.referenceValue ?? position.value { AmountText(value) } else { Text(.holdingNoPrice).font(.footnote).foregroundStyle(.secondaryInk) }
-            if let weight = position.weight?.percent { Text(weight).font(.footnote).foregroundStyle(.secondaryInk) }
+            if let gained = position.simpleReturn?.signedPercent {
+                Text(gained).font(.footnote.weight(.semibold)).foregroundStyle(position.gain?.isNegative == true ? .danger : .income)
+            }
         }
     }
 }
 
 struct SymbolBadge: View {
     let security: API.Security
+    /// Its colour in a ring, else one from its symbol.
+    var hue: Hue?
     @ScaledMetric(relativeTo: .body) private var size = 40.0
 
     var body: some View {
-        let hue = Hue.person(security.symbol.unicodeScalars.reduce(0) { $0 + Int($1.value) })
+        let hue = hue ?? Hue.person(security.symbol.unicodeScalars.reduce(0) { $0 + Int($1.value) })
         Circle().fill(hue.soft).frame(width: size, height: size)
             .overlay { Text(security.symbol.prefix(2)).font(.system(size: size * 0.34, weight: .semibold)).foregroundStyle(hue.ink) }
             .accessibilityHidden(true)

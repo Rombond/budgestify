@@ -1573,6 +1573,18 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /portfolio`.
     /// - Remark: Generated from `#/paths//portfolio/get(getPortfolio)`.
     func getPortfolio(_ input: Operations.GetPortfolio.Input) async throws -> Operations.GetPortfolio.Output
+    /// The unrealized gain of the investment Accounts over time, oldest first
+    ///
+    /// Same scope as `/portfolio`, or `accountId` alone (`householdId` is then ignored). From `from` (default as far back
+    /// as it is known) to today, at most 120 points: over a longer period the days are spaced out evenly. Operations are
+    /// replayed at the Prices of each day. An Account whose Positions come from a Connector only has the days stored
+    /// since the server keeps its cost: its past Positions are not known, and never guessed. A day on which any Account
+    /// cannot be told in full has no point.
+    ///
+    ///
+    /// - Remark: HTTP `GET /portfolio/gain-history`.
+    /// - Remark: Generated from `#/paths//portfolio/gain-history/get(getGainHistory)`.
+    func getGainHistory(_ input: Operations.GetGainHistory.Input) async throws -> Operations.GetGainHistory.Output
     /// The current User's Contribution room for a year (TFSA, RRSP, FHSA)
     ///
     /// The limit is entered by hand. Used is the sum of the year's contributions to the User's own personal
@@ -4542,6 +4554,26 @@ extension APIProtocol {
         headers: Operations.GetPortfolio.Input.Headers = .init()
     ) async throws -> Operations.GetPortfolio.Output {
         try await getPortfolio(Operations.GetPortfolio.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// The unrealized gain of the investment Accounts over time, oldest first
+    ///
+    /// Same scope as `/portfolio`, or `accountId` alone (`householdId` is then ignored). From `from` (default as far back
+    /// as it is known) to today, at most 120 points: over a longer period the days are spaced out evenly. Operations are
+    /// replayed at the Prices of each day. An Account whose Positions come from a Connector only has the days stored
+    /// since the server keeps its cost: its past Positions are not known, and never guessed. A day on which any Account
+    /// cannot be told in full has no point.
+    ///
+    ///
+    /// - Remark: HTTP `GET /portfolio/gain-history`.
+    /// - Remark: Generated from `#/paths//portfolio/gain-history/get(getGainHistory)`.
+    public func getGainHistory(
+        query: Operations.GetGainHistory.Input.Query = .init(),
+        headers: Operations.GetGainHistory.Input.Headers = .init()
+    ) async throws -> Operations.GetGainHistory.Output {
+        try await getGainHistory(Operations.GetGainHistory.Input(
             query: query,
             headers: headers
         ))

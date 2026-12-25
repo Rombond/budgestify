@@ -57,6 +57,8 @@ struct ValueChart: View {
     let points: [Point]
     let color: Color
     let label: LocalizedStringResource
+    /// For a gain, which can be a loss: a line where it changes from one to the other.
+    var marksZero = false
     @State private var selection: Date?
 
     var body: some View {
@@ -66,6 +68,9 @@ struct ValueChart: View {
         let floor = low - max((high - low) * 0.35, abs(high) * 0.02 + 1)
         let chosen = selection.flatMap { date in points.min { abs($0.day.noon.timeIntervalSince(date)) < abs($1.day.noon.timeIntervalSince(date)) } }
         Chart {
+            if marksZero, floor < 0, high > 0 {
+                RuleMark(y: .value("", 0)).foregroundStyle(.secondaryInk).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4])).accessibilityHidden(true)
+            }
             ForEach(points) { point in
                 AreaMark(x: .value("", point.day.noon), yStart: .value("", floor), yEnd: .value("", point.value)).foregroundStyle(color.opacity(0.14))
                 LineMark(x: .value(Text(verbatim: ""), point.day.noon), y: .value(Text(label), point.value))

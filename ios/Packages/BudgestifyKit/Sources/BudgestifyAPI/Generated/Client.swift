@@ -15044,6 +15044,118 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// The unrealized gain of the investment Accounts over time, oldest first
+    ///
+    /// Same scope as `/portfolio`, or `accountId` alone (`householdId` is then ignored). From `from` (default as far back
+    /// as it is known) to today, at most 120 points: over a longer period the days are spaced out evenly. Operations are
+    /// replayed at the Prices of each day. An Account whose Positions come from a Connector only has the days stored
+    /// since the server keeps its cost: its past Positions are not known, and never guessed. A day on which any Account
+    /// cannot be told in full has no point.
+    ///
+    ///
+    /// - Remark: HTTP `GET /portfolio/gain-history`.
+    /// - Remark: Generated from `#/paths//portfolio/gain-history/get(getGainHistory)`.
+    public func getGainHistory(_ input: Operations.GetGainHistory.Input) async throws -> Operations.GetGainHistory.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.GetGainHistory.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/portfolio/gain-history",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "householdId",
+                    value: input.query.householdId
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "accountId",
+                    value: input.query.accountId
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "from",
+                    value: input.query.from
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "currency",
+                    value: input.query.currency
+                )
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.GetGainHistory.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            [Components.Schemas.GainPoint].self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses._Error.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas._Error.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// The current User's Contribution room for a year (TFSA, RRSP, FHSA)
     ///
     /// The limit is entered by hand. Used is the sum of the year's contributions to the User's own personal

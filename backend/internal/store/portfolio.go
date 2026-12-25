@@ -567,16 +567,19 @@ type SnapshotRow struct {
 }
 
 // AccountValueRow is a row of account_value_snapshots.
+// Cost and Gain are nil on a day stored before they were (migration 059).
 type AccountValueRow struct {
 	AccountID, Date, Currency string
 	Minor, CreatedAt          int64
+	Cost, Gain                *int64
 }
 
 // PutAccountValue inserts or replaces what an Account was worth on a day.
 func (l Ledger) PutAccountValue(ctx context.Context, v AccountValueRow) error {
-	_, err := l.q.ExecContext(ctx, `INSERT INTO account_value_snapshots (account_id, date, currency, value_minor, created_at)
-		VALUES (?, ?, ?, ?, ?) ON CONFLICT (account_id, date) DO UPDATE SET currency = excluded.currency,
-		value_minor = excluded.value_minor, created_at = excluded.created_at`, v.AccountID, v.Date, v.Currency, v.Minor, v.CreatedAt)
+	_, err := l.q.ExecContext(ctx, `INSERT INTO account_value_snapshots (account_id, date, currency, value_minor, cost_minor, gain_minor, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (account_id, date) DO UPDATE SET currency = excluded.currency,
+		value_minor = excluded.value_minor, cost_minor = excluded.cost_minor, gain_minor = excluded.gain_minor,
+		created_at = excluded.created_at`, v.AccountID, v.Date, v.Currency, v.Minor, v.Cost, v.Gain, v.CreatedAt)
 	return err
 }
 
@@ -589,7 +592,7 @@ func (l Ledger) AccountValues(ctx context.Context, accountIDs []string, from, to
 	for _, id := range accountIDs {
 		args = append(args, id)
 	}
-	rows, err := l.q.QueryContext(ctx, `SELECT account_id, date, currency, value_minor, created_at FROM account_value_snapshots
+	rows, err := l.q.QueryContext(ctx, `SELECT account_id, date, currency, value_minor, cost_minor, gain_minor, created_at FROM account_value_snapshots
 		WHERE account_id IN (`+placeholders(len(accountIDs))+`) AND date >= ? AND date <= ?`, append(args, from, to)...)
 	if err != nil {
 		return nil, err
@@ -598,7 +601,7 @@ func (l Ledger) AccountValues(ctx context.Context, accountIDs []string, from, to
 	var out []AccountValueRow
 	for rows.Next() {
 		var v AccountValueRow
-		if err := rows.Scan(&v.AccountID, &v.Date, &v.Currency, &v.Minor, &v.CreatedAt); err != nil {
+		if err := rows.Scan(&v.AccountID, &v.Date, &v.Currency, &v.Minor, &v.Cost, &v.Gain, &v.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, v)

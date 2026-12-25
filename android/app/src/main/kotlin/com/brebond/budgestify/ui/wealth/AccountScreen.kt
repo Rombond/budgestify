@@ -113,11 +113,13 @@ fun AccountScreen(id: String) {
         else if (account.balanceIncomplete) block("partial") { Notice(R.drawable.ic_warning, text(R.string.networth_incomplete, "count" to 1)) }
         if (valuation == null && loaded.past.size > 1) block("past") { PastBalance(loaded.past) }
         if (account.bankBalance != null) block("bank") { BankBalance(account, manage) }
+        val allocation = Allocation(valuation?.positions.orEmpty())
+        if (valuation != null) block("charts") { HoldingsCharts(allocation, accountId = id) }
         if (valuation != null) block("positions") {
             Column {
                 SectionTitle(text(R.string.m_portfolio_securities))
                 Rows(valuation.positions) { position ->
-                    SecurityRow(position.security, position.referenceValue ?: position.value, position.weight) { navigator.open(Route.Holding(position.security.id, accountId = id)) }
+                    SecurityRow(position.security, position.referenceValue ?: position.value, position.simpleReturn, allocation.hue(position.security)) { navigator.open(Route.Holding(position.security.id, accountId = id)) }
                 }
             }
         }

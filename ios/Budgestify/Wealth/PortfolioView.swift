@@ -22,12 +22,13 @@ struct PortfolioView: View {
                     if portfolio.incomplete > 0 { Text(.wealthIncomplete).font(.footnote).foregroundStyle(.secondaryInk) }
                 }
             }
-            let allocation = Allocation(portfolio)
-            if allocation.shares.count > 1 { Section { AllocationView(allocation: allocation).listRowBackground(Color.card) } }
+            let positions = portfolio.accounts.flatMap(\.positions)
+            let allocation = Allocation(positions)
+            if !positions.isEmpty { HoldingsCharts(allocation: allocation, accountID: nil, householdID: householdID) }
             ForEach(portfolio.accounts.filter { !$0.positions.isEmpty }, id: \.accountId) { account in
                 Section {
                     ForEach(account.positions, id: \.security.id) { position in
-                        RouteLink(.holding(securityID: position.security.id, accountID: account.accountId)) { PositionRow(position: position) }
+                        RouteLink(.holding(securityID: position.security.id, accountID: account.accountId)) { PositionRow(position: position, hue: allocation.hue(of: position.security)) }
                     }
                 } header: {
                     SectionTitle(title: "\(account.accountName)") { EmptyView() }
@@ -41,54 +42,5 @@ struct PortfolioView: View {
             }
         }
         .scopedTitle(.wealthPortfolio, householdID: $householdID)
-    }
-
-    /// What the holdings are, by kind.
-    struct Allocation {
-        struct Share {
-            let title: LocalizedStringResource
-            let hue: Hue
-            let ratio: Double
-        }
-        let shares: [Share]
-
-        init(_ portfolio: API.Portfolio) {
-            var sums: [API.SecurityKind: Double] = [:]
-            for position in portfolio.accounts.flatMap(\.positions) {
-                sums[position.security.kind, default: 0] += position.referenceValue?.plotted ?? 0
-            }
-            let whole = max(sums.values.reduce(0, +), 0.01)
-            shares = sums.filter { $0.value > 0 }.sorted { $0.value > $1.value }.map { kind, value in
-                switch kind {
-                case .stock: Share(title: .portfolioStocks, hue: .blue, ratio: value / whole)
-                case .etf: Share(title: .portfolioEtfs, hue: .teal, ratio: value / whole)
-                case .fund: Share(title: .portfolioFunds, hue: .green, ratio: value / whole)
-                case .crypto: Share(title: .portfolioCrypto, hue: .orange, ratio: value / whole)
-                case .cash: Share(title: .portfolioCash, hue: .slate, ratio: value / whole)
-                }
-            }
-        }
-    }
-
-    private struct AllocationView: View {
-        let allocation: Allocation
-
-        var body: some View {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(.portfolioAllocation).font(.headline).accessibilityAddTraits(.isHeader)
-                GeometryReader { geometry in
-                    HStack(spacing: 3) {
-                        ForEach(allocation.shares, id: \.hue) { share in
-                            Capsule().fill(share.hue.solid).frame(width: max((geometry.size.width - 12) * share.ratio, 4))
-                        }
-                    }
-                }
-                .frame(height: 12)
-                .accessibilityHidden(true)
-                Text(allocation.shares.map { "\(String(localized: $0.title)) \($0.ratio.formatted(.percent.precision(.fractionLength(0...1))))" }.joined(separator: "  ·  "))
-                    .font(.footnote).foregroundStyle(.secondaryInk)
-            }
-            .padding(.vertical, 6)
-        }
     }
 }

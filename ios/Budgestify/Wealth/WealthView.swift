@@ -105,7 +105,10 @@ struct WealthView: View {
             }
             AccountSections()
             Section {
-                link(.portfolio, .wealthPortfolio, "briefcase", .hueBlueSolid)
+                // with a single investment Account, its own page already shows the same holdings
+                if directory.accounts.filter({ $0.isInvestment && !$0.archived }).count != 1 {
+                    link(.portfolio, .wealthPortfolio, "briefcase", .hueBlueSolid)
+                }
                 link(.room, .wealthRoom, "gauge.with.dots.needle.33percent", .hueTealSolid)
             } header: {
                 SectionTitle(.wealthInvestments)

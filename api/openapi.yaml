@@ -3969,6 +3969,40 @@ paths:
                 $ref: '#/components/schemas/Portfolio'
         default:
           $ref: '#/components/responses/Error'
+  /portfolio/gain-history:
+    get:
+      operationId: getGainHistory
+      summary: The unrealized gain of the investment Accounts over time, oldest first
+      description: |
+        Same scope as `/portfolio`, or `accountId` alone (`householdId` is then ignored). From `from` (default as far back
+        as it is known) to today, at most 120 points: over a longer period the days are spaced out evenly. Operations are
+        replayed at the Prices of each day. An Account whose Positions come from a Connector only has the days stored
+        since the server keeps its cost: its past Positions are not known, and never guessed. A day on which any Account
+        cannot be told in full has no point.
+      tags: [portfolio]
+      parameters:
+        - $ref: '#/components/parameters/BudgetHouseholdId'
+        - name: accountId
+          in: query
+          schema:
+            type: string
+            maxLength: 191
+        - name: from
+          in: query
+          schema:
+            $ref: '#/components/schemas/Date'
+        - $ref: '#/components/parameters/PortfolioCurrency'
+      responses:
+        '200':
+          description: Points.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GainPoint'
+        default:
+          $ref: '#/components/responses/Error'
   /contribution-room:
     get:
       operationId: getContributionRoom
@@ -7710,6 +7744,22 @@ components:
           type: string
         incomplete:
           type: integer
+    GainPoint:
+      type: object
+      additionalProperties: false
+      required: [date, value, cost, gain]
+      properties:
+        date:
+          $ref: '#/components/schemas/Date'
+        value:
+          $ref: '#/components/schemas/Money'
+        cost:
+          $ref: '#/components/schemas/Money'
+        gain:
+          $ref: '#/components/schemas/Money'
+        simpleReturn:
+          type: string
+          description: '`gain` over `cost` ("0.0834"), absent without a cost.'
     RoomSubtype:
       type: string
       enum: [tfsa, rrsp, fhsa]

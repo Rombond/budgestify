@@ -3085,6 +3085,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portfolio/gain-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The unrealized gain of the investment Accounts over time, oldest first
+         * @description Same scope as `/portfolio`, or `accountId` alone (`householdId` is then ignored). From `from` (default as far back
+         *     as it is known) to today, at most 120 points: over a longer period the days are spaced out evenly. Operations are
+         *     replayed at the Prices of each day. An Account whose Positions come from a Connector only has the days stored
+         *     since the server keeps its cost: its past Positions are not known, and never guessed. A day on which any Account
+         *     cannot be told in full has no point.
+         */
+        get: operations["getGainHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/contribution-room": {
         parameters: {
             query?: never;
@@ -5013,6 +5037,14 @@ export interface components {
             gain: components["schemas"]["Money"];
             simpleReturn?: string;
             incomplete: number;
+        };
+        GainPoint: {
+            date: components["schemas"]["Date"];
+            value: components["schemas"]["Money"];
+            cost: components["schemas"]["Money"];
+            gain: components["schemas"]["Money"];
+            /** @description `gain` over `cost` ("0.0834"), absent without a cost. */
+            simpleReturn?: string;
         };
         /** @enum {string} */
         RoomSubtype: "tfsa" | "rrsp" | "fhsa";
@@ -9488,6 +9520,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Portfolio"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getGainHistory: {
+        parameters: {
+            query?: {
+                /** @description A Household the User is a Member of; omitted for the User's personal tree. */
+                householdId?: components["parameters"]["BudgetHouseholdId"];
+                accountId?: string;
+                from?: components["schemas"]["Date"];
+                /**
+                 * @description Reference currency of a personal tree (default: that of the User's first Household, else CAD). A
+                 *     Household is always in its own Reference currency (a different one is 400).
+                 */
+                currency?: components["parameters"]["PortfolioCurrency"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Points. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GainPoint"][];
                 };
             };
             default: components["responses"]["Error"];

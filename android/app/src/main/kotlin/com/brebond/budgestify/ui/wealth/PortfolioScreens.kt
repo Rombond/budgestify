@@ -71,25 +71,20 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 
-/** One Security over every Account it is held in. [value] is missing when a price or a rate is. */
-private class Held(val security: Security, val value: Money?)
+/** One Security over every Account it is held in. [value] is missing when a price or a rate is, [gain] when a cost is too. */
+private class Held(val security: Security, val value: Money?, val gain: String?)
 
 private fun Portfolio.held(): List<Held> = accounts.flatMap { it.positions }.groupBy { it.security.id }.values.map { positions ->
-    Held(positions.first().security, positions.map(PositionValue::referenceValue).reduce { sum, value -> if (sum == null || value == null) null else sum + value })
+    val value = positions.map(PositionValue::referenceValue).reduce { sum, value -> if (sum == null || value == null) null else sum + value }
+    val gain = positions.map(PositionValue::referenceGain).reduce { sum, gain -> if (sum == null || gain == null) null else sum + gain }
+    val cost = if (value == null || gain == null) null else value - gain
+    Held(positions.first().security, value, if (positions.size == 1) positions.first().simpleReturn else if (cost == null || gain == null || cost.minor <= 0) null else share(gain, cost))
 }.sortedByDescending { it.value?.minor ?: 0 }
 
-private fun share(part: Money, total: Money) = if (total.minor == 0L) "0" else BigDecimal(part.minor).divide(BigDecimal(total.minor), 4, RoundingMode.HALF_EVEN).toPlainString()
-
-private val SecurityKind.hue get() = when (this) {
-    SecurityKind.STOCK -> Hue.BLUE
-    SecurityKind.ETF -> Hue.TEAL
-    SecurityKind.FUND -> Hue.GREEN
-    SecurityKind.CRYPTO -> Hue.VIOLET
-    else -> Hue.SLATE
-}
+fun share(part: Money, total: Money) = if (total.minor == 0L) "0" else BigDecimal(part.minor).divide(BigDecimal(total.minor), 4, RoundingMode.HALF_EVEN).toPlainString()
 
 @Composable
-private fun SecurityKind.label() = text(
+fun SecurityKind.label() = text(
     when (this) {
         SecurityKind.STOCK -> R.string.holding_kind_stock
         SecurityKind.ETF -> R.string.holding_kind_etf
@@ -139,42 +134,30 @@ fun PortfolioScreen() {
             }
         }
         if (portfolio.incomplete > 0) block("incomplete") { Notice(R.drawable.ic_warning, text(R.string.m_portfolio_incomplete, "count" to portfolio.incomplete)) }
-        val kinds = held.filter { (it.value?.minor ?: 0) > 0 }.groupBy { it.security.kind }.mapValues { (_, all) -> all.mapNotNull { it.value }.reduce(Money::plus) }.toList().sortedByDescending { it.second.minor }
-        if (kinds.isNotEmpty()) block("kinds") {
-            val total = kinds.map { it.second }.reduce(Money::plus)
-            GroupCard {
-                Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                    Text(text(R.string.m_portfolio_split), style = MaterialTheme.typography.titleMedium)
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(3.dp)) {
-                        for ((kind, value) in kinds) Box(Modifier.weight(value.shareOf(total).coerceAtLeast(0.02f)).height(12.dp).clip(CircleShape).background(kind.hue.colors.solid))
-                    }
-                    val words = kinds.map { (kind, value) -> "${kind.label()} ${percent(share(value, total))}" }
-                    Text(words.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+        val allocation = Allocation(portfolio.accounts.flatMap { it.positions })
+        block("charts") { HoldingsCharts(allocation, householdId = scope) }
         block("held") {
             Column {
                 SectionTitle(text(R.string.m_portfolio_securities))
-                Rows(held) { item -> SecurityRow(item.security, item.value, item.value?.let { share(it, portfolio.value) }) { navigator.open(Route.Holding(item.security.id, scope)) } }
+                Rows(held) { item -> SecurityRow(item.security, item.value, item.gain, allocation.hue(item.security)) { navigator.open(Route.Holding(item.security.id, scope)) } }
             }
         }
         block("operation") { Footnote(text(R.string.m_portfolio_how)) }
     }
 }
 
-/** A Security held: its value and its [weight] among the others. */
+/** A Security held: its value, and what it [gained] or lost over its cost, as a ratio. */
 @Composable
-fun SecurityRow(security: Security, value: Money?, weight: String?, onClick: () -> Unit) {
+fun SecurityRow(security: Security, value: Money?, gained: String?, hue: Hue, onClick: () -> Unit) {
     val cash = security.kind == SecurityKind.CASH
     ListRow(
         if (cash) text(R.string.holding_kind_cash) else security.symbol, subtitle = security.name.takeIf { !cash && it != security.symbol },
-        leading = { if (cash) MenuTile(R.drawable.ic_payments, Hue.SLATE) else SymbolAvatar(security) }, onClick = onClick,
-    ) { value?.let { Amount(it, note = weight?.let { ratio -> percent(ratio) }) } ?: Value("—") }
+        leading = { if (cash) MenuTile(R.drawable.ic_payments, Hue.SLATE) else SymbolAvatar(security, hue) }, onClick = onClick,
+    ) { value?.let { Amount(it, note = gained?.let { ratio -> signedPercent(ratio) }, noteColor = if (gained?.startsWith("-") == true) MaterialTheme.colorScheme.error else LocalPalette.current.income) } ?: Value("—") }
 }
 
 @Composable
-private fun SymbolAvatar(security: Security) = Avatar(security.symbol, security.symbol.sumOf { it.code }, letters = 2)
+private fun SymbolAvatar(security: Security, hue: Hue) = Avatar(security.symbol, letters = 2, hue = hue)
 
 private enum class Range(val months: Long?, val label: Int) {
     M1(1, R.string.holding_range_1m), M3(3, R.string.holding_range_3m), M6(6, R.string.holding_range_6m), Y1(12, R.string.holding_range_1y), Y5(60, R.string.holding_range_5y), ALL(null, R.string.holding_range_all)
@@ -268,6 +251,7 @@ fun HoldingScreen(route: Route.Holding) {
                 Triple(R.string.portfolio_cost, if (holding.costUnknown == true) text(R.string.invest_costUnknown) else holding.costBasis.text(), plain),
                 holding.gain?.let { Triple(R.string.portfolio_gain, it.text(plus = true), changeColor(it)) },
                 holding.simpleReturn?.let { Triple(R.string.invest_col_return, signedPercent(it), plain) },
+                holding.weight?.let { Triple(if (accountId == null) R.string.m_holding_shareOfPortfolio else R.string.m_holding_shareOfAccount, percent(it), plain) },
             )
             Rows(figures, inset = 16.dp) { (name, figure, color) -> ListRow(text(name)) { Text(figure, style = MaterialTheme.typography.bodyLarge, color = color) } }
         }
