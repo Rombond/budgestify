@@ -147,8 +147,6 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 		if err != nil {
 			return v, err
 		}
-		pv := PositionValue{Security: securityOf(sec), Quantity: hd.Quantity.String(), CostBasis: hd.CostBasis, Realized: hd.Realized,
-			CostUnknown: hd.CostUnknown}
 		var price Price
 		var ok bool
 		if hist != nil {
@@ -156,9 +154,14 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 		} else {
 			price, ok, err = priceOn(ctx, l, sec, []string{a.ID}, asOf)
 		}
+		if err == nil {
+			err = costInHeld(ctx, l, conv, &hd, sec, price, asOf)
+		}
 		if err != nil {
 			return v, err
 		}
+		pv := PositionValue{Security: securityOf(sec), Quantity: hd.Quantity.String(), CostBasis: hd.CostBasis, Realized: hd.Realized,
+			CostUnknown: hd.CostUnknown}
 		if !ok {
 			v.Incomplete++
 			v.Positions = append(v.Positions, pv)
@@ -239,6 +242,40 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 		}
 	}
 	return v, nil
+}
+
+// costInHeld brings a cost that is in the currency the Security trades in (see mislabelled) into the Security's own, at the
+// rate its Price was converted with: the return is then the one in the trading currency. With no rate the cost is unknown.
+func costInHeld(ctx context.Context, l store.Ledger, conv *converter, hd *Holding, sec store.SecurityRow, price Price, asOf string) error {
+	from := hd.CostBasis.Currency().Code()
+	if from == sec.Currency {
+		return nil
+	}
+	hd.Realized = zero(sec.Currency) // a Connector reports none
+	p, perr := decimal.NewFromString(price.Price)
+	t, terr := decimal.NewFromString(price.TradingPrice)
+	var rate decimal.Decimal
+	ok := from == sec.TradingCurrency && perr == nil && terr == nil && t.IsPositive()
+	if ok {
+		rate = p.Div(t)
+	} else {
+		var err error
+		if rate, ok, err = newConverter(ctx, l, conv.hh, sec.Currency, conv.today).rate(from, asOf); err != nil {
+			return err
+		}
+	}
+	if ok {
+		cost, err := hd.CostBasis.Convert(rate, sec.Currency)
+		if err == nil {
+			hd.CostBasis = cost
+			return nil
+		}
+		if !errors.Is(err, money.ErrOverflow) {
+			return err
+		}
+	}
+	hd.CostBasis, hd.CostUnknown = zero(sec.Currency), true
+	return nil
 }
 
 // dayChange fills the change of a Position since the previous provider or Connector Price (nothing for a Price

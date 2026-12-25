@@ -828,6 +828,13 @@ func (l Ledger) FeedsNotOfProvider(ctx context.Context, provider string) ([]Feed
 	return out, rows.Err()
 }
 
+// RelabelFedCosts says that the costs a Connector gave for a Security in currency from are in currency to.
+func (l Ledger) RelabelFedCosts(ctx context.Context, securityID, from, to string) error {
+	_, err := l.q.ExecContext(ctx, `UPDATE positions SET currency = ? WHERE security_id = ? AND currency = ?
+		AND account_id IN (SELECT account_id FROM investment_feeds)`, to, securityID, from)
+	return err
+}
+
 // SetTradingCurrency records the currency a Security trades in when it is not its own ("" resets it) and drops
 // its Connector Prices when one is set: a Connector reports those in the holding's currency label, which is
 // then not what the number is in.

@@ -204,8 +204,18 @@ func (s *Service) ApplyHoldings(ctx context.Context, actor, connectionID, accoun
 			if p.unknown {
 				cost = 0
 			}
+			costCurrency := p.sec.Currency
+			if sec.TradingCurrency != "" && p.price != "" {
+				known, err := l.PriceOnOrBefore(ctx, sec.ID, p.date)
+				if err != nil && !errors.Is(err, store.ErrNotFound) {
+					return err
+				}
+				if mislabelled(p.price, known.Price, known.TradingPrice) && sameDigits(costCurrency, sec.TradingCurrency) {
+					costCurrency = sec.TradingCurrency
+				}
+			}
 			rows = append(rows, store.PositionRow{AccountID: a.ID, SecurityID: sec.ID, Quantity: p.qty.String(), CostBasisMinor: cost,
-				Currency: p.sec.Currency, UpdatedAt: now, CostUnknown: p.unknown})
+				Currency: costCurrency, UpdatedAt: now, CostUnknown: p.unknown})
 			// a Security quoted in another currency (ADR 0019) gets its Prices from the provider only: the
 			// Connector labels its price with the holding's currency, which is then not what the number is in
 			if p.price != "" && sec.Kind != KindCash {
@@ -231,6 +241,26 @@ func (s *Service) ApplyHoldings(ctx context.Context, actor, connectionID, accoun
 		return l.PutFeed(ctx, store.FeedRow{AccountID: a.ID, ConnectionID: connectionID, AsOf: asOf, SyncedAt: now, FedSince: today})
 	})
 	return res, err
+}
+
+// mislabelled tells whether a Connector's price, labelled with the holding's currency, is in fact in the one the Security
+// trades in: it is nearer to the trading price than to the converted one. Its cost is then in that currency too (ADR 0019).
+func mislabelled(reported, price, trading string) bool {
+	r, rerr := decimal.NewFromString(reported)
+	p, perr := decimal.NewFromString(price)
+	t, terr := decimal.NewFromString(trading)
+	if rerr != nil || perr != nil || terr != nil || !r.IsPositive() || !p.IsPositive() || !t.IsPositive() {
+		return false
+	}
+	off := func(x decimal.Decimal) decimal.Decimal { return decimal.Max(r.Div(x), x.Div(r)) }
+	return off(t).LessThan(off(p))
+}
+
+// sameDigits: an amount in minor units of a reads the same in b.
+func sameDigits(a, b string) bool {
+	x, xerr := money.ParseCurrency(a)
+	y, yerr := money.ParseCurrency(b)
+	return xerr == nil && yerr == nil && x.Digits() == y.Digits()
 }
 
 // reported is the Security of a's owner for what a Connector reports, created when they have none. What it says of the

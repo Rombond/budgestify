@@ -100,3 +100,17 @@ symbol that answered is stored (`securities.provider_symbol`, migration 038). Wh
 yet, its whole five-year window replaces the stored one in the same refresh. A symbol found without its ISIN search (it
 failed) is tentative: its Prices are kept, not its name nor the backfill mark, so the next refresh asks again. The ISIN
 search is no longer repeated after each restart.
+
+## Addendum (2026-12-25): the cost is in the trading currency too
+
+**Context.** For a US share, Plaid can send the US-dollar price **and** the US-dollar cost, both labelled with the account's CAD.
+The price was already ignored; the cost was read as CAD and compared with a value in CAD, so a loss could show as a gain.
+
+**Decision.**
+- When a Security has a trading currency and the Connector's price is nearer to the trading price than to the converted one, the
+  cost of that snapshot is in the trading currency: `positions.currency` says so. A price that agrees with its label leaves the
+  cost as labelled.
+- The first snapshot comes before the trading currency is known: the price refresh that finds it relabels the stored cost.
+- Valuation converts such a cost at the rate the Price itself was converted with. The return is therefore the one in the trading
+  currency; the API still gives the cost and gain in the Security's currency. The exchange rate's effect since the purchase is not
+  known. With no rate the cost is unknown.
