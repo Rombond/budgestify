@@ -192,7 +192,9 @@
 						{nameOf(op)}
 					</span>
 					<span class="tabular-nums">{amountOf(op)}</span>
-					{#if !account.archived}
+					{#if op.externalId}
+						<span class="text-muted-foreground">{t('invest.source.connector')}</span>
+					{:else if !account.archived}
 						{#if confirming === op.id}
 							<span>{t('invest.op.confirmDelete')}</span>
 							<Button size="sm" variant="destructive" disabled={busy} onclick={() => remove(op)}>

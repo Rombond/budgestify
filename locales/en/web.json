@@ -1605,7 +1605,7 @@
   "holding.account": "Account",
   "holding.noOperations": "No operations recorded for this security.",
   "holding.unitPrice": "Price",
-  "holding.snapshotNote": "Positions from your bank are replaced at each sync: only their prices are kept as history, not past quantities.",
+  "holding.snapshotNote": "Positions from your bank are replaced at each sync. The operations it reports are listed but do not change them.",
   "invest.col.price": "Price",
   "invest.col.dayChange": "Day change"
 }

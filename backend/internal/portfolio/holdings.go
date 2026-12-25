@@ -357,6 +357,10 @@ func (s *Service) release(ctx context.Context, l store.Ledger, accountID string)
 	if err := l.DeleteFeed(ctx, accountID); err != nil {
 		return err
 	}
+	// what the bank reported goes with it: linked again, it reports them again under other ids
+	if err := l.DeleteReportedOperations(ctx, accountID, "", nil); err != nil {
+		return err
+	}
 	err := s.recompute(ctx, l, accountID)
 	if errors.Is(err, ledger.ErrConflict) { // ignored Operations that no longer add up: no Positions rather than stale ones
 		return l.ReplacePositions(ctx, accountID, nil)

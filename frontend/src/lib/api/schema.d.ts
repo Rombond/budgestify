@@ -3024,13 +3024,14 @@ export interface paths {
         get?: never;
         /**
          * Replace an Operation
-         * @description Same rules as creating; 409 `conflict` when the history would no longer add up.
+         * @description Same rules as creating; 409 `conflict` when the history would no longer add up, 409 `positions_from_connector` for one
+         *     the bank reported.
          */
         put: operations["updateOperation"];
         post?: never;
         /**
          * Delete an Operation
-         * @description 409 `conflict` when later sales depended on it.
+         * @description 409 `conflict` when later sales depended on it, 409 `positions_from_connector` for one the bank reported.
          */
         delete: operations["deleteOperation"];
         options?: never;
@@ -3096,9 +3097,9 @@ export interface paths {
          * The unrealized gain of the investment Accounts over time, oldest first
          * @description Same scope as `/portfolio`, or `accountId` alone (`householdId` is then ignored). From `from` (default as far back
          *     as it is known) to today, at most 120 points: over a longer period the days are spaced out evenly. Operations are
-         *     replayed at the Prices of each day. An Account whose Positions come from a Connector only has the days stored
-         *     since the server keeps its cost: its past Positions are not known, and never guessed. A day on which any Account
-         *     cannot be told in full has no point.
+         *     replayed at the Prices of each day. An Account whose Positions come from a Connector has the days the server stored,
+         *     and those since the first Operation its bank reported: the later ones are undone from its Positions of today, and
+         *     `value` then leaves cash out. A day on which any Account cannot be told in full has no point.
          */
         get: operations["getGainHistory"];
         put?: never;
@@ -4900,6 +4901,7 @@ export interface components {
             price?: components["schemas"]["Decimal"];
             amount: components["schemas"]["Money"];
             fees: components["schemas"]["Money"];
+            /** @description The bank's id of an Operation it reported. Such an Operation can only be read, and never counts for Positions. */
             externalId?: string;
         };
         /**

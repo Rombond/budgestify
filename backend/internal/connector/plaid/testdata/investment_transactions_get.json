@@ -1,0 +1,92 @@
+{
+  "accounts": [],
+  "investment_transactions": [
+    {
+      "investment_transaction_id": "t1",
+      "account_id": "acc-tfsa",
+      "security_id": "sec-1",
+      "date": "2026-10-02",
+      "name": "x",
+      "type": "buy",
+      "subtype": "dividend reinvestment",
+      "quantity": 0.0004,
+      "price": 343.52123084849995,
+      "amount": 0.14,
+      "fees": 0,
+      "iso_currency_code": "USD",
+      "unofficial_currency_code": null
+    },
+    {
+      "investment_transaction_id": "t2",
+      "account_id": "acc-tfsa",
+      "security_id": "sec-1",
+      "date": "2026-10-02",
+      "name": "x",
+      "type": "cash",
+      "subtype": "dividend",
+      "quantity": 0.48,
+      "price": 0,
+      "amount": -0.14,
+      "fees": 0,
+      "iso_currency_code": "USD",
+      "unofficial_currency_code": null
+    },
+    {
+      "investment_transaction_id": "t3",
+      "account_id": "acc-tfsa",
+      "security_id": "sec-1",
+      "date": "2026-10-02",
+      "name": "x",
+      "type": "sell",
+      "subtype": "sell",
+      "quantity": -2,
+      "price": 150.25,
+      "amount": -299,
+      "fees": 1.5,
+      "iso_currency_code": "USD",
+      "unofficial_currency_code": null
+    },
+    {
+      "investment_transaction_id": "t4",
+      "account_id": "acc-tfsa",
+      "security_id": null,
+      "date": "2026-10-02",
+      "name": "x",
+      "type": "cash",
+      "subtype": "deposit",
+      "quantity": 0,
+      "price": 0,
+      "amount": -100,
+      "fees": 0,
+      "iso_currency_code": "USD",
+      "unofficial_currency_code": null
+    },
+    {
+      "investment_transaction_id": "t5",
+      "account_id": "acc-tfsa",
+      "security_id": "sec-1",
+      "date": "2026-10-02",
+      "name": "x",
+      "type": "transfer",
+      "subtype": "transfer",
+      "quantity": 3,
+      "price": 0,
+      "amount": 0,
+      "fees": 0,
+      "iso_currency_code": "USD",
+      "unofficial_currency_code": null
+    }
+  ],
+  "securities": [
+    {
+      "security_id": "sec-1",
+      "ticker_symbol": "ACME",
+      "name": "Acme Corp",
+      "type": "equity",
+      "is_cash_equivalent": false,
+      "iso_currency_code": "USD"
+    }
+  ],
+  "total_investment_transactions": 5,
+  "request_id": "r"
+}

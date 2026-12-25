@@ -1,6 +1,6 @@
 # 0017 — Plaid Investments: Holdings snapshots
 
-**Status:** accepted (2026-11-20). Amends 0014 ("Plaid Investments: pending") and 0008 (link products, sync).
+**Status:** accepted (2026-11-20). The Operations import left for later is 0027. Amends 0014 ("Plaid Investments: pending") and 0008 (link products, sync).
 
 ## Context
 The owner consented (2026-11-20) to the Plaid Investments product. The goal is that an investment Account linked

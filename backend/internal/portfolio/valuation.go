@@ -134,6 +134,12 @@ func (s *Service) valueAccount(ctx context.Context, l store.Ledger, conv *conver
 	if err != nil {
 		return v, err
 	}
+	return s.valueHoldings(ctx, l, conv, hist, a, asOf, v, hs)
+}
+
+// valueHoldings adds what hs are worth on asOf to v.
+func (s *Service) valueHoldings(ctx context.Context, l store.Ledger, conv *converter, hist *history, a acct, asOf string, v Valuation, hs []Holding) (Valuation, error) {
+	var err error
 	for _, hd := range hs {
 		if hd.Quantity.IsZero() { // closed; a negative one is an overdrawn cash balance, a liability
 			continue

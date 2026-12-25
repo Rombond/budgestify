@@ -21,7 +21,7 @@ type GainPoint struct {
 
 // GainHistory is the unrealized gain of a tree's investment Accounts (or of accountID alone) from from ("" = as far back as
 // it is known) to today, oldest first (ADR 0026). Operations are replayed at the Prices of each day. An Account fed by a
-// Connector takes what was stored that day, since its past Positions are not kept. A day on which any Account cannot be
+// Connector takes what was stored that day, else its Positions of today with the movements since undone (ADR 0027). A day on which any Account cannot be
 // told in full has no point: a partial sum would draw a loss that never was.
 func (s *Service) GainHistory(ctx context.Context, actor, householdID, accountID, from, currency string) ([]GainPoint, error) {
 	var only *acct
@@ -80,7 +80,12 @@ func (s *Service) gainOn(ctx context.Context, l store.Ledger, conv *converter, h
 		case date < today && stored:
 			g, ok := hist.gains[[2]string{a.ID, day}]
 			if !ok {
-				return p, false, nil
+				v, ok, err := s.valueRewound(ctx, l, conv, hist, a, date)
+				if err != nil || !ok {
+					return p, false, err
+				}
+				value, cost, gain = v.Value, v.Cost, v.Gain
+				break
 			}
 			known, _ := hist.known(a.ID, day)
 			for _, c := range []struct {
@@ -92,8 +97,12 @@ func (s *Service) gainOn(ctx context.Context, l store.Ledger, conv *converter, h
 					return p, false, err
 				}
 			}
-		case date < today && fed && date >= f.FedSince:
-			return p, false, nil // fed, and nothing stored yet: its Positions of that day are gone
+		case date < today && fed && (date >= f.FedSince || (f.KnownFrom != "" && !hist.traded(a.ID, date))):
+			v, ok, err := s.valueRewound(ctx, l, conv, hist, a, date)
+			if err != nil || !ok {
+				return p, false, err
+			}
+			value, cost, gain = v.Value, v.Cost, v.Gain
 		case !hist.traded(a.ID, date):
 			continue
 		default:
@@ -130,8 +139,11 @@ func (h *history) firstDay(accounts []acct) string {
 				break
 			}
 		}
-		if _, fed := h.feeds[a.ID]; fed {
+		if f, fed := h.feeds[a.ID]; fed {
 			earlier(h.today)
+			if f.KnownFrom != "" {
+				earlier(f.KnownFrom)
+			}
 		}
 	}
 	if first > h.today {

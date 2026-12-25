@@ -306,12 +306,6 @@ func TestOperationsThatMoveFedPositionsAreRefusedOthersAreNot(t *testing.T) {
 	if p := h.positions("ann")["XEQT"]; p.Quantity != "10" {
 		t.Fatalf("contribution moved positions: %+v", p)
 	}
-	// importing Operations is refused too, not silently skipped
-	feed := &portfolio.FakeFeed{Ops: map[string][]portfolio.ImportedOperation{"x": {{ExternalID: "e1", Kind: portfolio.Buy, Date: "2026-11-04",
-		SecuritySymbol: "XEQT", Quantity: "1", Price: "30"}}}}
-	if _, err := h.pf.ImportOperations(ctx, "ann", h.acct, feed, "x", "2026-01-01"); !errors.Is(err, portfolio.ErrConnectorPositions) {
-		t.Fatalf("import on a fed account: %v", err)
-	}
 }
 
 func TestHoldingsFailureNeverMarksTheTransactionSyncAndKeepsPositions(t *testing.T) {
@@ -479,5 +473,99 @@ func TestInvestmentsUnavailableIsRecordedAsInvalidProduct(t *testing.T) {
 	c := ok[connections.Connection](t)(h.svc.EnableInvestments(ctx, "ann", h.conn.ID))
 	if c.Investments.Status != connections.InvestmentsError || c.Investments.ErrorCode != "INVALID_PRODUCT" || c.Status != connections.StatusOK {
 		t.Fatalf("investments = %+v", c.Investments)
+	}
+}
+
+func moved(id, kind, date, ticker, currency, qty, price, amount string) connector.Movement {
+	return connector.Movement{ID: id, Kind: kind, Date: date, Currency: currency, Quantity: qty, Price: price, Amount: amount, Fees: "0",
+		Security: connector.Holding{AccountID: "tfsa", Ticker: ticker, Name: ticker, Type: "etf"}}
+}
+
+// What the bank says happened is listed, cannot be changed, never moves a Position, and tells the gain of the days before (ADR 0027).
+func TestMovementsTellThePastOfAFedAccount(t *testing.T) {
+	h := newHoldingsFixture(t)
+	h.snapshot(hold("XEQT", "Equity ETF", "etf", "10", "30", "2026-11-17", 29000))
+	h.bank.SetMovements(h.item,
+		moved("m1", connector.MovementDividend, "2026-11-10", "XEQT", "CAD", "", "", "5"),
+		moved("m2", connector.MovementBuy, "2026-11-12", "XEQT", "CAD", "1", "25", "25"),
+		moved("m3", connector.MovementSell, "2026-11-14", "XEQT", "CAD", "2", "28", "56"))
+	h.enable()
+	for range 2 { // the second time, nothing new
+		ops := ok[[]portfolio.Operation](t)(h.pf.Operations(ctx, "ann", h.acct, portfolio.OperationQuery{}))
+		if len(ops) != 3 || ops[1].ExternalID != "m2" || ops[1].Amount.Minor() != 2500 {
+			t.Fatalf("operations = %+v", ops)
+		}
+		if p := h.positions("ann")["XEQT"]; p.Quantity != "10" {
+			t.Fatalf("a movement was counted: %+v", p)
+		}
+		if err := h.pf.DeleteOperation(ctx, "ann", h.acct, ops[0].ID); !errors.Is(err, portfolio.ErrConnectorPositions) {
+			t.Fatalf("a reported Operation was deleted: %v", err)
+		}
+		h.advance(2 * time.Minute)
+		ok[connections.SyncResult](t)(h.sync("ann", h.conn.ID))
+	}
+	sec := h.positions("ann")["XEQT"].Security
+	if err := h.st.LedgerWrite(ctx, func(l store.Ledger) error {
+		return l.PutConnectorPrices(ctx, []store.PriceRow{{SecurityID: sec.ID, Date: "2026-11-01", Price: "28"}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	hist := ok[[]portfolio.GainPoint](t)(h.pf.GainHistory(ctx, "ann", "", h.acct, "", "CAD"))
+	if len(hist) == 0 || hist[0].Date != "2026-11-10" {
+		t.Fatalf("history = %+v", hist)
+	}
+	// today 10 cost 290; before the sale of 2, 12 cost 348; before the buy at 25, 11 cost 323
+	for _, w := range []struct {
+		i           int
+		value, cost int64
+	}{{0, 30800, 32300}, {2, 33600, 34800}, {4, 28000, 29000}} {
+		if p := hist[w.i]; p.Value.Minor() != w.value || p.Cost.Minor() != w.cost {
+			t.Errorf("%s = %+v", p.Date, p)
+		}
+	}
+	// the bank forgets its oldest movements: they stay
+	h.bank.SetMovements(h.item, moved("m3", connector.MovementSell, "2026-11-14", "XEQT", "CAD", "2", "28", "56"))
+	h.advance(2 * time.Minute)
+	ok[connections.SyncResult](t)(h.sync("ann", h.conn.ID))
+	if hist = ok[[]portfolio.GainPoint](t)(h.pf.GainHistory(ctx, "ann", "", h.acct, "", "CAD")); hist[0].Date != "2026-11-10" {
+		t.Fatalf("history shrank to %s", hist[0].Date)
+	}
+	// a transfer of an unknown cost: nothing is told of the days up to it
+	h.bank.SetMovements(h.item, moved("m4", connector.MovementOther, "2026-11-15", "XEQT", "CAD", "", "", "0"),
+		moved("m3", connector.MovementSell, "2026-11-14", "XEQT", "CAD", "2", "28", "56"))
+	h.advance(2 * time.Minute)
+	ok[connections.SyncResult](t)(h.sync("ann", h.conn.ID))
+	if hist = ok[[]portfolio.GainPoint](t)(h.pf.GainHistory(ctx, "ann", "", h.acct, "", "CAD")); hist[0].Date != "2026-11-16" {
+		t.Fatalf("history starts on %s", hist[0].Date)
+	}
+	if err := h.svc.Delete(ctx, "ann", h.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if ops := ok[[]portfolio.Operation](t)(h.pf.Operations(ctx, "ann", h.acct, portfolio.OperationQuery{})); len(ops) != 0 {
+		t.Fatalf("left after the unlink: %+v", ops)
+	}
+}
+
+// A bank may label with one currency figures that are in the other: the Price of the day tells (ADR 0019).
+func TestMovementLabelledWithTheWrongCurrency(t *testing.T) {
+	h := newHoldingsFixture(t)
+	h.snapshot(hold("ACME", "Acme", "equity", "10", "140", "2026-11-17", 100000))
+	h.enable()
+	sec := h.positions("ann")["ACME"].Security
+	if err := h.st.LedgerWrite(ctx, func(l store.Ledger) error {
+		if err := l.SetTradingCurrency(ctx, sec.ID, "USD"); err != nil {
+			return err
+		}
+		return l.PutPrices(ctx, []store.PriceRow{{SecurityID: sec.ID, Date: "2026-11-01", Price: "140", TradingPrice: "100", Source: "yahoo"}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.bank.SetMovements(h.item, moved("m1", connector.MovementBuy, "2026-11-10", "ACME", "USD", "1", "141", "141"),
+		moved("m2", connector.MovementDividend, "2026-11-11", "ACME", "USD", "", "", "2"))
+	h.advance(2 * time.Minute)
+	ok[connections.SyncResult](t)(h.sync("ann", h.conn.ID))
+	ops := ok[[]portfolio.Operation](t)(h.pf.Operations(ctx, "ann", h.acct, portfolio.OperationQuery{}))
+	if len(ops) != 2 || ops[0].Amount.Currency().Code() != "CAD" || ops[0].Amount.Minor() != 14100 || ops[1].Amount.Minor() != 200 {
+		t.Fatalf("operations = %+v", ops)
 	}
 }

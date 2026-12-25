@@ -323,3 +323,30 @@ func TestSyncReportsWhetherHistoryIsComplete(t *testing.T) {
 		}
 	}
 }
+
+func TestMovementsDecodeFixture(t *testing.T) {
+	f, c := newFake(t)
+	f.answers["/investments/transactions/get"] = file(t, "investment_transactions_get.json")
+	ms, err := c.Movements(context.Background(), "access-1", []string{"acc-tfsa"}, "2025-01-01", "2026-11-18")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := f.got["/investments/transactions/get"]["options"].(map[string]any); o["async_update"] != true || len(o["account_ids"].([]any)) != 1 {
+		t.Fatalf("options = %v", o)
+	}
+	if len(ms) != 4 { // the deposit says nothing of a Security
+		t.Fatalf("%d movements: %+v", len(ms), ms)
+	}
+	if b := ms[0]; b.Kind != connector.MovementBuy || b.Quantity != "0.0004" || b.Price != "343.52123084849995" || b.Amount != "0.14" || b.Security.Ticker != "ACME" {
+		t.Errorf("reinvested = %+v", b)
+	}
+	if d := ms[1]; d.Kind != connector.MovementDividend || d.Amount != "0.14" || d.Quantity != "" {
+		t.Errorf("dividend = %+v", d)
+	}
+	if s := ms[2]; s.Kind != connector.MovementSell || s.Quantity != "2" || s.Fees != "1.5" {
+		t.Errorf("sale = %+v", s)
+	}
+	if o := ms[3]; o.Kind != connector.MovementOther {
+		t.Errorf("transfer = %+v", o)
+	}
+}

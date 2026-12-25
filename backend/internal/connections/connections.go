@@ -133,6 +133,7 @@ type Investments struct {
 // off: connections then behave as before ADR 0017.
 type HoldingsSink interface {
 	ApplyHoldings(ctx context.Context, actor, connectionID, accountID string, hs []connector.Holding) (portfolio.HoldingsResult, error)
+	ApplyMovements(ctx context.Context, actor, connectionID, accountID string, ms []connector.Movement) error
 	ReleaseHoldingsIn(ctx context.Context, l store.Ledger, connectionID string) error
 	ReleaseAccount(ctx context.Context, accountID string) error
 }
@@ -1186,4 +1187,28 @@ func (s *Service) syncHoldings(ctx context.Context, r store.BankConnectionRow) {
 		return
 	}
 	record(InvestmentsOK, "", true)
+	s.syncMovements(ctx, cur, tok, ext, targets)
+}
+
+// movementsBack is how far back movements are asked for: what the provider keeps at most.
+const movementsBack = 2 // years
+
+// syncMovements records what moved in the connection's investment accounts (ADR 0027). They only tell the past, so a failure
+// is logged and changes nothing: the next Holdings sync asks again.
+func (s *Service) syncMovements(ctx context.Context, r store.BankConnectionRow, tok string, ext []string, targets map[string]string) {
+	to := s.now().UTC()
+	ms, err := s.conn.Movements(ctx, tok, ext, to.AddDate(-movementsBack, 0, 1).Format(time.DateOnly), to.Format(time.DateOnly))
+	if err != nil {
+		slog.Info("bank connection investment movements failed", "connection", r.ID, "code", errorCode(err))
+		return
+	}
+	by := map[string][]connector.Movement{}
+	for _, m := range ms {
+		by[m.Security.AccountID] = append(by[m.Security.AccountID], m)
+	}
+	for _, e := range ext {
+		if err := s.holdings.ApplyMovements(ctx, r.UserID, r.ID, targets[e], by[e]); err != nil {
+			slog.Info("apply investment movements failed", "connection", r.ID, "err", err)
+		}
+	}
 }
