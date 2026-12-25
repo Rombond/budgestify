@@ -2,6 +2,7 @@ package portfolio
 
 import (
 	"context"
+	"errors"
 	"sort"
 
 	"github.com/Rombond/budgestify/backend/internal/money"
@@ -22,6 +23,7 @@ type history struct {
 	stored map[string][]Holding
 	today  string
 	values map[[2]string]money.Amount // (investment Account, date): its stored value (see loadKnown)
+	gains  map[[2]string]gained       // the same for what it had cost and gained, on the days that have it
 	dates  map[string][]string        // per Account, the dates that have a stored value, sorted (see knownOrEarlier)
 }
 
@@ -116,6 +118,7 @@ func (h *history) price(ctx context.Context, sec store.SecurityRow, accountID, a
 // Account whose bank was unlinked, or linked again after a failure, keeps its past.
 func (h *history) loadKnown(ctx context.Context, accountIDs []string) error {
 	h.values = map[[2]string]money.Amount{}
+	h.gains = map[[2]string]gained{}
 	h.dates = map[string][]string{}
 	rows, err := h.l.AccountValues(ctx, accountIDs, "", h.today)
 	for _, r := range rows {
@@ -124,6 +127,14 @@ func (h *history) loadKnown(ctx context.Context, accountIDs []string) error {
 			return err
 		}
 		h.values[[2]string{r.AccountID, r.Date}] = a
+		if r.Cost != nil && r.Gain != nil {
+			cost, cerr := money.New(*r.Cost, r.Currency)
+			gain, gerr := money.New(*r.Gain, r.Currency)
+			if err := errors.Join(cerr, gerr); err != nil {
+				return err
+			}
+			h.gains[[2]string{r.AccountID, r.Date}] = gained{cost, gain}
+		}
 		h.dates[r.AccountID] = append(h.dates[r.AccountID], r.Date)
 	}
 	for id := range h.dates {
@@ -131,6 +142,9 @@ func (h *history) loadKnown(ctx context.Context, accountIDs []string) error {
 	}
 	return err
 }
+
+// gained is what the Positions of an Account had cost and gained on a day, in its own currency.
+type gained struct{ cost, gain money.Amount }
 
 // known is the stored value of a fed Account on a date.
 func (h *history) known(account, date string) (money.Amount, bool) {
@@ -145,19 +159,28 @@ func (h *history) known(account, date string) (money.Amount, bool) {
 // a gap (the server was off): a later day has a stored value, or the Account is fed now. After the last stored value
 // of an Account no longer fed, there is none: its Operations and balance count again (issue #147).
 func (h *history) knownOrEarlier(account, date string) (money.Amount, bool) {
-	if h == nil {
+	day, ok := h.knownDay(account, date)
+	if !ok {
 		return money.Amount{}, false
 	}
-	if a, ok := h.values[[2]string{account, date}]; ok {
-		return a, true
+	return h.known(account, day)
+}
+
+// knownDay is the day whose stored value stands for date (see knownOrEarlier).
+func (h *history) knownDay(account, date string) (string, bool) {
+	if h == nil {
+		return "", false
+	}
+	if _, ok := h.values[[2]string{account, date}]; ok {
+		return date, true
 	}
 	dates := h.dates[account]
 	_, fed := h.feeds[account]
 	// i-1 is the latest stored date strictly before date, i the first one after it
 	if i := sort.Search(len(dates), func(i int) bool { return dates[i] >= date }); i > 0 && (i < len(dates) || fed) {
-		return h.values[[2]string{account, dates[i-1]}], true
+		return dates[i-1], true
 	}
-	return money.Amount{}, false
+	return "", false
 }
 
 // onlyKnownToSnapshot: on date every fed Account was fed already and none has a value of its own, so a whole-tree

@@ -195,6 +195,21 @@ func (s Server) GetPortfolio(ctx context.Context, req GetPortfolioRequestObject)
 	return out, nil
 }
 
+// GetGainHistory is the unrealized gain of a tree, or of one Account, over time.
+func (s Server) GetGainHistory(ctx context.Context, req GetGainHistoryRequestObject) (GetGainHistoryResponseObject, error) {
+	h, err := s.portfolio.GainHistory(ctx, actor(ctx), householdParam(req.Params.HouseholdId), str(req.Params.AccountId),
+		dateParam(req.Params.From), str(req.Params.Currency))
+	if err != nil {
+		code, body, err := ledgerError(err)
+		return GetGainHistorydefaultJSONResponse{StatusCode: code, Body: body}, err
+	}
+	out := GetGainHistory200JSONResponse{}
+	for _, p := range h {
+		out = append(out, GainPoint{Date: p.Date, Value: p.Value, Cost: p.Cost, Gain: p.Gain, SimpleReturn: p.Return})
+	}
+	return out, nil
+}
+
 // GetContributionRoom is the current User's Contribution room for a year.
 func (s Server) GetContributionRoom(ctx context.Context, req GetContributionRoomRequestObject) (GetContributionRoomResponseObject, error) {
 	rs, err := s.portfolio.ContributionRoom(ctx, actor(ctx), req.Params.Year)

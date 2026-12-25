@@ -291,7 +291,7 @@ func (s *Service) NetWorthHistory(ctx context.Context, actor, householdID, from,
 }
 
 // Snapshot stores what every investment Account fed by a Connector is worth today, in its own currency: the part of a
-// Net worth history that cannot be computed later, since past Positions are not kept. Idempotent per day: it replaces.
+// Net worth or gain history that cannot be computed later, since past Positions are not kept. Idempotent per day: it replaces.
 func (s *Service) Snapshot(ctx context.Context) error {
 	l := s.st.LedgerRead()
 	hs, err := l.HouseholdIDs(ctx)
@@ -360,7 +360,9 @@ func (s *Service) snapshotTree(ctx context.Context, l store.Ledger, t tree, now 
 			return err
 		}
 		if v.Incomplete == 0 {
-			rows = append(rows, store.AccountValueRow{AccountID: a.ID, Date: t.today, Currency: a.Currency, Minor: v.Value.Minor(), CreatedAt: now})
+			cost, gain := v.Cost.Minor(), v.Gain.Minor()
+			rows = append(rows, store.AccountValueRow{AccountID: a.ID, Date: t.today, Currency: a.Currency, Minor: v.Value.Minor(),
+				Cost: &cost, Gain: &gain, CreatedAt: now})
 		}
 	}
 	if len(rows) == 0 {
