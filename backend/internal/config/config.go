@@ -52,6 +52,8 @@ type Config struct {
 	// Plaid, from PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV (sandbox | production, default sandbox). Bank
 	// connections are disabled without a client id and secret.
 	Plaid Plaid
+	// EnableBanking, from ENABLE_BANKING_APP_ID and ENABLE_BANKING_KEY_FILE (which go together), turns that Connector on.
+	EnableBanking EnableBanking
 	// FakeConnector, from BUDGESTIFY_CONNECTOR=fake (the only accepted value), swaps Plaid for an in-memory
 	// development connector with invented banks. Never set it on a real server.
 	FakeConnector bool
@@ -88,6 +90,12 @@ type Plaid struct {
 	// Link offers. Plaid refuses a country the client is not enabled for.
 	Countries []string
 }
+
+// EnableBanking is the application registered at Enable Banking: its id, and the file of its private key (PEM).
+type EnableBanking struct{ AppID, KeyFile string }
+
+// Enabled reports whether an Enable Banking application is configured.
+func (e EnableBanking) Enabled() bool { return e.AppID != "" && e.KeyFile != "" }
 
 // PlaidConnectHost is the one Plaid API origin the browser may call (Plaid Link), per PLAID_ENV; "" when Plaid is
 // off or the fake connector runs.
@@ -129,6 +137,7 @@ func Load() (Config, error) {
 		VAPIDSubject: getenv("BUDGESTIFY_VAPID_SUBJECT", ""),
 		Plaid: Plaid{ClientID: getenv("PLAID_CLIENT_ID", ""), Secret: getenv("PLAID_SECRET", ""),
 			Env: getenv("PLAID_ENV", "sandbox")},
+		EnableBanking: EnableBanking{AppID: getenv("ENABLE_BANKING_APP_ID", ""), KeyFile: getenv("ENABLE_BANKING_KEY_FILE", "")},
 	}
 	switch strings.ToLower(getenv("BUDGESTIFY_REQUIRE_TWO_FACTOR", "off")) {
 	case "on", "true", "1":
@@ -180,6 +189,12 @@ func Load() (Config, error) {
 	}
 	if c.FakeConnector && c.Plaid.Enabled() {
 		return Config{}, errors.New("BUDGESTIFY_CONNECTOR=fake cannot be used with PLAID_CLIENT_ID and PLAID_SECRET set: it would break the real bank connections")
+	}
+	if (c.EnableBanking.AppID == "") != (c.EnableBanking.KeyFile == "") {
+		return Config{}, errors.New("ENABLE_BANKING_APP_ID and ENABLE_BANKING_KEY_FILE go together")
+	}
+	if c.FakeConnector && c.EnableBanking.Enabled() {
+		return Config{}, errors.New("BUDGESTIFY_CONNECTOR=fake cannot be used with ENABLE_BANKING_APP_ID set: it would break the real bank connections")
 	}
 	switch strings.ToLower(getenv("BUDGESTIFY_FX_FETCH", "on")) {
 	case "on", "true", "1":

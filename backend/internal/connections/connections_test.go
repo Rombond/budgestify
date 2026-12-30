@@ -279,10 +279,10 @@ type slowBank struct {
 	entered, release chan struct{}
 }
 
-func (b slowBank) Sync(c context.Context, tok, cursor string) (connector.SyncPage, error) {
+func (b slowBank) Sync(c context.Context, tok, cursor string, skip []string) (connector.SyncPage, error) {
 	b.entered <- struct{}{}
 	<-b.release
-	return b.Fake.Sync(c, tok, cursor)
+	return b.Fake.Sync(c, tok, cursor, skip)
 }
 
 func TestOneSyncPerConnectionAndManualSyncsAreRateLimited(t *testing.T) {
@@ -402,7 +402,7 @@ func TestPeriodicSyncRunsDueConnectionsAndSanitisesProviderCodes(t *testing.T) {
 // stuckBank never answers Sync before the deadline.
 type stuckBank struct{ *connector.Fake }
 
-func (b stuckBank) Sync(c context.Context, _, _ string) (connector.SyncPage, error) {
+func (b stuckBank) Sync(c context.Context, _, _ string, _ []string) (connector.SyncPage, error) {
 	<-c.Done()
 	return connector.SyncPage{}, c.Err()
 }
@@ -866,13 +866,13 @@ type mapDuringSync struct {
 	fn func()
 }
 
-func (b *mapDuringSync) Sync(ctx context.Context, accessToken, cursor string) (connector.SyncPage, error) {
+func (b *mapDuringSync) Sync(ctx context.Context, accessToken, cursor string, skip []string) (connector.SyncPage, error) {
 	if b.fn != nil {
 		fn := b.fn
 		b.fn = nil
 		fn()
 	}
-	return b.Fake.Sync(ctx, accessToken, cursor)
+	return b.Fake.Sync(ctx, accessToken, cursor, skip)
 }
 
 // An Account mapped while a full re-sync of the connection is running gets its past: the step under way read

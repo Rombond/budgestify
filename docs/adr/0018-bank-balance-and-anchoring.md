@@ -83,3 +83,9 @@ While a payment explains the Drift, aligning writes nothing: the payment baked i
 opposite Drift the day its line comes. The figure still shows on the Account's page. The comparison is on the exact amount,
 so a payment on top of another difference is still flagged. Lines already imported twice are not repaired: delete the typed
 Transfer, then align if the opening balance was aligned meanwhile.
+
+## Addendum (2026-12-30): balances of a closed day
+Some European banks only give the balance at the close of the day before, while today's lines are already told. Such a balance
+carries its day (`connector.Balance.ClosedOn`, `closed_on`, migration 065): anchoring, aligning and the Drift then compare it
+with the lines up to that day, not today's, and no pending line is looked for in it. Empty for every other balance (Plaid's
+included), for which nothing changes.

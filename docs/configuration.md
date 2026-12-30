@@ -41,13 +41,16 @@ created as `budgestify.key` next to the database. Without its key the server ref
 
 ## Banks
 
-Off without a client id and secret. See [self-hosting](self-hosting.md#banks-with-plaid).
+Off without credentials. See self-hosting for [Plaid](self-hosting.md#banks-with-plaid) and
+[Enable Banking](self-hosting.md#banks-with-enable-banking). Both can run together.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PLAID_CLIENT_ID`, `PLAID_SECRET` | none | Your own Plaid credentials |
 | `PLAID_ENV` | `sandbox` | `sandbox` or `production` |
 | `PLAID_COUNTRY_CODES` | `CA,US` | Countries whose banks Plaid offers, such as `FR,DE`. Your Plaid account must be enabled for each |
+| `ENABLE_BANKING_APP_ID` | none | Id of your own Enable Banking application (Europe) |
+| `ENABLE_BANKING_KEY_FILE` | none | File that holds the application's private key (the `.pem` you got when registering it) |
 | `BUDGESTIFY_CONNECTOR` | none | `fake` invents banks, for development. Never on a real server |
 
 ## Prices and exchange rates

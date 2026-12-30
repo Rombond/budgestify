@@ -17,6 +17,6 @@ services:
       BUDGESTIFY_TIMEZONE: America/Toronto
       BUDGESTIFY_BACKUP_DIR: /data/backups
       # BUDGESTIFY_PRICES: yahoo
-      # PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV: better in /data/.env, readable by 65532 only
+      # PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV, or ENABLE_BANKING_APP_ID and ENABLE_BANKING_KEY_FILE: better in /data/.env, readable by 65532 only
     volumes:
       - /srv/budgestify:/data

@@ -343,7 +343,7 @@ type transaction struct {
 // Sync implements connector.Connector (/transactions/sync, 500 per page). Plaid's positive amount (money out)
 // becomes a negative ledger amount. A transaction with no ISO currency (crypto, unofficial codes) or an amount
 // its currency cannot hold is passed on as Unsupported, so it is counted as skipped.
-func (c *Client) Sync(ctx context.Context, accessToken, cursor string) (connector.SyncPage, error) {
+func (c *Client) Sync(ctx context.Context, accessToken, cursor string, _ []string) (connector.SyncPage, error) {
 	// personal_finance_category comes back by default (include_personal_finance_category is deprecated)
 	body := map[string]any{"access_token": accessToken, "count": 500,
 		"options": map[string]any{"include_original_description": true}}

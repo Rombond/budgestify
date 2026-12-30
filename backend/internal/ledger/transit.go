@@ -118,7 +118,8 @@ func CountedPending(ctx context.Context, l store.Ledger, accountIDs []string, da
 		full[b.AccountID] = b
 	}
 	for _, b := range banks {
-		if !b.HistoryComplete || full[b.AccountID].Overflow {
+		// a balance closed on an earlier day counts nothing that is still pending
+		if !b.HistoryComplete || full[b.AccountID].Overflow || comparedOn(day, b.ClosedOn) != day {
 			continue
 		}
 		all, ok, err := l.AccountLiveSum(ctx, b.AccountID, day)

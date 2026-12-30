@@ -84,14 +84,14 @@ func (f *FakeRedirect) Accounts(ctx context.Context, accessToken string) (Accoun
 }
 
 // Sync implements Connector: every added transaction, each time.
-func (f *FakeRedirect) Sync(ctx context.Context, accessToken, _ string) (SyncPage, error) {
+func (f *FakeRedirect) Sync(ctx context.Context, accessToken, _ string, skip []string) (SyncPage, error) {
 	tok, err := f.access(accessToken)
 	if err != nil {
 		return SyncPage{}, err
 	}
 	out := SyncPage{NextCursor: "read", HistoryComplete: true}
 	for cursor, more := "", true; more; {
-		p, err := f.bank.Sync(ctx, tok, cursor)
+		p, err := f.bank.Sync(ctx, tok, cursor, skip)
 		if err != nil {
 			return SyncPage{}, err
 		}

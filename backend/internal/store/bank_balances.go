@@ -27,16 +27,17 @@ type BankBalanceRow struct {
 	DriftSince                                    int64
 	CandidateMinor                                *int64
 	HistoryComplete                               bool
+	ClosedOn                                      string // the balance is of the close of that day ("": of now)
 }
 
 const bankBalanceCols = `b.account_id, b.connection_id, b.external_id, b.currency, b.current_minor, b.available_minor,
 	b.limit_minor, b.as_of, b.observed_at, b.anchor_state, b.anchored_at, b.drift_syncs, b.drift_since, b.candidate_minor,
-	b.history_complete`
+	b.history_complete, b.closed_on`
 
 func scanBankBalance(row interface{ Scan(...any) error }) (BankBalanceRow, error) {
 	var r BankBalanceRow
 	err := row.Scan(&r.AccountID, &r.ConnectionID, &r.ExternalID, &r.Currency, &r.CurrentMinor, &r.AvailableMinor,
-		&r.LimitMinor, &r.AsOf, &r.ObservedAt, &r.AnchorState, &r.AnchoredAt, &r.DriftSyncs, &r.DriftSince, &r.CandidateMinor, &r.HistoryComplete)
+		&r.LimitMinor, &r.AsOf, &r.ObservedAt, &r.AnchorState, &r.AnchoredAt, &r.DriftSyncs, &r.DriftSince, &r.CandidateMinor, &r.HistoryComplete, &r.ClosedOn)
 	return r, err
 }
 
@@ -90,12 +91,12 @@ func (l Ledger) LiveBankBalances(ctx context.Context, accountIDs []string) ([]Ba
 // existing row (a new row starts pending).
 func (l Ledger) PutBankBalance(ctx context.Context, r BankBalanceRow) error {
 	_, err := l.q.ExecContext(ctx, `INSERT INTO account_bank_balances (account_id, connection_id, external_id, currency,
-		current_minor, available_minor, limit_minor, as_of, observed_at, history_complete) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		current_minor, available_minor, limit_minor, as_of, observed_at, history_complete, closed_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (account_id) DO UPDATE SET connection_id = excluded.connection_id, external_id = excluded.external_id,
 		currency = excluded.currency, current_minor = excluded.current_minor, available_minor = excluded.available_minor,
 		limit_minor = excluded.limit_minor, as_of = excluded.as_of, observed_at = excluded.observed_at,
-		history_complete = excluded.history_complete`,
-		r.AccountID, r.ConnectionID, r.ExternalID, r.Currency, r.CurrentMinor, r.AvailableMinor, r.LimitMinor, r.AsOf, r.ObservedAt, r.HistoryComplete)
+		history_complete = excluded.history_complete, closed_on = excluded.closed_on`,
+		r.AccountID, r.ConnectionID, r.ExternalID, r.Currency, r.CurrentMinor, r.AvailableMinor, r.LimitMinor, r.AsOf, r.ObservedAt, r.HistoryComplete, r.ClosedOn)
 	return err
 }
 

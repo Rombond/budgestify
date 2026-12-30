@@ -1,11 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
+	"os"
 
 	"github.com/Rombond/budgestify/backend/internal/config"
 	"github.com/Rombond/budgestify/backend/internal/connections"
 	"github.com/Rombond/budgestify/backend/internal/connector"
+	"github.com/Rombond/budgestify/backend/internal/connector/enablebanking"
 	"github.com/Rombond/budgestify/backend/internal/connector/plaid"
 	"github.com/Rombond/budgestify/backend/internal/ledger"
 	"github.com/Rombond/budgestify/backend/internal/portfolio"
@@ -29,6 +32,19 @@ func connectors(cfg config.Config) (connector.Set, error) {
 		slog.Info("bank connections on", "provider", "plaid", "env", cfg.Plaid.Env, "countries", cfg.Plaid.Countries)
 		set = append(set, connector.Entry{Info: connector.Info{ID: "plaid", Name: "Plaid"}, Connector: c})
 	}
+	if cfg.EnableBanking.Enabled() {
+		key, err := os.ReadFile(cfg.EnableBanking.KeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("ENABLE_BANKING_KEY_FILE: %w", err)
+		}
+		c, err := enablebanking.New(enablebanking.Config{AppID: cfg.EnableBanking.AppID, PrivateKey: key})
+		if err != nil {
+			return nil, err
+		}
+		slog.Info("bank connections on", "provider", "enablebanking")
+		set = append(set, connector.Entry{Info: connector.Info{ID: "enablebanking", Name: "Enable Banking",
+			Countries: enablebanking.Countries, SyncInterval: enablebanking.SyncInterval}, Connector: c})
+	}
 	return set, set.Validate()
 }
 
@@ -39,7 +55,7 @@ func bankConnections(cfg config.Config, led *ledger.Service, st *store.Store, bo
 		return nil, err
 	}
 	if len(set) == 0 {
-		slog.Info("bank connections off: no connector is configured (PLAID_CLIENT_ID and PLAID_SECRET)")
+		slog.Info("bank connections off: no connector is configured (PLAID_CLIENT_ID and PLAID_SECRET, or ENABLE_BANKING_APP_ID and ENABLE_BANKING_KEY_FILE)")
 		return nil, nil
 	}
 	return connections.New(st, led, set, box, connections.Options{Holdings: pf}), nil

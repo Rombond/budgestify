@@ -137,7 +137,7 @@ func TestAccountsAndSyncTranslateToLedgerConventions(t *testing.T) {
 	}
 
 	f.answers["/transactions/sync"] = file(t, "transactions_sync.json")
-	p, err := c.Sync(ctx, "access-1", "cursor-1")
+	p, err := c.Sync(ctx, "access-1", "cursor-1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestAccountsAndSyncTranslateToLedgerConventions(t *testing.T) {
 	if m := p.Modified[0]; m.Amount.Minor() != -10 || m.Amount.Currency().Code() != "EUR" || m.Description != "Shop" {
 		t.Fatalf("modified = %+v", m)
 	}
-	if _, err := c.Sync(ctx, "access-1", ""); err != nil || f.got["/transactions/sync"]["cursor"] != nil {
+	if _, err := c.Sync(ctx, "access-1", "", nil); err != nil || f.got["/transactions/sync"]["cursor"] != nil {
 		t.Fatalf("first sync sends no cursor: %v %v", f.got["/transactions/sync"], err)
 	}
 }
@@ -186,7 +186,7 @@ func TestErrorsMapToConnectorErrors(t *testing.T) {
 		`{"error_type":"INVALID_INPUT","error_code":"INVALID_ACCESS_TOKEN"}`:                              connector.ErrItemGone,
 	} {
 		f.answers["/transactions/sync"] = func() (int, string) { return 400, body }
-		if _, err := c.Sync(ctx, "access-1", ""); !errors.Is(err, want) {
+		if _, err := c.Sync(ctx, "access-1", "", nil); !errors.Is(err, want) {
 			t.Fatalf("%s → %v, want %v", body, err, want)
 		}
 	}
@@ -210,7 +210,7 @@ func TestErrorsMapToConnectorErrors(t *testing.T) {
 func TestSyncDecodesMerchantAndPersonalFinanceCategory(t *testing.T) {
 	f, c := newFake(t)
 	f.answers["/transactions/sync"] = file(t, "transactions_sync_enriched.json")
-	p, err := c.Sync(context.Background(), "access-1", "")
+	p, err := c.Sync(context.Background(), "access-1", "", nil)
 	if err != nil || len(p.Added) != 3 {
 		t.Fatalf("sync = %+v, %v", p, err)
 	}
@@ -345,7 +345,7 @@ func TestSyncReportsWhetherHistoryIsComplete(t *testing.T) {
 	for status, want := range map[string]bool{"HISTORICAL_UPDATE_COMPLETE": true, "INITIAL_UPDATE_COMPLETE": false, "NOT_READY": false, "": false} {
 		body := `{"added":[],"modified":[],"removed":[],"next_cursor":"c","has_more":false,"transactions_update_status":"` + status + `"}`
 		f.answers["/transactions/sync"] = func() (int, string) { return 200, body }
-		p, err := c.Sync(context.Background(), "access-1", "")
+		p, err := c.Sync(context.Background(), "access-1", "", nil)
 		if err != nil || p.HistoryComplete != want {
 			t.Fatalf("%q → %v, %v", status, p.HistoryComplete, err)
 		}

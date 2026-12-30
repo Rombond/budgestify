@@ -56,8 +56,30 @@ not link a bank to try things out, use `PLAID_ENV=sandbox`. Two servers must nev
 would sync the same logins.
 
 Outside Canada and the US, set `PLAID_COUNTRY_CODES` too, to countries your Plaid account is enabled for. Plaid's Trial plan is for the
-US and Canada only. Another aggregator can be added to the code: see
+US and Canada only: in Europe, use [Enable Banking](#banks-with-enable-banking). Another aggregator can be added to the code: see
 [`backend/internal/connector/CLAUDE.md`](../backend/internal/connector/CLAUDE.md).
+
+## Banks with Enable Banking
+
+[Enable Banking](https://enablebanking.com) reaches banks in 30 European countries through open banking (PSD2). Its restricted mode is for
+your own accounts, without a contract. Your server must answer on HTTPS.
+
+1. Create an account, then an application in the [control panel](https://enablebanking.com/cp/applications), for the *Production*
+   environment. Declare this redirect URL, with the name of your server: `https://budget.example.com/settings/connections/return`.
+2. Your browser downloads the private key, a file named after the application's id (`<id>.pem`). Put it in the data directory,
+   readable by the container's user only: `chown 65532 <id>.pem && chmod 400 <id>.pem`. Save it apart from the backups, like
+   `budgestify.key`.
+3. Activate the application by linking your accounts, in the control panel. **Link every account you want in Budgestify**: Enable
+   Banking hides the others, and a login that shows none fails, with `NO_ACCOUNTS_ADDED` in the log.
+4. Set `ENABLE_BANKING_APP_ID=<id>` and `ENABLE_BANKING_KEY_FILE=/data/<id>.pem`, restart, then Settings > Bank connections.
+
+Good to know:
+
+- A login lasts as long as the bank allows, 180 days for most. Then log in again from the same screen: accounts and lines stay.
+- Decide where the accounts go right after linking a bank: many give more than 90 days of history only during the first hour.
+- Many banks answer 4 reads a day. Budgestify syncs every 8 hours, which leaves one for the sync button.
+- Open banking covers payment accounts. Many banks leave out savings, loans and investments.
+- Purchases of a deferred debit card show as pending, for 10 days, until the bank books them with the statement.
 
 ## Upgrade
 

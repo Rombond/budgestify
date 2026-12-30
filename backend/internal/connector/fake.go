@@ -297,7 +297,7 @@ func (f *Fake) Accounts(_ context.Context, accessToken string) (Accounts, error)
 }
 
 // Sync implements Connector: the cursor is the index of the next change in the Item's log.
-func (f *Fake) Sync(_ context.Context, accessToken, cursor string) (SyncPage, error) {
+func (f *Fake) Sync(_ context.Context, accessToken, cursor string, _ []string) (SyncPage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	it, err := f.item(accessToken)

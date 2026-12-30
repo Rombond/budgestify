@@ -68,6 +68,8 @@ type Balance struct {
 	Current          money.Amount
 	Available, Limit *money.Amount
 	AsOf             time.Time
+	// ClosedOn is set (YYYY-MM-DD) for the balance at the close of that day: the lines dated later are not in it.
+	ClosedOn string
 }
 
 // Accounts is a bank login's institution and accounts.
@@ -191,7 +193,9 @@ type Connector interface {
 	// login to the same bank included.
 	Accounts(ctx context.Context, accessToken string) (Accounts, error)
 	// Sync returns the changes after cursor ("" = from the beginning), one page at a time. The cursor is the adapter's own.
-	Sync(ctx context.Context, accessToken, cursor string) (SyncPage, error)
+	// skip are the ids of the accounts whose lines are not wanted: an adapter that asks account by account leaves them
+	// out, so that one that fails does not stop the others; any other may ignore it.
+	Sync(ctx context.Context, accessToken, cursor string, skip []string) (SyncPage, error)
 	// Remove revokes the Item at the provider.
 	Remove(ctx context.Context, accessToken string) error
 }

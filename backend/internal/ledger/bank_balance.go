@@ -31,7 +31,16 @@ type ImportedBalance struct {
 	Current                             money.Amount
 	Available, Limit                    *money.Amount
 	AsOf                                time.Time // zero: unknown, the sync time is used
+	ClosedOn                            string    // the balance is of the close of that day, see comparedOn ("": of now)
 	Absent, NoAutoAnchor                bool
+}
+
+// comparedOn is the last day whose lines a Bank balance holds: today, or the day it was closed on when that is earlier.
+func comparedOn(today, closedOn string) string {
+	if closedOn != "" && closedOn < today {
+		return closedOn
+	}
+	return today
 }
 
 // BankInfo is what the bank says about an Account, for a reader who may manage it. Drift is the Account's
@@ -97,9 +106,10 @@ func (s *Service) applyBalances(ctx context.Context, sc scope, accounts map[stri
 		}
 		if err := sc.l.PutBankBalance(ctx, store.BankBalanceRow{AccountID: acc.ID, ConnectionID: b.ConnectionID,
 			ExternalID: b.ExternalID, Currency: acc.Currency, CurrentMinor: b.Current.Minor(), AvailableMinor: optMinor(b.Available),
-			LimitMinor: optMinor(b.Limit), AsOf: asOf, ObservedAt: now, HistoryComplete: historyComplete}); err != nil {
+			LimitMinor: optMinor(b.Limit), AsOf: asOf, ObservedAt: now, HistoryComplete: historyComplete, ClosedOn: b.ClosedOn}); err != nil {
 			return err
 		}
+		day := comparedOn(sc.clock.in(acc.HouseholdID), b.ClosedOn)
 		if prev == nil || prev.AnchorState == store.AnchorPending {
 			switch {
 			case acc.Type == string(Loan) || b.NoAutoAnchor || acc.OpeningBalanceMinor != 0:
@@ -111,7 +121,7 @@ func (s *Service) applyBalances(ctx context.Context, sc scope, accounts map[stri
 					return err
 				}
 			default:
-				opening, ok, err := anchorOpening(ctx, sc, acc, b.Current, asOf)
+				opening, ok, err := anchorOpening(ctx, sc, acc, b.Current, day, asOf)
 				if err != nil {
 					return err
 				}
@@ -121,7 +131,7 @@ func (s *Service) applyBalances(ctx context.Context, sc scope, accounts map[stri
 						return err
 					}
 				} else if prev != nil && prev.CandidateMinor != nil && *prev.CandidateMinor == cand {
-					if acc, err = s.anchor(ctx, sc, acc, b.Current, asOf, now, SourceAnchor); err != nil {
+					if acc, err = s.anchor(ctx, sc, acc, b.Current, day, asOf, now, SourceAnchor); err != nil {
 						return err
 					}
 				} else if err := sc.l.SetAnchorCandidate(ctx, acc.ID, &cand); err != nil {
@@ -134,7 +144,7 @@ func (s *Service) applyBalances(ctx context.Context, sc scope, accounts map[stri
 		if prev != nil {
 			syncs, since = prev.DriftSyncs, prev.DriftSince
 		}
-		if err := s.recordDrift(ctx, sc, acc, b.Current.Minor(), syncs, since, now); err != nil {
+		if err := s.recordDrift(ctx, sc, acc, b.Current.Minor(), day, syncs, since, now); err != nil {
 			return err
 		}
 	}
@@ -142,9 +152,9 @@ func (s *Service) applyBalances(ctx context.Context, sc scope, accounts map[stri
 }
 
 // recordDrift updates the Drift counters of an Account after a sync: zero Drift clears them, a non-zero one counts
-// one more sync and keeps the time it was first seen (now when it just appeared).
-func (s *Service) recordDrift(ctx context.Context, sc scope, acc store.AccountRow, bank int64, syncs int, since, now int64) error {
-	sum, ok, err := sc.l.AccountLiveSum(ctx, acc.ID, sc.clock.in(acc.HouseholdID))
+// one more sync and keeps the time it was first seen (now when it just appeared). day: see comparedOn.
+func (s *Service) recordDrift(ctx context.Context, sc scope, acc store.AccountRow, bank int64, day string, syncs int, since, now int64) error {
+	sum, ok, err := sc.l.AccountLiveSum(ctx, acc.ID, day)
 	if err != nil || !ok { // a sum out of range says nothing about the Drift
 		return err
 	}
@@ -163,8 +173,8 @@ func (s *Service) recordDrift(ctx context.Context, sc scope, acc store.AccountRo
 
 // anchorOpening is the opening balance that makes the Account's balance equal bank (see anchor); ok is false when it is
 // out of range.
-func anchorOpening(ctx context.Context, sc scope, acc store.AccountRow, bank money.Amount, asOf int64) (money.Amount, bool, error) {
-	sum, ok, err := sc.l.AccountAnchorSum(ctx, acc.ID, sc.clock.in(acc.HouseholdID), anchorCutoff(asOf))
+func anchorOpening(ctx context.Context, sc scope, acc store.AccountRow, bank money.Amount, day string, asOf int64) (money.Amount, bool, error) {
+	sum, ok, err := sc.l.AccountAnchorSum(ctx, acc.ID, day, anchorCutoff(asOf))
 	if err != nil || !ok {
 		return money.Amount{}, false, err
 	}
@@ -176,11 +186,11 @@ func anchorOpening(ctx context.Context, sc scope, acc store.AccountRow, bank mon
 	return opening, err == nil && !opening.TooLarge(), nil
 }
 
-// anchor sets the Account's opening balance so its balance (lines up to today, except the hand-typed lines of the
+// anchor sets the Account's opening balance so its balance (lines up to day, see comparedOn, except the hand-typed lines of the
 // last days at asOf, see AccountAnchorSum) equals bank, records it in the History with its source and marks the
 // Account anchored. Nothing is written to the Account (nor the History) when the opening balance is already right.
-func (s *Service) anchor(ctx context.Context, sc scope, acc store.AccountRow, bank money.Amount, asOf, now int64, source string) (store.AccountRow, error) {
-	opening, ok, err := anchorOpening(ctx, sc, acc, bank, asOf)
+func (s *Service) anchor(ctx context.Context, sc scope, acc store.AccountRow, bank money.Amount, day string, asOf, now int64, source string) (store.AccountRow, error) {
+	opening, ok, err := anchorOpening(ctx, sc, acc, bank, day, asOf)
 	if err != nil {
 		return acc, err
 	}
@@ -233,6 +243,7 @@ func (s *Service) AlignBalance(ctx context.Context, actor, id string) error {
 			return err
 		}
 		today := sc.clock.in(acc.HouseholdID)
+		day := comparedOn(today, bb.ClosedOn)
 		counted, err := CountedPending(ctx, sc.l, []string{acc.ID}, today, s.now())
 		if err != nil {
 			return err
@@ -242,7 +253,7 @@ func (s *Service) AlignBalance(ctx context.Context, actor, id string) error {
 				return invalid("balance out of range")
 			}
 		}
-		sum, ok, err := sc.l.AccountLiveSum(ctx, acc.ID, today)
+		sum, ok, err := sc.l.AccountLiveSum(ctx, acc.ID, day)
 		if err != nil {
 			return err
 		}
@@ -264,10 +275,10 @@ func (s *Service) AlignBalance(ctx context.Context, actor, id string) error {
 			}
 		}
 		now := s.now().Unix()
-		if acc, err = s.anchor(ctx, sc, acc, cur, bb.AsOf, now, SourceAlign); err != nil {
+		if acc, err = s.anchor(ctx, sc, acc, cur, day, bb.AsOf, now, SourceAlign); err != nil {
 			return err
 		}
-		return s.recordDrift(ctx, sc, acc, bb.CurrentMinor, 0, 0, now)
+		return s.recordDrift(ctx, sc, acc, bb.CurrentMinor, day, 0, 0, now)
 	})
 }
 
@@ -291,9 +302,9 @@ func (s *Service) bankInfos(ctx context.Context, sc scope, out []Account, pendin
 		return err
 	}
 	byDay := map[string][]string{}
-	for _, id := range ids {
-		day := sc.clock.in(out[idx[id]].HouseholdID)
-		byDay[day] = append(byDay[day], id)
+	for _, r := range rows {
+		day := comparedOn(sc.clock.in(out[idx[r.AccountID]].HouseholdID), r.ClosedOn)
+		byDay[day] = append(byDay[day], r.AccountID)
 	}
 	full := map[string]store.BalanceRow{}
 	for day, ids := range byDay {
@@ -326,7 +337,7 @@ func (s *Service) bankInfos(ctx context.Context, sc scope, out []Account, pendin
 		if err != nil {
 			continue
 		}
-		sum, ok, err := sc.l.AccountAnchorSum(ctx, r.AccountID, sc.clock.in(a.HouseholdID), anchorCutoff(r.AsOf))
+		sum, ok, err := sc.l.AccountAnchorSum(ctx, r.AccountID, comparedOn(sc.clock.in(a.HouseholdID), r.ClosedOn), anchorCutoff(r.AsOf))
 		if err != nil {
 			return err
 		}

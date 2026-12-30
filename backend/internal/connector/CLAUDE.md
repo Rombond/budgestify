@@ -18,14 +18,14 @@ Read the provider's current API reference; never write an endpoint, a field or a
 
 ## What an adapter owes the rest
 - **Amounts**: negative is money out. Parse the text of the number (`decimal`, then `money.FromDecimal`), never a float. Many European APIs give an unsigned amount and a debit/credit mark. A line that cannot be converted keeps `Unsupported` set, it is not dropped in silence.
-- **Balances**: what the account holds, minus what is owed for a credit or loan. Prefer the booked balance to the available one.
+- **Balances**: what the account holds, minus what is owed for a credit or loan. Prefer the booked balance to the available one. Give `ClosedOn` for the balance of a closed day: later lines are not in it. Give none that counts purchases that will come as lines later (a deferred debit card): the opening balance is made of it.
 - **Account ids** must survive a new login: if the provider gives new ones with each consent, use its stable hash or the IBAN hashed, never the session's id. Otherwise every renewal leaves a connection without its accounts (it is refused with 409).
 - **Account types**: Plaid's words (see `Account`), which the rest reads. `investment` only with `Investments`.
-- **Transactions**: a provider that tells changes since a cursor fills `Added`, `Modified`, `Removed`. One that lists a period uses `Window`, puts the lines in `Listed` (a known line is then never touched again, so what a User changed stays) and calls `FillIDs` once on the whole period when some lines have no id. Read every page of the period in one `Sync`: `Window`'s cursor is only good once it was read whole.
+- **Transactions**: a provider that tells changes since a cursor fills `Added`, `Modified`, `Removed`. One that lists a period uses `Window`, puts the lines in `Listed` (a known line is then never touched again, so what a User changed stays) and calls `FillIDs` once on the whole period when some lines have no id. Read every page of the period in one `Sync`: `Window`'s cursor is only good once it was read whole. If the lines are asked account by account, leave out those of `skip`.
 - **Pending lines**: `Pending: true`; they are shown apart and imported once posted.
 - `HistoryComplete` true once the oldest lines are in: it lets the opening balance be computed.
 - **Categories**: translate to Plaid's `personal_finance_category` with a confidence, or leave empty: rules, history and the local model do the rest. A wrong guess is worse than none.
-- **Errors**: `ErrLoginRequired` when a consent expired or was revoked, `ErrRateLimited` for a 429, `ErrItemGone` when the login no longer exists, `ErrLoginCancelled` when the User gave up on the bank's page, `ErrBadPublicToken` for a code refused or used; else `*Error{Code}` with the provider's code. Never its message, never a token, an IBAN or a body in an error or a log.
+- **Errors**: `ErrLoginRequired` when a consent expired or was revoked, `ErrRateLimited` for a 429, `ErrItemGone` when the login no longer exists (a `RedirectLinker`'s User is then asked to log in again), `ErrLoginCancelled` when the User gave up on the bank's page, `ErrBadPublicToken` for a code refused or used; else `*Error{Code}` with the provider's code. Never its message, never a token, an IBAN or a body in an error or a log.
 - **HTTP**: `net/http` with a timeout, a cap on what is read, no redirect followed when the request carries credentials. A new dependency needs a reason.
 
 ## Trying it

@@ -33,7 +33,8 @@ const (
 	SkipBadDate     = "bad_date"
 	SkipNotATarget  = "unmapped_account"
 	SkipAdoptedGone = "adopted_deleted"
-	// SkipForeign: a known line now on an Account that is not one of the connection's targets (remapped).
+	// SkipForeign: a known line now on an Account that is not one of the connection's targets (remapped), or on another than
+	// the one its bank account now goes to (linked again elsewhere).
 	SkipForeign = "foreign_account"
 )
 
@@ -374,6 +375,11 @@ func (s *Service) importLine(ctx context.Context, sc scope, imp *importer, connI
 	case err != nil:
 		return err
 	case in.Listed:
+		// one a bank linked again now sends to another Account: it stays where it is, and that is told. One this
+		// connection imported was moved since: nothing to tell.
+		if before.AccountID != acc.ID && before.ConnectionID != connID {
+			res.Skipped[SkipForeign]++
+		}
 		return nil
 	case before.DeletedAt != 0:
 		res.Skipped[SkipDeleted]++

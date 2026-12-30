@@ -64,7 +64,7 @@ It is one Go binary with the web app built in and a SQLite database: one contain
 
 **Accounts and wealth**
 
-- **Bank sync** through [Plaid](https://plaid.com), with your own keys, or everything by hand.
+- **Bank sync** through [Plaid](https://plaid.com) (US, Canada) or [Enable Banking](https://enablebanking.com) (Europe), with your own keys, or everything by hand.
 - **Automatic sorting**: rules and suggestions computed on your server, and every run can be undone.
 - **Investments and net worth**: holdings, prices, history, and Canadian contribution room (TFSA, RRSP, FHSA).
 - **Several currencies**, with daily rates from the Bank of Canada and the European Central Bank.

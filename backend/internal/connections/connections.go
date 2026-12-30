@@ -191,7 +191,8 @@ type Service struct {
 	holdings  HoldingsSink
 	now       func() time.Time
 	mu        sync.Mutex
-	busy      map[string]bool // connections syncing: a manual and the periodic sync never interleave cursors
+	resyncs   map[string]failedResync // by connection: the last re-sync step that failed (in memory, guarded by mu)
+	busy      map[string]bool         // connections syncing: a manual and the periodic sync never interleave cursors
 	syncs     *window
 	links     *window
 	creates   *window
@@ -206,9 +207,23 @@ func New(st *store.Store, led *ledger.Service, conns connector.Set, box *secretb
 	if o.ResyncPages <= 0 {
 		o.ResyncPages = DefaultResyncPages
 	}
-	return &Service{st: st, led: led, conns: conns, box: box, resync: o.ResyncPages, holdings: o.Holdings, now: o.Now, busy: map[string]bool{},
+	return &Service{st: st, led: led, conns: conns, box: box, resync: o.ResyncPages, holdings: o.Holdings, now: o.Now, busy: map[string]bool{}, resyncs: map[string]failedResync{},
 		syncs: newWindow(SyncsPerWindow, RateWindow), links: newWindow(LinksPerWindow, RateWindow),
 		creates: newWindow(LinksPerWindow, RateWindow), refreshes: newWindow(SyncsPerWindow, RateWindow)}
+}
+
+// failedResync is when a step of a connection's re-sync failed, and which re-sync (ResyncGeneration): asking again starts anew.
+type failedResync struct {
+	generation int64
+	at         time.Time
+}
+
+// resyncRests: a step of this re-sync failed less than every ago.
+func (s *Service) resyncRests(r store.BankConnectionRow, every time.Duration) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, failed := s.resyncs[r.ID]
+	return failed && f.generation == r.ResyncGeneration && s.now().Sub(f.at) < every
 }
 
 // window allows max events per key in a sliding period (in memory).
@@ -780,7 +795,8 @@ func (s *Service) SyncAll(ctx context.Context) error {
 		s.recogniseLocked(ctx, r)
 		unreadableWait := r.ErrorCode == TokenUnreadable && r.LastAttemptAt > s.now().Add(-unreadableRetry).Unix()
 		// not for a disabled User: finishing it would lose the past of the personal Accounts that wait
-		if r.FullResync && !r.UserDisabled && r.Status != StatusLoginRequired && !unreadableWait && !blocked(r) {
+		if r.FullResync && !r.UserDisabled && r.Status != StatusLoginRequired && !unreadableWait && !blocked(r) &&
+			!s.resyncRests(r, e.SyncInterval) { // a connector that limits the reads is not asked again at every tick
 			s.resyncStep(ctx, r)
 		}
 		if r.LastAttemptAt > due || r.Status == StatusLoginRequired || unreadableWait || blocked(r) {
@@ -812,6 +828,12 @@ func (s *Service) resyncStep(ctx context.Context, r store.BankConnectionRow) {
 	cctx, cancel := context.WithTimeout(ctx, SyncTimeout)
 	defer cancel()
 	_, err := s.run(cctx, r, true)
+	s.mu.Lock()
+	delete(s.resyncs, r.ID)
+	if err != nil && ctx.Err() == nil {
+		s.resyncs[r.ID] = failedResync{generation: r.ResyncGeneration, at: s.now()}
+	}
+	s.mu.Unlock()
 	switch {
 	case errors.Is(err, connector.ErrCursorReset):
 		_ = s.st.ResetResyncCursor(context.WithoutCancel(ctx), r.ID)
@@ -894,6 +916,10 @@ func (s *Service) run(ctx context.Context, r store.BankConnectionRow, resync boo
 	}
 	bg := context.WithoutCancel(ctx)
 	status := StatusError
+	if _, _, rerr := s.redirectLinker(r.Provider); rerr == nil && errors.Is(err, connector.ErrItemGone) {
+		// a new login gives the connection a new Item (see renew), which repairs it
+		err = connector.ErrLoginRequired
+	}
 	switch {
 	case errors.Is(err, connector.ErrLoginRequired):
 		status = StatusLoginRequired
@@ -949,6 +975,12 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 			}
 		}
 	}
+	var skip []string
+	for _, a := range accs.List {
+		if _, ok := target[a.ID]; !ok {
+			skip = append(skip, a.ID)
+		}
+	}
 	var lines, pending []ledger.ImportedLine
 	var removed []string
 	pre := map[string]int{}
@@ -966,7 +998,7 @@ func (s *Service) syncLocked(ctx context.Context, r store.BankConnectionRow, res
 		if pages == maxPages {
 			return ledger.ImportResult{}, fromProvider{&connector.Error{Code: "TOO_MANY_PAGES"}}
 		}
-		page, err := conn.Sync(ctx, tok, cursor)
+		page, err := conn.Sync(ctx, tok, cursor, skip)
 		if errors.Is(err, connector.ErrCursorReset) && restarts < maxRestarts {
 			restarts++
 			cursor, lines, pending, removed, pages, pre = restartAt, nil, nil, nil, -1, map[string]int{}
@@ -1047,7 +1079,7 @@ func importedBalances(r store.BankConnectionRow, list []connector.Account) []led
 			continue
 		}
 		out = append(out, ledger.ImportedBalance{AccountID: acc, ConnectionID: r.ID, ExternalID: a.ID,
-			Current: a.Balance.Current, Available: a.Balance.Available, Limit: a.Balance.Limit, AsOf: a.Balance.AsOf,
+			Current: a.Balance.Current, Available: a.Balance.Available, Limit: a.Balance.Limit, AsOf: a.Balance.AsOf, ClosedOn: a.Balance.ClosedOn,
 			NoAutoAnchor: a.Type == "loan"})
 	}
 	return out
